@@ -1,0 +1,64 @@
+export interface AppConfiguration {
+  nodeEnv: string;
+  appName: string;
+  appVersion: string;
+  port: number;
+  apiPrefix: string;
+  corsOrigins: string[];
+  logLevel: string;
+  jwt: {
+    secret: string;
+    expiresIn: number;
+  };
+  auth: {
+    mockCode: string;
+  };
+  db: {
+    enabled: boolean;
+    host: string;
+    port: number;
+    username: string;
+    password: string;
+    database: string;
+    logging: boolean;
+    timezone: string;
+  };
+}
+
+const toInt = (value: string | undefined, fallback: number): number => {
+  const parsed = Number.parseInt(value ?? '', 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+const toList = (value: string | undefined): string[] =>
+  (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+export default (): AppConfiguration => ({
+  nodeEnv: process.env.NODE_ENV ?? 'development',
+  appName: 'storyhouse-booking-api',
+  appVersion: process.env.APP_VERSION ?? '0.1.0',
+  port: toInt(process.env.PORT, 3000),
+  apiPrefix: process.env.API_PREFIX ?? 'api',
+  corsOrigins: toList(process.env.CORS_ORIGINS) || ['http://localhost:5173'],
+  logLevel: process.env.LOG_LEVEL ?? 'log',
+  jwt: {
+    secret: process.env.JWT_SECRET ?? 'dev-only-storyhouse-jwt-secret-change-me',
+    expiresIn: toInt(process.env.JWT_EXPIRES_IN, 7200),
+  },
+  auth: {
+    mockCode: process.env.AUTH_MOCK_CODE ?? '123456',
+  },
+  db: {
+    enabled: process.env.DB_ENABLED !== 'false',
+    host: process.env.DB_HOST ?? '127.0.0.1',
+    port: toInt(process.env.DB_PORT, 3306),
+    username: process.env.DB_USERNAME ?? 'storyhouse',
+    password: process.env.DB_PASSWORD ?? 'storyhouse',
+    database: process.env.DB_DATABASE ?? 'storyhouse',
+    logging: process.env.DB_LOGGING === 'true',
+    timezone: process.env.DB_TIMEZONE ?? '+08:00',
+  },
+});

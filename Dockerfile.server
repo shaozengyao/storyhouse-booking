@@ -1,0 +1,27 @@
+# API 服务镜像（构建上下文：仓库根目录）
+# 构建：docker build -f Dockerfile.server -t storyhouse-api .
+FROM node:22-alpine AS build
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY apps/server/package.json apps/server/package.json
+COPY apps/web/package.json apps/web/package.json
+RUN npm ci
+
+COPY apps/server apps/server
+RUN npm run build -w @storyhouse/server
+
+FROM node:22-alpine AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY apps/server/package.json apps/server/package.json
+COPY apps/web/package.json apps/web/package.json
+RUN npm ci --omit=dev && npm cache clean --force
+
+COPY --from=build /app/apps/server/dist ./apps/server/dist
+
+WORKDIR /app/apps/server
+EXPOSE 3000
+CMD ["node", "dist/main.js"]

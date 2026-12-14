@@ -1,0 +1,24 @@
+{
+  "name": "storyhouse-booking",
+  "version": "0.1.0",
+  "private": true,
+  "description": "StoryHouse 沉浸式场馆档期预约与协作平台",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,green \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm run start:dev -w @storyhouse/server",
+    "dev:web": "npm run dev -w @storyhouse/web",
+    "build": "npm run build -w @storyhouse/server && npm run build -w @storyhouse/web",
+    "typecheck": "npm run typecheck -w @storyhouse/server && npm run typecheck -w @storyhouse/web",
+    "test": "npm run test -w @storyhouse/server && npm run test -w @storyhouse/web",
+    "test:e2e": "npm run test:e2e -w @storyhouse/server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
