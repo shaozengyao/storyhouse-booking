@@ -19,7 +19,7 @@ const canSubmit = computed(() => /^1[3-9]\d{9}$/.test(phone.value) && code.value
 
 function switchType(type: 'STAFF' | 'PLAYER'): void {
   accountType.value = type;
-  phone.value = type === 'PLAYER' ? '13900000005' : '13800000000';
+  phone.value = type === 'PLAYER' ? '13900000001' : '13800000000';
   code.value = '123456';
 }
 

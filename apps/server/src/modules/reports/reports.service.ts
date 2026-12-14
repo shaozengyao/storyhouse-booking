@@ -192,28 +192,27 @@ export class ReportsService {
     const end = to ?? todayLocal();
 
     const row = await this.db.queryOne<Record<string, unknown>>(
-      `SELECT COUNT(*) AS total,
+      `SELECT
               SUM(CASE WHEN o.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS','COMPLETED') THEN 1 ELSE 0 END) AS confirmed,
-              SUM(CASE WHEN o.status IN ('CANCELLED','REFUNDING','REFUNDED') THEN 1 ELSE 0 END) AS failed
+              SUM(CASE WHEN o.status IN ('CANCELLED','REFUNDING','REFUNDED') THEN 1 ELSE 0 END) AS failed,
+              SUM(CASE WHEN o.status = 'PENDING_GROUP' THEN 1 ELSE 0 END) AS pending
          FROM booking_order o JOIN slot s ON s.id = o.slot_id
         WHERE o.shop_id = ? AND o.mode = 'GROUP' AND DATE(s.start_at) BETWEEN ? AND ?`,
       [Number(shopId), start, end],
     );
 
-    const total = Number(row?.total ?? 0);
     const confirmed = Number(row?.confirmed ?? 0);
+    const failed = Number(row?.failed ?? 0);
+    const pending = Number(row?.pending ?? 0);
+    const total = confirmed + failed + pending;
     return {
       from: start,
       to: end,
       total,
       confirmed,
-      failed: Number(row?.failed ?? 0),
+      failed,
       successRate: total ? Math.round((confirmed / total) * 1000) / 10 : 0,
-      pending: await this.db.queryOne<{ total: number }>(
-        `SELECT COUNT(*) AS total FROM booking_order o
-          WHERE o.shop_id = ? AND o.mode = 'GROUP' AND o.status = 'PENDING_GROUP'`,
-        [Number(shopId)],
-      ).then((item) => Number(item?.total ?? 0)),
+      pending,
     };
   }
 

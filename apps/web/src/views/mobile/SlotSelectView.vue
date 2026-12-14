@@ -27,6 +27,10 @@ async function load(): Promise<void> {
 }
 
 function choose(slot: PublicSlot, mode: 'GROUP' | 'PACKAGE'): void {
+  if (!['PUBLISHED', 'LOCKED'].includes(slot.status)) {
+    ElMessage.warning('该场次已成局，暂不接受新订单');
+    return;
+  }
   if (mode === 'PACKAGE' && slot.soldSeats > 0) {
     ElMessage.warning('该场次已有拼场订单，暂不支持包场');
     return;
@@ -71,7 +75,15 @@ onMounted(load);
         <div class="top">
           <div class="time">{{ timeOf(slot.startAt) }} – {{ timeOf(slot.endAt) }}</div>
           <span class="state" :class="slot.groupState.toLowerCase()">
-            {{ slot.groupState === 'READY' ? '已成局' : slot.groupState === 'WAITING' ? '拼场中' : '可预订' }}
+            {{
+              slot.status === 'CONFIRMED'
+                ? '已成局'
+                : slot.groupState === 'READY'
+                  ? '已成局'
+                  : slot.groupState === 'WAITING'
+                    ? '拼场中'
+                    : '可预订'
+            }}
           </span>
         </div>
         <div class="meta">
@@ -83,10 +95,18 @@ onMounted(load);
           <span v-if="slot.saleMode !== 'GROUP'">包场 {{ money(slot.packagePrice) }}</span>
         </div>
         <div class="actions">
-          <button class="ghost" :disabled="slot.remainingSeats <= 0 || slot.saleMode === 'PACKAGE'" @click="choose(slot, 'GROUP')">
+          <button
+            class="ghost"
+            :disabled="slot.status === 'CONFIRMED' || slot.remainingSeats <= 0 || slot.saleMode === 'PACKAGE'"
+            @click="choose(slot, 'GROUP')"
+          >
             拼场
           </button>
-          <button class="solid" :disabled="slot.soldSeats > 0 || slot.saleMode === 'GROUP'" @click="choose(slot, 'PACKAGE')">
+          <button
+            class="solid"
+            :disabled="slot.status === 'CONFIRMED' || slot.soldSeats > 0 || slot.saleMode === 'GROUP'"
+            @click="choose(slot, 'PACKAGE')"
+          >
             包场
           </button>
         </div>

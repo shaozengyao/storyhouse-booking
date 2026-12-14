@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { addMinutes, nowLocal } from '../src/common/utils/datetime';
 import { DatabaseService } from '../src/database/database.service';
 
 /**
@@ -14,11 +15,14 @@ describe('App (e2e)', () => {
   let app: INestApplication;
   let staffToken = '';
   let playerToken = '';
+  let dmToken = '';
   let slotId = '';
+  let groupSlotId = '';
   let orderId = '';
 
   const staff = () => staffToken;
   const player = () => playerToken;
+  const dm = () => dmToken;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -37,14 +41,20 @@ describe('App (e2e)', () => {
       .send({ phone: '13900000001', code: '123456', accountType: 'PLAYER' })
       .expect(200);
     playerToken = playerLogin.body.data.accessToken;
+
+    const dmLogin = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ phone: '13800000003', code: '123456' })
+      .expect(200);
+    dmToken = dmLogin.body.data.accessToken;
   }, 60000);
 
   afterAll(async () => {
     // 清理本次 e2e 产生的数据，避免污染演示环境
-    if (slotId) {
-      const db = app.get(DatabaseService);
+    const db = app.get(DatabaseService);
+    for (const id of [slotId, groupSlotId].filter(Boolean)) {
       const orders = await db.query<{ id: number }>('SELECT id FROM booking_order WHERE slot_id = ?', [
-        Number(slotId),
+        Number(id),
       ]);
       const orderIds = orders.map((item) => Number(item.id));
       if (orderIds.length) {
@@ -54,14 +64,14 @@ describe('App (e2e)', () => {
         await db.execute(`DELETE FROM order_participant WHERE order_id IN (${placeholders})`, orderIds);
         await db.execute(`DELETE FROM booking_order WHERE id IN (${placeholders})`, orderIds);
       }
-      await db.execute('DELETE FROM task WHERE slot_id = ?', [Number(slotId)]);
+      await db.execute('DELETE FROM task WHERE slot_id = ?', [Number(id)]);
       await db.execute(
         `DELETE FROM checklist_record_item WHERE record_id IN (SELECT id FROM checklist_record WHERE slot_id = ?)`,
-        [Number(slotId)],
+        [Number(id)],
       );
-      await db.execute('DELETE FROM checklist_record WHERE slot_id = ?', [Number(slotId)]);
-      await db.execute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [Number(slotId)]);
-      await db.execute('DELETE FROM slot WHERE id = ?', [Number(slotId)]);
+      await db.execute('DELETE FROM checklist_record WHERE slot_id = ?', [Number(id)]);
+      await db.execute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [Number(id)]);
+      await db.execute('DELETE FROM slot WHERE id = ?', [Number(id)]);
     }
     await app.close();
   });
@@ -82,6 +92,27 @@ describe('App (e2e)', () => {
     expect(badLogin.body.code).toBe(40100);
 
     await request(app.getHttpServer()).get('/api/auth/me').expect(401);
+  });
+
+  it('员工手机号以玩家登录返回 409，非法 ID 返回 400', async () => {
+    const conflict = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ phone: '13800000000', code: '123456', accountType: 'PLAYER' })
+      .expect(409);
+    expect(conflict.body.code).toBe(40900);
+
+    const badTask = await request(app.getHttpServer())
+      .post('/api/tasks/abc/accept')
+      .set('Authorization', `Bearer ${staff()}`)
+      .expect(400);
+    expect(badTask.body.code).toBe(40000);
+
+    const badOrder = await request(app.getHttpServer())
+      .post('/api/orders/abc/checkin')
+      .set('Authorization', `Bearer ${staff()}`)
+      .send({ force: true })
+      .expect(400);
+    expect(badOrder.body.code).toBe(40000);
   });
 
   it('员工只能访问绑定门店（越权返回 40300）', async () => {
@@ -152,6 +183,52 @@ describe('App (e2e)', () => {
       .expect(201);
   });
 
+  it('支付超时后回调被拒绝，订单关单并释放名额', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${player()}`)
+      .send({
+        slotId,
+        mode: 'PACKAGE',
+        seats: 8,
+        contactName: '超时测试',
+        contactPhone: '13900000001',
+        rulesAccepted: true,
+      })
+      .expect(201);
+    const timeoutOrderId = created.body.data.orderId;
+
+    const prepay = await request(app.getHttpServer())
+      .post('/api/payments/prepay')
+      .set('Authorization', `Bearer ${player()}`)
+      .send({ orderId: timeoutOrderId })
+      .expect(200);
+
+    const db = app.get(DatabaseService);
+    await db.execute('UPDATE booking_order SET pay_expire_at = ? WHERE id = ?', [
+      addMinutes(nowLocal(), -30),
+      Number(timeoutOrderId),
+    ]);
+
+    const callback = await request(app.getHttpServer())
+      .post('/api/payments/callback')
+      .send({ outTradeNo: prepay.body.data.outTradeNo, success: true })
+      .expect(422);
+    expect(callback.body.code).toBe(42200);
+
+    const order = await request(app.getHttpServer())
+      .get(`/api/orders/${timeoutOrderId}`)
+      .set('Authorization', `Bearer ${player()}`)
+      .expect(200);
+    expect(order.body.data.order.status).toBe('CANCELLED');
+
+    const slot = await request(app.getHttpServer())
+      .get(`/api/slots/${slotId}`)
+      .set('Authorization', `Bearer ${staff()}`)
+      .expect(200);
+    expect(slot.body.data.slot.status).toBe('PUBLISHED');
+  });
+
   it('玩家下单幂等 → 模拟支付 → 包场成局', async () => {
     const idempotencyKey = `e2e-${slotId}`;
     const payload = {
@@ -162,6 +239,13 @@ describe('App (e2e)', () => {
       contactPhone: '13900000001',
       rulesAccepted: true,
     };
+
+    const withoutRules = await request(app.getHttpServer())
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${player()}`)
+      .send({ ...payload, rulesAccepted: false })
+      .expect(422);
+    expect(withoutRules.body.code).toBe(42200);
 
     const first = await request(app.getHttpServer())
       .post('/api/orders')
@@ -200,6 +284,119 @@ describe('App (e2e)', () => {
     expect(detail.body.data.order.paidAmount).toBeGreaterThan(0);
   });
 
+  it('拼场到期自动流局并生成退款单', async () => {
+    let created: request.Response | null = null;
+    let attempt = 0;
+    const baseDays = 80 + Math.floor(Math.random() * 2800);
+
+    while (!created && attempt < 8) {
+      const offsetMinutes = (baseDays + attempt) * 24 * 60 + (Date.now() % 13);
+      const start = new Date(Date.now() + offsetMinutes * 60000 + 8 * 3600 * 1000);
+      start.setUTCMinutes(Math.floor(start.getUTCMinutes() / 5) * 5, 0, 0);
+      const dateText = `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}-${String(start.getUTCDate()).padStart(2, '0')}`;
+      const timeText = `${String(start.getUTCHours()).padStart(2, '0')}:${String(start.getUTCMinutes()).padStart(2, '0')}`;
+
+      const response = await request(app.getHttpServer())
+        .post('/api/slots')
+        .set('Authorization', `Bearer ${staff()}`)
+        .send({
+          shopId: '1',
+          themeId: '2',
+          roomId: '2',
+          startAt: `${dateText}T${timeText}:00+08:00`,
+          saleMode: 'GROUP',
+          seatPrice: 12800,
+          minPlayers: 2,
+          maxPlayers: 6,
+        });
+
+      if (response.status === 201) {
+        created = response;
+      } else {
+        expect(response.status).toBe(409);
+        attempt += 1;
+      }
+    }
+
+    expect(created).not.toBeNull();
+    groupSlotId = created!.body.data.slot.id;
+    await request(app.getHttpServer())
+      .post(`/api/slots/${groupSlotId}/publish`)
+      .set('Authorization', `Bearer ${staff()}`)
+      .expect(201);
+
+    const order = await request(app.getHttpServer())
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${player()}`)
+      .send({
+        slotId: groupSlotId,
+        mode: 'GROUP',
+        seats: 1,
+        contactName: '流局测试',
+        contactPhone: '13900000001',
+        rulesAccepted: true,
+      })
+      .expect(201);
+    const groupOrderId = order.body.data.orderId;
+
+    const prepay = await request(app.getHttpServer())
+      .post('/api/payments/prepay')
+      .set('Authorization', `Bearer ${player()}`)
+      .send({ orderId: groupOrderId })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/api/payments/callback')
+      .send({ outTradeNo: prepay.body.data.outTradeNo, success: true })
+      .expect(200);
+
+    const db = app.get(DatabaseService);
+    await db.execute('UPDATE slot SET group_deadline = ? WHERE id = ?', [
+      addMinutes(nowLocal(), -1),
+      Number(groupSlotId),
+    ]);
+    await db.execute('UPDATE booking_order SET group_deadline = ? WHERE id = ?', [
+      addMinutes(nowLocal(), -1),
+      Number(groupOrderId),
+    ]);
+
+    const detail = await request(app.getHttpServer())
+      .get(`/api/orders/${groupOrderId}`)
+      .set('Authorization', `Bearer ${player()}`)
+      .expect(200);
+    expect(detail.body.data.order.status).toBe('REFUNDING');
+    expect(detail.body.data.refunds.length).toBeGreaterThan(0);
+
+    const slot = await request(app.getHttpServer())
+      .get(`/api/slots/${groupSlotId}`)
+      .set('Authorization', `Bearer ${staff()}`)
+      .expect(200);
+    expect(slot.body.data.slot.status).toBe('CANCELLED');
+  });
+
+  it('DM 只能查看本人任务相关订单且看不到金额', async () => {
+    const db = app.get(DatabaseService);
+    const allowed = await db.query<{ slotId: number }>(
+      `SELECT DISTINCT k.slot_id AS slotId FROM task k
+         JOIN staff st ON st.id = k.staff_id
+        WHERE st.user_id = 3 AND k.status NOT IN ('DECLINED','REPLACED')`,
+    );
+    const allowedIds = allowed.map((item) => Number(item.slotId));
+
+    const response = await request(app.getHttpServer())
+      .get('/api/orders?shopId=1&pageSize=100')
+      .set('Authorization', `Bearer ${dm()}`)
+      .expect(200);
+    const list = response.body.data.list as Array<Record<string, unknown>>;
+    expect(list.length).toBeGreaterThan(0);
+
+    for (const order of list) {
+      expect(allowedIds).toContain(Number(order.slotId));
+      expect(order.amountVisible).toBe(false);
+      expect(order.totalAmount).toBeNull();
+      expect(order.paidAmount).toBeNull();
+    }
+  });
+
   it('开场检查未完成时不可开场', async () => {
     const response = await request(app.getHttpServer())
       .post(`/api/slots/${slotId}/start`)
@@ -230,9 +427,26 @@ describe('App (e2e)', () => {
       .send({ type: 'OPEN' })
       .expect(201);
 
+    const tooEarly = await request(app.getHttpServer())
+      .post(`/api/slots/${slotId}/start`)
+      .set('Authorization', `Bearer ${staff()}`)
+      .send({})
+      .expect(422);
+    expect(tooEarly.body.code).toBe(42200);
+
+    // 模拟时间推进：把场次开场时间调整到 10 分钟后
+    const db = app.get(DatabaseService);
+    await db.execute('UPDATE slot SET start_at = ?, end_at = ?, group_deadline = ? WHERE id = ?', [
+      addMinutes(nowLocal(), 10),
+      addMinutes(nowLocal(), 130),
+      addMinutes(nowLocal(), -110),
+      Number(slotId),
+    ]);
+
     const started = await request(app.getHttpServer())
       .post(`/api/slots/${slotId}/start`)
       .set('Authorization', `Bearer ${staff()}`)
+      .send({})
       .expect(201);
     expect(started.body.data.slot.status).toBe('IN_PROGRESS');
   });
@@ -259,6 +473,14 @@ describe('App (e2e)', () => {
       .set('Authorization', `Bearer ${staff()}`)
       .expect(200);
     expect(Array.isArray(occupancy.body.data)).toBe(true);
+
+    const groups = await request(app.getHttpServer())
+      .get('/api/reports/groups?shopId=1')
+      .set('Authorization', `Bearer ${staff()}`)
+      .expect(200);
+    expect(groups.body.data.total).toBe(
+      groups.body.data.confirmed + groups.body.data.failed + groups.body.data.pending,
+    );
   });
 
   it('AI 占位接口返回 50101，玩家不可派单', async () => {

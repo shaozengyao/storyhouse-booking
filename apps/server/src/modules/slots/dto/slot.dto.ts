@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -31,12 +32,15 @@ export class RequiredRoleDto {
 
 export class CreateSlotDto {
   @IsString({ message: '门店不能为空' })
+  @Matches(/^\d+$/, { message: '门店 ID 不合法' })
   shopId!: string;
 
   @IsString({ message: '主题不能为空' })
+  @Matches(/^\d+$/, { message: '主题 ID 不合法' })
   themeId!: string;
 
   @IsString({ message: '场地不能为空' })
+  @Matches(/^\d+$/, { message: '场地 ID 不合法' })
   roomId!: string;
 
   @IsString({ message: '开场时间不能为空' })
@@ -108,6 +112,7 @@ export class AssignTaskDto {
   roleType!: 'DM' | 'NPC' | 'CONTROL' | 'MAKEUP';
 
   @IsString({ message: '请选择人员' })
+  @Matches(/^\d+$/, { message: '人员 ID 不合法' })
   staffId!: string;
 
   @IsOptional()

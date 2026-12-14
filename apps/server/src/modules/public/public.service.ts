@@ -60,7 +60,7 @@ export class PublicService {
     const nextSlots = await this.db.query<{ themeId: number; startAt: string }>(
       `SELECT theme_id AS themeId, MIN(start_at) AS startAt FROM slot
         WHERE theme_id IN (${ids.map(() => '?').join(',')})
-          AND status IN ('PUBLISHED','LOCKED') AND start_at > ?
+          AND status IN ('PUBLISHED','LOCKED','CONFIRMED') AND start_at > ?
         GROUP BY theme_id`,
       [...ids, nowLocal()],
     );
@@ -142,7 +142,7 @@ export class PublicService {
 
   async listSlots(shopId: string, themeId?: string, date?: string) {
     const params: unknown[] = [Number(shopId)];
-    const filters = ["s.status IN ('PUBLISHED','LOCKED')", 's.start_at > ?'];
+    const filters = ["s.status IN ('PUBLISHED','LOCKED','CONFIRMED')", 's.start_at > ?'];
     params.push(nowLocal());
 
     if (themeId) {

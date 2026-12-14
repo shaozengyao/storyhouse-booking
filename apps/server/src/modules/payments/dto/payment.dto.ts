@@ -1,7 +1,8 @@
-import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 export class PrepayDto {
   @IsString({ message: '订单不能为空' })
+  @Matches(/^\d+$/, { message: '订单 ID 不合法' })
   orderId!: string;
 }
 

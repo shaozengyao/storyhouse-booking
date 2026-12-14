@@ -111,10 +111,14 @@ async function startSlot(): Promise<void> {
   if (!selectedSlot.value) {
     return;
   }
-  await slotsApi.start(selectedSlot.value.id);
-  ElMessage.success('已开场');
-  await loadSlots();
-  await loadChecklist();
+  try {
+    await slotsApi.start(selectedSlot.value.id);
+    ElMessage.success('已开场');
+    await loadSlots();
+    await loadChecklist();
+  } catch {
+    // 错误提示由 HTTP 拦截器统一展示（如未到开场时间）
+  }
 }
 
 watch([slotId, type], loadChecklist);

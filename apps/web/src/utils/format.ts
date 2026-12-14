@@ -1,7 +1,10 @@
 /** 展示辅助：金额、时间与状态字典（与 DBA 的 dict_item 口径一致） */
 
 export function money(cents: number | null | undefined): string {
-  const value = Number(cents ?? 0) / 100;
+  if (cents === null || cents === undefined) {
+    return '—';
+  }
+  const value = Number(cents) / 100;
   return `¥${value.toFixed(value % 1 === 0 ? 0 : 2)}`;
 }
 

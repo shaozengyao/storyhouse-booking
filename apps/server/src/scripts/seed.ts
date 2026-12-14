@@ -62,10 +62,18 @@ async function main(): Promise<void> {
        (2, '13800000002', '前台小周', 'STAFF'),
        (3, '13800000003', 'DM阿杰', 'STAFF'),
        (4, '13800000004', 'NPC小雨', 'STAFF'),
-       (5, '13800000005', '玩家小满', 'PLAYER'),
        (6, '13800000006', 'DM苏芮', 'STAFF')
      ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), account_type = VALUES(account_type)`,
   );
+  // 演示玩家账号统一为 13900000001：已存在则复用，不写死自增 ID
+  await connection.query(
+    `INSERT INTO user_account (phone, nickname, account_type) VALUES ('13900000001', '玩家小满', 'PLAYER')
+     ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), account_type = 'PLAYER'`,
+  );
+  const [playerRows] = await connection.query<mysql.RowDataPacket[]>(
+    `SELECT id FROM user_account WHERE phone = '13900000001' LIMIT 1`,
+  );
+  const playerUserId = Number(playerRows[0]?.id);
   await connection.query(
     `INSERT IGNORE INTO shop_member (shop_id, user_id, role_code) VALUES
        (1, 1, 'SHOP_MANAGER'),
@@ -275,10 +283,11 @@ async function main(): Promise<void> {
          (order_no, shop_id, slot_id, user_id, mode, seats, contact_name, contact_phone,
           total_amount, deposit_amount, paid_amount, status, channel, group_deadline,
           paid_at, idempotency_key, remark)
-       VALUES (?, 1, ?, 5, 'GROUP', 4, '小满', '13900000001', ?, ?, ?, 'CONFIRMED', 'SELF', ?, ?, ?, ?)`,
+       VALUES (?, 1, ?, ?, 'GROUP', 4, '小满', '13900000001', ?, ?, ?, 'CONFIRMED', 'SELF', ?, ?, ?, ?)`,
       [
         seedOrderNo(9001),
         confirmedSlot.id,
+        playerUserId,
         total,
         deposit,
         deposit,
@@ -350,10 +359,11 @@ async function main(): Promise<void> {
          (order_no, shop_id, slot_id, user_id, mode, seats, contact_name, contact_phone,
           total_amount, deposit_amount, paid_amount, status, channel, group_deadline, paid_at,
           idempotency_key, remark)
-       VALUES (?, 1, ?, 5, 'GROUP', 1, '小满', '13900000001', ?, ?, ?, 'PENDING_GROUP', 'SELF', ?, ?, ?, ?)`,
+       VALUES (?, 1, ?, ?, 'GROUP', 1, '小满', '13900000001', ?, ?, ?, 'PENDING_GROUP', 'SELF', ?, ?, ?, ?)`,
       [
         seedOrderNo(9002),
         waitingSlot.id,
+        playerUserId,
         total,
         deposit,
         deposit,

@@ -3,7 +3,7 @@ import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/enums/role.enum';
-import { CancelSlotDto, DissolveGroupDto, ForceConfirmDto } from './dto/slot-actions.dto';
+import { CancelSlotDto, DissolveGroupDto, ForceConfirmDto, StartSlotDto } from './dto/slot-actions.dto';
 import { AssignTaskDto, CreateSlotDto } from './dto/slot.dto';
 import { SlotsService } from './slots.service';
 
@@ -60,8 +60,12 @@ export class SlotsController {
 
   @Post('slots/:slotId/start')
   @Roles(...SHOP_OPERATORS)
-  start(@CurrentUser() user: AuthUser, @Param('slotId') slotId: string) {
-    return this.slotsService.start(user, slotId);
+  start(
+    @CurrentUser() user: AuthUser,
+    @Param('slotId') slotId: string,
+    @Body() dto: StartSlotDto,
+  ) {
+    return this.slotsService.start(user, slotId, dto);
   }
 
   @Post('slots/:slotId/complete')

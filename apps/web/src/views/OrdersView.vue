@@ -115,7 +115,7 @@ async function doCancel(order: Order): Promise<void> {
 
 async function doRefund(order: Order): Promise<void> {
   await ElMessageBox.confirm(
-    `确认退款 ${money(order.paidAmount - order.refundedAmount)}？V1 为模拟退款（线下原路退回）。`,
+    `确认退款 ${money((order.paidAmount ?? 0) - (order.refundedAmount ?? 0))}？V1 为模拟退款（线下原路退回）。`,
     '确认退款',
     { confirmButtonText: '确认退款', cancelButtonText: '返回', type: 'warning' },
   );
@@ -297,7 +297,7 @@ watch(page, load);
               取消
             </el-button>
             <el-button
-              v-if="['REFUNDING', 'CANCELLED'].includes(row.status) && row.paidAmount > row.refundedAmount"
+              v-if="['REFUNDING', 'CANCELLED'].includes(row.status) && (row.paidAmount ?? 0) > (row.refundedAmount ?? 0)"
               size="small"
               text
               type="danger"
@@ -379,7 +379,7 @@ watch(page, load);
             取消
           </el-button>
           <el-button
-            v-if="detail.order.paidAmount > detail.order.refundedAmount"
+            v-if="(detail.order.paidAmount ?? 0) > (detail.order.refundedAmount ?? 0)"
             size="small"
             type="danger"
             plain

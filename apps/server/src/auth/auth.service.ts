@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { DatabaseService } from '../database/database.service';
@@ -140,12 +140,20 @@ export class AuthService {
   }
 
   private async resolvePlayer(phone: string): Promise<AuthUser> {
-    let account = await this.db.queryOne<AccountRow>(
+    const existing = await this.db.queryOne<AccountRow>(
       `SELECT id, phone, nickname, account_type AS accountType
-         FROM user_account WHERE phone = ? AND account_type = 'PLAYER' AND status = 'ACTIVE'`,
+         FROM user_account WHERE phone = ? AND status = 'ACTIVE'`,
       [phone],
     );
 
+    if (existing && existing.accountType !== 'PLAYER') {
+      throw new ConflictException({
+        code: ErrorCode.CONFLICT,
+        message: '该手机号已开通门店员工账号，请切换为「门店员工」登录',
+      });
+    }
+
+    let account = existing;
     if (!account) {
       const nickname = `玩家${phone.slice(-4)}`;
       const result = await this.db.execute(

@@ -26,6 +26,7 @@ export class OrderParticipantDto {
 
 export class CreateOrderDto {
   @IsString({ message: '场次不能为空' })
+  @Matches(/^\d+$/, { message: '场次 ID 不合法' })
   slotId!: string;
 
   @IsIn(['PACKAGE', 'GROUP'], { message: '订单模式只能是 PACKAGE 或 GROUP' })
@@ -78,6 +79,7 @@ export class CancelOrderDto {
 
 export class RescheduleOrderDto {
   @IsString({ message: '目标场次不能为空' })
+  @Matches(/^\d+$/, { message: '目标场次 ID 不合法' })
   targetSlotId!: string;
 
   @IsOptional()

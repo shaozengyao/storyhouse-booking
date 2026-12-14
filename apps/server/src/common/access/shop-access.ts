@@ -33,3 +33,20 @@ export function hasRole(user: AuthUser, ...roles: Role[]): boolean {
 export function canViewPhone(user: AuthUser): boolean {
   return hasRole(user, Role.SHOP_MANAGER, Role.FRONT_DESK, Role.FINANCE);
 }
+
+/**
+ * 仅执行类角色（DM/NPC）且不带任何管理角色时，订单可见范围收敛为「本人任务相关场次」，
+ * 同时不返回营收金额（PRD 3.2 / 3.3）。
+ */
+export function isRestrictedStaff(user: AuthUser): boolean {
+  const executor = hasRole(user, Role.DM, Role.NPC);
+  const manager = hasRole(
+    user,
+    Role.SHOP_MANAGER,
+    Role.FRONT_DESK,
+    Role.FINANCE,
+    Role.REGIONAL_OPS,
+    Role.VENUE,
+  );
+  return executor && !manager;
+}

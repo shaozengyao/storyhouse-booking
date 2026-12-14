@@ -21,7 +21,7 @@ import { DatabaseService } from '../../database/database.service';
 import type { Executor } from '../../database/sql-executor';
 import { ShopsService } from '../shops/shops.service';
 import type { AssignTaskDto, CreateSlotDto, RequiredRoleDto } from './dto/slot.dto';
-import type { SlotReasonDto } from './dto/slot-actions.dto';
+import type { SlotReasonDto, StartSlotDto } from './dto/slot-actions.dto';
 
 const ROLE_LABEL: Record<string, string> = {
   DM: 'DM',
@@ -417,7 +417,7 @@ export class SlotsService {
     return this.detail(user, String(slot.slotId));
   }
 
-  async start(user: AuthUser, slotId: string) {
+  async start(user: AuthUser, slotId: string, dto: StartSlotDto = {}) {
     const slot = await this.loadSlot(Number(slotId));
     assertShopAccess(user, String(slot.shopId));
 
@@ -453,6 +453,28 @@ export class SlotsService {
       });
     }
 
+    // 时间守卫：最早可在开场前 30 分钟开场；提前开场需店长手动放行并留痕
+    const rules = await this.shopsService.getRules(slot.shopId);
+    const earliest = addMinutes(slot.startAt, -rules.checkinEarlyMinutes);
+    if (nowLocal() < earliest) {
+      if (!dto.force) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: `尚未到开场时间（最早可于 ${toIso(earliest)} 开场），如确需提前开场请店长手动放行`,
+          data: { earliestStartAt: toIso(earliest) },
+        });
+      }
+      if (![Role.SHOP_MANAGER, Role.REGIONAL_OPS].some((role) => user.roles.includes(role))) {
+        throw new ForbiddenException({ code: 40300, message: '仅店长可手动提前开场' });
+      }
+      if (!dto.reason?.trim()) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '提前开场需填写原因，便于审计追溯',
+        });
+      }
+    }
+
     const now = nowLocal();
     await this.db.transaction(async (runner) => {
       await runner.query(
@@ -470,9 +492,10 @@ export class SlotsService {
     await this.audit.write({
       shopId: slot.shopId,
       actor: user,
-      action: 'SLOT_START',
+      action: dto.force && nowLocal() < earliest ? 'SLOT_START_FORCE' : 'SLOT_START',
       objectType: 'slot',
       objectId: slot.slotId,
+      reason: dto.reason ?? null,
       after: { status: 'IN_PROGRESS' },
     });
 
@@ -917,7 +940,7 @@ export class SlotsService {
     return true;
   }
 
-  /** 释放名额；场次无有效订单时回到可约 */
+  /** 释放名额；场次无有效订单时回到可约（待成局或已成局均可回退，避免场次僵死） */
   async releaseSeats(slotId: number, seats: number, exec: Executor): Promise<void> {
     await exec.query(`UPDATE slot SET sold_seats = GREATEST(0, sold_seats - ?) WHERE id = ?`, [
       seats,
@@ -925,11 +948,11 @@ export class SlotsService {
     ]);
     await exec.query(
       `UPDATE slot s SET s.status = 'PUBLISHED', s.version = s.version + 1
-        WHERE s.id = ? AND s.status = 'LOCKED'
+        WHERE s.id = ? AND s.status IN ('LOCKED','CONFIRMED') AND s.start_at > ?
           AND NOT EXISTS (
             SELECT 1 FROM booking_order o
              WHERE o.slot_id = s.id AND o.status NOT IN ('CANCELLED','REFUNDED','REFUNDING'))`,
-      [slotId],
+      [slotId, nowLocal()],
     );
   }
 

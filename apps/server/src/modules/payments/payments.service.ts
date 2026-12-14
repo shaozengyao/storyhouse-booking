@@ -24,6 +24,13 @@ export class PaymentsService {
 
   async prepay(user: AuthUser, dto: PrepayDto) {
     const order = await this.ordersService.loadOrder(Number(dto.orderId), user);
+    if (order.status === 'PENDING_PAY' && this.isExpired(order)) {
+      await this.ordersService.expireDueOrders({ shopIds: [order.shopId] });
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '订单已超过支付时限并自动关闭，请重新选择场次下单',
+      });
+    }
     if (order.status !== 'PENDING_PAY') {
       throw new UnprocessableEntityException({
         code: 42200,
@@ -84,27 +91,82 @@ export class PaymentsService {
 
     const now = nowLocal();
     const result = await this.db.transaction(async (runner) => {
+      const orders = await runner.query(
+        `SELECT id, shop_id AS shopId, slot_id AS slotId, mode, seats, status,
+                pay_expire_at AS payExpireAt, group_deadline AS groupDeadline
+           FROM booking_order WHERE id = ? FOR UPDATE`,
+        [payment.orderId],
+      );
+      const order = orders[0] as
+        | {
+            id: number;
+            shopId: number;
+            slotId: number;
+            mode: string;
+            seats: number;
+            status: string;
+            payExpireAt: string | null;
+            groupDeadline: string | null;
+          }
+        | undefined;
+      if (!order) {
+        throw new NotFoundException({ code: 40400, message: '订单不存在' });
+      }
+
+      if (order.status !== 'PENDING_PAY') {
+        await runner.query(
+          `UPDATE payment_record SET status = 'FAILED', fail_reason = ? WHERE id = ? AND status = 'INIT'`,
+          ['订单已关闭或已支付，本次支付未入账', payment.id],
+        );
+        return {
+          closed: true,
+          orderStatus: order.status,
+          shopId: Number(order.shopId),
+          slotId: Number(order.slotId),
+        };
+      }
+
+      const payExpired = Boolean(order.payExpireAt && String(order.payExpireAt) <= now);
+      const groupExpired = Boolean(order.groupDeadline && String(order.groupDeadline) <= now);
+      if (payExpired || groupExpired) {
+        const reason = groupExpired ? '拼场已截止，系统自动关闭订单' : '支付超时，系统自动关单';
+        await runner.query(
+          `UPDATE booking_order SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?,
+                  cancel_by = 'SYSTEM'
+            WHERE id = ? AND status = 'PENDING_PAY'`,
+          [now, reason, payment.orderId],
+        );
+        await runner.query(
+          `UPDATE payment_record SET status = 'CLOSED', fail_reason = ? WHERE id = ?`,
+          [reason, payment.id],
+        );
+        await this.slotsService.releaseSeats(Number(order.slotId), Number(order.seats), runner);
+        return {
+          expired: true,
+          reason,
+          shopId: Number(order.shopId),
+          slotId: Number(order.slotId),
+        };
+      }
+
       await runner.query(
         `UPDATE payment_record SET status = 'SUCCESS', paid_at = ?, provider_txn_id = ?, raw_callback = ?
           WHERE id = ? AND status <> 'SUCCESS'`,
         [now, dto.providerTxnId ?? `MOCK${Date.now()}`, JSON.stringify({ mock: true, outTradeNo: dto.outTradeNo }), payment.id],
       );
 
-      const orders = await runner.query(
-        `SELECT id, shop_id AS shopId, slot_id AS slotId, mode, status FROM booking_order WHERE id = ? FOR UPDATE`,
-        [payment.orderId],
-      );
-      const order = orders[0];
-      if (!order) {
-        throw new NotFoundException({ code: 40400, message: '订单不存在' });
-      }
-
       const nextStatus = order.mode === 'PACKAGE' ? 'CONFIRMED' : 'PENDING_GROUP';
-      await runner.query(
+      const updated = await runner.query(
         `UPDATE booking_order SET paid_amount = paid_amount + ?, paid_at = ?, status = ?
           WHERE id = ? AND status = 'PENDING_PAY'`,
         [payment.amount, now, nextStatus, payment.orderId],
       );
+      if (Number(updated.affectedRows ?? 0) === 0) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '订单状态已变化，本次支付未入账，请刷新订单查看',
+        });
+      }
 
       if (order.mode === 'PACKAGE') {
         await this.slotsService.setConfirmed(Number(order.slotId), runner);
@@ -126,6 +188,29 @@ export class PaymentsService {
       };
     });
 
+    if ('expired' in result && result.expired) {
+      await this.audit.write({
+        shopId: result.shopId,
+        action: 'PAYMENT_REJECT_EXPIRED',
+        objectType: 'booking_order',
+        objectId: payment.orderId,
+        reason: result.reason,
+        after: { status: 'CANCELLED' },
+      });
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '订单已超过支付时限，无法支付，请重新选择场次下单',
+      });
+    }
+
+    if ('closed' in result && result.closed) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '订单已关闭或已支付，本次支付未入账，请刷新订单查看',
+        data: { orderStatus: result.orderStatus },
+      });
+    }
+
     await this.audit.write({
       shopId: result.shopId,
       action: 'PAYMENT_SUCCESS',
@@ -141,5 +226,13 @@ export class PaymentsService {
       slotStatus: result.slotStatus,
       paidAmount: payment.amount,
     };
+  }
+
+  private isExpired(order: { status: string; payExpireAt: string | null; groupDeadline: string | null }): boolean {
+    const now = nowLocal();
+    if (order.status === 'PENDING_PAY' && order.payExpireAt && order.payExpireAt <= now) {
+      return true;
+    }
+    return Boolean(order.groupDeadline && order.groupDeadline <= now);
   }
 }

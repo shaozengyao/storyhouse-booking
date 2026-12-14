@@ -6,7 +6,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
-import { assertShopAccess, canViewPhone } from '../../common/access/shop-access';
+import { assertShopAccess, canViewPhone, isRestrictedStaff } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
 import {
@@ -95,12 +95,34 @@ export class OrdersService {
     const page = Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1);
     const pageSize = Math.min(100, Math.max(1, Number.parseInt(query.pageSize ?? '20', 10) || 20));
 
+    const scopeShopIds = isPlayer
+      ? undefined
+      : query.shopId
+        ? [Number(query.shopId)]
+        : user.shopIds.map((id) => Number(id)).filter(Number.isFinite);
+    await this.expireDueOrders({
+      shopIds: scopeShopIds,
+      userId: isPlayer ? Number(user.userId) : undefined,
+    });
+
     const filters: string[] = [];
     const params: unknown[] = [];
 
     if (isPlayer) {
       filters.push('o.user_id = ?');
       params.push(Number(user.userId));
+    } else if (isRestrictedStaff(user)) {
+      // DM/NPC 仅能查看本人任务相关场次的订单（PRD 3.2 / 3.3）
+      filters.push(
+        `EXISTS (SELECT 1 FROM task k JOIN staff st ON st.id = k.staff_id
+                  WHERE k.slot_id = o.slot_id AND st.user_id = ?
+                    AND k.status NOT IN ('DECLINED','REPLACED'))`,
+      );
+      params.push(Number(user.userId));
+      if (query.shopId) {
+        filters.push('o.shop_id = ?');
+        params.push(Number(query.shopId));
+      }
     } else if (query.shopId) {
       assertShopAccess(user, query.shopId);
       filters.push('o.shop_id = ?');
@@ -155,8 +177,13 @@ export class OrdersService {
   }
 
   async detail(user: AuthUser, orderId: string) {
-    const order = await this.loadOrder(Number(orderId), user);
+    let order = await this.loadOrder(Number(orderId), user);
+    if (this.isOrderDue(order)) {
+      await this.expireDueOrders({ shopIds: [order.shopId] });
+      order = await this.loadOrder(Number(orderId), user);
+    }
 
+    const showAmounts = !isRestrictedStaff(user);
     const participants = await this.db.query<Record<string, unknown>>(
       `SELECT id, name, phone_masked AS phoneMasked, is_lead AS isLead, checked_in_at AS checkedInAt
          FROM order_participant WHERE order_id = ? ORDER BY is_lead DESC, id`,
@@ -182,8 +209,16 @@ export class OrdersService {
         ...item,
         checkedInAt: toIso(item.checkedInAt as string),
       })),
-      payments: payments.map((item) => ({ ...item, paidAt: toIso(item.paidAt as string) })),
-      refunds: refunds.map((item) => ({ ...item, finishedAt: toIso(item.finishedAt as string) })),
+      payments: payments.map((item) => ({
+        ...item,
+        amount: showAmounts ? item.amount : null,
+        paidAt: toIso(item.paidAt as string),
+      })),
+      refunds: refunds.map((item) => ({
+        ...item,
+        amount: showAmounts ? item.amount : null,
+        finishedAt: toIso(item.finishedAt as string),
+      })),
       slot: slot
         ? {
             id: String(slot.slotId),
@@ -218,6 +253,14 @@ export class OrdersService {
 
     const slot = await this.slotsService.loadSlot(Number(dto.slotId));
     assertShopAccessForPlayerOrShop(user, slot.shopId);
+
+    const isPlayer = user.roles.length === 1 && user.roles.includes(Role.PLAYER);
+    if (isPlayer && dto.rulesAccepted !== true) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '请先勾选并确认「适龄提示、退改与拼场规则」后再提交订单',
+      });
+    }
 
     const theme = await this.shopsService.getTheme(String(slot.shopId), String(slot.themeId));
     const rules = await this.shopsService.getRules(slot.shopId);
@@ -346,7 +389,7 @@ export class OrdersService {
       action: 'ORDER_CREATE',
       objectType: 'booking_order',
       objectId: orderId,
-      after: { mode: dto.mode, seats, totalAmount, depositAmount },
+      after: { mode: dto.mode, seats, totalAmount, depositAmount, rulesAccepted: dto.rulesAccepted === true },
     });
 
     return this.summary(await this.loadOrder(orderId, user));
@@ -658,6 +701,198 @@ export class OrdersService {
     return this.detail(user, String(order.orderId));
   }
 
+  // ---------------------------------------------------------------- 超时 / 到期清理
+
+  /**
+   * 清理到期订单（惰性回收 + 定时任务共用）：
+   * - PENDING_PAY 超过 pay_expire_at：关单并释放名额；
+   * - LOCKED 拼场场次超过 group_deadline：自动流局，已付订单转退款、未付订单取消。
+   */
+  async expireDueOrders(scope: { shopIds?: number[]; userId?: number } = {}): Promise<number> {
+    const now = nowLocal();
+    const orderFilters: string[] = [];
+    const orderParams: unknown[] = [];
+    if (scope.shopIds?.length) {
+      orderFilters.push(`shop_id IN (${scope.shopIds.map(() => '?').join(',')})`);
+      orderParams.push(...scope.shopIds);
+    }
+    if (scope.userId) {
+      orderFilters.push('user_id = ?');
+      orderParams.push(scope.userId);
+    }
+    const orderWhere = orderFilters.length ? ` AND ${orderFilters.join(' AND ')}` : '';
+
+    const dueOrders = await this.db.query<{ id: number }>(
+      `SELECT id FROM booking_order
+        WHERE status = 'PENDING_PAY' AND pay_expire_at IS NOT NULL AND pay_expire_at <= ?${orderWhere}
+        ORDER BY id LIMIT 50`,
+      [now, ...orderParams],
+    );
+
+    let affected = 0;
+    for (const item of dueOrders) {
+      if (await this.expireOrder(Number(item.id), '支付超时，系统自动关单')) {
+        affected += 1;
+      }
+    }
+
+    const slotFilters: string[] = [];
+    const slotParams: unknown[] = [];
+    if (scope.shopIds?.length) {
+      slotFilters.push(`s.shop_id IN (${scope.shopIds.map(() => '?').join(',')})`);
+      slotParams.push(...scope.shopIds);
+    }
+    if (scope.userId) {
+      slotFilters.push('o.user_id = ?');
+      slotParams.push(scope.userId);
+    }
+    const slotWhere = slotFilters.length ? ` AND ${slotFilters.join(' AND ')}` : '';
+
+    const dueSlots = await this.db.query<{ id: number }>(
+      `SELECT DISTINCT s.id FROM slot s
+         JOIN booking_order o ON o.slot_id = s.id
+        WHERE s.status = 'LOCKED' AND s.group_deadline IS NOT NULL AND s.group_deadline <= ?
+          AND o.status IN ('PENDING_GROUP','PENDING_PAY')${slotWhere}
+        ORDER BY s.id LIMIT 50`,
+      [now, ...slotParams],
+    );
+
+    for (const item of dueSlots) {
+      if (await this.expireGroupSlot(Number(item.id))) {
+        affected += 1;
+      }
+    }
+
+    return affected;
+  }
+
+  private isOrderDue(order: OrderRow): boolean {
+    const now = nowLocal();
+    if (order.status === 'PENDING_PAY' && order.payExpireAt && order.payExpireAt <= now) {
+      return true;
+    }
+    if (order.status === 'PENDING_GROUP' && order.groupDeadline && order.groupDeadline <= now) {
+      return true;
+    }
+    return false;
+  }
+
+  private async expireOrder(orderId: number, reason: string): Promise<boolean> {
+    const now = nowLocal();
+    const result = await this.db.transaction(async (runner) => {
+      const rows = await runner.query(
+        `SELECT id, shop_id AS shopId, slot_id AS slotId, seats, status
+           FROM booking_order WHERE id = ? FOR UPDATE`,
+        [orderId],
+      );
+      const order = rows[0] as
+        | { id: number; shopId: number; slotId: number; seats: number; status: string }
+        | undefined;
+      if (!order || order.status !== 'PENDING_PAY') {
+        return null;
+      }
+
+      const updated = await runner.query(
+        `UPDATE booking_order SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?,
+                cancel_by = 'SYSTEM'
+          WHERE id = ? AND status = 'PENDING_PAY'`,
+        [now, reason, orderId],
+      );
+      if (Number(updated.affectedRows ?? 0) === 0) {
+        return null;
+      }
+
+      await this.slotsService.releaseSeats(Number(order.slotId), Number(order.seats), runner);
+      return { shopId: Number(order.shopId), slotId: Number(order.slotId) };
+    });
+
+    if (!result) {
+      return false;
+    }
+
+    await this.audit.write({
+      shopId: result.shopId,
+      action: 'ORDER_PAY_TIMEOUT_CANCEL',
+      objectType: 'booking_order',
+      objectId: orderId,
+      reason,
+      after: { status: 'CANCELLED' },
+    });
+    return true;
+  }
+
+  private async expireGroupSlot(slotId: number): Promise<boolean> {
+    const now = nowLocal();
+    const reason = '拼场未成局，系统自动流局并退款';
+    const result = await this.db.transaction(async (runner) => {
+      const slots = await runner.query(
+        `SELECT id, shop_id AS shopId, status, group_deadline AS groupDeadline
+           FROM slot WHERE id = ? FOR UPDATE`,
+        [slotId],
+      );
+      const slot = slots[0] as
+        | { id: number; shopId: number; status: string; groupDeadline: string | null }
+        | undefined;
+      if (!slot || slot.status !== 'LOCKED' || !slot.groupDeadline || String(slot.groupDeadline) > now) {
+        return null;
+      }
+
+      const orders = (await runner.query(
+        `SELECT id, seats, paid_amount AS paidAmount, status
+           FROM booking_order
+          WHERE slot_id = ? AND status IN ('PENDING_GROUP','PENDING_PAY') FOR UPDATE`,
+        [slotId],
+      )) as Array<{ id: number; seats: number; paidAmount: number; status: string }>;
+      if (!orders.length) {
+        return null;
+      }
+
+      for (const order of orders) {
+        if (Number(order.paidAmount) > 0) {
+          await runner.query(
+            `UPDATE booking_order SET status = 'REFUNDING', refund_status = 'PENDING',
+                    cancelled_at = ?, cancel_reason = ?, cancel_by = 'SYSTEM' WHERE id = ?`,
+            [now, reason, order.id],
+          );
+          await runner.query(
+            `INSERT INTO refund_record (order_id, refund_no, amount, reason, status)
+             VALUES (?, ?, ?, ?, 'PENDING')`,
+            [order.id, `RF${Date.now()}${order.id}`, Number(order.paidAmount), reason],
+          );
+        } else {
+          await runner.query(
+            `UPDATE booking_order SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?,
+                    cancel_by = 'SYSTEM' WHERE id = ?`,
+            [now, reason, order.id],
+          );
+        }
+        await this.slotsService.releaseSeats(slotId, Number(order.seats), runner);
+      }
+
+      await runner.query(
+        `UPDATE slot SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?,
+                version = version + 1 WHERE id = ?`,
+        [now, reason, slotId],
+      );
+
+      return { shopId: Number(slot.shopId), affectedOrders: orders.length };
+    });
+
+    if (!result) {
+      return false;
+    }
+
+    await this.audit.write({
+      shopId: result.shopId,
+      action: 'GROUP_AUTO_DISSOLVE',
+      objectType: 'slot',
+      objectId: slotId,
+      reason,
+      after: { status: 'CANCELLED', affectedOrders: result.affectedOrders },
+    });
+    return true;
+  }
+
   // ---------------------------------------------------------------- 内部工具
 
   async loadOrder(orderId: number, user: AuthUser): Promise<OrderRow> {
@@ -669,15 +904,30 @@ export class OrdersService {
       throw new NotFoundException({ code: 40400, message: '订单不存在' });
     }
     const order = this.normalizeOrder(row);
-    this.assertOrderAccess(user, order);
+    await this.assertOrderAccess(user, order);
     return order;
   }
 
-  private assertOrderAccess(user: AuthUser, order: OrderRow): void {
+  private async assertOrderAccess(user: AuthUser, order: OrderRow): Promise<void> {
     const isPlayer = user.roles.length === 1 && user.roles.includes(Role.PLAYER);
     if (isPlayer) {
       if (String(order.userId) !== user.userId) {
         throw new ForbiddenException({ code: 40300, message: '只能查看自己的订单' });
+      }
+      return;
+    }
+    if (isRestrictedStaff(user)) {
+      const related = await this.db.queryOne<{ ok: number }>(
+        `SELECT 1 AS ok FROM task k JOIN staff st ON st.id = k.staff_id
+          WHERE k.slot_id = ? AND st.user_id = ?
+            AND k.status NOT IN ('DECLINED','REPLACED') LIMIT 1`,
+        [order.slotId, Number(user.userId)],
+      );
+      if (!related) {
+        throw new ForbiddenException({
+          code: 40300,
+          message: '只能查看本人任务相关场次的订单',
+        });
       }
       return;
     }
@@ -727,6 +977,7 @@ export class OrdersService {
   private mapOrder(row: Record<string, unknown>, user: AuthUser, forDetail = false) {
     const order = this.normalizeOrder(row);
     const showPhone = !user.roles.includes(Role.PLAYER) && canViewPhone(user);
+    const showAmounts = !isRestrictedStaff(user);
     return {
       id: String(order.orderId),
       orderNo: order.orderNo,
@@ -737,10 +988,11 @@ export class OrdersService {
       seats: order.seats,
       contactName: order.contactName,
       contactPhone: showPhone ? order.contactPhone : maskPhone(order.contactPhone),
-      totalAmount: order.totalAmount,
-      depositAmount: order.depositAmount,
-      paidAmount: order.paidAmount,
-      refundedAmount: order.refundedAmount,
+      totalAmount: showAmounts ? order.totalAmount : null,
+      depositAmount: showAmounts ? order.depositAmount : null,
+      paidAmount: showAmounts ? order.paidAmount : null,
+      refundedAmount: showAmounts ? order.refundedAmount : null,
+      amountVisible: showAmounts,
       status: order.status,
       refundStatus: order.refundStatus,
       channel: order.channel,

@@ -60,6 +60,11 @@ async function load(): Promise<void> {
       await router.replace({ name: 'm-slots', params: { themeId: detail.id } });
       return;
     }
+    if (!['PUBLISHED', 'LOCKED'].includes(slot.value.status)) {
+      ElMessage.warning('该场次已成局，暂不接受新订单');
+      await router.replace({ name: 'm-slots', params: { themeId: detail.id } });
+      return;
+    }
     form.seats = mode.value === 'PACKAGE' ? slot.value.maxPlayers : Math.min(2, remaining.value);
     if (mode.value === 'PACKAGE') {
       form.seats = slot.value.maxPlayers;

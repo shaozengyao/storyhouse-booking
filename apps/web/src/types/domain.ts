@@ -126,10 +126,11 @@ export interface Order {
   seats: number;
   contactName: string;
   contactPhone: string;
-  totalAmount: number;
-  depositAmount: number;
-  paidAmount: number;
-  refundedAmount: number;
+  totalAmount: number | null;
+  depositAmount: number | null;
+  paidAmount: number | null;
+  refundedAmount: number | null;
+  amountVisible?: boolean;
   status: string;
   refundStatus: string;
   channel: string;
