@@ -2,7 +2,7 @@
 
 > 版本：v1.0
 > 日期：2026-12-14
-> 状态：V1 技术搭建（骨架已落地，业务功能待迭代）
+> 状态：V1 MVP 已实现（骨架 + 门店端 / 玩家端业务闭环）
 > 上游文档：`prd-v1.md`、`prototype.html`
 > 配套代码：本仓库 `apps/server`、`apps/web`
 
@@ -15,7 +15,7 @@
 3. V1 为**模块化单体**，不引入微服务、消息队列、缓存中间件；部署形态为「Nginx + 静态前端 + 单实例 API + MySQL」。
 4. 接口仅 `GET` / `POST`，统一响应 `{ code, message, data, traceId }`，所有写接口支持 `Idempotency-Key`。
 5. 认证采用 JWT Bearer；权限按「全局登录守卫 + 角色守卫 + service 层门店数据范围校验」三层落实。
-6. 本轮只交付**架构与工程骨架**：健康检查、登录占位、数据库连接配置、前后端基础页面与规范；业务表结构与 DDL 由数据库管理员负责，代码侧不建表、不定义业务实体。
+6. V1 MVP 已按 DBA 的 `schema.sql` 落库并实现业务闭环：认证与权限、门店端（工作台 / 排期 / 订单与拼场 / 派单 / 检查 / 报表 / 配置）、玩家 H5（主题 / 选场 / 下单 / 订单核销）；支付与退款为模拟流程，AI 仅入口占位。数据访问采用参数化 SQL（见 9.2），不建 TypeORM 业务实体。
 
 ---
 
@@ -401,12 +401,15 @@ curl -X POST http://127.0.0.1:3000/api/auth/login \
 - 连接池上限默认 10，按实例规格调整；查询超时与慢查询阈值由 DBA 与运维设定。
 - `DB_ENABLED=false` 时不注册 TypeORM 模块，健康检查返回 `skipped`。
 
-### 9.2 模块与实体
+### 9.2 数据访问方式（V1 实现口径）
 
-- 实体放在所属 feature 模块的 `entities/`，通过 `TypeOrmModule.forFeature([...])` 注册。
-- 实体只做列映射与关系声明，不写业务方法；计算与状态迁移在 service。
-- 不跨模块注入 Repository；需要其他域数据时调用其 service 暴露的方法。
-- 禁止在 controller 直接使用 Repository。
+- 表结构以 DBA `schema.sql` 为准，代码不生成 DDL；`synchronize: false`。
+- V1 不维护 30+ 张表的实体映射，统一通过全局 `DatabaseService` 执行**参数化 SQL**：
+  - `query` / `queryOne` 用于读取，列别名直接使用 camelCase，避免逐层字段转换；
+  - `transaction(work)` 传入 `QueryRunner`，跨表写操作（扣名额 + 建订单、退款 + 释放名额）在同一事务内完成。
+- 业务规则（容量、冲突、状态机、金额）只写在 service；controller 不直接访问数据库。
+- 模块之间不共享 SQL 片段，跨域数据通过对方 service 的公开方法或只读查询获取。
+- 若后续实体关系复杂到需要 ORM 关系加载，可在单个 feature 模块内引入 `TypeOrmModule.forFeature`，不强制全量迁移。
 
 ### 9.3 字段与类型约定（待 DBA 确认）
 
@@ -429,7 +432,7 @@ curl -X POST http://127.0.0.1:3000/api/auth/login \
 - 订单创建、成局/流局、核销、派单、开场/复位等跨表操作必须使用 `dataSource.transaction`。
 - 名额扣减以 `slot.sold_seats` 条件更新为准（DBA 方案）：`UPDATE slot SET sold_seats = sold_seats + :seats, version = version + 1 WHERE id = :id AND sold_seats + :seats <= max_players AND status IN (...)`；受影响行数为 0 即名额不足或状态不允许，回滚事务并返回 `40900` / `42200`。数据库 `CHECK (sold_seats <= max_players)` 是最后一道闸，代码不依赖「先查后写」。
 - 幂等键冲突视为重复提交，返回首次结果或 `40900`，不重复扣减。
-- 列表查询避免 N+1：按需 `leftJoinAndSelect` 或批量查询后在内存组装；分页必须走数据库分页。
+- 列表查询避免 N+1：列表 SQL 使用聚合子查询或批量查询后在内存组装；分页必须走数据库分页。
 
 ### 9.5 定时任务与异步
 

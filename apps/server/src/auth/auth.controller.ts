@@ -19,7 +19,7 @@ export class AuthController {
 
   /** 当前用户与可见门店 */
   @Get('me')
-  me(@CurrentUser() user: AuthUser): AuthUser {
+  me(@CurrentUser() user: AuthUser) {
     return this.authService.getProfile(user);
   }
 }

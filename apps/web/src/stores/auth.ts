@@ -9,14 +9,18 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref<AuthUser | null>(null);
   const loading = ref(false);
   const isLoggedIn = computed(() => Boolean(token.value));
+  const isPlayer = computed(
+    () => Boolean(user.value) && user.value!.roles.length === 1 && user.value!.roles[0] === 'PLAYER',
+  );
 
-  async function login(payload: LoginPayload): Promise<void> {
+  async function login(payload: LoginPayload): Promise<AuthUser> {
     loading.value = true;
     try {
       const result = await authApi.login(payload);
       token.value = result.accessToken;
       user.value = result.user;
       setStoredToken(result.accessToken);
+      return result.user;
     } finally {
       loading.value = false;
     }
@@ -38,5 +42,5 @@ export const useAuthStore = defineStore('auth', () => {
     clearStoredToken();
   }
 
-  return { token, user, loading, isLoggedIn, login, fetchMe, logout };
+  return { token, user, loading, isLoggedIn, isPlayer, login, fetchMe, logout };
 });

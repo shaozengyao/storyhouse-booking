@@ -1,4 +1,6 @@
-import { IsString, Length, Matches } from 'class-validator';
+import { IsIn, IsOptional, IsString, Length, Matches } from 'class-validator';
+
+export type LoginAccountType = 'STAFF' | 'PLAYER';
 
 /**
  * 登录占位 DTO：V1 正式实现对接短信验证码 / 微信公众号授权后可替换。
@@ -12,4 +14,9 @@ export class LoginDto {
   @Length(4, 6, { message: '验证码为 4-6 位数字' })
   @Matches(/^\d+$/, { message: '验证码只能包含数字' })
   code!: string;
+
+  /** STAFF=门店员工，PLAYER=玩家；默认员工，兼容既有调用 */
+  @IsOptional()
+  @IsIn(['STAFF', 'PLAYER'], { message: '账号类型只能是 STAFF 或 PLAYER' })
+  accountType?: LoginAccountType;
 }

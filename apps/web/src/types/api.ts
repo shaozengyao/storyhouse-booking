@@ -40,6 +40,7 @@ export interface AuthUser {
 export interface LoginPayload {
   phone: string;
   code: string;
+  accountType?: 'STAFF' | 'PLAYER';
 }
 
 export interface LoginResult {

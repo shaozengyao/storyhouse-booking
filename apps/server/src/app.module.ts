@@ -4,6 +4,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module';
+import { CommonModule } from './common/common.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -13,6 +14,15 @@ import configuration from './config/configuration';
 import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
+import { AiModule } from './modules/ai/ai.module';
+import { ChecklistsModule } from './modules/checklists/checklists.module';
+import { OrdersModule } from './modules/orders/orders.module';
+import { PaymentsModule } from './modules/payments/payments.module';
+import { PublicModule } from './modules/public/public.module';
+import { ReportsModule } from './modules/reports/reports.module';
+import { ShopsModule } from './modules/shops/shops.module';
+import { SlotsModule } from './modules/slots/slots.module';
+import { TasksModule } from './modules/tasks/tasks.module';
 
 @Module({
   imports: [
@@ -24,8 +34,18 @@ import { HealthModule } from './health/health.module';
       envFilePath: ['.env'],
     }),
     DatabaseModule.register(),
+    CommonModule,
     HealthModule,
     AuthModule,
+    ShopsModule,
+    SlotsModule,
+    OrdersModule,
+    PaymentsModule,
+    TasksModule,
+    ChecklistsModule,
+    ReportsModule,
+    PublicModule,
+    AiModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

@@ -1,0 +1,389 @@
+/* eslint-disable no-console */
+import 'dotenv/config';
+import mysql from 'mysql2/promise';
+
+/**
+ * 最小种子数据（可重复执行）：
+ * - 门店/账号/主题/场地/人员/检查模板为基础配置，固定 ID 幂等写入；
+ * - 演示场次统一打 note='__seed__' 标记，重跑时先清理再生成，避免污染真实数据。
+ */
+
+const SEED_MARK = '__seed__';
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+function toLocal(date: Date): string {
+  const shifted = new Date(date.getTime() + 8 * 3600 * 1000);
+  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())} ${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())}`;
+}
+
+function at(offsetDays: number, hour: number, minute: number): string {
+  const base = new Date(Date.now() + 8 * 3600 * 1000);
+  base.setUTCDate(base.getUTCDate() + offsetDays);
+  base.setUTCHours(hour, minute, 0, 0);
+  return toLocal(new Date(base.getTime() - 8 * 3600 * 1000));
+}
+
+function addMinutes(local: string, minutes: number): string {
+  const date = new Date(`${local.replace(' ', 'T')}+08:00`);
+  return toLocal(new Date(date.getTime() + minutes * 60000));
+}
+
+function calcDeposit(total: number, seats: number, rate: number, minPerPerson: number): number {
+  return Math.min(total, Math.max(Math.ceil((total * rate) / 100) * 100, minPerPerson * seats));
+}
+
+async function main(): Promise<void> {
+  const connection = await mysql.createConnection({
+    host: process.env.DB_HOST ?? '127.0.0.1',
+    port: Number(process.env.DB_PORT ?? 3306),
+    user: process.env.DB_USERNAME ?? 'storyhouse',
+    password: process.env.DB_PASSWORD ?? 'storyhouse',
+    database: process.env.DB_DATABASE ?? 'storyhouse',
+    timezone: '+08:00',
+    multipleStatements: true,
+  });
+
+  console.log('→ 写入基础配置');
+  await connection.query(
+    `INSERT INTO shop (id, name, city, address, phone, business_open_time, business_close_time)
+     VALUES (1, '星栖剧场·静安店', '上海', '上海市静安区愚园路 88 号 3F', '021-55660088', '10:00:00', '23:30:00')
+     ON DUPLICATE KEY UPDATE name = VALUES(name), address = VALUES(address), phone = VALUES(phone)`,
+  );
+  await connection.query(
+    `INSERT IGNORE INTO shop_rule_config (shop_id) VALUES (1)`,
+  );
+
+  await connection.query(
+    `INSERT INTO user_account (id, phone, nickname, account_type) VALUES
+       (1, '13800000000', '演示店长', 'STAFF'),
+       (2, '13800000002', '前台小周', 'STAFF'),
+       (3, '13800000003', 'DM阿杰', 'STAFF'),
+       (4, '13800000004', 'NPC小雨', 'STAFF'),
+       (5, '13800000005', '玩家小满', 'PLAYER'),
+       (6, '13800000006', 'DM苏芮', 'STAFF')
+     ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), account_type = VALUES(account_type)`,
+  );
+  await connection.query(
+    `INSERT IGNORE INTO shop_member (shop_id, user_id, role_code) VALUES
+       (1, 1, 'SHOP_MANAGER'),
+       (1, 2, 'FRONT_DESK'),
+       (1, 3, 'DM'),
+       (1, 4, 'NPC'),
+       (1, 6, 'DM')`,
+  );
+
+  await connection.query(
+    `INSERT INTO theme
+       (id, shop_id, name, type, duration_min, buffer_min, min_players, max_players, age_min,
+        price_package, price_seat, deposit_type, deposit_value, min_deposit_per_person, description,
+        age_notice, filing_status, content_review_status, status)
+     VALUES
+       (1, 1, '雾港谜案', 'SCRIPT', 120, 30, 4, 8, 16, 128800, 16800, 'RATE', 0.3000, 5000,
+        '民国港口，一桩离奇失踪案。玩家分为港务、警署、报社三方，在 120 分钟内还原真相。',
+        '本主题含悬疑推理与轻微惊悚元素，建议 16 岁以上玩家体验；未成年人需监护人陪同。', 'FILED', 'PASSED', 'ACTIVE'),
+       (2, 1, '民国夜行', 'ESCAPE', 90, 20, 2, 6, 12, 68800, 12800, 'RATE', 0.3000, 5000,
+        '沉浸式剧情密室，穿过 1930 年的弄堂，在夜色中寻找出口。', '建议 12 岁以上玩家体验，胆小者慎入。', 'FILED', 'PASSED', 'ACTIVE'),
+       (3, 1, '星尘旅馆', 'NPC_HALL', 60, 15, 2, 10, 6, 98800, 9800, 'RATE', 0.3000, 5000,
+        'NPC 互动馆，住进一家只在午夜出现的旅馆，与演员共同完成一段奇幻旅程。', '适合亲子与朋友聚会，6 岁以上可在监护人陪同下体验。', 'NOT_FILED', 'PENDING', 'ACTIVE')
+     ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description), price_package = VALUES(price_package), price_seat = VALUES(price_seat)`,
+  );
+  await connection.query(
+    `INSERT IGNORE INTO theme_tag (theme_id, tag) VALUES
+       (1, '悬疑'), (1, '机制'), (2, '古风'), (2, '沉浸'), (3, '欢乐'), (3, '亲子')`,
+  );
+  await connection.query(
+    `INSERT IGNORE INTO theme_role_requirement (theme_id, role_type, role_count, difficulty) VALUES
+       (1, 'DM', 1, 'A'), (1, 'NPC', 2, 'B'),
+       (2, 'DM', 1, 'B'), (2, 'NPC', 1, 'C'),
+       (3, 'DM', 1, 'B'), (3, 'NPC', 2, 'B')`,
+  );
+
+  await connection.query(
+    `INSERT INTO checklist_template (id, shop_id, name, type, status) VALUES
+       (1, 1, '开场检查标准清单', 'OPEN', 'ACTIVE'),
+       (2, 1, '复位检查清单', 'RESET', 'ACTIVE')
+     ON DUPLICATE KEY UPDATE name = VALUES(name), type = VALUES(type)`,
+  );
+  await connection.query(
+    `INSERT IGNORE INTO checklist_template_item (template_id, item_key, label, group_name, required, sort_no) VALUES
+       (1, 'room_light', '场地清洁与灯光检查', '场地与安全', 1, 10),
+       (1, 'room_exit', '安全通道畅通', '场地与安全', 1, 20),
+       (1, 'room_monitor', '监控与录音设备正常', '场地与安全', 0, 30),
+       (1, 'prop_count', '道具清点齐全', '道具与服装', 1, 40),
+       (1, 'costume_ready', '服装与造型准备完成', '道具与服装', 1, 50),
+       (1, 'dm_ready', 'DM 到岗并确认流程', '人员准备', 1, 60),
+       (1, 'npc_ready', 'NPC 到岗并确认角色', '人员准备', 1, 70),
+       (1, 'player_list', '玩家名单与人数核对', '玩家接待', 1, 80),
+       (1, 'age_notice', '适龄提示与规则说明', '玩家接待', 1, 90),
+       (2, 'prop_back', '道具全部归位', '场地复位', 1, 10),
+       (2, 'room_restore', '场地布景复原', '场地复位', 1, 20),
+       (2, 'trash_clean', '垃圾清理', '场地复位', 0, 30),
+       (2, 'room_air', '房间通风与消杀', '场地复位', 1, 40)`,
+  );
+
+  await connection.query(
+    `INSERT INTO room (id, shop_id, name, capacity, buffer_min, status, checklist_template_id, note) VALUES
+       (1, 1, 'A厅·雾港', 8, 30, 'IDLE', 1, '主推剧本杀场地'),
+       (2, 1, 'B厅·民国', 6, 20, 'IDLE', 1, '剧情密室场地'),
+       (3, 1, 'C厅·星尘', 10, 15, 'IDLE', 1, 'NPC 互动馆场地')
+     ON DUPLICATE KEY UPDATE name = VALUES(name), capacity = VALUES(capacity), checklist_template_id = VALUES(checklist_template_id)`,
+  );
+  await connection.query(
+    `INSERT IGNORE INTO room_theme (room_id, theme_id) VALUES (1, 1), (2, 2), (3, 3)`,
+  );
+
+  await connection.query(
+    `INSERT INTO staff (id, user_id, home_shop_id, name, phone, employment_type, per_show_fee, status, note) VALUES
+       (1, 3, 1, '阿杰', '13800000003', 'FULL', 30000, 'ACTIVE', 'A 级 DM，擅长悬疑本'),
+       (2, 6, 1, '苏芮', '13800000006', 'PART', 25000, 'ACTIVE', 'B 级 DM / NPC'),
+       (3, 4, 1, '小雨', '13800000004', 'PART', 18000, 'ACTIVE', 'NPC 演员'),
+       (4, NULL, 1, '老周', NULL, 'PART', 15000, 'ACTIVE', '兼职 NPC'),
+       (5, NULL, 1, '王师傅', NULL, 'FULL', 0, 'ACTIVE', '场地与道具管理员')
+     ON DUPLICATE KEY UPDATE name = VALUES(name), per_show_fee = VALUES(per_show_fee)`,
+  );
+  await connection.query(
+    `INSERT IGNORE INTO staff_skill (staff_id, theme_id, role_type, difficulty) VALUES
+       (1, 1, 'DM', 'A'), (1, 2, 'DM', 'B'),
+       (2, 3, 'DM', 'B'), (2, 1, 'NPC', 'C'),
+       (3, 1, 'NPC', 'B'), (3, 3, 'NPC', 'B'),
+       (4, 1, 'NPC', 'C'), (4, 2, 'NPC', 'C'),
+       (5, NULL, 'CONTROL', 'C')`,
+  );
+  await connection.query(
+    `INSERT IGNORE INTO staff_shop (staff_id, shop_id) VALUES (1, 1), (2, 1), (3, 1), (4, 1), (5, 1)`,
+  );
+
+  console.log('→ 清理旧演示场次');
+  await connection.query(
+    `DELETE rr FROM refund_record rr JOIN booking_order o ON o.id = rr.order_id
+      JOIN slot s ON s.id = o.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE p FROM payment_record p JOIN booking_order o ON o.id = p.order_id
+      JOIN slot s ON s.id = o.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE op FROM order_participant op JOIN booking_order o ON o.id = op.order_id
+      JOIN slot s ON s.id = o.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE o FROM booking_order o JOIN slot s ON s.id = o.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE k FROM task k JOIN slot s ON s.id = k.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE ci FROM checklist_record_item ci JOIN checklist_record c ON c.id = ci.record_id
+      JOIN slot s ON s.id = c.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE c FROM checklist_record c JOIN slot s ON s.id = c.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE r FROM slot_role_requirement r JOIN slot s ON s.id = r.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(`DELETE FROM slot WHERE note = ?`, [SEED_MARK]);
+
+  console.log('→ 生成演示场次');
+  const plan = [
+    { offset: 0, room: 1, theme: 1, hour: 14, minute: 0 },
+    { offset: 0, room: 2, theme: 2, hour: 14, minute: 30 },
+    { offset: 0, room: 3, theme: 3, hour: 16, minute: 0 },
+    { offset: 0, room: 1, theme: 1, hour: 19, minute: 0, special: 'confirmed' },
+    { offset: 0, room: 2, theme: 2, hour: 19, minute: 30 },
+    { offset: 0, room: 3, theme: 3, hour: 20, minute: 0 },
+    { offset: 1, room: 1, theme: 1, hour: 14, minute: 0 },
+    { offset: 1, room: 2, theme: 2, hour: 14, minute: 30 },
+    { offset: 1, room: 3, theme: 3, hour: 16, minute: 0 },
+    { offset: 1, room: 1, theme: 1, hour: 19, minute: 0 },
+    { offset: 1, room: 2, theme: 2, hour: 19, minute: 30, special: 'waiting' },
+    { offset: 1, room: 3, theme: 3, hour: 20, minute: 0 },
+    { offset: 2, room: 1, theme: 1, hour: 19, minute: 0 },
+    { offset: 2, room: 2, theme: 2, hour: 19, minute: 30 },
+    { offset: 2, room: 3, theme: 3, hour: 20, minute: 0 },
+  ];
+
+  const themes = {
+    1: { duration: 120, buffer: 30, min: 4, max: 8, packagePrice: 128800, seatPrice: 16800, roles: [['DM', 1, 'A'], ['NPC', 2, 'B']] },
+    2: { duration: 90, buffer: 20, min: 2, max: 6, packagePrice: 68800, seatPrice: 12800, roles: [['DM', 1, 'B'], ['NPC', 1, 'C']] },
+    3: { duration: 60, buffer: 15, min: 2, max: 10, packagePrice: 98800, seatPrice: 9800, roles: [['DM', 1, 'B'], ['NPC', 2, 'B']] },
+  } as const;
+
+  const createdSlots: Array<{ id: number; theme: number; max: number; status: string; special?: string }> = [];
+
+  for (const item of plan) {
+    const theme = themes[item.theme as 1 | 2 | 3];
+    const startAt = at(item.offset, item.hour, item.minute);
+    const endAt = addMinutes(startAt, theme.duration);
+    const groupDeadline = addMinutes(startAt, -120);
+    const status = item.special === 'confirmed' ? 'CONFIRMED' : item.special === 'waiting' ? 'LOCKED' : 'PUBLISHED';
+
+    const [result] = await connection.query<mysql.ResultSetHeader>(
+      `INSERT INTO slot
+         (shop_id, theme_id, room_id, start_at, end_at, duration_min, buffer_min, sale_mode,
+          min_players, max_players, package_price, seat_price, deposit_type, deposit_value,
+          group_deadline, sold_seats, status, source, note, published_at)
+       VALUES (1, ?, ?, ?, ?, ?, ?, 'MIXED', ?, ?, ?, ?, 'RATE', 0.3000, ?, 0, ?, 'SELF', ?, ?)`,
+      [
+        item.theme,
+        item.room,
+        startAt,
+        endAt,
+        theme.duration,
+        theme.buffer,
+        theme.min,
+        theme.max,
+        theme.packagePrice,
+        theme.seatPrice,
+        groupDeadline,
+        status,
+        SEED_MARK,
+        startAt,
+      ],
+    );
+    const slotId = result.insertId;
+    createdSlots.push({ id: slotId, theme: item.theme, max: theme.max, status, special: item.special });
+
+    for (const [roleType, count, difficulty] of theme.roles) {
+      await connection.query(
+        `INSERT INTO slot_role_requirement (slot_id, role_type, role_count, difficulty) VALUES (?, ?, ?, ?)`,
+        [slotId, roleType, count, difficulty],
+      );
+    }
+  }
+
+  const confirmedSlot = createdSlots.find((slot) => slot.special === 'confirmed');
+  const waitingSlot = createdSlots.find((slot) => slot.special === 'waiting');
+  const seedOrderNo = (index: number) => `SH${toLocal(new Date()).slice(0, 10).replace(/-/g, '')}${String(index).padStart(4, '0')}`;
+
+  if (confirmedSlot) {
+    const total = 16800 * 4;
+    const deposit = calcDeposit(total, 4, 0.3, 5000);
+    const [order] = await connection.query<mysql.ResultSetHeader>(
+      `INSERT INTO booking_order
+         (order_no, shop_id, slot_id, user_id, mode, seats, contact_name, contact_phone,
+          total_amount, deposit_amount, paid_amount, status, channel, group_deadline,
+          paid_at, idempotency_key, remark)
+       VALUES (?, 1, ?, 5, 'GROUP', 4, '小满', '13900000001', ?, ?, ?, 'CONFIRMED', 'SELF', ?, ?, ?, ?)`,
+      [
+        seedOrderNo(9001),
+        confirmedSlot.id,
+        total,
+        deposit,
+        deposit,
+        addMinutes(at(0, 19, 0), -120),
+        at(0, 12, 0),
+        'seed-confirmed-order',
+        SEED_MARK,
+      ],
+    );
+    await connection.query(
+      `INSERT INTO order_participant (order_id, name, phone_masked, is_lead) VALUES (?, '小满', '139****0001', 1)`,
+      [order.insertId],
+    );
+    await connection.query(
+      `INSERT INTO payment_record (order_id, out_trade_no, pay_type, provider, amount, status, paid_at)
+       VALUES (?, ?, 'DEPOSIT', 'WECHAT', ?, 'SUCCESS', ?)`,
+      [order.insertId, `SEEDPAY${order.insertId}`, deposit, at(0, 12, 0)],
+    );
+    await connection.query('UPDATE slot SET sold_seats = 4 WHERE id = ?', [confirmedSlot.id]);
+
+    await connection.query(
+      `INSERT INTO task (shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount, status, assigned_by, assigned_at, confirm_at)
+       VALUES (1, ?, 1, 'DM', '港务长', 'A', 'PER_SHOW', 30000, 'CONFIRMED', 1, ?, ?)`,
+      [confirmedSlot.id, at(0, 10, 0), at(0, 10, 5)],
+    );
+    await connection.query(
+      `INSERT INTO task (shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount, status, assigned_by, assigned_at, confirm_at)
+       VALUES (1, ?, 3, 'NPC', '报馆记者', 'B', 'PER_SHOW', 18000, 'CONFIRMED', 1, ?, ?)`,
+      [confirmedSlot.id, at(0, 10, 1), at(0, 10, 8)],
+    );
+    await connection.query(
+      `INSERT INTO task (shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount, status, assigned_by, assigned_at)
+       VALUES (1, ?, 4, 'NPC', '码头苦力', 'C', 'PER_SHOW', 15000, 'PENDING', 1, ?)`,
+      [confirmedSlot.id, at(0, 10, 2)],
+    );
+
+    const [record] = await connection.query<mysql.ResultSetHeader>(
+      `INSERT INTO checklist_record (slot_id, room_id, type, template_id, status)
+       VALUES (?, 1, 'OPEN', 1, 'DRAFT')`,
+      [confirmedSlot.id],
+    );
+    const [items] = await connection.query<mysql.RowDataPacket[]>(
+      `SELECT item_key AS itemKey, label, group_name AS groupName, required FROM checklist_template_item WHERE template_id = 1 ORDER BY sort_no`,
+    );
+    for (const [index, item] of items.entries()) {
+      const checked = index < 4 ? 1 : 0;
+      await connection.query(
+        `INSERT INTO checklist_record_item (record_id, item_key, label, group_name, required, checked, checked_by, checked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          record.insertId,
+          item.itemKey,
+          item.label,
+          item.groupName,
+          item.required,
+          checked,
+          checked ? 1 : null,
+          checked ? at(0, 18, 30) : null,
+        ],
+      );
+    }
+  }
+
+  if (waitingSlot) {
+    const total = 12800;
+    const deposit = calcDeposit(total, 1, 0.3, 5000);
+    const [order] = await connection.query<mysql.ResultSetHeader>(
+      `INSERT INTO booking_order
+         (order_no, shop_id, slot_id, user_id, mode, seats, contact_name, contact_phone,
+          total_amount, deposit_amount, paid_amount, status, channel, group_deadline, paid_at,
+          idempotency_key, remark)
+       VALUES (?, 1, ?, 5, 'GROUP', 1, '小满', '13900000001', ?, ?, ?, 'PENDING_GROUP', 'SELF', ?, ?, ?, ?)`,
+      [
+        seedOrderNo(9002),
+        waitingSlot.id,
+        total,
+        deposit,
+        deposit,
+        addMinutes(at(1, 19, 30), -120),
+        at(0, 12, 10),
+        'seed-waiting-order',
+        SEED_MARK,
+      ],
+    );
+    await connection.query(
+      `INSERT INTO order_participant (order_id, name, phone_masked, is_lead) VALUES (?, '小满', '139****0001', 1)`,
+      [order.insertId],
+    );
+    await connection.query(
+      `INSERT INTO payment_record (order_id, out_trade_no, pay_type, provider, amount, status, paid_at)
+       VALUES (?, ?, 'DEPOSIT', 'WECHAT', ?, 'SUCCESS', ?)`,
+      [order.insertId, `SEEDPAY${order.insertId}`, deposit, at(0, 12, 10)],
+    );
+    await connection.query('UPDATE slot SET sold_seats = 1 WHERE id = ?', [waitingSlot.id]);
+  }
+
+  const [counts] = await connection.query<mysql.RowDataPacket[]>(
+    `SELECT (SELECT COUNT(*) FROM slot) AS slots, (SELECT COUNT(*) FROM booking_order) AS orders,
+            (SELECT COUNT(*) FROM task) AS tasks, (SELECT COUNT(*) FROM checklist_record) AS checklists`,
+  );
+  console.log('✓ 种子数据完成', counts[0]);
+  await connection.end();
+}
+
+main().catch((error) => {
+  console.error('✗ 种子数据失败', error);
+  process.exit(1);
+});

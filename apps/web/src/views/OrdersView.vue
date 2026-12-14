@@ -1,0 +1,520 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { Refresh } from '@element-plus/icons-vue';
+import { ordersApi, type OrderDetailResult } from '@/api/orders';
+import { slotsApi } from '@/api/slots';
+import { shopsApi } from '@/api/shops';
+import { useShopStore } from '@/stores/shop';
+import type { Order, Slot, Theme } from '@/types/domain';
+import {
+  CHANNEL_LABELS,
+  ORDER_STATUS,
+  statusOf,
+  dateTime,
+  money,
+  timeOf,
+  todayStr,
+} from '@/utils/format';
+
+const shopStore = useShopStore();
+
+const tabs = [
+  { key: 'ALL', label: '全部', status: '' },
+  { key: 'PENDING_PAY', label: '待支付', status: 'PENDING_PAY' },
+  { key: 'PENDING_GROUP', label: '待成局', status: 'PENDING_GROUP' },
+  { key: 'CONFIRMED', label: '已成局', status: 'CONFIRMED,CHECKED_IN' },
+  { key: 'REFUND', label: '退款', status: 'REFUNDING,REFUNDED,CANCELLED' },
+];
+
+const activeTab = ref('ALL');
+const filters = reactive({ date: todayStr(), channel: '', themeId: '' });
+const orders = ref<Order[]>([]);
+const themes = ref<Theme[]>([]);
+const loading = ref(false);
+const total = ref(0);
+const page = ref(1);
+const pageSize = ref(20);
+
+const drawerOpen = ref(false);
+const detail = ref<OrderDetailResult | null>(null);
+
+const rescheduleOpen = ref(false);
+const rescheduleTarget = ref('');
+const targetSlots = ref<Slot[]>([]);
+const rescheduleDate = ref(todayStr());
+
+const currentStatus = computed(
+  () => tabs.find((tab) => tab.key === activeTab.value)?.status ?? '',
+);
+
+async function load(): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) {
+    return;
+  }
+  loading.value = true;
+  try {
+    const result = await ordersApi.list({
+      shopId,
+      status: currentStatus.value || undefined,
+      date: filters.date || undefined,
+      channel: filters.channel || undefined,
+      themeId: filters.themeId || undefined,
+      page: page.value,
+      pageSize: pageSize.value,
+    });
+    orders.value = result.list;
+    total.value = result.total;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function openDetail(orderId: string): Promise<void> {
+  drawerOpen.value = true;
+  detail.value = await ordersApi.detail(orderId);
+}
+
+async function doCheckin(order: Order): Promise<void> {
+  try {
+    await ordersApi.checkin(order.id);
+    ElMessage.success('核销成功');
+    await load();
+  } catch {
+    try {
+      await ElMessageBox.confirm('当前不在核销时间窗，是否由前台手动核销？', '手动核销', {
+        confirmButtonText: '手动核销',
+        cancelButtonText: '取消',
+        type: 'warning',
+      });
+    } catch {
+      return;
+    }
+    await ordersApi.checkin(order.id, true);
+    ElMessage.success('已手动核销');
+    await load();
+  }
+}
+
+async function doCancel(order: Order): Promise<void> {
+  const { value } = await ElMessageBox.prompt('请输入取消原因', '取消订单', {
+    inputValue: '玩家电话取消',
+    confirmButtonText: '确认取消',
+    cancelButtonText: '返回',
+  });
+  const result = await ordersApi.cancel(order.id, value);
+  ElMessage.success(
+    result.order.status === 'REFUNDING' ? '已取消，进入退款流程' : '订单已取消',
+  );
+  await load();
+  if (drawerOpen.value) {
+    detail.value = result;
+  }
+}
+
+async function doRefund(order: Order): Promise<void> {
+  await ElMessageBox.confirm(
+    `确认退款 ${money(order.paidAmount - order.refundedAmount)}？V1 为模拟退款（线下原路退回）。`,
+    '确认退款',
+    { confirmButtonText: '确认退款', cancelButtonText: '返回', type: 'warning' },
+  );
+  const result = await ordersApi.refund(order.id, undefined, '门店退款');
+  ElMessage.success('退款已完成（模拟）');
+  await load();
+  if (drawerOpen.value) {
+    detail.value = result;
+  }
+}
+
+async function openReschedule(order: Order): Promise<void> {
+  rescheduleDate.value = order.slotStartAt.slice(0, 10);
+  rescheduleTarget.value = '';
+  rescheduleOpen.value = true;
+  await loadTargets(order);
+}
+
+async function loadTargets(order: Order): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  const result = await slotsApi.list(shopId, {
+    from: rescheduleDate.value,
+    to: rescheduleDate.value,
+  });
+  targetSlots.value = result.list.filter(
+    (slot) =>
+      slot.id !== order.slotId &&
+      ['PUBLISHED', 'LOCKED'].includes(slot.status) &&
+      slot.remainingSeats >= order.seats,
+  );
+}
+
+async function submitReschedule(): Promise<void> {
+  const order = detail.value?.order;
+  if (!order || !rescheduleTarget.value) {
+    ElMessage.warning('请选择目标场次');
+    return;
+  }
+  await ordersApi.reschedule(order.id, rescheduleTarget.value, '玩家改签');
+  ElMessage.success('改签成功，请提醒玩家支付新订单定金');
+  rescheduleOpen.value = false;
+  drawerOpen.value = false;
+  await load();
+}
+
+async function forceConfirm(order: Order): Promise<void> {
+  const { value } = await ElMessageBox.prompt('还差 1 人，确认放行？请填写原因', '手动放行', {
+    inputValue: '差 1 人，店长放行',
+    confirmButtonText: '放行成局',
+    cancelButtonText: '返回',
+  });
+  await slotsApi.forceConfirm(order.slotId, value);
+  ElMessage.success('已放行成局');
+  await load();
+  if (drawerOpen.value) {
+    detail.value = await ordersApi.detail(order.id);
+  }
+}
+
+async function dissolve(order: Order): Promise<void> {
+  await ElMessageBox.confirm('解散后将为已付款玩家发起退款，确认解散？', '解散拼场', {
+    confirmButtonText: '解散并退款',
+    cancelButtonText: '返回',
+    type: 'warning',
+  });
+  await slotsApi.dissolve(order.slotId, '拼场未成局，门店解散');
+  ElMessage.success('已解散，退款待处理');
+  await load();
+  if (drawerOpen.value) {
+    detail.value = await ordersApi.detail(order.id);
+  }
+}
+
+onMounted(async () => {
+  await shopStore.ensureLoaded();
+  const shopId = shopStore.activeShopId;
+  if (shopId) {
+    themes.value = await shopsApi.themes(shopId);
+  }
+  await load();
+});
+
+watch([activeTab, () => filters.date, () => filters.channel, () => filters.themeId], () => {
+  page.value = 1;
+  void load();
+});
+
+watch(page, load);
+</script>
+
+<template>
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <div class="page-title">订单与拼场</div>
+        <div class="page-sub">订单池、拼场放行 / 解散、现场核销与退款</div>
+      </div>
+      <div class="toolbar">
+        <el-date-picker v-model="filters.date" type="date" value-format="YYYY-MM-DD" style="width: 140px" />
+        <el-select v-model="filters.themeId" placeholder="全部主题" clearable style="width: 130px">
+          <el-option v-for="theme in themes" :key="theme.id" :label="theme.name" :value="theme.id" />
+        </el-select>
+        <el-select v-model="filters.channel" placeholder="全部渠道" clearable style="width: 120px">
+          <el-option
+            v-for="(label, key) in CHANNEL_LABELS"
+            :key="key"
+            :label="label"
+            :value="key"
+          />
+        </el-select>
+        <el-button :loading="loading" @click="load"><el-icon><Refresh /></el-icon></el-button>
+      </div>
+    </div>
+
+    <div class="card">
+      <el-tabs v-model="activeTab" class="tabs">
+        <el-tab-pane v-for="tab in tabs" :key="tab.key" :label="tab.label" :name="tab.key" />
+      </el-tabs>
+
+      <el-table :data="orders" v-loading="loading" size="small" empty-text="当前筛选下暂无订单">
+        <el-table-column label="订单 / 联系人" min-width="170">
+          <template #default="{ row }">
+            <div class="strong">{{ row.orderNo }}</div>
+            <div class="small muted">{{ row.contactName }} · {{ row.contactPhone }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="场次" min-width="190">
+          <template #default="{ row }">
+            <div>{{ row.themeName }} · {{ row.roomName }}</div>
+            <div class="small muted">{{ dateTime(row.slotStartAt) }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="模式 / 人数" width="106">
+          <template #default="{ row }">
+            <div>{{ row.mode === 'PACKAGE' ? '包场' : '拼场' }}</div>
+            <div class="small muted">{{ row.seats }} 人 · {{ CHANNEL_LABELS[row.channel] ?? row.channel }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="金额" width="132">
+          <template #default="{ row }">
+            <div>{{ money(row.totalAmount) }}</div>
+            <div class="small muted">已付 {{ money(row.paidAmount) }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="94">
+          <template #default="{ row }">
+            <el-tag size="small" :type="statusOf(ORDER_STATUS, row.status).type" effect="light">
+              {{ statusOf(ORDER_STATUS, row.status).label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="216" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" text type="primary" @click="openDetail(row.id)">详情</el-button>
+            <el-button
+              v-if="row.status === 'CONFIRMED'"
+              size="small"
+              text
+              type="success"
+              @click="doCheckin(row as Order)"
+            >
+              核销
+            </el-button>
+            <el-button
+              v-if="row.status === 'PENDING_GROUP'"
+              size="small"
+              text
+              type="warning"
+              @click="forceConfirm(row as Order)"
+            >
+              放行
+            </el-button>
+            <el-button
+              v-if="['PENDING_PAY', 'PENDING_GROUP', 'CONFIRMED'].includes(row.status)"
+              size="small"
+              text
+              @click="doCancel(row as Order)"
+            >
+              取消
+            </el-button>
+            <el-button
+              v-if="['REFUNDING', 'CANCELLED'].includes(row.status) && row.paidAmount > row.refundedAmount"
+              size="small"
+              text
+              type="danger"
+              @click="doRefund(row as Order)"
+            >
+              退款
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="pager">
+        <el-pagination
+          v-model:current-page="page"
+          :page-size="pageSize"
+          :total="total"
+          layout="total, prev, pager, next"
+          small
+        />
+      </div>
+    </div>
+
+    <el-drawer v-model="drawerOpen" size="560px" :with-header="false" destroy-on-close>
+      <div v-if="detail" class="detail">
+        <div class="detail-head">
+          <div>
+            <div class="detail-title">{{ detail.order.orderNo }}</div>
+            <div class="small muted">
+              {{ detail.order.themeName }} · {{ detail.order.roomName }} ·
+              {{ dateTime(detail.order.slotStartAt) }}
+            </div>
+          </div>
+          <el-tag :type="statusOf(ORDER_STATUS, detail.order.status).type" effect="dark">
+            {{ statusOf(ORDER_STATUS, detail.order.status).label }}
+          </el-tag>
+        </div>
+
+        <div class="grid">
+          <div><span class="muted">模式</span>{{ detail.order.mode === 'PACKAGE' ? '包场' : '拼场' }}</div>
+          <div><span class="muted">人数</span>{{ detail.order.seats }} 人</div>
+          <div><span class="muted">总额</span>{{ money(detail.order.totalAmount) }}</div>
+          <div><span class="muted">定金</span>{{ money(detail.order.depositAmount) }}</div>
+          <div><span class="muted">已付</span>{{ money(detail.order.paidAmount) }}</div>
+          <div><span class="muted">已退</span>{{ money(detail.order.refundedAmount) }}</div>
+          <div><span class="muted">渠道</span>{{ CHANNEL_LABELS[detail.order.channel] ?? detail.order.channel }}</div>
+          <div><span class="muted">拼场截止</span>{{ timeOf(detail.order.groupDeadline) }}</div>
+        </div>
+
+        <div class="actions">
+          <el-button
+            v-if="detail.order.status === 'CONFIRMED'"
+            type="success"
+            size="small"
+            @click="doCheckin(detail.order)"
+          >
+            核销
+          </el-button>
+          <el-button
+            v-if="['CONFIRMED', 'PENDING_GROUP'].includes(detail.order.status)"
+            size="small"
+            @click="openReschedule(detail.order)"
+          >
+            改签
+          </el-button>
+          <el-button
+            v-if="detail.order.status === 'PENDING_GROUP'"
+            size="small"
+            type="warning"
+            plain
+            @click="forceConfirm(detail.order)"
+          >
+            放行成局
+          </el-button>
+          <el-button
+            v-if="['PENDING_PAY', 'PENDING_GROUP', 'CONFIRMED'].includes(detail.order.status)"
+            size="small"
+            @click="doCancel(detail.order)"
+          >
+            取消
+          </el-button>
+          <el-button
+            v-if="detail.order.paidAmount > detail.order.refundedAmount"
+            size="small"
+            type="danger"
+            plain
+            @click="doRefund(detail.order)"
+          >
+            退款
+          </el-button>
+          <el-button
+            v-if="detail.order.status === 'PENDING_GROUP'"
+            size="small"
+            text
+            @click="dissolve(detail.order)"
+          >
+            解散拼场
+          </el-button>
+        </div>
+
+        <div class="section">参与人</div>
+        <div v-for="person in detail.participants" :key="person.id" class="row-item">
+          <span>{{ person.name }} <span class="small muted">{{ person.phoneMasked ?? '' }}</span></span>
+          <span class="small muted">{{ person.isLead ? '主联系人' : '同行' }}</span>
+        </div>
+
+        <div class="section">支付 / 退款</div>
+        <div v-if="!detail.payments.length && !detail.refunds.length" class="empty">暂无支付记录</div>
+        <div v-for="pay in detail.payments" :key="`pay-${pay.id}`" class="row-item">
+          <span>{{ pay.outTradeNo }}</span>
+          <span class="small">
+            {{ money(Number(pay.amount)) }} · {{ pay.status }}
+          </span>
+        </div>
+        <div v-for="refund in detail.refunds" :key="`refund-${refund.id}`" class="row-item">
+          <span class="muted">退款 {{ refund.refundNo }}</span>
+          <span class="small">{{ money(Number(refund.amount)) }} · {{ refund.status }}</span>
+        </div>
+      </div>
+    </el-drawer>
+
+    <el-dialog v-model="rescheduleOpen" title="订单改签" width="420px">
+      <div class="small muted mb">仅可改签 1 次，且需在开场前 4 小时操作；新订单需重新支付定金，原支付原路退回。</div>
+      <el-date-picker
+        v-model="rescheduleDate"
+        type="date"
+        value-format="YYYY-MM-DD"
+        style="width: 150px"
+        @change="detail && loadTargets(detail.order)"
+      />
+      <el-select v-model="rescheduleTarget" placeholder="选择目标场次" style="width: 100%" class="mt">
+        <el-option
+          v-for="slot in targetSlots"
+          :key="slot.id"
+          :label="`${slot.themeName} · ${timeOf(slot.startAt)} · 余 ${slot.remainingSeats}`"
+          :value="slot.id"
+        />
+      </el-select>
+      <template #footer>
+        <el-button @click="rescheduleOpen = false">取消</el-button>
+        <el-button type="primary" @click="submitReschedule">确认改签</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.tabs {
+  margin-bottom: 2px;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 4px 20px;
+}
+
+.detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detail-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--sh-panel-2);
+  font-size: 11.5px;
+}
+
+.grid span.muted {
+  display: block;
+  font-size: 10.5px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.section {
+  margin-top: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--sh-line-2);
+  color: var(--sh-muted);
+  font-size: 11px;
+}
+
+.row-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.mb {
+  margin-bottom: 8px;
+}
+
+.mt {
+  margin-top: 8px;
+}
+</style>

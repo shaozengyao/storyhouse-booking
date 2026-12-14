@@ -1,48 +1,54 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
-import { ArrowRight, Iphone, Lock } from '@element-plus/icons-vue';
+import { ElMessage } from 'element-plus';
 import { useAuthStore } from '@/stores/auth';
+import { useShopStore } from '@/stores/shop';
 
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const shopStore = useShopStore();
 
-const formRef = ref<FormInstance>();
-const form = reactive({
-  phone: '13800000000',
-  code: '',
-});
+const accountType = ref<'STAFF' | 'PLAYER'>('STAFF');
+const phone = ref('13800000000');
+const code = ref('123456');
+const loading = ref(false);
 
-const rules: FormRules<typeof form> = {
-  phone: [
-    { required: true, message: '请输入手机号', trigger: 'blur' },
-    { pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' },
-  ],
-  code: [
-    { required: true, message: '请输入验证码', trigger: 'blur' },
-    { pattern: /^\d{4,6}$/, message: '验证码为 4-6 位数字', trigger: 'blur' },
-  ],
-};
+const canSubmit = computed(() => /^1[3-9]\d{9}$/.test(phone.value) && code.value.length >= 4);
+
+function switchType(type: 'STAFF' | 'PLAYER'): void {
+  accountType.value = type;
+  phone.value = type === 'PLAYER' ? '13900000005' : '13800000000';
+  code.value = '123456';
+}
 
 async function submit(): Promise<void> {
-  if (!formRef.value) {
+  if (!canSubmit.value) {
+    ElMessage.warning('请输入正确的手机号与验证码');
     return;
   }
 
-  const valid = await formRef.value.validate().catch(() => false);
-  if (!valid) {
-    return;
-  }
-
+  loading.value = true;
   try {
-    await auth.login({ ...form });
-    ElMessage.success('登录成功');
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard';
-    await router.replace(redirect);
+    const user = await auth.login({
+      phone: phone.value,
+      code: code.value,
+      accountType: accountType.value,
+    });
+    await shopStore.ensureLoaded();
+    ElMessage.success(`欢迎，${user.name}`);
+
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '';
+    if (user.roles.length === 1 && user.roles[0] === 'PLAYER') {
+      await router.replace(redirect.startsWith('/m') ? redirect : { name: 'm-home' });
+      return;
+    }
+    await router.replace(redirect || { name: 'dashboard' });
   } catch {
     // 错误提示由 HTTP 拦截器统一处理
+  } finally {
+    loading.value = false;
   }
 }
 </script>
@@ -50,63 +56,67 @@ async function submit(): Promise<void> {
 <template>
   <div class="login-page">
     <div class="login-card">
-      <section class="intro">
-        <div class="brand">
-          <span class="logo">S</span>
-          <span>StoryHouse</span>
+      <div class="brand-line">
+        <span class="logo">S</span>
+        <div>
+          <div class="brand-name">StoryHouse</div>
+          <div class="brand-sub">沉浸式场馆档期预约与协作平台</div>
         </div>
-        <h1>让每一场戏<br />都排得明白</h1>
-        <p class="lead">沉浸式场馆的档期预约与协作平台。排期、拼场、派单、现场检查，一套流程跑完。</p>
-        <ul class="points">
-          <li><span class="dot" />场次级排程，房间与人员冲突一眼可见</li>
-          <li><span class="dot" />拼场进度与到期自动流局，减少人工催问</li>
-          <li><span class="dot" />开场 / 复位检查留痕，核销不重复</li>
-        </ul>
-        <div class="version">V1 技术骨架 · 门店端</div>
-      </section>
+      </div>
 
-      <section class="form-panel">
-        <header class="form-head">
-          <h2>登录门店工作台</h2>
-          <p>使用手机号与验证码登录</p>
-        </header>
-
-        <el-form
-          ref="formRef"
-          :model="form"
-          :rules="rules"
-          label-position="top"
-          size="large"
-          @submit.prevent="submit"
+      <div class="type-switch">
+        <button
+          class="type-item"
+          :class="{ on: accountType === 'STAFF' }"
+          @click="switchType('STAFF')"
         >
-          <el-form-item label="手机号" prop="phone">
-            <el-input v-model="form.phone" placeholder="请输入 11 位手机号" maxlength="11">
-              <template #prefix><el-icon><Iphone /></el-icon></template>
-            </el-input>
-          </el-form-item>
+          门店员工
+        </button>
+        <button
+          class="type-item"
+          :class="{ on: accountType === 'PLAYER' }"
+          @click="switchType('PLAYER')"
+        >
+          玩家
+        </button>
+      </div>
 
-          <el-form-item label="验证码" prop="code">
-            <el-input
-              v-model="form.code"
-              placeholder="请输入验证码"
-              maxlength="6"
-              @keyup.enter="submit"
-            >
-              <template #prefix><el-icon><Lock /></el-icon></template>
-            </el-input>
-          </el-form-item>
+      <el-form label-position="top" @submit.prevent="submit">
+        <el-form-item label="手机号">
+          <el-input v-model="phone" maxlength="11" placeholder="请输入手机号" />
+        </el-form-item>
+        <el-form-item label="验证码">
+          <div class="code-row">
+            <el-input v-model="code" maxlength="6" placeholder="请输入验证码" />
+            <span class="code-hint">占位验证码 123456</span>
+          </div>
+        </el-form-item>
+        <el-button type="primary" class="submit" :loading="loading" @click="submit">
+          登录
+        </el-button>
+      </el-form>
 
-          <el-button type="primary" class="submit" :loading="auth.loading" @click="submit">
-            登录
-            <el-icon class="submit-icon"><ArrowRight /></el-icon>
-          </el-button>
-        </el-form>
-
-        <div class="demo-hint">
-          <span class="tag">联调提示</span>
-          <span>演示验证码固定为 <b class="mono">123456</b>，账号为演示店长。</span>
+      <div class="accounts">
+        <div class="accounts-title">演示账号（点击填入）</div>
+        <div class="account-list">
+          <button class="account" @click="switchType('STAFF'); phone = '13800000000'">
+            店长 13800000000
+          </button>
+          <button class="account" @click="switchType('STAFF'); phone = '13800000002'">
+            前台 13800000002
+          </button>
+          <button class="account" @click="switchType('STAFF'); phone = '13800000003'">
+            DM 13800000003
+          </button>
+          <button class="account" @click="switchType('PLAYER'); phone = '13900000001'">
+            玩家 13900000001
+          </button>
         </div>
-      </section>
+      </div>
+
+      <p class="foot">
+        V1 登录为占位实现：固定验证码 + JWT，正式接入短信 / 微信授权后替换校验逻辑。
+      </p>
     </div>
   </div>
 </template>
@@ -114,122 +124,93 @@ async function submit(): Promise<void> {
 <style scoped>
 .login-page {
   display: grid;
-  place-items: center;
   min-height: 100vh;
+  place-items: center;
   padding: 24px;
   background:
-    radial-gradient(1200px 500px at 8% -10%, #dff0ec 0%, transparent 60%),
-    radial-gradient(900px 420px at 100% 0%, #eaf3ef 0%, transparent 55%),
+    radial-gradient(1000px 480px at 15% -10%, #d9efe9 0%, transparent 60%),
+    radial-gradient(800px 400px at 90% 110%, #e6f1ff 0%, transparent 55%),
     var(--sh-bg);
 }
 
 .login-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(360px, 420px);
   width: 100%;
-  max-width: 960px;
-  overflow: hidden;
+  max-width: 380px;
+  padding: 26px 26px 20px;
   background: #fff;
   border: 1px solid var(--sh-line);
   border-radius: 14px;
-  box-shadow: var(--sh-shadow);
+  box-shadow: 0 18px 50px -28px rgba(15, 118, 110, 0.45);
 }
 
-.intro {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 40px 38px;
-  background:
-    linear-gradient(160deg, rgba(15, 118, 110, 0.06), rgba(34, 166, 153, 0.02) 46%, transparent),
-    var(--sh-panel-2);
-  border-right: 1px solid var(--sh-line-2);
-}
-
-.brand {
+.brand-line {
   display: flex;
   align-items: center;
-  gap: 9px;
-  color: var(--sh-text);
-  font-weight: 700;
-  letter-spacing: 0.2px;
+  gap: 10px;
+  margin-bottom: 18px;
 }
 
 .logo {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
   background: linear-gradient(135deg, var(--sh-primary), #22a699);
   color: #fff;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 800;
 }
 
-.intro h1 {
-  margin-top: 6px;
-  font-size: 28px;
-  line-height: 1.35;
-  letter-spacing: -0.4px;
+.brand-name {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
 }
 
-.lead {
-  max-width: 40ch;
-  color: var(--sh-muted);
-  font-size: 13px;
-  line-height: 1.75;
-}
-
-.points {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 2px 0 0;
-  padding: 0;
-  list-style: none;
-  color: #374151;
-  font-size: 12.5px;
-}
-
-.points li {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--sh-primary);
-  flex-shrink: 0;
-}
-
-.version {
-  margin-top: auto;
+.brand-sub {
   color: var(--sh-muted);
   font-size: 11px;
 }
 
-.form-panel {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 20px;
-  padding: 38px 34px;
-  background: #fff;
+.type-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--sh-panel-2);
 }
 
-.form-head h2 {
-  font-size: 19px;
-  letter-spacing: -0.2px;
-}
-
-.form-head p {
-  margin-top: 4px;
+.type-item {
+  padding: 6px 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
   color: var(--sh-muted);
   font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.type-item.on {
+  background: #fff;
+  color: var(--sh-primary);
+  box-shadow: 0 1px 4px rgba(15, 118, 110, 0.16);
+}
+
+.code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.code-hint {
+  flex-shrink: 0;
+  color: var(--sh-muted);
+  font-size: 11px;
 }
 
 .submit {
@@ -237,60 +218,43 @@ async function submit(): Promise<void> {
   margin-top: 4px;
 }
 
-.submit-icon {
-  margin-left: 4px;
+.accounts {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--sh-line);
 }
 
-.demo-hint {
+.accounts-title {
+  margin-bottom: 8px;
+  color: var(--sh-muted);
+  font-size: 11px;
+}
+
+.account-list {
   display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 9px 10px;
-  border: 1px solid #d6ebe6;
-  border-radius: 7px;
-  background: var(--sh-soft-2);
-  color: #315e58;
-  font-size: 11.5px;
-  line-height: 1.6;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.tag {
-  flex-shrink: 0;
-  padding: 0 6px;
-  border: 1px solid #bfe3dc;
+.account {
+  padding: 3px 8px;
+  border: 1px solid var(--sh-line);
   border-radius: 99px;
-  background: var(--sh-soft);
+  background: #fff;
+  color: var(--sh-text-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.account:hover {
+  border-color: #9fd4ca;
   color: var(--sh-primary);
-  font-size: 10px;
-  line-height: 18px;
 }
 
-b.mono {
-  font-weight: 600;
-}
-
-@media (max-width: 860px) {
-  .login-card {
-    grid-template-columns: 1fr;
-  }
-
-  .intro {
-    padding: 26px 24px;
-    border-right: none;
-    border-bottom: 1px solid var(--sh-line-2);
-  }
-
-  .intro h1 {
-    font-size: 23px;
-  }
-
-  .points,
-  .lead {
-    display: none;
-  }
-
-  .form-panel {
-    padding: 26px 22px 30px;
-  }
+.foot {
+  margin-top: 14px;
+  color: var(--sh-muted);
+  font-size: 10.5px;
+  line-height: 1.6;
 }
 </style>

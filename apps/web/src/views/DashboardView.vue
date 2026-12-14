@@ -1,332 +1,334 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
 import { Refresh } from '@element-plus/icons-vue';
-import { healthApi } from '@/api/health';
-import type { HealthResult } from '@/types/api';
+import { aiApi, eventsApi, reportsApi } from '@/api/ops';
+import { useShopStore } from '@/stores/shop';
+import type { ReportOverview } from '@/types/domain';
+import { money, statusOf, SLOT_STATUS, timeOf, todayStr } from '@/utils/format';
 
-const health = ref<HealthResult | null>(null);
-const healthError = ref('');
-const healthLoading = ref(false);
+const router = useRouter();
+const shopStore = useShopStore();
+const overview = ref<ReportOverview | null>(null);
+const aiFlags = ref<{ tryonEnabled: boolean; tryonEntryText: string; tryonNotice: string } | null>(
+  null,
+);
+const loading = ref(false);
+const today = todayStr();
 
-const today = new Date().toLocaleDateString('zh-CN', {
-  month: 'long',
-  day: 'numeric',
-  weekday: 'long',
-});
+const kpis = computed(() => overview.value?.kpis);
+const pending = computed(() => overview.value?.pending ?? {});
 
-const kpis = [
-  { label: '今日场次', value: '—', foot: '待接入排期数据' },
-  { label: '待处理', value: '—', foot: '待成局 / 待派单 / 待复位' },
-  { label: '上座率', value: '—', foot: '实际到场 / 可售容量' },
-  { label: '拼场成功率', value: '—', foot: '成局拼场 / 发起拼场' },
-];
+const pendingItems = computed(() => [
+  { key: 'pendingGroup', label: '待成局', value: pending.value.pendingGroup ?? 0, to: 'orders' },
+  { key: 'pendingDispatch', label: '待派单', value: pending.value.pendingDispatch ?? 0, to: 'dispatch' },
+  { key: 'pendingConfirm', label: '待确认', value: pending.value.pendingConfirm ?? 0, to: 'dispatch' },
+  { key: 'pendingOpen', label: '待开场检查', value: pending.value.pendingOpen ?? 0, to: 'checklist' },
+  { key: 'pendingReset', label: '待复位', value: pending.value.pendingReset ?? 0, to: 'checklist' },
+  { key: 'refundFailed', label: '退款失败', value: pending.value.refundFailed ?? 0, to: 'orders' },
+]);
 
-const apiTagType = computed(() => {
-  if (!health.value) {
-    return healthError.value ? 'danger' : 'info';
+async function load(): Promise<void> {
+  const shopId = shopStore.activeShopId || shopStore.activeShop?.id;
+  if (!shopId) {
+    return;
   }
-  return health.value.status === 'ok' ? 'success' : 'warning';
-});
-
-const apiLabel = computed(() => {
-  if (healthError.value) {
-    return '不可达';
-  }
-  if (!health.value) {
-    return '检测中';
-  }
-  return health.value.status === 'ok' ? '运行中' : '降级运行';
-});
-
-const dbLabel = computed(() => {
-  const status = health.value?.db.status;
-  if (!status) {
-    return '—';
-  }
-  return { up: '已连接', skipped: '未启用', down: '连接异常' }[status];
-});
-
-const dbTagType = computed(() => {
-  const status = health.value?.db.status;
-  if (status === 'up') {
-    return 'success';
-  }
-  if (status === 'down') {
-    return 'danger';
-  }
-  return 'info';
-});
-
-async function loadHealth(): Promise<void> {
-  healthLoading.value = true;
-  healthError.value = '';
+  loading.value = true;
   try {
-    health.value = await healthApi.check();
-  } catch {
-    healthError.value = '请求健康检查失败';
-    health.value = null;
+    overview.value = (await reportsApi.overview(shopId, today)) as ReportOverview;
   } finally {
-    healthLoading.value = false;
+    loading.value = false;
   }
 }
 
-onMounted(loadHealth);
+async function loadAi(): Promise<void> {
+  try {
+    aiFlags.value = await aiApi.flags(shopStore.activeShopId);
+  } catch {
+    aiFlags.value = null;
+  }
+}
+
+function gotoTab(to: string): void {
+  void router.push({ name: to });
+}
+
+function openTryon(): void {
+  void eventsApi.track('ai_tryon_entry_click', {
+    shopId: shopStore.activeShopId,
+    source: 'dashboard',
+  });
+  ElMessage.info(aiFlags.value?.tryonNotice ?? 'AI 试装功能尚未开放，敬请期待');
+}
+
+onMounted(async () => {
+  await shopStore.ensureLoaded();
+  await Promise.all([load(), loadAi()]);
+});
 </script>
 
 <template>
   <div class="page">
     <div class="page-head">
       <div>
-        <h1 class="page-title">工作台</h1>
-        <p class="page-sub">{{ today }} · 今天要做什么、哪里有问题</p>
+        <div class="page-title">工作台</div>
+        <div class="page-sub">{{ today }} · 今日运营概览与待处理事项</div>
       </div>
-      <el-button :icon="Refresh" :loading="healthLoading" @click="loadHealth">刷新状态</el-button>
-    </div>
-
-    <div class="kpi-grid">
-      <div v-for="item in kpis" :key="item.label" class="kpi">
-        <div class="kpi-label">{{ item.label }}</div>
-        <div class="kpi-value">{{ item.value }}</div>
-        <div class="kpi-foot">{{ item.foot }}</div>
+      <div class="toolbar">
+        <el-button :loading="loading" @click="load">
+          <el-icon><Refresh /></el-icon>
+          刷新
+        </el-button>
+        <el-button type="primary" @click="gotoTab('schedule')">排期看板</el-button>
       </div>
     </div>
 
-    <div class="panel-grid">
-      <section class="card">
-        <header class="card-head">
-          <h2>服务状态</h2>
-          <el-tag :type="apiTagType" size="small">{{ apiLabel }}</el-tag>
-        </header>
+    <div class="metric-grid">
+      <div class="metric">
+        <div class="metric-label">今日场次</div>
+        <div class="metric-value">{{ kpis?.todaySlots ?? 0 }}</div>
+        <div class="metric-foot">已发布 {{ kpis?.publishedSlots ?? 0 }} 场</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">今日订单</div>
+        <div class="metric-value">{{ kpis?.todayOrders ?? 0 }}</div>
+        <div class="metric-foot">拼场成功率 {{ kpis?.groupSuccessRate ?? 0 }}%</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">上座率</div>
+        <div class="metric-value">{{ kpis?.occupancyRate ?? 0 }}%</div>
+        <div class="metric-foot">按已开场场次计算</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">今日营收</div>
+        <div class="metric-value">{{ money(kpis?.revenue ?? 0) }}</div>
+        <div class="metric-foot">客单价 {{ money(kpis?.avgTicket ?? 0) }}</div>
+      </div>
+    </div>
 
-        <dl class="status-list">
-          <div class="status-row">
-            <dt>接口服务</dt>
-            <dd class="mono">{{ health?.service ?? '—' }}</dd>
-          </div>
-          <div class="status-row">
-            <dt>版本 / 环境</dt>
-            <dd class="mono">
-              {{ health?.version ?? '—' }} / {{ health?.env ?? '—' }}
-            </dd>
-          </div>
-          <div class="status-row">
-            <dt>数据库</dt>
-            <dd>
-              <el-tag :type="dbTagType" size="small" effect="plain">{{ dbLabel }}</el-tag>
-              <span v-if="health?.db.status === 'up'" class="muted small">
-                {{ health.db.latencyMs }}ms
-              </span>
-            </dd>
-          </div>
-          <div class="status-row">
-            <dt>运行时长</dt>
-            <dd class="mono">{{ health ? `${health.uptimeSec}s` : '—' }}</dd>
-          </div>
-          <div class="status-row">
-            <dt>探测时间</dt>
-            <dd class="mono">{{ health ? new Date(health.time).toLocaleTimeString('zh-CN') : '—' }}</dd>
-          </div>
-        </dl>
+    <div class="card">
+      <div class="card-head">
+        <h2>待处理</h2>
+        <span class="small muted">点击进入对应页面</span>
+      </div>
+      <div class="pending-row">
+        <button
+          v-for="item in pendingItems"
+          :key="item.key"
+          class="pending"
+          :class="{ zero: item.value === 0 }"
+          @click="gotoTab(item.to)"
+        >
+          <span class="pending-value">{{ item.value }}</span>
+          <span class="pending-label">{{ item.label }}</span>
+        </button>
+      </div>
+    </div>
 
-        <p v-if="healthError" class="hint danger">
-          {{ healthError }}：请确认后端已启动（默认 http://127.0.0.1:3000）。
-        </p>
-        <p v-else-if="health?.db.status === 'skipped'" class="hint">
-          当前未连接 MySQL（DB_ENABLED=false），业务数据相关能力在接入数据库后可用。
-        </p>
-      </section>
+    <div class="columns">
+      <div class="card">
+        <div class="card-head">
+          <h2>今日场次</h2>
+          <span class="small muted">共 {{ overview?.timeline.length ?? 0 }} 场</span>
+        </div>
+        <div v-if="overview?.timeline.length" class="timeline">
+          <div v-for="slot in overview.timeline" :key="slot.id" class="timeline-row">
+            <div class="time">{{ timeOf(slot.startAt) }}</div>
+            <div class="info">
+              <div class="name">
+                {{ slot.themeName }}
+                <span class="room">{{ slot.roomName }}</span>
+              </div>
+              <div class="small muted">
+                {{ slot.soldSeats }}/{{ slot.maxPlayers }} 人 · 订单 {{ slot.orderCount }}
+                <span v-if="slot.pendingTasks"> · 待确认任务 {{ slot.pendingTasks }}</span>
+              </div>
+            </div>
+            <el-tag size="small" :type="statusOf(SLOT_STATUS, slot.status).type" effect="light">
+              {{ statusOf(SLOT_STATUS, slot.status).label }}
+            </el-tag>
+          </div>
+        </div>
+        <div v-else class="empty">今日暂无场次，去排期看板创建第一场</div>
+      </div>
 
-      <section class="card">
-        <header class="card-head">
-          <h2>骨架范围</h2>
-          <span class="muted small">V1 技术搭建</span>
-        </header>
-        <ul class="scope">
-          <li><b>已就绪</b>登录占位、路由守卫、统一响应与异常、traceId、健康检查</li>
-          <li><b>已就绪</b>门店端布局、设计令牌、Element Plus 主题、HTTP 封装</li>
-          <li><b>待实现</b>主题 / 场地 / 人员配置、排期与冲突校验</li>
-          <li><b>待实现</b>订单与拼场、派单、现场检查、数据看板</li>
-        </ul>
-        <p class="hint">
-          数据库表结构与 DDL 由数据库管理员维护，前端与接口层不自行建表。
-        </p>
-      </section>
+      <div class="side">
+        <div class="card ai-card">
+          <div class="card-head">
+            <h2>AI 入口</h2>
+            <span class="badge-soon">V1 占位</span>
+          </div>
+          <p class="ai-text">
+            AI 试装与智能剧本推荐将在 V1.5 试点。V1 仅保留入口与埋点，不调用模型。
+          </p>
+          <el-button class="ai-button" :disabled="!aiFlags?.tryonEnabled" @click="openTryon">
+            {{ aiFlags?.tryonEntryText ?? 'AI 试装（敬请期待）' }}
+          </el-button>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>快捷入口</h2>
+          </div>
+          <div class="quick">
+            <el-button plain @click="gotoTab('schedule')">新建场次</el-button>
+            <el-button plain @click="gotoTab('orders')">订单池</el-button>
+            <el-button plain @click="gotoTab('dispatch')">派单</el-button>
+            <el-button plain @click="gotoTab('checklist')">现场检查</el-button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>运营提示</h2>
+          </div>
+          <ul class="tips">
+            <li>拼场截止前 2 小时仍未成局，可手动放行（差 1 人）或解散退款。</li>
+            <li>开场需完成开场检查且 DM 已确认，否则无法开场。</li>
+            <li>取消与退款会写入审计日志，可在场次抽屉查看。</li>
+          </ul>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.page-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.page-title {
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: -0.2px;
-}
-
-.page-sub {
-  margin-top: 2px;
-  color: var(--sh-muted);
-  font-size: 12px;
-}
-
-.kpi-grid {
+.pending-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 12px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
 }
 
-.kpi {
-  padding: 11px 12px;
-  background: #fff;
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
   border: 1px solid var(--sh-line);
-  border-radius: var(--sh-radius);
+  border-radius: 8px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
 }
 
-.kpi-label {
-  color: var(--sh-muted);
-  font-size: 11px;
+.pending:hover {
+  border-color: #b4dcd4;
+  background: var(--sh-soft-2);
 }
 
-.kpi-value {
-  margin-top: 2px;
-  font-size: 24px;
+.pending.zero {
+  opacity: 0.55;
+}
+
+.pending-value {
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: -0.5px;
   line-height: 1.2;
 }
 
-.kpi-foot {
-  margin-top: 3px;
+.pending-label {
   color: var(--sh-muted);
   font-size: 11px;
 }
 
-.panel-grid {
+.columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 10px;
 }
 
-.card {
-  padding: 12px;
-  background: #fff;
-  border: 1px solid var(--sh-line);
-  border-radius: var(--sh-radius);
-}
-
-.card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--sh-line-2);
-}
-
-.card-head h2 {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.status-list {
-  margin: 4px 0 0;
-}
-
-.status-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--sh-line-2);
-}
-
-.status-row:last-child {
-  border-bottom: none;
-}
-
-.status-row dt {
-  color: var(--sh-muted);
-  font-size: 11.5px;
-}
-
-.status-row dd {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 12px;
-}
-
-.small {
-  font-size: 11px;
-}
-
-.scope {
+.side {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 12px;
-  line-height: 1.6;
+  gap: 10px;
 }
 
-.scope li {
-  position: relative;
-  padding-left: 12px;
+.timeline {
+  display: flex;
+  flex-direction: column;
 }
 
-.scope li::before {
-  position: absolute;
-  top: 8px;
-  left: 0;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--sh-primary);
-  content: '';
+.timeline-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--sh-line-2);
 }
 
-.scope b {
-  margin-right: 6px;
+.timeline-row:last-child {
+  border-bottom: 0;
+}
+
+.time {
+  width: 46px;
   color: var(--sh-primary);
+  font-size: 12px;
   font-weight: 600;
 }
 
-.hint {
-  margin-top: 10px;
-  padding: 8px 10px;
-  border: 1px solid #d6ebe6;
-  border-radius: 7px;
-  background: var(--sh-soft-2);
-  color: #315e58;
+.info {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room {
+  margin-left: 6px;
+  color: var(--sh-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.badge-soon {
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--sh-panel-2);
+  color: var(--sh-muted);
+  font-size: 10px;
+}
+
+.ai-text {
+  margin: 0 0 8px;
+  color: var(--sh-muted);
   font-size: 11.5px;
-  line-height: 1.6;
+  line-height: 1.7;
 }
 
-.hint.danger {
-  border-color: #fecaca;
-  background: var(--sh-red-bg);
-  color: #8b1e1e;
+.ai-button {
+  width: 100%;
 }
 
-@media (max-width: 1080px) {
-  .kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tips {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--sh-text-2);
+  font-size: 11.5px;
+  line-height: 1.9;
+}
+
+@media (max-width: 1160px) {
+  .columns {
+    grid-template-columns: 1fr;
   }
 
-  .panel-grid {
-    grid-template-columns: 1fr;
+  .pending-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 </style>

@@ -66,6 +66,6 @@ async function request<T>(config: AxiosRequestConfig): Promise<T> {
 export const http = {
   get: <T>(url: string, params?: Record<string, unknown>): Promise<T> =>
     request<T>({ method: 'GET', url, params }),
-  post: <T>(url: string, data?: unknown): Promise<T> =>
-    request<T>({ method: 'POST', url, data }),
+  post: <T>(url: string, data?: unknown, headers?: Record<string, string>): Promise<T> =>
+    request<T>({ method: 'POST', url, data, headers }),
 };

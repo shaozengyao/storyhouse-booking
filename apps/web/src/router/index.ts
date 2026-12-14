@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import StoreLayout from '@/layouts/StoreLayout.vue';
+import MobileLayout from '@/layouts/MobileLayout.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -8,6 +9,7 @@ declare module 'vue-router' {
     summary?: string;
     prd?: string;
     public?: boolean;
+    mobile?: boolean;
   }
 }
 
@@ -34,62 +36,80 @@ const router = createRouter({
         {
           path: 'schedule',
           name: 'schedule',
-          component: () => import('@/views/PlaceholderView.vue'),
-          meta: {
-            title: '排期看板',
-            summary: '房间 × 时间轴场次视图，支持建场、冲突提示与场次抽屉。',
-            prd: 'S-02',
-          },
+          component: () => import('@/views/ScheduleView.vue'),
+          meta: { title: '排期看板', summary: '房间 × 时间轴场次视图', prd: 'S-02' },
         },
         {
           path: 'orders',
           name: 'orders',
-          component: () => import('@/views/PlaceholderView.vue'),
-          meta: {
-            title: '订单与拼场',
-            summary: '订单池、拼场进度、核销、改签与退款操作。',
-            prd: 'S-04',
-          },
+          component: () => import('@/views/OrdersView.vue'),
+          meta: { title: '订单与拼场', summary: '订单池、拼场进度与核销', prd: 'S-04' },
         },
         {
           path: 'dispatch',
           name: 'dispatch',
-          component: () => import('@/views/PlaceholderView.vue'),
-          meta: {
-            title: 'NPC 派单',
-            summary: '待派任务、候选人与接单确认状态。',
-            prd: 'S-05',
-          },
+          component: () => import('@/views/DispatchView.vue'),
+          meta: { title: 'NPC 派单', summary: '待派任务、候选人与接单确认', prd: 'S-05' },
         },
         {
           path: 'checklist',
           name: 'checklist',
-          component: () => import('@/views/PlaceholderView.vue'),
-          meta: {
-            title: '现场检查',
-            summary: '开场 / 复位检查清单与留痕，必检项守卫开场。',
-            prd: 'S-06',
-          },
+          component: () => import('@/views/ChecklistView.vue'),
+          meta: { title: '现场检查', summary: '开场 / 复位检查与留痕', prd: 'S-06' },
         },
         {
           path: 'reports',
           name: 'reports',
-          component: () => import('@/views/PlaceholderView.vue'),
-          meta: {
-            title: '数据看板',
-            summary: '上座率、空场率、拼场成功率与主题排行。',
-            prd: 'S-07',
-          },
+          component: () => import('@/views/ReportsView.vue'),
+          meta: { title: '数据看板', summary: '上座率、空场率与拼场成功率', prd: 'S-07' },
         },
         {
           path: 'settings',
           name: 'settings',
-          component: () => import('@/views/PlaceholderView.vue'),
-          meta: {
-            title: '基础配置',
-            summary: '主题、场地、人员与规则配置。',
-            prd: 'S-08',
-          },
+          component: () => import('@/views/SettingsView.vue'),
+          meta: { title: '基础配置', summary: '主题、场地、人员与规则', prd: 'S-08' },
+        },
+      ],
+    },
+    {
+      path: '/m',
+      component: MobileLayout,
+      children: [
+        {
+          path: '',
+          name: 'm-home',
+          component: () => import('@/views/mobile/MobileHomeView.vue'),
+          meta: { title: '玩家端', mobile: true },
+        },
+        {
+          path: 'themes/:themeId',
+          name: 'm-theme',
+          component: () => import('@/views/mobile/ThemeDetailView.vue'),
+          meta: { title: '主题详情', mobile: true },
+        },
+        {
+          path: 'themes/:themeId/slots',
+          name: 'm-slots',
+          component: () => import('@/views/mobile/SlotSelectView.vue'),
+          meta: { title: '选择场次', mobile: true },
+        },
+        {
+          path: 'order/confirm',
+          name: 'm-confirm',
+          component: () => import('@/views/mobile/OrderConfirmView.vue'),
+          meta: { title: '确认订单', mobile: true },
+        },
+        {
+          path: 'orders',
+          name: 'm-orders',
+          component: () => import('@/views/mobile/MyOrdersView.vue'),
+          meta: { title: '我的订单', mobile: true },
+        },
+        {
+          path: 'orders/:orderId',
+          name: 'm-order',
+          component: () => import('@/views/mobile/PlayerOrderView.vue'),
+          meta: { title: '订单详情', mobile: true },
         },
       ],
     },
@@ -109,7 +129,7 @@ router.beforeEach(async (to) => {
 
   if (to.meta.public) {
     if (to.name === 'login' && auth.isLoggedIn) {
-      return { name: 'dashboard' };
+      return { name: auth.isPlayer ? 'm-home' : 'dashboard' };
     }
     return true;
   }
@@ -125,6 +145,10 @@ router.beforeEach(async (to) => {
       auth.logout();
       return { name: 'login', query: { redirect: to.fullPath } };
     }
+  }
+
+  if (auth.isPlayer && !to.meta.mobile) {
+    return { name: 'm-home' };
   }
 
   return true;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
@@ -14,11 +14,17 @@ import {
   UserFilled,
 } from '@element-plus/icons-vue';
 import { useAuthStore } from '@/stores/auth';
+import { useShopStore } from '@/stores/shop';
 import { ROLE_LABELS } from '@/types/api';
 
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const shopStore = useShopStore();
+
+onMounted(() => {
+  void shopStore.ensureLoaded();
+});
 
 const navItems = [
   { name: 'dashboard', label: '工作台', icon: DataBoard },
@@ -48,10 +54,14 @@ function handleLogout(): void {
       <router-link :to="{ name: 'dashboard' }" class="brand">
         <span class="logo">S</span>
         <span>StoryHouse</span>
-        <span class="badge">V1 骨架</span>
+        <span class="badge">V1 MVP</span>
       </router-link>
-      <span class="shop">示例门店 · 上海</span>
+      <span class="shop">
+        {{ shopStore.activeShop?.name ?? '门店加载中' }}
+        <template v-if="shopStore.activeShop"> · {{ shopStore.activeShop.city }}</template>
+      </span>
       <div class="spacer" />
+      <router-link :to="{ name: 'm-home' }" class="player-link">玩家端预览</router-link>
       <div class="user">
         <span class="avatar">{{ auth.user?.name?.slice(0, 1) ?? '访' }}</span>
         <span class="user-meta">
@@ -82,7 +92,7 @@ function handleLogout(): void {
         </nav>
         <div class="side-foot">
           <el-icon><RefreshLeft /></el-icon>
-          骨架阶段：业务页面待迭代
+          本地 MySQL 8 · 演示数据
         </div>
       </aside>
 
@@ -187,6 +197,16 @@ function handleLogout(): void {
 .user-role {
   font-size: 10px;
   color: var(--sh-muted);
+}
+
+.player-link {
+  padding: 3px 9px;
+  border: 1px solid #bfe3dc;
+  border-radius: 99px;
+  background: var(--sh-soft);
+  color: var(--sh-primary);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .logout {
