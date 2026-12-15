@@ -77,6 +77,7 @@
 | 10 | 可售矩阵章节误写 | 改为 §9.2 页面清单 / §9.3 关键页面规格 | 文档 diff |
 | 11 | 上座取整不一致 | PS-37 行内改为后端一位小数（37.5%），与 PS-02 一致 | `MultiShopView.vue` |
 | 12 | DM 重复打印 | dry-run 结果 `Set` 去重 | `import-onboarding.mjs` |
+| 13 | MySQL 8 保留字 `grouping` 作列别名导致总览三接口 500 | 计数别名改 `groupingCount`/`diff1Count`，`assign` 支持行别名；看板失败显示错误条并保留旧数据，不再静默全 0 | 全仓别名检索仅此一处；`pending-counts` / `overview/shops` / `reports/overview` 实测 200；e2e 55/55 |
 
 ## 6. v2.4 §7.0.1 收口（AC-C01～C04）
 

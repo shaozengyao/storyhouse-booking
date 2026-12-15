@@ -24,6 +24,7 @@ const aiFlags = ref<{
   entries: { tryon: boolean; shareCard: boolean; materials: boolean; compliance: boolean };
 } | null>(null);
 const loading = ref(false);
+const error = ref('');
 const checkinCount = ref(0);
 const today = todayStr();
 
@@ -60,6 +61,10 @@ async function load(): Promise<void> {
   loading.value = true;
   try {
     overview.value = (await reportsApi.overview(shopId, today)) as ReportOverview;
+    error.value = '';
+  } catch {
+    // 看板失败不静默全 0：保留上次数据并显示错误态
+    error.value = '今日看板加载失败，已保留上次数据，请重试';
   } finally {
     loading.value = false;
   }
@@ -163,25 +168,30 @@ onMounted(async () => {
       </div>
     </div>
 
+    <div v-if="error" class="error-banner" role="alert">
+      <span>{{ error }}</span>
+      <el-button size="small" text @click="load">重试</el-button>
+    </div>
+
     <div class="metric-grid">
       <div class="metric">
         <div class="metric-label">今日场次</div>
-        <div class="metric-value">{{ kpis?.todaySlots ?? 0 }}</div>
+        <div class="metric-value">{{ kpis ? kpis.todaySlots : '—' }}</div>
         <div class="metric-foot">已发布 {{ kpis?.publishedSlots ?? 0 }} 场</div>
       </div>
       <div class="metric">
         <div class="metric-label">今日订单</div>
-        <div class="metric-value">{{ kpis?.todayOrders ?? 0 }}</div>
+        <div class="metric-value">{{ kpis ? kpis.todayOrders : '—' }}</div>
         <div class="metric-foot">拼场成功率 {{ kpis?.groupSuccessRate ?? 0 }}%</div>
       </div>
       <div class="metric">
         <div class="metric-label">上座率</div>
-        <div class="metric-value">{{ kpis?.occupancyRate ?? 0 }}%</div>
+        <div class="metric-value">{{ kpis ? `${kpis.occupancyRate}%` : '—' }}</div>
         <div class="metric-foot">按已开场场次计算</div>
       </div>
       <div class="metric">
         <div class="metric-label">今日营收</div>
-        <div class="metric-value">{{ money(kpis?.revenue ?? 0) }}</div>
+        <div class="metric-value">{{ kpis ? money(kpis.revenue) : '—' }}</div>
         <div class="metric-foot">客单价 {{ money(kpis?.avgTicket ?? 0) }}</div>
       </div>
     </div>
@@ -308,6 +318,23 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+}
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid rgba(245, 108, 108, 0.36);
+  border-radius: 6px;
+  background: rgba(245, 108, 108, 0.1);
+  color: var(--danger, #f56c6c);
+  font-size: 12px;
+}
+
+.error-banner .el-button {
+  margin-left: auto;
 }
 
 .pending {

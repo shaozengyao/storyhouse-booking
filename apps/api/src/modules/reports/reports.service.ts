@@ -565,8 +565,8 @@ export class ReportsService {
     const [groupRows, dmRows, startRows, refundRows] = await Promise.all([
       this.db.query<Record<string, unknown>>(
         `SELECT shop_id AS shopId,
-                SUM(CASE WHEN diff >= 2 THEN 1 ELSE 0 END) AS grouping,
-                SUM(CASE WHEN diff = 1 THEN 1 ELSE 0 END) AS diff1
+                SUM(CASE WHEN diff >= 2 THEN 1 ELSE 0 END) AS groupingCount,
+                SUM(CASE WHEN diff = 1 THEN 1 ELSE 0 END) AS diff1Count
            FROM (SELECT shop_id, GREATEST(min_players - sold_seats, 0) AS diff
                    FROM slot
                   WHERE shop_id IN (${placeholders}) AND DATE(start_at) = ?
@@ -602,16 +602,21 @@ export class ReportsService {
       ),
     ]);
 
-    const assign = (rows: Array<Record<string, unknown>>, key: keyof PendingCounts) => {
+    // 别名不得使用 MySQL 8 保留字（如 GROUPING），这里用 groupingCount/diff1Count
+    const assign = (
+      rows: Array<Record<string, unknown>>,
+      key: keyof PendingCounts,
+      rowKey: string = key,
+    ) => {
       for (const row of rows) {
         const item = map.get(Number(row.shopId));
         if (item) {
-          item[key] = Number(row[key] ?? 0);
+          item[key] = Number(row[rowKey] ?? 0);
         }
       }
     };
-    assign(groupRows, 'grouping');
-    assign(groupRows, 'diff1');
+    assign(groupRows, 'grouping', 'groupingCount');
+    assign(groupRows, 'diff1', 'diff1Count');
     assign(dmRows, 'missingDm');
     assign(startRows, 'pendingStart');
     assign(refundRows, 'refundPending');

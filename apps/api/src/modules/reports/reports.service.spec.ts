@@ -54,8 +54,8 @@ describe('ReportsService', () => {
           return [{ shopId: 1, gapSlots: 1 }];
         }
         // pendingCountsByShop：5 个 chip 各一条查询
-        if (sql.includes('AS grouping')) {
-          return [{ shopId: 1, grouping: 1, diff1: 0 }];
+        if (sql.includes('AS groupingCount')) {
+          return [{ shopId: 1, groupingCount: 1, diff1Count: 0 }];
         }
         if (sql.includes('AS missingDm')) {
           return [{ shopId: 1, missingDm: 2 }];
@@ -110,7 +110,7 @@ describe('ReportsService', () => {
   it('pendingCounts 返回 5 个 chip + 单位/条件，且白名单无 pendingReset', async () => {
     const db = {
       query: jest.fn(async (sql: string) => {
-        if (sql.includes('AS grouping')) return [{ shopId: 1, grouping: 2, diff1: 1 }];
+        if (sql.includes('AS groupingCount')) return [{ shopId: 1, groupingCount: 2, diff1Count: 1 }];
         if (sql.includes('AS missingDm')) return [{ shopId: 1, missingDm: 1 }];
         if (sql.includes('AS pendingStart')) return [{ shopId: 1, pendingStart: 1 }];
         if (sql.includes('AS refundPending')) return [{ shopId: 1, refundPending: 0 }];
