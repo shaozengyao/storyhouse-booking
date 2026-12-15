@@ -46,6 +46,10 @@ function openOrders(): void {
   uni.switchTab({ url: '/pages/orders/index' });
 }
 
+function openToday(): void {
+  uni.navigateTo({ url: '/pages/today/index' });
+}
+
 onLoad(() => {
   void load();
 });
@@ -103,7 +107,7 @@ onPullDownRefresh(async () => {
         <view class="sh-section enter" style="animation-delay: 42ms">
           <view class="sh-section__head">
             <text class="sh-section__title">今晚还有位</text>
-            <text class="sh-section__more" @tap="openOrders">我的订单</text>
+            <text class="sh-section__more" @tap="openToday">今日可约 ›</text>
           </view>
           <scroll-view scroll-x class="tonight" :show-scrollbar="false">
             <view

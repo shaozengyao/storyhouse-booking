@@ -9,6 +9,8 @@ const slotId = ref('');
 const themeId = ref('1');
 const date = ref('');
 const shareNo = ref('');
+const qrScene = ref('');
+const qrCodeId = ref('');
 const theme = ref<Theme | null>(null);
 const slot = ref<PublicSlot | null>(null);
 const seats = ref(2);
@@ -54,6 +56,7 @@ async function submit(): Promise<void> {
       rulesAccepted: true,
       idempotencyKey: `mini-${slot.value.id}-${Date.now()}`,
       shareNo: shareNo.value || undefined,
+      qrCodeId: qrCodeId.value || undefined,
     });
     const prepay = await api.prepay(created.data.orderId);
     await api.mockPayCallback(prepay.data.outTradeNo);
@@ -73,6 +76,16 @@ onLoad(async (options) => {
   themeId.value = String(options?.themeId ?? '1');
   date.value = String(options?.date ?? '');
   shareNo.value = String(options?.shareNo ?? '');
+  qrScene.value = String(options?.qr ?? '');
+  if (qrScene.value) {
+    // 物料码归因：解析 scene 后随订单提交 qrCodeId，失败不阻断下单
+    try {
+      const qr = await api.resolveQr(qrScene.value);
+      qrCodeId.value = qr.data.qrCodeId;
+    } catch {
+      qrCodeId.value = '';
+    }
+  }
   try {
     if (slotId.value) {
       const slotRes = await api.getPublicSlot(slotId.value);

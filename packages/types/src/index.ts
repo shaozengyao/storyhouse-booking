@@ -207,12 +207,51 @@ export interface ShareCardResult {
   shareId: string;
   shareNo?: string;
   shareUrl?: string;
+  qrScene?: string;
+  qrCodeId?: string | null;
+}
+
+export type MaterialItemType = 'ROLE_CARD' | 'CLUE_CARD' | 'DM_MANUAL' | 'RISK_NOTE';
+export type MaterialItemStatus = 'DRAFT' | 'ADOPTED' | 'DISCARDED';
+
+export interface MaterialItem {
+  id: number;
+  assetId: number;
+  itemType: MaterialItemType;
+  actNo: number | null;
+  seqNo: number;
+  title: string | null;
+  content: string;
+  contentRevised: string | null;
+  status: MaterialItemStatus;
+  printReady: number;
 }
 
 export interface MaterialDraft {
   roleCards: Array<{ role: string; background: string; goal: string; secret: string }>;
   clueCards: Array<{ act: string; clue: string; timing: string }>;
-  dmManual: { opening: string; flow: string[]; control: string[] };
+  dmManual: { opening: string; flow: string[]; control: string[]; qa: string[]; closing: string };
+  riskNotes: string[];
+}
+
+export interface MaterialDraftResult extends MaterialDraft {
+  assetNo: string;
+  versionNo: number;
+  requestId: string;
+  themeId: string;
+  themeName: string;
+  model: string;
+  promptVersion: string;
+  status: 'DRAFT' | 'ADOPTED' | 'DISCARDED';
+  createdAt?: string;
+  items: MaterialItem[];
+}
+
+export interface MaterialReviewResult {
+  assetNo: string;
+  status: 'ADOPTED' | 'DISCARDED';
+  items: MaterialItem[];
+  adoptedAt: string | null;
 }
 
 export interface ComplianceRisk {
@@ -222,8 +261,79 @@ export interface ComplianceRisk {
   suggestion: string;
 }
 
+export interface ComplianceCheck {
+  key: 'SENSITIVE' | 'AGE' | 'COPYRIGHT';
+  label: string;
+  status: 'PASS' | 'WARN' | 'REJECT';
+  detail: string;
+}
+
 export interface ComplianceResult {
   overall: 'PASS' | 'REVIEW' | 'REJECT';
   risks: ComplianceRisk[];
   needsHumanReview: boolean;
+  checks: ComplianceCheck[];
+  assetNo?: string;
+  requestId?: string;
+  checkedAt?: string;
+  themeName?: string;
+}
+
+export interface ComplianceRecord {
+  assetNo: string;
+  requestId: string | null;
+  themeId: string | null;
+  themeName: string | null;
+  overall: 'PASS' | 'REVIEW' | 'REJECT';
+  riskCount: number;
+  riskTypes: string[];
+  checkedAt: string;
+  operator: string | null;
+}
+
+export interface ShareVisitResult {
+  shareNo: string;
+  shareLinkId: number;
+  slotId: string;
+  themeId: string;
+  shopId: string;
+  openCount: number;
+  visitorCount: number;
+  orderCount: number;
+}
+
+export interface QrResolveResult {
+  qrCodeId: string;
+  scene: string;
+  shopId: string;
+  themeId: string | null;
+  material: string;
+  channel: string;
+  campaignCode: string | null;
+}
+
+export interface DailyOffer {
+  offerId: string | null;
+  slotId: string;
+  themeId: string;
+  themeName: string;
+  themeType: string;
+  roomName: string;
+  startAt: string;
+  endAt: string;
+  saleMode: string;
+  minPlayers: number;
+  maxPlayers: number;
+  soldSeats: number;
+  remainingSeats: number;
+  groupDeadline: string;
+  originalPriceFen: number;
+  promoPriceFen: number;
+  offerStatus: 'DRAFT' | 'PUBLISHED' | 'OFFLINE' | 'EXPIRED' | null;
+  slotStatus: SlotStatus;
+  displayStatus: 'GROUPABLE' | 'PACKAGE' | 'FULL' | 'CLOSED' | 'GROUPED';
+  exposureCount: number;
+  clickCount: number;
+  orderCount: number;
+  slot?: PublicSlot;
 }

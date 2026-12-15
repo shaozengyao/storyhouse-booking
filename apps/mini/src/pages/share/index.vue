@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import type { OrderDetail, ShareCardResult } from '@storyhouse/types';
 import { api } from '@/utils/api';
+import { buildPosterSvg, downloadPoster } from '@/utils/poster';
 import { buildMockQr } from '@/utils/qr-mock';
 import { dateLabel, timeOf } from '@/utils/format';
 
@@ -24,6 +25,20 @@ const shareUrl = computed(
 );
 const qrMatrix = computed(() => buildMockQr(`${shareUrl.value}`));
 const imageUrl = computed(() => share.value?.imageUrl ?? '');
+let visitTracked = false;
+
+/** 分享打开归因：写 share_visit，并累加分享卡打开/访问计数 */
+async function trackVisit(no: string): Promise<void> {
+  if (!no || visitTracked) {
+    return;
+  }
+  visitTracked = true;
+  try {
+    await api.trackShareVisit({ shareNo: no, entryScene: 'poster' });
+  } catch {
+    visitTracked = false;
+  }
+}
 
 function goBack(): void {
   uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/orders/index' }) });
@@ -63,6 +78,7 @@ async function load(): Promise<void> {
       new Promise((resolve) => setTimeout(resolve, 800)),
     ]);
     share.value = res.data.result;
+    void trackVisit(shareNo.value);
   } catch {
     // AI-03 失败不阻断分享：回落模板文案，图片区用渐变占位
     error.value = 'AI 文案生成失败，已使用模板文案';
@@ -74,11 +90,21 @@ async function load(): Promise<void> {
 
 function savePoster(): void {
   saving.value = true;
-  // 演示环境不生成真实海报文件，避免调用相册/隐私能力
-  setTimeout(() => {
+  try {
+    const svg = buildPosterSvg({
+      title: title.value,
+      copy: copy.value,
+      shareNo: shareNo.value,
+      footer: '扫码一起开场',
+    });
+    const downloaded = downloadPoster(svg, `storyhouse-${shareNo.value}.svg`);
+    uni.showToast({
+      title: downloaded ? '海报已下载（演示文件）' : '请长按海报保存到相册',
+      icon: 'none',
+    });
+  } finally {
     saving.value = false;
-    uni.showToast({ title: '演示环境：海报已生成（未保存）', icon: 'none' });
-  }, 600);
+  }
 }
 
 function copyText(): void {
@@ -92,6 +118,9 @@ function copyText(): void {
 onLoad((options) => {
   slotId.value = String(options?.slotId ?? '');
   orderId.value = String(options?.orderId ?? '');
+  if (options?.shareNo) {
+    void trackVisit(String(options.shareNo));
+  }
   void load();
 });
 </script>
@@ -141,7 +170,7 @@ onLoad((options) => {
         </view>
         <view class="sh-btn sh-btn--ghost" @tap="copyText">复制邀请文案</view>
       </view>
-      <view class="foot-note">分享卡为演示数据，未接入微信转发 / 相册保存</view>
+      <view class="foot-note">H5 演示可直接下载海报文件；小程序端请长按图片保存，未接入微信转发</view>
     </template>
   </view>
 </template>

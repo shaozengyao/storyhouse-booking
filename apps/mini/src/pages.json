@@ -5,6 +5,10 @@
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "戏舍" }
     },
     {
+      "path": "pages/today/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "今日可约" }
+    },
+    {
       "path": "pages/theme/index",
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "主题详情" }
     },

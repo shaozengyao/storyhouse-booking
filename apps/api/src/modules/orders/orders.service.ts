@@ -316,7 +316,7 @@ export class OrdersService {
     );
     const payExpireAt = addMinutes(nowLocal(), rules.payTimeoutMinutes);
 
-    // V2 归因：小程序身份 + 分享链接（PL-13）；门店代下单保持 V1 语义
+    // V2 归因：小程序身份 + 分享链接（PL-13）+ 物料二维码（PRD 2.6）；门店代下单保持 V1 语义
     const wxUserId = user.wxUserId ? Number(user.wxUserId) : null;
     const shareLink = dto.shareNo
       ? await this.db.queryOne<{ id: number }>(
@@ -324,11 +324,21 @@ export class OrdersService {
           [dto.shareNo],
         )
       : null;
+    const qrCode = dto.qrCodeId
+      ? await this.db.queryOne<{ id: number; shopId: number; campaignCode: string | null }>(
+          `SELECT id, shop_id AS shopId, campaign_code AS campaignCode
+             FROM qr_code WHERE id = ? AND status = 'ACTIVE'`,
+          [Number(dto.qrCodeId)],
+        )
+      : null;
+    if (dto.qrCodeId && !qrCode) {
+      throw new UnprocessableEntityException({ code: 42200, message: '二维码无效或已停用' });
+    }
     const channel = wxUserId
       ? 'MINI'
       : (dto.channel ??
         (user.roles.includes(Role.PLAYER) && user.roles.length === 1 ? 'SELF' : 'OFFLINE'));
-    const sourceChannel = shareLink ? 'SHARE' : 'NATURAL';
+    const sourceChannel = qrCode ? 'QR_MATERIAL' : shareLink ? 'SHARE' : 'NATURAL';
 
     const orderId = await this.db.transaction(async (runner) => {
       const reserved = await runner.query(
@@ -361,9 +371,9 @@ export class OrdersService {
       const result = await runner.query(
         `INSERT INTO booking_order
            (order_no, shop_id, slot_id, user_id, wx_user_id, mode, seats, contact_name, contact_phone,
-            total_amount, deposit_amount, status, channel, source_channel, share_link_id,
-            group_deadline, pay_expire_at, idempotency_key, remark)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_PAY', ?, ?, ?, ?, ?, ?, ?)`,
+            total_amount, deposit_amount, status, channel, source_channel, share_link_id, qr_code_id,
+            campaign_code, group_deadline, pay_expire_at, idempotency_key, remark)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_PAY', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           tempNo.slice(0, 24),
           slot.shopId,
@@ -379,6 +389,8 @@ export class OrdersService {
           channel,
           sourceChannel,
           shareLink ? Number(shareLink.id) : null,
+          qrCode ? Number(qrCode.id) : null,
+          qrCode?.campaignCode ?? null,
           slot.groupDeadline,
           payExpireAt,
           key,
@@ -413,6 +425,17 @@ export class OrdersService {
       objectId: orderId,
       after: { mode: dto.mode, seats, totalAmount, depositAmount, rulesAccepted: dto.rulesAccepted === true },
     });
+
+    // 分享计数异步口径的同步兜底：下单即累加，失败不阻断
+    if (shareLink) {
+      try {
+        await this.db.execute('UPDATE share_link SET order_count = order_count + 1 WHERE id = ?', [
+          shareLink.id,
+        ]);
+      } catch {
+        // 计数失败由对账任务修正
+      }
+    }
 
     return this.summary(await this.loadOrder(orderId, user));
   }

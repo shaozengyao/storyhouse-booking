@@ -1,8 +1,28 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
+import { IsOptional, IsString, Matches } from 'class-validator';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { PublicService, type TrackEventDto } from './public.service';
+
+class ShareVisitBody {
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{4,24}$/, { message: 'shareNo 不合法' })
+  shareNo!: string;
+
+  @IsOptional()
+  @IsString()
+  entryScene?: string;
+
+  @IsOptional()
+  @IsString()
+  visitorKey?: string;
+}
+
+class QrResolveBody {
+  @IsString()
+  scene!: string;
+}
 
 @Controller('public')
 export class PublicController {
@@ -53,5 +73,21 @@ export class PublicController {
   @Post('events')
   track(@Body() dto: TrackEventDto, @CurrentUser() user?: AuthUser) {
     return this.publicService.track(user, dto);
+  }
+
+  /** 分享打开归因：记录 share_visit，供分享率与带来下单统计 */
+  @Public()
+  @Post('share-visits')
+  @HttpCode(HttpStatus.CREATED)
+  shareVisit(@Body() dto: ShareVisitBody, @CurrentUser() user?: AuthUser) {
+    return this.publicService.recordShareVisit(dto, user);
+  }
+
+  /** 物料二维码解析（来源细分） */
+  @Public()
+  @Post('qr-codes/resolve')
+  @HttpCode(HttpStatus.OK)
+  qrResolve(@Body() dto: QrResolveBody, @CurrentUser() user?: AuthUser) {
+    return this.publicService.resolveQr(dto, user);
   }
 }

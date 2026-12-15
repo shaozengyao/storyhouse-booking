@@ -19,6 +19,7 @@ import { AiModule } from './modules/ai/ai.module';
 import { ChecklistsModule } from './modules/checklists/checklists.module';
 import { MiniModule } from './modules/mini/mini.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { OffersModule } from './modules/offers/offers.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PublicModule } from './modules/public/public.module';
@@ -52,6 +53,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     MiniModule,
     AiModule,
     NotificationsModule,
+    OffersModule,
     SchedulerModule,
   ],
   providers: [

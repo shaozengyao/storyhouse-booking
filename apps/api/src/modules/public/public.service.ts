@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { addDays, nowLocal, toIso, todayLocal } from '../../common/utils/datetime';
@@ -12,6 +13,16 @@ export interface TrackEventDto {
   orderId?: string;
   source?: string;
   props?: Record<string, unknown>;
+}
+
+export interface ShareVisitDto {
+  shareNo: string;
+  entryScene?: string;
+  visitorKey?: string;
+}
+
+export interface QrResolveDto {
+  scene: string;
 }
 
 @Injectable()
@@ -221,6 +232,127 @@ export class PublicService {
 
   async getOrder(user: AuthUser, orderId: string) {
     return this.ordersService.detail(user, orderId);
+  }
+
+  /** 分享访问归因：写入 share_visit 并累加 share_link 计数（PL-13，异步口径在此同步兜底） */
+  async recordShareVisit(dto: ShareVisitDto, user?: AuthUser) {
+    const shareNo = String(dto.shareNo ?? '').trim();
+    if (!shareNo) {
+      throw new NotFoundException({ code: 40400, message: '分享链接不存在' });
+    }
+    const link = await this.db.queryOne<{
+      id: number;
+      slotId: number;
+      themeId: number;
+      shopId: number;
+      openCount: number;
+      visitorCount: number;
+      orderCount: number;
+    }>(
+      `SELECT id, slot_id AS slotId, theme_id AS themeId, shop_id AS shopId,
+              open_count AS openCount, visitor_count AS visitorCount, order_count AS orderCount
+         FROM share_link WHERE share_no = ? AND status = 'ACTIVE'`,
+      [shareNo],
+    );
+    if (!link) {
+      throw new NotFoundException({ code: 40400, message: '分享链接已失效或被关闭' });
+    }
+
+    const rawKey =
+      dto.visitorKey?.trim() ||
+      (user?.wxUserId ? `wx:${user.wxUserId}` : `anon:${Date.now()}:${Math.random().toString(36).slice(2)}`);
+    const visitorKey = createHash('sha256').update(rawKey).digest('hex');
+    const existed = await this.db.queryOne<{ id: number }>(
+      'SELECT id FROM share_visit WHERE share_link_id = ? AND visitor_key = ? LIMIT 1',
+      [link.id, visitorKey],
+    );
+
+    await this.db.execute(
+      `INSERT INTO share_visit (share_link_id, visitor_key, wx_user_id, is_new_visitor, entry_scene)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        link.id,
+        visitorKey,
+        user?.wxUserId ? Number(user.wxUserId) : null,
+        existed ? 0 : 1,
+        (dto.entryScene ?? '').slice(0, 64) || null,
+      ],
+    );
+    const isNew = existed ? 0 : 1;
+    await this.db.execute(
+      'UPDATE share_link SET open_count = open_count + 1, visitor_count = visitor_count + ? WHERE id = ?',
+      [isNew, link.id],
+    );
+    this.logger.log(
+      JSON.stringify({
+        event: 'share_open',
+        shareNo,
+        shopId: link.shopId,
+        slotId: link.slotId,
+        isNewVisitor: Boolean(isNew),
+        entryScene: dto.entryScene ?? null,
+      }),
+    );
+
+    return {
+      shareNo,
+      shareLinkId: Number(link.id),
+      slotId: String(link.slotId),
+      themeId: String(link.themeId),
+      shopId: String(link.shopId),
+      openCount: Number(link.openCount) + 1,
+      visitorCount: Number(link.visitorCount) + isNew,
+      orderCount: Number(link.orderCount),
+    };
+  }
+
+  /** 物料码解析：小程序扫码进入时定位门店/主题并记录来路（PRD 2.6） */
+  async resolveQr(dto: QrResolveDto, user?: AuthUser) {
+    const scene = String(dto.scene ?? '').trim().slice(0, 32);
+    if (!scene) {
+      throw new NotFoundException({ code: 40400, message: '二维码参数为空' });
+    }
+    const row = await this.db.queryOne<{
+      id: number;
+      scene: string;
+      shopId: number;
+      themeId: number | null;
+      material: string;
+      channel: string;
+      campaignCode: string | null;
+    }>(
+      `SELECT id, scene, shop_id AS shopId, theme_id AS themeId, material, channel,
+              campaign_code AS campaignCode
+         FROM qr_code WHERE scene = ? AND status = 'ACTIVE'`,
+      [scene],
+    );
+    if (!row) {
+      throw new NotFoundException({ code: 40400, message: '二维码无效或已停用' });
+    }
+    try {
+      await this.db.execute(
+        `INSERT INTO track_event
+           (event_code, app_source, shop_id, wx_user_id, object_type, object_id, props, occurred_at)
+         VALUES ('qr_scan', 'MINI', ?, ?, 'qr_code', ?, ?, NOW(3))`,
+        [
+          row.shopId,
+          user?.wxUserId ? Number(user.wxUserId) : null,
+          row.id,
+          JSON.stringify({ scene: row.scene, material: row.material, channel: row.channel }),
+        ],
+      );
+    } catch {
+      // 埋点失败不影响进入主题
+    }
+    return {
+      qrCodeId: String(row.id),
+      scene: row.scene,
+      shopId: String(row.shopId),
+      themeId: row.themeId ? String(row.themeId) : null,
+      material: row.material,
+      channel: row.channel,
+      campaignCode: row.campaignCode,
+    };
   }
 
   track(user: AuthUser | undefined, dto: TrackEventDto) {

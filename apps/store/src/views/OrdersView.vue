@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh } from '@element-plus/icons-vue';
+import { offersApi, type DailyOfferCandidate } from '@/api/ops';
 import { ordersApi, type OrderDetailResult } from '@/api/orders';
 import { slotsApi } from '@/api/slots';
 import { shopsApi } from '@/api/shops';
 import { useShopStore } from '@/stores/shop';
 import type { Order, Slot, Theme } from '@/types/domain';
 import {
+  addDaysStr,
   CHANNEL_LABELS,
+  dayLabel,
   ORDER_STATUS,
   statusOf,
   dateTime,
@@ -18,6 +22,7 @@ import {
 } from '@/utils/format';
 
 const shopStore = useShopStore();
+const route = useRoute();
 
 const tabs = [
   { key: 'ALL', label: '全部', status: '' },
@@ -189,6 +194,123 @@ async function dissolve(order: Order): Promise<void> {
   }
 }
 
+// ---------------- 今日可约池（PS-30） ----------------
+const offerOpen = ref(false);
+const offerDate = ref(todayStr());
+const offerLoading = ref(false);
+const offerOnlyJoinable = ref(true);
+const candidates = ref<DailyOfferCandidate[]>([]);
+const offerDates = computed(() =>
+  [0, 1, 2].map((offset) => {
+    const date = addDaysStr(todayStr(), offset);
+    return { date, label: offset === 0 ? '今天' : offset === 1 ? '明天' : '后天', sub: dayLabel(date) };
+  }),
+);
+const visibleCandidates = computed(() =>
+  candidates.value.filter((item) => !offerOnlyJoinable.value || item.canJoin),
+);
+const offerStats = computed(() => ({
+  joinable: candidates.value.filter((item) => item.canJoin).length,
+  published: candidates.value.filter((item) => item.offerStatus === 'PUBLISHED').length,
+}));
+
+async function loadCandidates(): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) {
+    return;
+  }
+  offerLoading.value = true;
+  try {
+    candidates.value = await offersApi.candidates(shopId, offerDate.value);
+  } finally {
+    offerLoading.value = false;
+  }
+}
+
+async function openOffers(): Promise<void> {
+  offerOpen.value = true;
+  await loadCandidates();
+}
+
+async function joinOffer(item: DailyOfferCandidate): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) {
+    return;
+  }
+  let input: string;
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `原价 ${money(item.originalPriceFen)}，请输入特价（元），不高于原价`,
+      item.offerStatus === 'PUBLISHED' ? '调整特价' : '加入今日可约',
+      {
+        inputValue: String(Math.round((item.promoPriceFen || item.originalPriceFen) / 100)),
+        confirmButtonText: '下一步',
+        cancelButtonText: '取消',
+      },
+    );
+    input = String(value ?? '').trim();
+  } catch {
+    return;
+  }
+  const yuan = Number(input);
+  if (!Number.isFinite(yuan) || yuan <= 0) {
+    ElMessage.warning('请输入有效的特价金额');
+    return;
+  }
+  const promoPriceFen = Math.round(yuan * 100);
+  if (promoPriceFen > item.originalPriceFen) {
+    ElMessage.warning('特价不能高于原价');
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      `特价 ${money(promoPriceFen)}（原价 ${money(item.originalPriceFen)}）将立即对小程序玩家可见，确认放出？`,
+      '二次确认',
+      { type: 'warning', confirmButtonText: '确认放出', cancelButtonText: '再想想' },
+    );
+  } catch {
+    return;
+  }
+  await offersApi.publish(shopId, {
+    slotId: item.slotId,
+    offerDate: offerDate.value,
+    promoPriceFen,
+  });
+  ElMessage.success('已加入今日可约，玩家端刷新后可见');
+  await loadCandidates();
+}
+
+async function offlineOffer(item: DailyOfferCandidate): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId || !item.offerId) {
+    return;
+  }
+  try {
+    await ElMessageBox.confirm('下线后玩家端不再展示该场次，确认？', '下线今日可约', {
+      confirmButtonText: '确认下线',
+      cancelButtonText: '取消',
+    });
+  } catch {
+    return;
+  }
+  await offersApi.offline(shopId, item.offerId);
+  ElMessage.success('已下线');
+  await loadCandidates();
+}
+
+async function notifyOffer(item: DailyOfferCandidate): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId || !item.offerId) {
+    return;
+  }
+  const result = await offersApi.notify(shopId, item.offerId);
+  ElMessage.success('已记录本次通知（演示环境不发送真实订阅消息）');
+  if (result.notice) {
+    ElMessage.info(result.notice);
+  }
+  await loadCandidates();
+}
+
 onMounted(async () => {
   await shopStore.ensureLoaded();
   const shopId = shopStore.activeShopId;
@@ -196,6 +318,9 @@ onMounted(async () => {
     themes.value = await shopsApi.themes(shopId);
   }
   await load();
+  if (route.query.panel === 'daily') {
+    await openOffers();
+  }
 });
 
 watch([activeTab, () => filters.date, () => filters.channel, () => filters.themeId], () => {
@@ -227,6 +352,7 @@ watch(page, load);
           />
         </el-select>
         <el-button :loading="loading" @click="load"><el-icon><Refresh /></el-icon></el-button>
+        <el-button type="primary" plain @click="openOffers">今日可约</el-button>
       </div>
     </div>
 
@@ -440,6 +566,101 @@ watch(page, load);
         <el-button type="primary" @click="submitReschedule">确认改签</el-button>
       </template>
     </el-dialog>
+
+    <!-- 今日可约池：放量与特价（PS-30） -->
+    <el-drawer v-model="offerOpen" size="820px" title="今日可约池" destroy-on-close>
+      <div class="small muted">
+        只放未成局、有余位、未过截止的场次；特价不高于原价，放出后立即对小程序玩家可见。
+      </div>
+      <div class="offer-bar">
+        <el-radio-group v-model="offerDate" size="small" @change="loadCandidates">
+          <el-radio-button v-for="item in offerDates" :key="item.date" :value="item.date">
+            {{ item.label }} {{ item.sub }}
+          </el-radio-button>
+        </el-radio-group>
+        <el-checkbox v-model="offerOnlyJoinable">只看可加入</el-checkbox>
+        <div class="grow" />
+        <span class="small muted">
+          可加入 {{ offerStats.joinable }} · 已放出 {{ offerStats.published }}
+        </span>
+      </div>
+
+      <el-table
+        :data="visibleCandidates"
+        v-loading="offerLoading"
+        size="small"
+        empty-text="当天暂无可放出的场次"
+      >
+        <el-table-column label="场次" min-width="180">
+          <template #default="{ row }">
+            <div class="strong">{{ timeOf(row.startAt) }} · {{ row.themeName }}</div>
+            <div class="small muted">
+              {{ row.roomName }} · {{ row.saleMode === 'PACKAGE' ? '包场' : '拼场' }}
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="余位" width="84">
+          <template #default="{ row }">{{ row.remainingSeats }}/{{ row.maxPlayers }}</template>
+        </el-table-column>
+        <el-table-column label="价格" width="128">
+          <template #default="{ row }">
+            <div v-if="row.promoPriceFen < row.originalPriceFen">
+              <span class="offer-price">{{ money(row.promoPriceFen) }}</span>
+              <span class="small muted strike">{{ money(row.originalPriceFen) }}</span>
+            </div>
+            <div v-else>{{ money(row.originalPriceFen) }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="128">
+          <template #default="{ row }">
+            <el-tag v-if="row.offerStatus === 'PUBLISHED'" size="small" type="success">已放出</el-tag>
+            <el-tag v-else-if="row.offerStatus === 'OFFLINE'" size="small" type="info">已下线</el-tag>
+            <el-tag v-else size="small" type="info">{{ row.joinReason }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="曝光 / 点击 / 成交" width="126">
+          <template #default="{ row }">
+            <span class="small muted">
+              {{ row.exposureCount }} / {{ row.clickCount }} / {{ row.orderCount }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="180" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.canJoin"
+              link
+              type="primary"
+              size="small"
+              @click="joinOffer(row as DailyOfferCandidate)"
+            >
+              {{ row.offerStatus === 'PUBLISHED' ? '改特价' : '加入' }}
+            </el-button>
+            <el-button
+              v-if="row.offerId && row.offerStatus === 'PUBLISHED'"
+              link
+              type="danger"
+              size="small"
+              @click="offlineOffer(row as DailyOfferCandidate)"
+            >
+              下线
+            </el-button>
+            <el-button
+              v-if="row.offerId && row.offerStatus === 'PUBLISHED'"
+              link
+              size="small"
+              :disabled="Boolean(row.notifiedAt)"
+              @click="notifyOffer(row as DailyOfferCandidate)"
+            >
+              通知老客
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="hint-bar">
+        通知为 mock：只记录通知时间与审计，频率上限 1 次/天/店；真实订阅消息在 V2.1 接入。
+      </div>
+    </el-drawer>
   </div>
 </template>
 
@@ -516,5 +737,26 @@ watch(page, load);
 
 .mt {
   margin-top: 8px;
+}
+
+.offer-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.grow {
+  flex: 1;
+}
+
+.offer-price {
+  color: var(--amber, #d9b678);
+  font-weight: 600;
+}
+
+.strike {
+  margin-left: 6px;
+  text-decoration: line-through;
 }
 </style>

@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
-import { ElMessage } from 'element-plus';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import type {
+  ComplianceRecord,
+  ComplianceResult,
+  MaterialDraftResult,
+  MaterialItem,
+  MaterialItemType,
+} from '@storyhouse/types';
+import { aiApi } from '@/api/ops';
 import { shopsApi, type ShopConfig } from '@/api/shops';
 import { useShopStore } from '@/stores/shop';
 import { useAuthStore } from '@/stores/auth';
 import type { Room, Staff, Theme } from '@/types/domain';
-import { money, ROLE_TYPE_LABELS, THEME_TYPE_LABELS } from '@/utils/format';
+import { dateTime, money, ROLE_TYPE_LABELS, THEME_TYPE_LABELS } from '@/utils/format';
 
 const shopStore = useShopStore();
 const auth = useAuthStore();
@@ -30,6 +38,200 @@ const form = reactive({
 });
 
 const canEdit = () => auth.user?.roles.includes('SHOP_MANAGER');
+
+// ---------------- AI-07 物料生成抽屉 ----------------
+const MATERIAL_TABS: Array<{ key: MaterialItemType; label: string }> = [
+  { key: 'ROLE_CARD', label: '角色卡' },
+  { key: 'CLUE_CARD', label: '线索卡' },
+  { key: 'DM_MANUAL', label: 'DM 手册' },
+  { key: 'RISK_NOTE', label: '风险提示' },
+];
+const materialOpen = ref(false);
+const materialTheme = ref<Theme | null>(null);
+const material = ref<MaterialDraftResult | null>(null);
+const materialTab = ref<MaterialItemType>('ROLE_CARD');
+const materialLoading = ref(false);
+const materialForm = reactive({ players: 6, durationMin: 120 });
+const materialDraft = computed(() => material.value);
+const materialStatusText = computed(() => {
+  const status = material.value?.status;
+  return status === 'ADOPTED' ? '已确认，可打印' : status === 'DISCARDED' ? '已驳回' : '草稿 · 待人工确认';
+});
+
+// ---------------- AI-08 合规预检 ----------------
+const complianceOpen = ref(false);
+const complianceTheme = ref<Theme | null>(null);
+const complianceText = ref('');
+const compliance = ref<ComplianceResult | null>(null);
+const complianceLoading = ref(false);
+const complianceRecords = ref<ComplianceRecord[]>([]);
+
+const canReview = computed(() => auth.user?.roles.includes('SHOP_MANAGER'));
+
+function materialItems(type: MaterialItemType): MaterialItem[] {
+  return material.value?.items.filter((item) => item.itemType === type) ?? [];
+}
+
+function itemStatus(status: MaterialItem['status']): { label: string; type: 'info' | 'warning' | 'success' } {
+  if (status === 'ADOPTED') return { label: '已采用', type: 'success' };
+  if (status === 'DISCARDED') return { label: '已驳回', type: 'info' };
+  return { label: '草稿', type: 'warning' };
+}
+
+async function openMaterials(theme: Theme): Promise<void> {
+  materialTheme.value = theme;
+  materialOpen.value = true;
+  material.value = null;
+  materialTab.value = 'ROLE_CARD';
+  materialForm.players = theme.minPlayers ?? 6;
+  materialForm.durationMin = theme.durationMin ?? 120;
+  materialLoading.value = true;
+  try {
+    material.value = await aiApi.latestMaterials(theme.id);
+  } catch {
+    material.value = null;
+  } finally {
+    materialLoading.value = false;
+  }
+}
+
+async function generateMaterials(): Promise<void> {
+  const theme = materialTheme.value;
+  if (!theme) {
+    return;
+  }
+  materialLoading.value = true;
+  try {
+    const res = await aiApi.materials({
+      themeId: theme.id,
+      players: materialForm.players,
+      durationMin: materialForm.durationMin,
+    });
+    material.value = res.result;
+    ElMessage.success(`已生成 v${res.result.versionNo} 草稿，确认后可用于打印或开场`);
+  } finally {
+    materialLoading.value = false;
+  }
+}
+
+async function reviewItem(item: MaterialItem, action: 'ADOPT' | 'DISCARD'): Promise<void> {
+  if (!material.value) {
+    return;
+  }
+  let note = '';
+  if (action === 'DISCARD') {
+    try {
+      const { value } = await ElMessageBox.prompt('请填写驳回原因（会写入审计日志）', '驳回物料', {
+        inputValue: '表述与主题设定不符',
+        confirmButtonText: '确认驳回',
+        cancelButtonText: '取消',
+      });
+      note = String(value ?? '').trim();
+    } catch {
+      return;
+    }
+  }
+  materialLoading.value = true;
+  try {
+    const result = await aiApi.reviewMaterials(material.value.assetNo, {
+      action,
+      itemIds: [item.id],
+      note: note || undefined,
+    });
+    material.value = { ...material.value, status: result.status, items: result.items };
+    ElMessage.success(action === 'ADOPT' ? '已采用该条物料' : '已驳回该条物料');
+  } finally {
+    materialLoading.value = false;
+  }
+}
+
+async function reviewAll(action: 'ADOPT' | 'DISCARD'): Promise<void> {
+  if (!material.value) {
+    return;
+  }
+  let note = '';
+  try {
+    if (action === 'ADOPT') {
+      await ElMessageBox.confirm('确认全部采用？确认后该草稿可用于打印与开场。', '全部采用', {
+        confirmButtonText: '确认采用',
+        cancelButtonText: '再看看',
+        type: 'warning',
+      });
+    } else {
+      const { value } = await ElMessageBox.prompt('请填写驳回原因（会写入审计日志）', '驳回整份草稿', {
+        inputValue: '内容需要重新生成',
+        confirmButtonText: '确认驳回',
+        cancelButtonText: '取消',
+      });
+      note = String(value ?? '').trim();
+    }
+  } catch {
+    return;
+  }
+  materialLoading.value = true;
+  try {
+    const result = await aiApi.reviewMaterials(material.value.assetNo, {
+      action,
+      note: note || undefined,
+    });
+    material.value = { ...material.value, status: result.status, items: result.items };
+    ElMessage.success(action === 'ADOPT' ? '整份物料已确认' : '整份物料已驳回');
+  } finally {
+    materialLoading.value = false;
+  }
+}
+
+async function openCompliance(theme: Theme): Promise<void> {
+  complianceTheme.value = theme;
+  complianceOpen.value = true;
+  compliance.value = null;
+  complianceText.value = theme.description ?? '';
+  complianceRecords.value = [];
+  await runCompliance();
+}
+
+async function loadComplianceRecords(): Promise<void> {
+  const theme = complianceTheme.value;
+  if (!theme) {
+    return;
+  }
+  try {
+    complianceRecords.value = await aiApi.complianceRecords({
+      shopId: shopStore.activeShopId,
+      themeId: theme.id,
+      limit: 5,
+    });
+  } catch {
+    complianceRecords.value = [];
+  }
+}
+
+async function runCompliance(): Promise<void> {
+  const theme = complianceTheme.value;
+  if (!theme) {
+    return;
+  }
+  complianceLoading.value = true;
+  try {
+    const res = await aiApi.compliance({ themeId: theme.id, text: complianceText.value });
+    compliance.value = res.result;
+    await loadComplianceRecords();
+  } finally {
+    complianceLoading.value = false;
+  }
+}
+
+function complianceTag(status: string): 'success' | 'warning' | 'danger' {
+  if (status === 'PASS') return 'success';
+  if (status === 'REJECT') return 'danger';
+  return 'warning';
+}
+
+function overallLabel(overall?: string): string {
+  if (overall === 'PASS') return '通过';
+  if (overall === 'REJECT') return '高风险 · 建议修改后重提';
+  return '需人工复核';
+}
 
 async function load(): Promise<void> {
   const shopId = shopStore.activeShopId;
@@ -135,9 +337,15 @@ onMounted(async () => {
                 </el-tag>
               </template>
             </el-table-column>
+            <el-table-column label="AI 能力" width="150" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click="openMaterials(row as Theme)">物料生成</el-button>
+                <el-button link size="small" @click="openCompliance(row as Theme)">合规预检</el-button>
+              </template>
+            </el-table-column>
           </el-table>
           <div class="hint-bar mt">
-            V2.0 演示环境为主题、场地与人员的只读视图；写入需先完成权限校验与主题审核流程，避免绕过 DBA 迁移直接改库。
+            主题、场地与人员为只读视图；AI-07 物料与 AI-08 合规预检在抽屉/弹窗内完成，生成物默认草稿，需店长确认后才可用于打印或开场。
           </div>
         </el-tab-pane>
 
@@ -234,6 +442,174 @@ onMounted(async () => {
         </el-tab-pane>
       </el-tabs>
     </div>
+
+    <!-- AI-07 物料生成抽屉（PS-34） -->
+    <el-drawer
+      v-model="materialOpen"
+      size="760px"
+      :title="`AI 物料 · ${materialTheme?.name ?? ''}`"
+      destroy-on-close
+    >
+      <div class="drawer-head">
+        <div class="small muted">
+          AI-07 角色卡 / 线索卡 / DM 手册 · 生成即草稿，必须人工确认后才可打印或开局
+        </div>
+        <div v-if="materialDraft" class="ai-meta">
+          <el-tag
+            size="small"
+            :type="materialDraft.status === 'ADOPTED' ? 'success' : materialDraft.status === 'DISCARDED' ? 'info' : 'warning'"
+          >
+            {{ materialStatusText }}
+          </el-tag>
+          <span>v{{ materialDraft.versionNo }}</span>
+          <span>{{ materialDraft.model }}</span>
+          <span>{{ materialDraft.promptVersion }}</span>
+          <span>request {{ materialDraft.requestId }}</span>
+        </div>
+      </div>
+
+      <div class="ai-generate">
+        <span class="small muted">人数</span>
+        <el-input-number v-model="materialForm.players" :min="1" :max="30" size="small" />
+        <span class="small muted">时长</span>
+        <el-input-number v-model="materialForm.durationMin" :min="30" :max="300" :step="15" size="small" />
+        <el-button type="primary" size="small" :loading="materialLoading" @click="generateMaterials">
+          {{ materialDraft ? '重新生成' : '生成物料' }}
+        </el-button>
+        <span class="small muted">每次生成新增版本，旧版本保留可对比</span>
+      </div>
+
+      <el-tabs v-if="materialDraft" v-model="materialTab">
+        <el-tab-pane
+          v-for="tab in MATERIAL_TABS"
+          :key="tab.key"
+          :label="`${tab.label} ${materialItems(tab.key).length}`"
+          :name="tab.key"
+        >
+          <div v-if="!materialItems(tab.key).length" class="ai-empty">该分类暂无内容</div>
+          <div v-for="item in materialItems(tab.key)" :key="item.id" class="material-item">
+            <div class="material-item__head">
+              <div class="strong">{{ item.title }}</div>
+              <el-tag size="small" :type="itemStatus(item.status).type">
+                {{ itemStatus(item.status).label }}
+              </el-tag>
+            </div>
+            <div class="material-item__text">{{ item.contentRevised || item.content }}</div>
+            <div class="material-item__foot">
+              <span v-if="item.actNo" class="small muted">第 {{ item.actNo }} 幕</span>
+              <div class="grow" />
+              <el-button
+                v-if="canReview && item.status !== 'ADOPTED'"
+                link
+                type="primary"
+                size="small"
+                @click="reviewItem(item, 'ADOPT')"
+              >
+                采用
+              </el-button>
+              <el-button
+                v-if="canReview && item.status !== 'DISCARDED'"
+                link
+                type="danger"
+                size="small"
+                @click="reviewItem(item, 'DISCARD')"
+              >
+                驳回
+              </el-button>
+            </div>
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+      <div v-else-if="!materialLoading" class="ai-empty">还没有物料草稿，点击「生成物料」开始</div>
+
+      <div v-if="materialDraft" class="ai-footer">
+        <span class="small muted">共 {{ materialDraft.items.length }} 条 · 确认后写入 adopted_by / adopted_at 与审计</span>
+        <div class="grow" />
+        <el-button size="small" :disabled="!canReview" @click="reviewAll('DISCARD')">全部驳回</el-button>
+        <el-button type="primary" size="small" :disabled="!canReview" @click="reviewAll('ADOPT')">
+          全部采用
+        </el-button>
+      </div>
+      <div v-if="!canReview" class="hint-bar">仅店长可确认或驳回，前台与 DM 可查看草稿</div>
+    </el-drawer>
+
+    <!-- AI-08 合规预检弹窗（PS-35） -->
+    <el-dialog
+      v-model="complianceOpen"
+      width="760px"
+      :title="`AI 合规预检 · ${complianceTheme?.name ?? ''}`"
+      destroy-on-close
+    >
+      <div class="small muted">
+        AI-08 检查敏感词、适龄与版权提示；结果仅辅助判断，不替代人工审核，每次预检都会留痕。
+      </div>
+      <el-input
+        v-model="complianceText"
+        type="textarea"
+        :rows="3"
+        maxlength="500"
+        show-word-limit
+        class="compliance-input"
+        placeholder="可补充宣传文案、角色设定或线索文本后重新预检"
+      />
+      <div class="compliance-actions">
+        <el-button type="primary" size="small" :loading="complianceLoading" @click="runCompliance">
+          重新预检
+        </el-button>
+        <span v-if="compliance" class="small muted">
+          request {{ compliance.requestId }} · {{ compliance.checkedAt }}
+        </span>
+      </div>
+
+      <div v-if="compliance" class="compliance-body">
+        <div class="compliance-overall" :class="`is-${compliance.overall.toLowerCase()}`">
+          <div class="strong">{{ overallLabel(compliance.overall) }}</div>
+          <div class="small">
+            风险项 {{ compliance.risks.length }} 条 ·
+            {{ compliance.needsHumanReview ? '建议人工重点复核' : '未发现明显风险' }}
+          </div>
+        </div>
+        <div class="check-grid">
+          <div v-for="check in compliance.checks" :key="check.key" class="check-card">
+            <div class="check-card__head">
+              <span class="strong">{{ check.label }}</span>
+              <el-tag size="small" :type="complianceTag(check.status)">{{ check.status }}</el-tag>
+            </div>
+            <div class="small muted">{{ check.detail }}</div>
+          </div>
+        </div>
+        <el-table v-if="compliance.risks.length" :data="compliance.risks" size="small">
+          <el-table-column prop="type" label="类型" width="110" />
+          <el-table-column label="等级" width="80">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.level === 'HIGH' ? 'danger' : 'warning'">{{ row.level }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="snippet" label="原文片段" width="130" />
+          <el-table-column prop="suggestion" label="建议" min-width="200" />
+        </el-table>
+        <div v-else class="ai-empty">未命中风险项</div>
+      </div>
+
+      <div v-if="complianceRecords.length" class="record-list">
+        <div class="section-title">预检留痕（最近 5 次）</div>
+        <el-table :data="complianceRecords" size="small">
+          <el-table-column label="时间" width="150">
+            <template #default="{ row }">{{ dateTime(row.checkedAt) }}</template>
+          </el-table-column>
+          <el-table-column label="结论" width="100">
+            <template #default="{ row }">
+              <el-tag size="small" :type="complianceTag(row.overall)">{{ row.overall }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="风险" min-width="160">
+            <template #default="{ row }">{{ row.riskTypes.join('、') || '无' }}</template>
+          </el-table-column>
+          <el-table-column prop="operator" label="操作人" width="100" />
+        </el-table>
+      </div>
+      <div class="hint-bar">预检记录写入 ai_request_log 与 ai_asset（AI-08），可在审计日志中追溯。</div>
+    </el-dialog>
   </div>
 </template>
 
@@ -258,5 +634,151 @@ onMounted(async () => {
 
 .ml {
   margin-left: 8px;
+}
+
+.grow {
+  flex: 1;
+}
+
+.drawer-head {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ai-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.ai-generate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.material-item {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.material-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.material-item__text {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.material-item__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.ai-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.ai-empty {
+  padding: 24px 0;
+  color: var(--ink-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+.compliance-input {
+  margin-top: 10px;
+}
+
+.compliance-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.compliance-body {
+  margin-top: 12px;
+}
+
+.compliance-overall {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.compliance-overall.is-pass {
+  border-color: rgba(63, 209, 180, 0.4);
+  background: rgba(63, 209, 180, 0.08);
+}
+
+.compliance-overall.is-review {
+  border-color: rgba(217, 182, 120, 0.45);
+  background: rgba(217, 182, 120, 0.08);
+}
+
+.compliance-overall.is-reject {
+  border-color: rgba(226, 108, 108, 0.45);
+  background: rgba(226, 108, 108, 0.08);
+}
+
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.check-card {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.check-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.record-list {
+  margin-top: 14px;
+}
+
+.section-title {
+  margin-bottom: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
 }
 </style>

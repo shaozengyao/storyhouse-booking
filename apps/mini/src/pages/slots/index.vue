@@ -16,6 +16,7 @@ const error = ref('');
 const selected = ref<PublicSlot | null>(null);
 const sheetOpen = ref(false);
 const shareNo = ref('');
+const qrScene = ref('');
 const targetSlotId = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
@@ -63,7 +64,7 @@ function closeSheet(): void {
 function confirm(): void {
   if (!selected.value) return;
   uni.navigateTo({
-    url: `/pages/order/index?slotId=${selected.value.id}&themeId=${themeId.value}&date=${activeDate.value}&mode=GROUP&shareNo=${shareNo.value}`,
+    url: `/pages/order/index?slotId=${selected.value.id}&themeId=${themeId.value}&date=${activeDate.value}&mode=GROUP&shareNo=${shareNo.value}&qr=${qrScene.value}`,
   });
 }
 
@@ -74,7 +75,12 @@ function goBack(): void {
 onLoad(async (options) => {
   if (options?.themeId) themeId.value = String(options.themeId);
   if (options?.shareNo) shareNo.value = String(options.shareNo);
+  if (options?.qr) qrScene.value = String(options.qr);
   if (options?.slotId) targetSlotId.value = String(options.slotId);
+  if (shareNo.value) {
+    // 分享进入：记录访问归因，失败不阻断选场
+    void api.trackShareVisit({ shareNo: shareNo.value, entryScene: 'slots' }).catch(() => undefined);
+  }
   try {
     const res = await api.getTheme(themeId.value);
     theme.value = res.data;

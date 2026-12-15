@@ -56,6 +56,10 @@ function gotoTab(to: string): void {
   void router.push({ name: to });
 }
 
+function openDailyOffers(): void {
+  void router.push({ name: 'orders', query: { panel: 'daily' } });
+}
+
 function openTryon(): void {
   void eventsApi.track('ai_tryon_entry_click', {
     shopId: shopStore.activeShopId,
@@ -87,6 +91,7 @@ onMounted(async () => {
           <el-icon><Refresh /></el-icon>
           刷新
         </el-button>
+        <el-button type="primary" plain @click="openDailyOffers">今日可约池</el-button>
         <el-button type="primary" @click="gotoTab('schedule')">排期看板</el-button>
       </div>
     </div>

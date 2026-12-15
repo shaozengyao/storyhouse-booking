@@ -18,6 +18,7 @@ describe('App (e2e)', () => {
   let dmToken = '';
   let slotId = '';
   let groupSlotId = '';
+  let offerSlotId = '';
   let orderId = '';
 
   const staff = () => staffToken;
@@ -52,7 +53,7 @@ describe('App (e2e)', () => {
   afterAll(async () => {
     // 清理本次 e2e 产生的数据，避免污染演示环境
     const db = app.get(DatabaseService);
-    for (const id of [slotId, groupSlotId].filter(Boolean)) {
+    for (const id of [slotId, groupSlotId, offerSlotId].filter(Boolean)) {
       const orders = await db.query<{ id: number }>('SELECT id FROM booking_order WHERE slot_id = ?', [
         Number(id),
       ]);
@@ -66,6 +67,11 @@ describe('App (e2e)', () => {
         await db.execute(`DELETE FROM order_participant WHERE order_id IN (${placeholders})`, orderIds);
         await db.execute(`DELETE FROM booking_order WHERE id IN (${placeholders})`, orderIds);
       }
+      await db.execute('DELETE FROM slot_daily_offer WHERE slot_id = ?', [Number(id)]);
+      await db.execute('DELETE FROM track_event WHERE object_type = ? AND object_id = ?', [
+        'slot',
+        Number(id),
+      ]);
       await db.execute(
         `DELETE FROM share_visit WHERE share_link_id IN (SELECT id FROM share_link WHERE slot_id = ?)`,
         [Number(id)],
@@ -554,4 +560,281 @@ describe('App (e2e)', () => {
     );
     expect(record).toBeTruthy();
   });
+
+  it('AI-07 物料草稿支持人工确认/驳回并留痕', async () => {
+    const db = app.get(DatabaseService);
+    const generated = await request(app.getHttpServer())
+      .post('/api/ai/materials')
+      .set('Authorization', `Bearer ${staff()}`)
+      .send({ themeId: '1', players: 6, durationMin: 120 })
+      .expect(201);
+    const draft = generated.body.data.result;
+    expect(draft.status).toBe('DRAFT');
+    expect(draft.items.length).toBeGreaterThan(0);
+    expect(draft.items.some((item: { itemType: string }) => item.itemType === 'ROLE_CARD')).toBe(true);
+    expect(draft.items.some((item: { itemType: string }) => item.itemType === 'DM_MANUAL')).toBe(true);
+
+    const latest = await request(app.getHttpServer())
+      .get('/api/ai/materials/latest')
+      .query({ themeId: '1' })
+      .set('Authorization', `Bearer ${staff()}`)
+      .expect(200);
+    expect(latest.body.data.assetNo).toBe(draft.assetNo);
+
+    const first = draft.items[0];
+    const adopted = await request(app.getHttpServer())
+      .post(`/api/ai/materials/${draft.assetNo}/review`)
+      .set('Authorization', `Bearer ${staff()}`)
+      .send({
+        action: 'ADOPT',
+        itemIds: [first.id],
+        revised: [{ id: first.id, content: '人工修订后的角色卡' }],
+      })
+      .expect(201);
+    expect(adopted.body.data.status).toBe('DRAFT');
+    expect(
+      adopted.body.data.items.find((item: { id: number }) => item.id === first.id).status,
+    ).toBe('ADOPTED');
+
+    const rejected = await request(app.getHttpServer())
+      .post(`/api/ai/materials/${draft.assetNo}/review`)
+      .set('Authorization', `Bearer ${staff()}`)
+      .send({ action: 'DISCARD', note: '与主题设定不符' })
+      .expect(201);
+    expect(rejected.body.data.status).toBe('DISCARDED');
+
+    const item = await db.queryOne<{ status: string; content_revised: string }>(
+      'SELECT status, content_revised FROM ai_material_item WHERE id = ?',
+      [first.id],
+    );
+    expect(item?.status).toBe('DISCARDED');
+    expect(item?.content_revised).toBe('人工修订后的角色卡');
+
+    const audit = await db.queryOne<{ id: number }>(
+      'SELECT id FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT 1',
+      ['AI_MATERIAL_DISCARD'],
+    );
+    expect(audit).toBeTruthy();
+
+    await request(app.getHttpServer())
+      .post('/api/ai/materials')
+      .set('Authorization', `Bearer ${player()}`)
+      .send({ themeId: '1', players: 6, durationMin: 120 })
+      .expect(403);
+
+    const asset = await db.queryOne<{ id: number }>('SELECT id FROM ai_asset WHERE asset_no = ?', [
+      draft.assetNo,
+    ]);
+    await db.execute('DELETE FROM ai_material_item WHERE asset_id = ?', [Number(asset?.id)]);
+    await db.execute('DELETE FROM ai_asset WHERE id = ?', [Number(asset?.id)]);
+    await db.execute('DELETE FROM ai_request_log WHERE request_id = ?', [
+      String(generated.body.data.requestId),
+    ]);
+  });
+
+  it('AI-08 合规预检覆盖敏感词/适龄/版权并留痕', async () => {
+    const db = app.get(DatabaseService);
+    const checked = await request(app.getHttpServer())
+      .post('/api/ai/compliance-check')
+      .set('Authorization', `Bearer ${staff()}`)
+      .send({ themeId: '1', text: '断肢细节与保证成局，还提到哈利波特' })
+      .expect(201);
+    const result = checked.body.data.result;
+    expect(result.overall).toBe('REJECT');
+    expect(result.checks.map((item: { key: string }) => item.key)).toEqual([
+      'SENSITIVE',
+      'AGE',
+      'COPYRIGHT',
+    ]);
+    expect(result.assetNo).toBeTruthy();
+
+    const records = await request(app.getHttpServer())
+      .get('/api/ai/compliance-records')
+      .query({ shopId: '1', themeId: '1', limit: 5 })
+      .set('Authorization', `Bearer ${staff()}`)
+      .expect(200);
+    expect(records.body.data[0].assetNo).toBe(result.assetNo);
+    expect(records.body.data[0].riskCount).toBeGreaterThan(0);
+    expect(records.body.data[0].operator).toBeTruthy();
+
+    const audit = await db.queryOne<{ id: number }>(
+      'SELECT id FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT 1',
+      ['AI_COMPLIANCE_CHECK'],
+    );
+    expect(audit).toBeTruthy();
+
+    const asset = await db.queryOne<{ id: number }>('SELECT id FROM ai_asset WHERE asset_no = ?', [
+      result.assetNo,
+    ]);
+    await db.execute('DELETE FROM ai_asset WHERE id = ?', [Number(asset?.id)]);
+    await db.execute('DELETE FROM ai_request_log WHERE request_id = ?', [
+      String(checked.body.data.requestId),
+    ]);
+  });
+
+  it('今日可约池：放量、特价校验、聚合与通知限频', async () => {
+    const db = app.get(DatabaseService);
+    let created: request.Response | null = null;
+    const baseDays = 4000 + Math.floor(Math.random() * 2000);
+    for (let attempt = 0; attempt < 6 && !created; attempt += 1) {
+      const start = new Date(
+        Date.now() + (baseDays + attempt) * 24 * 60 * 60000 + 8 * 3600 * 1000,
+      );
+      start.setUTCHours(19, 0, 0, 0);
+      const dateText = `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}-${String(start.getUTCDate()).padStart(2, '0')}`;
+      const response = await request(app.getHttpServer())
+        .post('/api/slots')
+        .set('Authorization', `Bearer ${staff()}`)
+        .send({
+          shopId: '1',
+          themeId: '2',
+          roomId: '2',
+          startAt: `${dateText}T19:00:00+08:00`,
+          saleMode: 'MIXED',
+          packagePrice: 98800,
+          seatPrice: 9800,
+          minPlayers: 2,
+          maxPlayers: 10,
+        });
+      if (response.status === 201) {
+        created = response;
+      } else {
+        expect(response.status).toBe(409);
+      }
+    }
+    expect(created).not.toBeNull();
+    offerSlotId = created!.body.data.slot.id;
+    const offerDate = String(created!.body.data.slot.startAt).slice(0, 10);
+
+    await request(app.getHttpServer())
+      .post(`/api/slots/${offerSlotId}/publish`)
+      .set('Authorization', `Bearer ${staff()}`)
+      .expect(201);
+
+    const candidates = await request(app.getHttpServer())
+      .get('/api/shops/1/daily-offers/candidates')
+      .query({ date: offerDate })
+      .set('Authorization', `Bearer ${staff()}`)
+      .expect(200);
+    const target = candidates.body.data.find(
+      (item: { slotId: string }) => item.slotId === offerSlotId,
+    );
+    expect(target.canJoin).toBe(true);
+
+    const tooHigh = await request(app.getHttpServer())
+      .post('/api/shops/1/daily-offers')
+      .set('Authorization', `Bearer ${staff()}`)
+      .send({ slotId: offerSlotId, offerDate, promoPriceFen: 12800 })
+      .expect(422);
+    expect(tooHigh.body.code).toBe(42200);
+
+    await request(app.getHttpServer())
+      .post('/api/shops/1/daily-offers')
+      .set('Authorization', `Bearer ${staff()}`)
+      .send({ slotId: offerSlotId, offerDate, promoPriceFen: 8800, note: 'e2e 特价' })
+      .expect(201);
+
+    const publicList = await request(app.getHttpServer())
+      .get('/api/public/daily-offers')
+      .query({ shopId: '1', date: offerDate })
+      .expect(200);
+    const offer = publicList.body.data.find(
+      (item: { slotId: string }) => item.slotId === offerSlotId,
+    );
+    expect(offer.promoPriceFen).toBe(8800);
+    expect(offer.originalPriceFen).toBe(9800);
+    expect(offer.displayStatus).toBe('GROUPABLE');
+    expect(offer.offerId).toBeTruthy();
+
+    await request(app.getHttpServer())
+      .post(`/api/public/daily-offers/${offer.offerId}/click`)
+      .expect(200);
+
+    // 限频按门店/天：先清空当日通知时间，保证用例可重复执行
+    await db.execute('UPDATE slot_daily_offer SET notified_at = NULL WHERE shop_id = 1');
+    await request(app.getHttpServer())
+      .post(`/api/shops/1/daily-offers/${offer.offerId}/notify`)
+      .set('Authorization', `Bearer ${staff()}`)
+      .expect(201);
+    const secondNotify = await request(app.getHttpServer())
+      .post(`/api/shops/1/daily-offers/${offer.offerId}/notify`)
+      .set('Authorization', `Bearer ${staff()}`);
+    expect(secondNotify.status).toBe(409);
+
+    const row = await db.queryOne<{ status: string; promo_price_fen: number }>(
+      'SELECT status, promo_price_fen FROM slot_daily_offer WHERE slot_id = ?',
+      [Number(offerSlotId)],
+    );
+    expect(row?.status).toBe('PUBLISHED');
+    expect(Number(row?.promo_price_fen)).toBe(8800);
+  });
+  it('分享访问与二维码来源归因写入订单', async () => {
+    const db = app.get(DatabaseService);
+    const share = await request(app.getHttpServer())
+      .post('/api/ai/share-cards')
+      .send({ slotId: offerSlotId })
+      .expect(201);
+    const shareNo = String(share.body.data.result.shareNo);
+    const qrScene = String(share.body.data.result.qrScene);
+    expect(qrScene).toBeTruthy();
+
+    const first = await request(app.getHttpServer())
+      .post('/api/public/share-visits')
+      .send({ shareNo, visitorKey: 'e2e-visitor', entryScene: 'e2e' })
+      .expect(201);
+    expect(first.body.data.visitorCount).toBe(1);
+
+    const second = await request(app.getHttpServer())
+      .post('/api/public/share-visits')
+      .send({ shareNo, visitorKey: 'e2e-visitor', entryScene: 'e2e' })
+      .expect(201);
+    expect(second.body.data.openCount).toBe(2);
+    expect(second.body.data.visitorCount).toBe(1);
+
+    const qr = await request(app.getHttpServer())
+      .post('/api/public/qr-codes/resolve')
+      .send({ scene: qrScene })
+      .expect(200);
+    expect(qr.body.data.qrCodeId).toBeTruthy();
+
+    const created = await request(app.getHttpServer())
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${player()}`)
+      .send({
+        slotId: offerSlotId,
+        mode: 'GROUP',
+        seats: 1,
+        contactName: '归因测试',
+        contactPhone: '13900000002',
+        rulesAccepted: true,
+        shareNo,
+        qrCodeId: qr.body.data.qrCodeId,
+      })
+      .expect(201);
+
+    const order = await db.queryOne<{
+      source_channel: string;
+      share_link_id: number;
+      qr_code_id: number;
+    }>(
+      'SELECT source_channel, share_link_id, qr_code_id FROM booking_order WHERE id = ?',
+      [Number(created.body.data.orderId)],
+    );
+    expect(order?.source_channel).toBe('QR_MATERIAL');
+    expect(Number(order?.share_link_id)).toBeGreaterThan(0);
+    expect(Number(order?.qr_code_id)).toBeGreaterThan(0);
+
+    const link = await db.queryOne<{ order_count: number }>(
+      'SELECT order_count FROM share_link WHERE share_no = ?',
+      [shareNo],
+    );
+    expect(Number(link?.order_count)).toBeGreaterThan(0);
+
+    await db.execute('DELETE FROM order_participant WHERE order_id = ?', [
+      Number(created.body.data.orderId),
+    ]);
+    await db.execute('DELETE FROM booking_order WHERE id = ?', [Number(created.body.data.orderId)]);
+    await db.execute('DELETE FROM qr_code WHERE scene = ?', [qrScene]);
+  });
+
 });

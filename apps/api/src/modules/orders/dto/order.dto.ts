@@ -55,6 +55,12 @@ export class CreateOrderDto {
   @MaxLength(24)
   shareNo?: string;
 
+  /** 物料码归因：扫码进入的 qr_code.id（PRD 2.6） */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d+$/, { message: '二维码 ID 不合法' })
+  qrCodeId?: string;
+
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })

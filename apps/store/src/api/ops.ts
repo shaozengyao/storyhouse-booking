@@ -1,5 +1,12 @@
 import { http } from './http';
 import type { ChecklistDetail, TaskItem } from '@/types/domain';
+import type {
+  ComplianceRecord,
+  ComplianceResult,
+  DailyOffer,
+  MaterialDraftResult,
+  MaterialReviewResult,
+} from '@storyhouse/types';
 
 export interface TaskListResult {
   list: TaskItem[];
@@ -54,6 +61,46 @@ export const aiApi = {
     }>('/ai/feature-flags', shopId ? { shopId } : undefined),
   createTryonTask: (themeId: string) =>
     http.post<{ taskId: string }>('/ai/tryon-tasks', { themeId }),
+  materials: (payload: { themeId: string; players: number; durationMin: number }) =>
+    http.post<{ requestId: string; result: MaterialDraftResult; assetNo?: string }>('/ai/materials', payload),
+  latestMaterials: (themeId: string) =>
+    http.get<MaterialDraftResult | null>('/ai/materials/latest', { themeId }),
+  reviewMaterials: (
+    assetNo: string,
+    payload: {
+      action: 'ADOPT' | 'DISCARD';
+      itemIds?: number[];
+      revised?: Array<{ id: number; content: string }>;
+      note?: string;
+    },
+  ) => http.post<MaterialReviewResult>(`/ai/materials/${assetNo}/review`, payload),
+  compliance: (payload: { themeId: string; text: string }) =>
+    http.post<{ requestId: string; result: ComplianceResult }>('/ai/compliance-check', payload),
+  complianceRecords: (query: { shopId?: string; themeId?: string; limit?: number }) =>
+    http.get<ComplianceRecord[]>('/ai/compliance-records', query),
+};
+
+export interface DailyOfferCandidate extends DailyOffer {
+  offerNote: string | null;
+  notifiedAt: string | null;
+  canJoin: boolean;
+  joinReason: string;
+}
+
+export const offersApi = {
+  candidates: (shopId: string, date: string) =>
+    http.get<DailyOfferCandidate[]>(`/shops/${shopId}/daily-offers/candidates`, { date }),
+  publish: (shopId: string, payload: { slotId: string; offerDate?: string; promoPriceFen?: number; note?: string }) =>
+    http.post<{ slotId: string; offerDate: string; originalPriceFen: number; promoPriceFen: number; status: string }>(
+      `/shops/${shopId}/daily-offers`,
+      payload,
+    ),
+  offline: (shopId: string, offerId: string) =>
+    http.post<{ offerId: string; status: string }>(`/shops/${shopId}/daily-offers/${offerId}/offline`),
+  notify: (shopId: string, offerId: string) =>
+    http.post<{ offerId: string; notifiedAt: string; mock: boolean; notice: string }>(
+      `/shops/${shopId}/daily-offers/${offerId}/notify`,
+    ),
 };
 
 export const eventsApi = {

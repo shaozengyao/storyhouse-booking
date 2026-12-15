@@ -1,13 +1,18 @@
 import type {
   AiResult,
   ApiEnvelope,
+  ComplianceRecord,
   ComplianceResult,
-  MaterialDraft,
+  DailyOffer,
+  MaterialDraftResult,
+  MaterialReviewResult,
   Order,
   OrderDetail,
   Paged,
   PublicSlot,
+  QrResolveResult,
   ShareCardResult,
+  ShareVisitResult,
   Shop,
   Theme,
   TryonResult,
@@ -37,6 +42,7 @@ export interface CreateOrderInput {
   rulesAccepted: boolean;
   idempotencyKey?: string;
   shareNo?: string;
+  qrCodeId?: string;
 }
 
 export function createApiClient(options: ApiClientOptions) {
@@ -85,6 +91,7 @@ export function createApiClient(options: ApiClientOptions) {
           rulesAccepted: input.rulesAccepted,
           idempotencyKey: input.idempotencyKey,
           shareNo: input.shareNo,
+          qrCodeId: input.qrCodeId,
         },
         headers: input.idempotencyKey ? { 'Idempotency-Key': input.idempotencyKey } : undefined,
       }),
@@ -116,9 +123,38 @@ export function createApiClient(options: ApiClientOptions) {
     aiShareCard: (input: { slotId: string; seatsNeeded?: number; nickname?: string }) =>
       call<AiResult<ShareCardResult>>({ method: 'POST', path: '/ai/share-cards', body: input }),
     aiMaterials: (input: { themeId: string; players: number; durationMin: number }) =>
-      call<AiResult<MaterialDraft>>({ method: 'POST', path: '/ai/materials', body: input }),
+      call<AiResult<MaterialDraftResult>>({ method: 'POST', path: '/ai/materials', body: input }),
+    aiLatestMaterials: (themeId: string) =>
+      call<MaterialDraftResult | null>({ path: '/ai/materials/latest', query: { themeId } }),
+    aiReviewMaterials: (
+      assetNo: string,
+      input: {
+        action: 'ADOPT' | 'DISCARD';
+        itemIds?: number[];
+        revised?: Array<{ id: number; content: string }>;
+        note?: string;
+      },
+    ) =>
+      call<MaterialReviewResult>({
+        method: 'POST',
+        path: `/ai/materials/${assetNo}/review`,
+        body: input,
+      }),
     aiCompliance: (input: { themeId: string; text: string }) =>
       call<AiResult<ComplianceResult>>({ method: 'POST', path: '/ai/compliance-check', body: input }),
+    aiComplianceRecords: (query: { shopId?: string; themeId?: string; limit?: number }) =>
+      call<ComplianceRecord[]>({ path: '/ai/compliance-records', query }),
+    trackShareVisit: (input: { shareNo: string; entryScene?: string; visitorKey?: string }) =>
+      call<ShareVisitResult>({ method: 'POST', path: '/public/share-visits', body: input }),
+    resolveQr: (scene: string) =>
+      call<QrResolveResult>({ method: 'POST', path: '/public/qr-codes/resolve', body: { scene } }),
+    listDailyOffers: (shopId: string, date?: string) =>
+      call<DailyOffer[]>({ path: '/public/daily-offers', query: { shopId, date } }),
+    clickDailyOffer: (offerId: string) =>
+      call<{ offerId: string; tracked: boolean }>({
+        method: 'POST',
+        path: `/public/daily-offers/${offerId}/click`,
+      }),
 
     // ---------- 门店端 ----------
     staffLogin: (phone: string, code: string) =>

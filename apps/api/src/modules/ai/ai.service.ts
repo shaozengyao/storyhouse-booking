@@ -1,4 +1,16 @@
-import { Injectable, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
+import { assertShopAccess } from '../../common/access/shop-access';
+import { AuditService } from '../../common/audit/audit.service';
+import { Role } from '../../common/enums/role.enum';
+import { nowLocal, toIso } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 
 export interface AiUsage {
@@ -24,6 +36,7 @@ export interface AiResult<T> {
   provider: string;
   model: string;
   promptVersion: string;
+  assetNo?: string;
 }
 
 /** 归因上下文：落 ai_request_log / ai_asset 用，缺省为 SYSTEM。 */
@@ -35,6 +48,33 @@ export interface AiContext {
   wxUserId?: number | null;
   actorType?: 'PLAYER' | 'SHOP' | 'OPS' | 'SYSTEM';
   appSource?: 'MINI' | 'STORE' | 'OPS' | 'STAFF' | 'SYSTEM';
+  actorId?: number | null;
+}
+
+interface MaterialItemRow {
+  id: number;
+  asset_id: number;
+  item_type: 'ROLE_CARD' | 'CLUE_CARD' | 'DM_MANUAL' | 'RISK_NOTE';
+  act_no: number | null;
+  seq_no: number;
+  title: string | null;
+  content: string;
+  content_revised: string | null;
+  status: 'DRAFT' | 'ADOPTED' | 'DISCARDED';
+  print_ready: number;
+}
+
+interface AssetRow {
+  id: number;
+  asset_no: string;
+  version_no: number;
+  status: 'DRAFT' | 'ADOPTED' | 'PUBLISHED' | 'DISCARDED' | 'DELETED';
+  theme_id: number | null;
+  result_json: unknown;
+  created_at: string;
+  request_id: string | null;
+  model: string | null;
+  promptVersion: string | null;
 }
 
 const CAPABILITIES = ['AI-01', 'AI-03', 'AI-07', 'AI-08'] as const;
@@ -42,7 +82,10 @@ export type AiCapability = (typeof CAPABILITIES)[number];
 
 @Injectable()
 export class AiService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
 
   private get provider(): string {
     return process.env.AI_PROVIDER ?? 'mock';
@@ -133,14 +176,21 @@ export class AiService {
       model: this.model,
       promptVersion: `v2.0-${capability.toLowerCase()}-mock`,
     };
-    await this.persist(capability, result, context);
+    const persisted = await this.persist(capability, result, context);
+    if (persisted.assetNo) {
+      result.assetNo = persisted.assetNo;
+    }
     return result;
   }
 
   /** AI 请求日志 + 生成物入库；失败不影响业务返回（与 AI 降级原则一致）。 */
-  private async persist<T>(capability: AiCapability, result: AiResult<T>, context: AiContext): Promise<void> {
+  private async persist<T>(
+    capability: AiCapability,
+    result: AiResult<T>,
+    context: AiContext,
+  ): Promise<{ assetId?: number; assetNo?: string; requestLogId?: number }> {
     if (!this.db.enabled) {
-      return;
+      return {};
     }
     try {
       const inserted = await this.db.execute(
@@ -159,7 +209,7 @@ export class AiService {
           context.orderId ?? null,
           context.wxUserId ?? null,
           context.actorType ?? 'SYSTEM',
-          context.wxUserId ?? null,
+          context.actorId ?? context.wxUserId ?? null,
           context.appSource ?? 'SYSTEM',
           result.provider,
           result.model,
@@ -176,9 +226,13 @@ export class AiService {
 
       if (capability === 'AI-01' || capability === 'AI-03') {
         const images = this.extractImages(result.result);
+        let firstAssetNo: string | undefined;
+        let firstAssetId: number | undefined;
         for (let index = 0; index < images.length; index += 1) {
           const image = images[index];
-          await this.db.execute(
+          const assetNo = `asset_${result.requestId}_${index + 1}`.slice(0, 32);
+          firstAssetNo = firstAssetNo ?? assetNo;
+          const imageAsset = await this.db.execute(
             `INSERT INTO ai_asset
                (asset_no, ai_request_id, request_id, capability, shop_id, theme_id,
                 owner_type, owner_wx_user_id, asset_type, asset_role, url, mime, width, height,
@@ -186,7 +240,7 @@ export class AiService {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'IMAGE', 'OUTPUT', ?, 'image/svg+xml', ?, ?, ?, 'PASS', 'DRAFT',
                      DATE_ADD(NOW(), INTERVAL 7 DAY))`,
             [
-              `asset_${result.requestId}_${index + 1}`.slice(0, 32),
+              assetNo,
               inserted.insertId,
               result.requestId,
               capability,
@@ -200,11 +254,61 @@ export class AiService {
               result.promptVersion,
             ],
           );
+          firstAssetId = firstAssetId ?? imageAsset.insertId;
         }
+        return {
+          assetId: firstAssetId,
+          assetNo: firstAssetNo,
+          requestLogId: inserted.insertId,
+        };
+      }
+
+      if (capability === 'AI-07' || capability === 'AI-08') {
+        const version = await this.db.queryOne<{ v: number }>(
+          `SELECT COALESCE(MAX(version_no), 0) + 1 AS v
+             FROM ai_asset WHERE capability = ? AND theme_id <=> ?`,
+          [capability, context.themeId ?? null],
+        );
+        const assetNo = `mat_${result.requestId}`.slice(0, 32);
+        const asset = await this.db.execute(
+          `INSERT INTO ai_asset
+             (asset_no, ai_request_id, request_id, capability, shop_id, theme_id, owner_type,
+              asset_type, asset_role, result_json, schema_version, moderation_status, ai_label,
+              status, version_no)
+           VALUES (?, ?, ?, ?, ?, ?, 'SHOP', ?, 'OUTPUT', ?, ?, ?, 1, 'DRAFT', ?)`,
+          [
+            assetNo,
+            inserted.insertId,
+            result.requestId,
+            capability,
+            context.shopId ?? null,
+            context.themeId ?? null,
+            capability === 'AI-07' ? 'DOC' : 'TEXT',
+            JSON.stringify(result.result),
+            result.promptVersion,
+            result.moderation.passed ? 'PASS' : 'REJECT',
+            Number(version?.v ?? 1),
+          ],
+        );
+
+        if (capability === 'AI-07') {
+          const items = this.materialItemsOf(result.result);
+          for (const item of items) {
+            await this.db.execute(
+              `INSERT INTO ai_material_item
+                 (asset_id, item_type, act_no, seq_no, title, content, status)
+               VALUES (?, ?, ?, ?, ?, ?, 'DRAFT')`,
+              [asset.insertId, item.itemType, item.actNo, item.seqNo, item.title, item.content],
+            );
+          }
+        }
+
+        return { assetId: asset.insertId, assetNo, requestLogId: inserted.insertId };
       }
     } catch {
       // 日志/生成物入库失败不影响 AI 结果返回
     }
+    return {};
   }
 
   private extractImages(value: unknown): Array<{ width?: number; height?: number }> {
@@ -378,7 +482,9 @@ export class AiService {
       },
     );
 
-    // 分享实例落库，供归因与打开统计（share_visit 由分享入口后续接入）。
+    // 分享实例落库，供归因与打开统计；同时确保分享海报有独立物料码（PRD 2.6）
+    const qrScene = `sh${slot.shopId}s${slot.id}q`.slice(0, 32);
+    let qrCodeId: number | null = null;
     try {
       await this.db.execute(
         `INSERT INTO share_link
@@ -388,8 +494,18 @@ export class AiService {
                  DATE_ADD(NOW(), INTERVAL 7 DAY))`,
         [shareId, slot.id, slot.shopId, slot.themeId, title, copy],
       );
+      await this.db.execute(
+        `INSERT INTO qr_code (scene, shop_id, theme_id, material, channel, status)
+         VALUES (?, ?, ?, 'POSTER', 'SHARE', 'ACTIVE')
+         ON DUPLICATE KEY UPDATE status = 'ACTIVE'`,
+        [qrScene, slot.shopId, slot.themeId],
+      );
+      const qr = await this.db.queryOne<{ id: number }>('SELECT id FROM qr_code WHERE scene = ?', [
+        qrScene,
+      ]);
+      qrCodeId = qr ? Number(qr.id) : null;
     } catch {
-      // 分享链接入库失败不阻断分享卡返回
+      // 分享链接/物料码入库失败不阻断分享卡返回
     }
 
     return {
@@ -397,53 +513,310 @@ export class AiService {
       result: {
         ...result.result,
         shareNo: shareId,
-        shareUrl: `/pages/slots/index?slotId=${slot.id}&shareNo=${shareId}`,
+        qrScene,
+        qrCodeId: qrCodeId ? String(qrCodeId) : null,
+        shareUrl: `/pages/slots/index?slotId=${slot.id}&shareNo=${shareId}&qr=${qrScene}`,
       },
     };
   }
 
-  async materials(input: { themeId: string; players: number; durationMin: number }) {
-    const theme = await this.db.queryOne<{ name: string }>('SELECT name FROM theme WHERE id = ?', [
-      Number(input.themeId),
-    ]);
-    const themeName = theme?.name ?? '未命名主题';
-    return this.run('AI-07', async () => ({
-      result: {
-        roleCards: [
-          {
-            role: '港务调查员',
-            background: `${themeName} 的旧案卷宗持有人，熟悉码头航线。`,
-            goal: '在不暴露自身秘密的前提下找出失踪船只的去向。',
-            secret: '曾在案发当晚出现在仓库，但并非凶手。',
+  async materials(input: { themeId: string; players: number; durationMin: number }, user: AuthUser) {
+    const theme = await this.db.queryOne<{ id: number; name: string; shopId: number }>(
+      'SELECT id, name, shop_id AS shopId FROM theme WHERE id = ?',
+      [Number(input.themeId)],
+    );
+    if (!theme) {
+      throw new NotFoundException({ code: 40400, message: '主题不存在，无法生成物料' });
+    }
+    assertShopAccess(user, theme.shopId);
+    const themeName = theme.name;
+
+    const result = await this.run(
+      'AI-07',
+      async () => ({
+        result: {
+          themeId: String(theme.id),
+          themeName,
+          roleCards: [
+            {
+              role: '港务调查员',
+              background: `${themeName} 的旧案卷宗持有人，熟悉码头航线与潮汐时间。`,
+              goal: '在不暴露自身秘密的前提下，找出失踪船只的真正去向。',
+              secret: '曾在案发当晚出现在仓库，但并非凶手。',
+            },
+            {
+              role: '报社记者',
+              background: '追踪港口多年，手握一份尚未发表的手稿。',
+              goal: '拿到关键证据并活着离开码头。',
+              secret: '手稿中有一页被人撕去，撕页者就在本场。',
+            },
+            {
+              role: '码头账房',
+              background: '掌管货单与工钱，对每一箱货的去向心知肚明。',
+              goal: '保住账本，同时让真正的走私者付出代价。',
+              secret: '替人改过一页货单，收了钱但不知道货是什么。',
+            },
+          ],
+          clueCards: [
+            { act: '第一幕', clue: '货单上多出一箱未登记的货物。', timing: '玩家交换身份后 10 分钟投放' },
+            { act: '第一幕', clue: '仓库门锁有新鲜的撬动痕迹。', timing: '第一轮自由搜证开始前投放' },
+            { act: '第二幕', clue: '仓库钥匙只有两把，其中一把失踪。', timing: '第一次搜证结束后投放' },
+            { act: '第三幕', clue: '潮汐表显示当晚 23:10 水位最高，可通行小船。', timing: '集中讨论陷入僵局时投放' },
+          ],
+          dmManual: {
+            opening: `欢迎来到《${themeName}》。今晚的雾很大，港口只进不出。`,
+            flow: [
+              '开场 10 分钟：宣读背景与规则，确认玩家禁忌项',
+              `第一轮搜证 ${Math.round(input.durationMin * 0.25)} 分钟`,
+              '集中讨论 15 分钟：围绕货单与钥匙',
+              `第二轮搜证 ${Math.round(input.durationMin * 0.2)} 分钟`,
+              '指认与复盘 15 分钟',
+            ],
+            control: [
+              '控制单人发言不超过 90 秒',
+              '玩家卡关时用天气、汽笛、灯火推进',
+              '避免直接读出秘密，用提问引导',
+              '出现不适立即暂停并按安全词处理',
+            ],
+            qa: [
+              '问：可以搜身吗？答：只能搜证物区，不得触碰其他玩家。',
+              '问：我的秘密会被公开吗？答：复盘阶段可自愿公开，DM 不代读。',
+              '问：能中途退出吗？答：可以，按安全词流程由场控陪同离场。',
+            ],
+            closing: '复盘时先让玩家自述，再补齐线索链，最后提示适龄与安全说明。',
           },
-          {
-            role: '报社记者',
-            background: '追踪港口多年，手握一份未发表的手稿。',
-            goal: '拿到关键证据并活着离开。',
-            secret: '手稿中有一页被撕去。',
-          },
-        ],
-        clueCards: [
-          { act: '第一幕', clue: '货单上多出一箱未登记的货物。', timing: '玩家交换身份后 10 分钟投放' },
-          { act: '第二幕', clue: '仓库钥匙只有两把，其中一把失踪。', timing: '第一次搜证结束后投放' },
-        ],
-        dmManual: {
-          opening: `欢迎来到《${themeName}》。今晚的雾很大，港口只进不出。`,
-          flow: [`开场 10 分钟`, `第一轮搜证 ${Math.round(input.durationMin * 0.3)} 分钟`, `集中讨论`, `收尾复盘`],
-          control: ['控制单人发言不超过 90 秒', '玩家卡关时用天气/汽笛推进', '避免直接读出秘密'],
+          riskNotes: [
+            '避免在角色卡中直接描写血腥细节，改为间接叙述',
+            '未成年人场次需替换恐怖音效并缩短惊吓段落',
+            '引用真实地名与机构时需改为虚构名称',
+          ],
         },
+      }),
+      {
+        shopId: theme.shopId,
+        themeId: theme.id,
+        actorType: 'SHOP',
+        appSource: 'STORE',
+        actorId: Number(user.userId),
       },
-    }));
+    );
+
+    const draft = result.assetNo ? await this.loadMaterial(result.assetNo) : null;
+    await this.audit.write({
+      shopId: theme.shopId,
+      actor: user,
+      action: 'AI_MATERIAL_GENERATE',
+      objectType: 'theme',
+      objectId: theme.id,
+      after: {
+        assetNo: result.assetNo ?? null,
+        versionNo: draft?.versionNo ?? null,
+        players: input.players,
+        durationMin: input.durationMin,
+      },
+    });
+
+    return {
+      ...result,
+      result: {
+        ...(draft ?? result.result),
+        requestId: result.requestId,
+        model: result.model,
+        promptVersion: result.promptVersion,
+      },
+    };
   }
 
-  async compliance(input: { themeId: string; text: string }) {
-    const text = input.text ?? '';
-    const rules: Array<{ type: string; level: 'LOW' | 'MEDIUM' | 'HIGH'; pattern: RegExp; suggestion: string }> = [
-      { type: '暴力血腥', level: 'HIGH', pattern: /(断肢|开膛|剖腹|虐杀)/, suggestion: '改为间接描写，避免细节展示' },
-      { type: '恐怖惊吓', level: 'MEDIUM', pattern: /(鬼魂|诅咒|招魂)/, suggestion: '标注适龄提示并弱化惊吓强度' },
-      { type: '绝对化用语', level: 'MEDIUM', pattern: /(最好玩|第一|保证成局|绝对)/, suggestion: '改为可验证的客观表述' },
-      { type: '未授权 IP', level: 'HIGH', pattern: /(哈利波特|盗墓笔记|名侦探柯南)/, suggestion: '移除他人 IP 名称，改为原创设定' },
+  /** 主题最近一版物料草稿（抽屉重新打开时使用） */
+  async latestMaterials(themeId: string, user: AuthUser) {
+    const theme = await this.db.queryOne<{ id: number; shopId: number }>(
+      'SELECT id, shop_id AS shopId FROM theme WHERE id = ?',
+      [Number(themeId)],
+    );
+    if (!theme) {
+      throw new NotFoundException({ code: 40400, message: '主题不存在' });
+    }
+    assertShopAccess(user, theme.shopId);
+    const asset = await this.db.queryOne<{ assetNo: string }>(
+      `SELECT asset_no AS assetNo FROM ai_asset
+        WHERE capability = 'AI-07' AND theme_id = ?
+        ORDER BY version_no DESC, id DESC LIMIT 1`,
+      [theme.id],
+    );
+    return asset ? this.loadMaterial(asset.assetNo) : null;
+  }
+
+  /** 人工确认 / 驳回：默认草稿，确认后才可用于打印或开场（AC-AI-08） */
+  async reviewMaterials(
+    assetNo: string,
+    input: {
+      action: 'ADOPT' | 'DISCARD';
+      itemIds?: number[];
+      revised?: Array<{ id: number; content: string }>;
+      note?: string;
+    },
+    user: AuthUser,
+  ) {
+    const asset = await this.db.queryOne<{
+      id: number;
+      shopId: number;
+      themeId: number;
+      status: string;
+    }>(
+      `SELECT id, shop_id AS shopId, theme_id AS themeId, status
+         FROM ai_asset WHERE asset_no = ? AND capability = 'AI-07'`,
+      [assetNo],
+    );
+    if (!asset) {
+      throw new NotFoundException({ code: 40400, message: '物料草稿不存在或已清理' });
+    }
+    assertShopAccess(user, asset.shopId);
+    if (!user.roles.includes(Role.SHOP_MANAGER)) {
+      throw new ForbiddenException({ code: 40300, message: '仅店长可确认或驳回 AI 物料' });
+    }
+
+    const items = await this.db.query<MaterialItemRow>(
+      'SELECT * FROM ai_material_item WHERE asset_id = ? ORDER BY seq_no, id',
+      [asset.id],
+    );
+    if (!items.length) {
+      throw new UnprocessableEntityException({ code: 42200, message: '该草稿没有可确认的物料条目' });
+    }
+
+    const action = input.action;
+    if (action !== 'ADOPT' && action !== 'DISCARD') {
+      throw new BadRequestException({ code: 40000, message: 'action 仅支持 ADOPT 或 DISCARD' });
+    }
+    const note = (input.note ?? '').trim();
+    if (action === 'DISCARD' && !note) {
+      throw new UnprocessableEntityException({ code: 42200, message: '驳回需填写原因，便于后续追溯' });
+    }
+
+    const targetIds = input.itemIds?.length
+      ? new Set(input.itemIds.map(Number))
+      : new Set(items.map((item) => Number(item.id)));
+    const revised = new Map(
+      (input.revised ?? []).map((item) => [Number(item.id), String(item.content ?? '').slice(0, 4000)]),
+    );
+    const nextStatus = action === 'ADOPT' ? 'ADOPTED' : 'DISCARDED';
+
+    for (const item of items) {
+      if (!targetIds.has(Number(item.id))) {
+        continue;
+      }
+      await this.db.execute(
+        `UPDATE ai_material_item
+            SET status = ?, content_revised = COALESCE(?, content_revised),
+                adopted_by = ?, adopted_at = ?, note = COALESCE(?, note)
+          WHERE id = ?`,
+        [
+          nextStatus,
+          revised.get(Number(item.id)) ?? null,
+          Number(user.userId),
+          nowLocal(),
+          note || null,
+          item.id,
+        ],
+      );
+    }
+
+    const refreshed = await this.db.query<MaterialItemRow>(
+      'SELECT * FROM ai_material_item WHERE asset_id = ? ORDER BY seq_no, id',
+      [asset.id],
+    );
+    const allAdopted =
+      refreshed.length > 0 && refreshed.every((item) => item.status === 'ADOPTED');
+    const assetStatus = action === 'DISCARD' ? 'DISCARDED' : allAdopted ? 'ADOPTED' : 'DRAFT';
+
+    await this.db.execute('UPDATE ai_asset SET status = ?, adopted_by = ?, adopted_at = ? WHERE id = ?', [
+      assetStatus,
+      Number(user.userId),
+      nowLocal(),
+      asset.id,
+    ]);
+    await this.audit.write({
+      shopId: asset.shopId,
+      actor: user,
+      action: action === 'ADOPT' ? 'AI_MATERIAL_ADOPT' : 'AI_MATERIAL_DISCARD',
+      objectType: 'ai_asset',
+      objectId: asset.id,
+      reason: note || null,
+      after: { assetNo, assetStatus, itemIds: [...targetIds] },
+    });
+
+    return {
+      assetNo,
+      status: assetStatus,
+      items: refreshed.map((item) => this.mapMaterialItem(item)),
+      adoptedAt: assetStatus === 'ADOPTED' ? toIso(nowLocal()) : null,
+    };
+  }
+
+  async compliance(input: { themeId: string; text: string }, user: AuthUser) {
+    const theme = await this.db.queryOne<{
+      id: number;
+      name: string;
+      shopId: number;
+      ageMin: number;
+      description: string | null;
+      ageNotice: string | null;
+      filingStatus: string | null;
+    }>(
+      `SELECT id, name, shop_id AS shopId, age_min AS ageMin, description,
+              age_notice AS ageNotice, filing_status AS filingStatus
+         FROM theme WHERE id = ?`,
+      [Number(input.themeId)],
+    );
+    if (!theme) {
+      throw new NotFoundException({ code: 40400, message: '主题不存在，无法执行合规预检' });
+    }
+    assertShopAccess(user, theme.shopId);
+
+    const text = [input.text ?? '', theme.description ?? '', theme.ageNotice ?? ''].join('\n');
+    const rules: Array<{
+      category: 'SENSITIVE' | 'COPYRIGHT';
+      type: string;
+      level: 'LOW' | 'MEDIUM' | 'HIGH';
+      pattern: RegExp;
+      suggestion: string;
+    }> = [
+      {
+        category: 'SENSITIVE',
+        type: '涉政涉黄',
+        level: 'HIGH',
+        pattern: /(颠覆国家|邪教|色情|裸体|嫖娼|毒品交易)/,
+        suggestion: '删除相关表述，改为虚构背景与间接描写',
+      },
+      {
+        category: 'SENSITIVE',
+        type: '暴力血腥',
+        level: 'HIGH',
+        pattern: /(断肢|开膛|剖腹|虐杀)/,
+        suggestion: '改为间接描写，避免细节展示',
+      },
+      {
+        category: 'SENSITIVE',
+        type: '恐怖惊吓',
+        level: 'MEDIUM',
+        pattern: /(鬼魂|诅咒|招魂|灵异)/,
+        suggestion: '标注适龄提示并弱化惊吓强度',
+      },
+      {
+        category: 'SENSITIVE',
+        type: '绝对化用语',
+        level: 'MEDIUM',
+        pattern: /(最好玩|第一|保证成局|绝对)/,
+        suggestion: '改为可验证的客观表述',
+      },
+      {
+        category: 'COPYRIGHT',
+        type: '未授权 IP',
+        level: 'HIGH',
+        pattern: /(哈利波特|盗墓笔记|名侦探柯南|漫威)/,
+        suggestion: '移除他人 IP 名称，改为原创设定并补充授权证明',
+      },
     ];
+
     const risks = rules
       .map((rule) => {
         const matched = text.match(rule.pattern);
@@ -452,15 +825,361 @@ export class AiService {
           : null;
       })
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+    const ageMin = Number(theme.ageMin);
+    if (ageMin < 14) {
+      risks.push({
+        type: '适龄风险',
+        level: 'HIGH',
+        snippet: `适龄 ${ageMin}+`,
+        suggestion: '主题含恐怖/惊悚元素时适龄不得低于 14 岁，请调整适龄提示',
+      });
+    } else if (ageMin < 16 && /(恐怖|惊悚|血腥|灵异)/.test(text)) {
+      risks.push({
+        type: '适龄提示',
+        level: 'MEDIUM',
+        snippet: `适龄 ${ageMin}+`,
+        suggestion: '建议适龄提升至 16+，并在详情页显著展示提示',
+      });
+    }
+
+    if (!theme.filingStatus || theme.filingStatus === 'NONE') {
+      risks.push({
+        type: '版权备案',
+        level: 'MEDIUM',
+        snippet: '未登记版权备案',
+        suggestion: '上传剧本授权文件并完成备案后再提交审核',
+      });
+    }
+
+    const sensitiveRisks = risks.filter((risk) => /涉政|暴力|恐怖|绝对/.test(risk.type));
+    const ageRisks = risks.filter((risk) => risk.type.startsWith('适龄'));
+    const copyrightRisks = risks.filter((risk) => risk.type === '未授权 IP' || risk.type === '版权备案');
+
     const overall = risks.some((risk) => risk.level === 'HIGH')
       ? 'REJECT'
       : risks.length
         ? 'REVIEW'
         : 'PASS';
 
-    return this.run('AI-08', async () => ({
-      result: { overall, risks, needsHumanReview: risks.length > 0 },
-      moderation: { passed: overall !== 'REJECT', hits: risks.map((risk) => risk.type) },
-    }));
+    const checks = [
+      {
+        key: 'SENSITIVE',
+        label: '敏感词',
+        status: sensitiveRisks.some((risk) => risk.level === 'HIGH')
+          ? 'REJECT'
+          : sensitiveRisks.length
+            ? 'WARN'
+            : 'PASS',
+        detail: sensitiveRisks.length
+          ? sensitiveRisks.map((risk) => `${risk.type}「${risk.snippet}」`).join('；')
+          : '未命中暴力、血腥、恐怖、涉政涉黄与绝对化用语',
+      },
+      {
+        key: 'AGE',
+        label: '适龄',
+        status: ageRisks.some((risk) => risk.level === 'HIGH')
+          ? 'REJECT'
+          : ageRisks.length
+            ? 'WARN'
+            : 'PASS',
+        detail: ageRisks.length
+          ? ageRisks.map((risk) => `${risk.snippet}：${risk.suggestion}`).join('；')
+          : `当前适龄 ${ageMin}+，与内容强度匹配`,
+      },
+      {
+        key: 'COPYRIGHT',
+        label: '版权提示',
+        status: copyrightRisks.some((risk) => risk.level === 'HIGH') ? 'REJECT' : copyrightRisks.length ? 'WARN' : 'PASS',
+        detail: copyrightRisks.length
+          ? copyrightRisks.map((risk) => `${risk.type}：${risk.suggestion}`).join('；')
+          : '未发现他人 IP 名称，版权备案状态正常',
+      },
+    ] as Array<{ key: 'SENSITIVE' | 'AGE' | 'COPYRIGHT'; label: string; status: string; detail: string }>;
+
+    const checkedAt = toIso(nowLocal());
+    const result = await this.run(
+      'AI-08',
+      async () => ({
+        result: {
+          themeId: String(theme.id),
+          themeName: theme.name,
+          overall,
+          risks,
+          checks,
+          needsHumanReview: risks.length > 0,
+          checkedAt,
+        },
+        moderation: { passed: overall !== 'REJECT', hits: risks.map((risk) => risk.type) },
+      }),
+      {
+        shopId: theme.shopId,
+        themeId: theme.id,
+        actorType: 'SHOP',
+        appSource: 'STORE',
+        actorId: Number(user.userId),
+      },
+    );
+
+    await this.audit.write({
+      shopId: theme.shopId,
+      actor: user,
+      action: 'AI_COMPLIANCE_CHECK',
+      objectType: 'theme',
+      objectId: theme.id,
+      after: {
+        assetNo: result.assetNo ?? null,
+        overall,
+        riskTypes: risks.map((risk) => risk.type),
+      },
+    });
+
+    return {
+      ...result,
+      result: {
+        ...result.result,
+        assetNo: result.assetNo ?? null,
+        requestId: result.requestId,
+      },
+    };
+  }
+
+  /** 合规预检记录（留痕查询，最近 N 次） */
+  async complianceRecords(
+    query: { shopId?: string; themeId?: string; limit?: number },
+    user: AuthUser,
+  ) {
+    const limit = Math.min(50, Math.max(1, Number(query.limit ?? 10)));
+    const filters = ["a.capability = 'AI-08'"];
+    const params: unknown[] = [];
+
+    if (query.shopId) {
+      assertShopAccess(user, query.shopId);
+      filters.push('a.shop_id = ?');
+      params.push(Number(query.shopId));
+    } else if (!user.roles.includes(Role.REGIONAL_OPS)) {
+      const ids = user.shopIds.map(Number);
+      filters.push(ids.length ? `a.shop_id IN (${ids.map(() => '?').join(',')})` : '1 = 0');
+      params.push(...ids);
+    }
+    if (query.themeId) {
+      filters.push('a.theme_id = ?');
+      params.push(Number(query.themeId));
+    }
+
+    const rows = await this.db.query<{
+      assetNo: string;
+      requestId: string | null;
+      themeId: number | null;
+      themeName: string | null;
+      resultJson: unknown;
+      createdAt: string;
+      operator: string | null;
+    }>(
+      `SELECT a.asset_no AS assetNo, a.request_id AS requestId, a.theme_id AS themeId,
+              t.name AS themeName, a.result_json AS resultJson, a.created_at AS createdAt,
+              ua.nickname AS operator
+         FROM ai_asset a
+         LEFT JOIN theme t ON t.id = a.theme_id
+         LEFT JOIN ai_request_log l ON l.id = a.ai_request_id
+         LEFT JOIN user_account ua ON ua.id = l.actor_id
+        WHERE ${filters.join(' AND ')}
+        ORDER BY a.id DESC
+        LIMIT ${limit}`,
+      params,
+    );
+
+    return rows.map((row) => {
+      const data = this.parseJson(row.resultJson);
+      const risks = Array.isArray(data.risks) ? (data.risks as Array<{ type?: string }>) : [];
+      return {
+        assetNo: row.assetNo,
+        requestId: row.requestId,
+        themeId: row.themeId ? String(row.themeId) : null,
+        themeName: row.themeName,
+        overall: (data.overall as string) ?? 'REVIEW',
+        riskCount: risks.length,
+        riskTypes: risks.map((risk) => String(risk.type ?? '')).filter(Boolean),
+        checkedAt: toIso(row.createdAt),
+        operator: row.operator,
+      };
+    });
+  }
+
+  private parseJson(value: unknown): Record<string, unknown> {
+    if (!value) {
+      return {};
+    }
+    if (typeof value === 'string') {
+      try {
+        return JSON.parse(value) as Record<string, unknown>;
+      } catch {
+        return {};
+      }
+    }
+    return value as Record<string, unknown>;
+  }
+
+  private parseActNo(act: string): number | null {
+    const match = act.match(/第([一二三四五六七八九十\d]+)幕/);
+    if (!match) {
+      return null;
+    }
+    const raw = match[1];
+    if (/^\d+$/.test(raw)) {
+      return Number(raw);
+    }
+    const map: Record<string, number> = {
+      一: 1,
+      二: 2,
+      三: 3,
+      四: 4,
+      五: 5,
+      六: 6,
+      七: 7,
+      八: 8,
+      九: 9,
+      十: 10,
+    };
+    if (raw.length === 1) {
+      return map[raw] ?? null;
+    }
+    if (raw.length === 2 && raw[0] === '十') {
+      return 10 + (map[raw[1]] ?? 0);
+    }
+    if (raw.length === 2 && raw[1] === '十') {
+      return (map[raw[0]] ?? 0) * 10;
+    }
+    return null;
+  }
+
+  /** 结构化草稿 → ai_material_item 逐条记录（采用/废弃/打印的最小粒度） */
+  private materialItemsOf(value: unknown): Array<{
+    itemType: 'ROLE_CARD' | 'CLUE_CARD' | 'DM_MANUAL' | 'RISK_NOTE';
+    actNo: number | null;
+    seqNo: number;
+    title: string;
+    content: string;
+  }> {
+    const draft = (value ?? {}) as {
+      roleCards?: Array<{ role?: string; background?: string; goal?: string; secret?: string }>;
+      clueCards?: Array<{ act?: string; clue?: string; timing?: string }>;
+      dmManual?: {
+        opening?: string;
+        flow?: string[];
+        control?: string[];
+        qa?: string[];
+        closing?: string;
+      };
+      riskNotes?: string[];
+    };
+    const items: Array<{
+      itemType: 'ROLE_CARD' | 'CLUE_CARD' | 'DM_MANUAL' | 'RISK_NOTE';
+      actNo: number | null;
+      seqNo: number;
+      title: string;
+      content: string;
+    }> = [];
+    let seq = 0;
+
+    for (const card of draft.roleCards ?? []) {
+      seq += 1;
+      items.push({
+        itemType: 'ROLE_CARD',
+        actNo: null,
+        seqNo: seq,
+        title: card.role ?? `角色卡 ${seq}`,
+        content: [`背景：${card.background ?? ''}`, `目标：${card.goal ?? ''}`, `秘密：${card.secret ?? ''}`].join(
+          '\n',
+        ),
+      });
+    }
+    for (const card of draft.clueCards ?? []) {
+      seq += 1;
+      items.push({
+        itemType: 'CLUE_CARD',
+        actNo: this.parseActNo(card.act ?? ''),
+        seqNo: seq,
+        title: `${card.act ?? '线索'} · 线索卡`,
+        content: `${card.clue ?? ''}\n投放时机：${card.timing ?? ''}`,
+      });
+    }
+
+    const manual = draft.dmManual ?? {};
+    const manualBlocks: Array<{ title: string; content: string }> = [
+      { title: '开场词', content: manual.opening ?? '' },
+      { title: '流程节点', content: (manual.flow ?? []).join('\n') },
+      { title: '控场提示', content: (manual.control ?? []).join('\n') },
+      { title: '玩家提问应答', content: (manual.qa ?? []).join('\n') },
+      { title: '收尾复盘', content: manual.closing ?? '' },
+    ];
+    for (const block of manualBlocks) {
+      if (!block.content) {
+        continue;
+      }
+      seq += 1;
+      items.push({ itemType: 'DM_MANUAL', actNo: null, seqNo: seq, title: block.title, content: block.content });
+    }
+    for (const note of draft.riskNotes ?? []) {
+      seq += 1;
+      items.push({
+        itemType: 'RISK_NOTE',
+        actNo: null,
+        seqNo: seq,
+        title: `风险提示 ${seq}`,
+        content: note,
+      });
+    }
+    return items;
+  }
+
+  private mapMaterialItem(row: MaterialItemRow) {
+    return {
+      id: Number(row.id),
+      assetId: Number(row.asset_id),
+      itemType: row.item_type,
+      actNo: row.act_no === null ? null : Number(row.act_no),
+      seqNo: Number(row.seq_no),
+      title: row.title,
+      content: row.content,
+      contentRevised: row.content_revised,
+      status: row.status,
+      printReady: Number(row.print_ready),
+    };
+  }
+
+  private async loadMaterial(assetNo: string) {
+    const asset = await this.db.queryOne<AssetRow & { themeName: string | null }>(
+      `SELECT a.*, t.name AS themeName, l.model AS model, l.prompt_version AS promptVersion
+         FROM ai_asset a
+         LEFT JOIN theme t ON t.id = a.theme_id
+         LEFT JOIN ai_request_log l ON l.id = a.ai_request_id
+        WHERE a.asset_no = ? AND a.capability = 'AI-07'`,
+      [assetNo],
+    );
+    if (!asset) {
+      return null;
+    }
+    const items = await this.db.query<MaterialItemRow>(
+      'SELECT * FROM ai_material_item WHERE asset_id = ? ORDER BY seq_no, id',
+      [asset.id],
+    );
+    const draft = this.parseJson(asset.result_json);
+    return {
+      assetNo: asset.asset_no,
+      versionNo: Number(asset.version_no),
+      themeId: asset.theme_id ? String(asset.theme_id) : '',
+      themeName: asset.themeName ?? String(draft.themeName ?? ''),
+      status: asset.status,
+      requestId: asset.request_id ?? '',
+      model: asset.model ?? 'mock',
+      promptVersion: asset.promptVersion ?? '',
+      createdAt: toIso(asset.created_at),
+      roleCards: (draft.roleCards as unknown[]) ?? [],
+      clueCards: (draft.clueCards as unknown[]) ?? [],
+      dmManual: draft.dmManual ?? { opening: '', flow: [], control: [], qa: [], closing: '' },
+      riskNotes: (draft.riskNotes as unknown[]) ?? [],
+      items: items.map((item) => this.mapMaterialItem(item)),
+    };
   }
 }
