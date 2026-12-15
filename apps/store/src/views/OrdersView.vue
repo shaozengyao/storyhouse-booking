@@ -351,6 +351,24 @@ const offerStats = computed(() => ({
   joinable: candidates.value.filter((item) => item.canJoin).length,
   published: candidates.value.filter((item) => item.offerStatus === 'PUBLISHED').length,
 }));
+/** B2-4 服务端开关与最低价保护：关闭时按钮禁用，特价不得低于原价 × 比例 */
+const offerSettings = ref<{
+  enabled: boolean;
+  promoMinPriceRatio: number;
+  notifyDailyLimit: number;
+} | null>(null);
+
+async function loadOfferSettings(): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) {
+    return;
+  }
+  try {
+    offerSettings.value = await offersApi.settings(shopId);
+  } catch {
+    offerSettings.value = null;
+  }
+}
 
 async function loadCandidates(): Promise<void> {
   const shopId = shopStore.activeShopId;
@@ -367,7 +385,12 @@ async function loadCandidates(): Promise<void> {
 
 async function openOffers(): Promise<void> {
   offerOpen.value = true;
-  await loadCandidates();
+  await Promise.all([loadOfferSettings(), loadCandidates()]);
+}
+
+function onOpenSettings(): void {
+  offerOpen.value = false;
+  void router.push({ name: 'settings' });
 }
 
 async function joinOffer(item: DailyOfferCandidate): Promise<void> {
@@ -398,6 +421,13 @@ async function joinOffer(item: DailyOfferCandidate): Promise<void> {
   const promoPriceFen = Math.round(yuan * 100);
   if (promoPriceFen > item.originalPriceFen) {
     ElMessage.warning('特价不能高于原价');
+    return;
+  }
+  const ratio = offerSettings.value?.promoMinPriceRatio ?? 0;
+  if (ratio > 0 && promoPriceFen < Math.ceil(item.originalPriceFen * ratio)) {
+    ElMessage.warning(
+      `特价不能低于原价的 ${Math.round(ratio * 100)}%（最低 ${money(Math.ceil(item.originalPriceFen * ratio))}）`,
+    );
     return;
   }
   try {
@@ -814,6 +844,12 @@ watch(page, load);
       <div class="small muted">
         只放未成局、有余位、未过截止的场次；特价不高于原价，放出后立即对小程序玩家可见。
       </div>
+      <div v-if="offerSettings && !offerSettings.enabled" class="offer-bar offer-off">
+        <span class="strong">今日可约已在门店设置中关闭</span>
+        <span class="small muted">玩家端三处入口同时隐藏；开启后才能放量与推送。</span>
+        <div class="grow" />
+        <el-button size="small" @click="onOpenSettings">去设置</el-button>
+      </div>
       <div class="offer-bar">
         <el-radio-group v-model="offerDate" size="small" @change="loadCandidates">
           <el-radio-button v-for="item in offerDates" :key="item.date" :value="item.date">
@@ -874,6 +910,7 @@ watch(page, load);
               link
               type="primary"
               size="small"
+              :disabled="offerSettings ? !offerSettings.enabled : false"
               @click="joinOffer(row as DailyOfferCandidate)"
             >
               {{ row.offerStatus === 'PUBLISHED' ? '改特价' : '加入' }}
@@ -891,7 +928,7 @@ watch(page, load);
               v-if="row.offerId && row.offerStatus === 'PUBLISHED'"
               link
               size="small"
-              :disabled="Boolean(row.notifiedAt)"
+              :disabled="Boolean(row.notifiedAt) || (offerSettings ? !offerSettings.enabled : false)"
               @click="notifyOffer(row as DailyOfferCandidate)"
             >
               通知老客
@@ -900,7 +937,10 @@ watch(page, load);
         </el-table-column>
       </el-table>
       <div class="hint-bar">
-        通知为 mock：只记录通知时间与审计，频率上限 1 次/天/店；真实订阅消息在 V2.1 接入。
+        通知为 mock：只记录通知时间与审计，频率上限
+        {{ offerSettings?.notifyDailyLimit ?? 1 }} 次/天/店，超出返回 409；
+        特价不得低于原价的
+        {{ Math.round((offerSettings?.promoMinPriceRatio ?? 0.5) * 100) }}%（服务端校验并写审计）。
       </div>
     </el-drawer>
   </div>

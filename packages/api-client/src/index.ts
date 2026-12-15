@@ -170,10 +170,44 @@ export function createApiClient(options: ApiClientOptions) {
       call<QrResolveResult>({ method: 'POST', path: '/public/qr-codes/resolve', body: { scene } }),
     listDailyOffers: (shopId: string, date?: string) =>
       call<DailyOffer[]>({ path: '/public/daily-offers', query: { shopId, date } }),
+    dailyOfferFeature: (shopId: string) =>
+      call<{ enabled: boolean; shopId: string }>({
+        path: '/public/daily-offers/feature',
+        query: { shopId },
+      }),
     clickDailyOffer: (offerId: string) =>
       call<{ offerId: string; tracked: boolean }>({
         method: 'POST',
         path: `/public/daily-offers/${offerId}/click`,
+      }),
+    /** B2-5 订阅消息：3 条模板状态（真实下发未接入，统一 EXTERNAL_BLOCKED） */
+    listSubscriptionTemplates: () =>
+      call<{
+        templates: Array<{
+          code: string;
+          name: string;
+          sceneCodes: string[];
+          scope: string;
+          wxTemplateId: string | null;
+          status: string;
+        }>;
+        delivery: string;
+        externalDependency: string;
+      }>({ path: '/public/subscription-templates' }),
+    grantSubscription: (input: {
+      templateCode: string;
+      action: 'ACCEPT' | 'REJECT';
+      sceneCode?: string;
+      sourcePage?: string;
+    }) =>
+      call<{ id: string; templateCode: string; status: string; rejectUntil?: string | null; duplicated: boolean }>({
+        method: 'POST',
+        path: '/mini/subscriptions',
+        body: input,
+      }),
+    listSubscriptions: () =>
+      call<Array<{ id: string; templateCode: string; status: string; rejectUntil: string | null }>>({
+        path: '/mini/subscriptions',
       }),
 
     // ---------- 门店端 ----------

@@ -24,7 +24,8 @@ export type NotificationTemplate =
   | 'PAY_TIMEOUT'
   | 'CLASS_REMINDER'
   | 'REFUND_RESULT'
-  | 'TASK_ASSIGNED';
+  | 'TASK_ASSIGNED'
+  | 'WEEKLY_REPORT';
 
 /** PRD §7.5 通知场景码：落 notification_record.scene_code（D-27） */
 export const SCENE_CODES: Record<NotificationTemplate, string> = {
@@ -35,6 +36,7 @@ export const SCENE_CODES: Record<NotificationTemplate, string> = {
   GROUP_CANCELLED_REFUND: 'N-06',
   REFUND_RESULT: 'N-07',
   TASK_ASSIGNED: 'N-11',
+  WEEKLY_REPORT: 'N-16',
 };
 
 /** 关键节点（成局/流局/开场提醒/退款结果）订阅消息失败时补站内 + 短信兜底（D-11） */
@@ -94,11 +96,20 @@ export class NotificationsService {
     queued: boolean;
     template: NotificationTemplate;
     notificationId: number | null;
+    /** 真实通道未接入时明确告知，不返回 SENT */
+    deliveryStatus: 'MOCK_SENT' | 'EXTERNAL_BLOCKED' | 'PENDING';
+    externalBlocked: boolean;
   }> {
     const channel = payload.channel ?? 'IN_APP';
     const provider: NotificationProvider = payload.provider ?? 'MOCK';
     const status = provider === 'MOCK' ? 'MOCK_SENT' : 'PENDING';
-    const audience = payload.template === 'TASK_ASSIGNED' ? 'STAFF' : 'PLAYER';
+    const externalBlocked = provider === 'MOCK' && channel === 'WECHAT_SUBSCRIBE';
+    const audience =
+      payload.template === 'TASK_ASSIGNED'
+        ? 'STAFF'
+        : payload.template === 'WEEKLY_REPORT'
+          ? 'SHOP'
+          : 'PLAYER';
     const receiverType =
       payload.receiverType ?? (audience === 'STAFF' ? 'STAFF' : 'WX_USER');
     const receiverId = Number(payload.receiverId ?? payload.userId ?? 0);
@@ -122,8 +133,9 @@ export class NotificationsService {
         const result = await this.db.execute(
           `INSERT INTO notification_record
              (scene_code, channel, provider, audience, receiver_type, receiver_id, receiver_name,
-              phone_masked, shop_id, order_id, slot_id, task_id, biz_key, dedup_key, status, sent_at, payload)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              phone_masked, shop_id, order_id, slot_id, task_id, biz_key, dedup_key, status,
+              fail_code, sent_at, payload)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`,
           [
             SCENE_CODES[payload.template] ?? payload.template.slice(0, 16),
@@ -141,6 +153,7 @@ export class NotificationsService {
             payload.bizKey ?? null,
             dedupKey,
             status,
+            externalBlocked ? 'EXTERNAL_BLOCKED' : null,
             provider === 'MOCK' ? nowLocal() : null,
             JSON.stringify({ mock: provider === 'MOCK', template: payload.template, data: payload.data }),
           ],
@@ -153,7 +166,7 @@ export class NotificationsService {
 
     this.logger.log(
       JSON.stringify({
-        mock: true,
+        mock: provider === 'MOCK',
         channel,
         template: payload.template,
         shopId: payload.shopId ?? null,
@@ -161,7 +174,13 @@ export class NotificationsService {
         data: payload.data,
       }),
     );
-    return { queued: true, template: payload.template, notificationId };
+    return {
+      queued: true,
+      template: payload.template,
+      notificationId,
+      deliveryStatus: externalBlocked ? 'EXTERNAL_BLOCKED' : status,
+      externalBlocked,
+    };
   }
 
   /**
@@ -199,6 +218,7 @@ export class NotificationsService {
       { key: 'CLASS_REMINDER', channels: ['WECHAT_SUBSCRIBE', 'IN_APP', 'SMS'] },
       { key: 'REFUND_RESULT', channels: ['WECHAT_SUBSCRIBE', 'IN_APP', 'SMS'] },
       { key: 'TASK_ASSIGNED', channels: ['WECHAT_SUBSCRIBE', 'SMS', 'WECOM'] },
+      { key: 'WEEKLY_REPORT', channels: ['IN_APP', 'WECHAT_SUBSCRIBE', 'WECOM'] },
     ];
   }
 

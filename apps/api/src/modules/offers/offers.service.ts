@@ -9,6 +9,7 @@ import { assertShopAccess } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
 import { nowLocal, toIso, todayLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
+import { ShopsService } from '../shops/shops.service';
 import type { PublishOfferDto } from './dto/offer.dto';
 
 interface OfferRow {
@@ -48,7 +49,25 @@ export class OffersService {
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
+    private readonly shops: ShopsService,
   ) {}
+
+  /** 玩家端读到的今日可约开关：关闭时不放出任何场次，入口随之隐藏 */
+  async publicFeature(shopId: string): Promise<{ enabled: boolean; shopId: string }> {
+    const rules = await this.shops.getRules(shopId);
+    return { enabled: rules.dailyOfferEnabled, shopId: String(shopId) };
+  }
+
+  /** 门店端放量池设置：开关、特价下限比例、推送频率上限 */
+  async settings(shopId: string, user: AuthUser) {
+    assertShopAccess(user, shopId);
+    const rules = await this.shops.getRules(shopId);
+    return {
+      enabled: rules.dailyOfferEnabled,
+      promoMinPriceRatio: rules.promoMinPriceRatio,
+      notifyDailyLimit: rules.notifyMarketingDailyLimit,
+    };
+  }
 
   private normalizeDate(value?: string): string {
     const text = (value ?? '').trim();
@@ -99,8 +118,12 @@ export class OffersService {
     };
   }
 
-  /** 玩家端：只返回已放出的场次 */
+  /** 玩家端：只返回已放出的场次；门店开关关闭时整体不放出（服务端兜底，不依赖前端开关） */
   async publicList(shopId: string, date?: string) {
+    const rules = await this.shops.getRules(shopId);
+    if (!rules.dailyOfferEnabled) {
+      return [];
+    }
     const day = this.normalizeDate(date);
     const rows = await this.db.query<OfferRow>(
       `SELECT o.id AS offerId, o.offer_date AS offerDate,
@@ -188,6 +211,13 @@ export class OffersService {
   /** 加入今日可约池 / 调整特价（二次确认由前端完成，后端校验并审计） */
   async publish(shopId: string, dto: PublishOfferDto, user: AuthUser) {
     assertShopAccess(user, shopId);
+    const rules = await this.shops.getRules(shopId);
+    if (!rules.dailyOfferEnabled) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '今日可约已在门店设置中关闭，请先开启后再放量',
+      });
+    }
     const slot = await this.db.queryOne<{
       id: number;
       shopId: number;
@@ -236,6 +266,18 @@ export class OffersService {
     const promoPriceFen = Number(dto.promoPriceFen ?? originalPriceFen);
     if (promoPriceFen > originalPriceFen) {
       throw new UnprocessableEntityException({ code: 42200, message: '特价不能高于原价' });
+    }
+    if (promoPriceFen < 100) {
+      throw new UnprocessableEntityException({ code: 42200, message: '特价不能低于 1 元' });
+    }
+    if (rules.promoMinPriceRatio > 0) {
+      const floorFen = Math.ceil(originalPriceFen * rules.promoMinPriceRatio);
+      if (promoPriceFen < floorFen) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: `特价不能低于原价的 ${Math.round(rules.promoMinPriceRatio * 100)}%（最低 ${(floorFen / 100).toFixed(2)} 元）`,
+        });
+      }
     }
     const offerDate = dto.offerDate ?? String(slot.startAt).slice(0, 10);
 
@@ -307,9 +349,16 @@ export class OffersService {
     return { offerId: String(offer.id), status: 'OFFLINE' };
   }
 
-  /** 一键通知（mock）：频率上限 1 次/天/店；V2.0 不接真实订阅消息 */
+  /** 一键通知（mock）：频率上限默认 1 次/天/店；V2.0 不接真实订阅消息 */
   async notify(shopId: string, offerId: string, user: AuthUser) {
     assertShopAccess(user, shopId);
+    const rules = await this.shops.getRules(shopId);
+    if (!rules.dailyOfferEnabled) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '今日可约已在门店设置中关闭，请先开启后再推送',
+      });
+    }
     const offer = await this.db.queryOne<{ id: number; status: string; notifiedAt: string | null }>(
       `SELECT id, status, notified_at AS notifiedAt
          FROM slot_daily_offer WHERE id = ? AND shop_id = ?`,
@@ -326,10 +375,10 @@ export class OffersService {
         WHERE shop_id = ? AND notified_at IS NOT NULL AND DATE(notified_at) = ?`,
       [Number(shopId), todayLocal()],
     );
-    if (Number(today?.total ?? 0) > 0) {
+    if (Number(today?.total ?? 0) >= rules.notifyMarketingDailyLimit) {
       throw new ConflictException({
         code: 40900,
-        message: '今日已推送过今日可约，按频率上限 1 次/天/店，请明天再试',
+        message: `今日已推送过今日可约，按频率上限 ${rules.notifyMarketingDailyLimit} 次/天/店，请明天再试`,
       });
     }
     await this.db.execute('UPDATE slot_daily_offer SET notified_at = NOW() WHERE id = ?', [offer.id]);

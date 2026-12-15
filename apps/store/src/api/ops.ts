@@ -172,6 +172,10 @@ export interface DailyOfferCandidate extends DailyOffer {
 export const offersApi = {
   candidates: (shopId: string, date: string) =>
     http.get<DailyOfferCandidate[]>(`/shops/${shopId}/daily-offers/candidates`, { date }),
+  settings: (
+    shopId: string,
+  ): Promise<{ enabled: boolean; promoMinPriceRatio: number; notifyDailyLimit: number }> =>
+    http.get(`/shops/${shopId}/daily-offers/settings`),
   publish: (shopId: string, payload: { slotId: string; offerDate?: string; promoPriceFen?: number; note?: string }) =>
     http.post<{ slotId: string; offerDate: string; originalPriceFen: number; promoPriceFen: number; status: string }>(
       `/shops/${shopId}/daily-offers`,

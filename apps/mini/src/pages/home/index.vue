@@ -11,6 +11,8 @@ const themes = ref<Theme[]>([]);
 const tonight = ref<PublicSlot[]>([]);
 const error = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
+/** B2-4 服务端开关：关闭后今日可约入口隐藏（不依赖前端构建开关） */
+const dailyOfferEnabled = ref(FEATURES.dailyOffers);
 
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
@@ -24,6 +26,14 @@ async function load(): Promise<void> {
     ]);
     themes.value = themeRes.data;
     tonight.value = slotRes.data.slice(0, 4);
+    if (FEATURES.dailyOffers) {
+      try {
+        const feature = await api.dailyOfferFeature('1');
+        dailyOfferEnabled.value = Boolean(feature.data.enabled);
+      } catch {
+        dailyOfferEnabled.value = false;
+      }
+    }
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -102,7 +112,7 @@ onPullDownRefresh(async () => {
         <view class="sh-section enter" style="animation-delay: 42ms">
           <view class="sh-section__head">
             <text class="sh-section__title">今晚还有位</text>
-            <text v-if="FEATURES.dailyOffers" class="sh-section__more" @tap="openToday">今日可约 ›</text>
+            <text v-if="dailyOfferEnabled" class="sh-section__more" @tap="openToday">今日可约 ›</text>
           </view>
           <scroll-view scroll-x class="tonight" :show-scrollbar="false">
             <view

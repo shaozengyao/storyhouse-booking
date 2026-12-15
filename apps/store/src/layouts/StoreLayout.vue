@@ -7,6 +7,7 @@ import {
   Cellphone,
   Checked,
   DataBoard,
+  DataLine,
   RefreshLeft,
   Setting,
   Shop,
@@ -67,6 +68,7 @@ const navItems = [
   { name: 'dispatch', label: '派单', icon: UserFilled },
   { name: 'checklist', label: '现场', icon: Checked },
   { name: 'reports', label: '数据', icon: TrendCharts },
+  { name: 'weekly', label: '周报', icon: DataLine, roles: ['SHOP_MANAGER', 'FINANCE'] },
   { name: 'settings', label: '设置', icon: Setting },
 ] as const;
 
@@ -78,7 +80,16 @@ const canMultiShop = computed(() => {
 });
 
 const visibleNavItems = computed(() =>
-  navItems.filter((item) => !('multiShop' in item) || canMultiShop.value),
+  navItems.filter((item) => {
+    if ('multiShop' in item && !canMultiShop.value) {
+      return false;
+    }
+    if ('roles' in item) {
+      const allowed: readonly string[] = item.roles;
+      return auth.user?.roles.some((role) => allowed.includes(role)) ?? false;
+    }
+    return true;
+  }),
 );
 
 const miniPreviewUrl = import.meta.env.VITE_MINI_PREVIEW_URL || 'http://localhost:5174';
