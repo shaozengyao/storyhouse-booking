@@ -45,6 +45,9 @@ export class DatabaseModule {
             extra: {
               connectionLimit: 10,
               dateStrings: true,
+              // MySQL 8 默认 caching_sha2_password：首次连接需取服务端公钥，
+              // 否则报 PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED。生产已启用 TLS 也应显式允许。
+              allowPublicKeyRetrieval: true,
             },
           }),
         }),

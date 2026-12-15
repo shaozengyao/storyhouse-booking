@@ -126,4 +126,16 @@
 | 6 | P2 | 非法 `weekStart` 返回 422 | 改为 400（格式 + 真实日期双校验） | e2e `2026-02-30` → 400 |
 | 7 | P2 | 导入错误行无法带走 | 新增 `errors.csv` 导出 + 向导按钮 | e2e 校验 BOM 与 `2,错误` |
 | 8 | P2 | 订阅模板 product-review 4 条、实现 3 条 | 对齐为 `N-02/N-03/N-04/N-06`；小程序支付成功页加“接收提醒”授权入口（真实未接，只落授权并标 `EXTERNAL_BLOCKED`） | e2e 4 模板；`pages/success` 入口 |
+| 9 | P2 | 客单价不同源：周报用支付额、看板用净额（退款 100 时 20200 vs 20100） | 新增唯一 helper `avgTicketFen(net, completed)`，看板与周报同公式同日期基准：净实收 / 完成订单数 | 单测 2 条；e2e 断言周报客单价 = 本周看板净实收加权 / 完成单数 |
+| 10 | P2 | MySQL 8 默认 `caching_sha2_password`，API 首连 `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED` | 连接配置显式 `allowPublicKeyRetrieval: true`，并在 README「数据库约定」写明与 `mysql_native_password` 二选一 | mysql2 源码确认该开关生效；最小权限 e2e 连接通过 |
+
+## 9. P3 backlog（本轮不修）
+
+| 项 | 说明 |
+|---|---|
+| Top3 主题跨日预付 | 预支付订单的主题归属仍可能落在支付日/开场日之外，需产品确认口径 |
+| 空场含未来 | 周未结束时的“空场”包含尚未开场的场次，需按“已过时点”重算 |
+| issues 为空 | 周报建议在无异常时为空数组，前端需补空态文案 |
+| 超长文本 | 主题名/建议超长时的截断与 tooltip |
+| mini shopId 固定 | 小程序当前写死门店 1，需按扫码/定位解析 |
 

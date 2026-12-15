@@ -179,6 +179,7 @@ storyhouse-booking/
 - 数据访问通过 `DatabaseService` 参数化 SQL；金额整数分；时间 `Asia/Shanghai`。
 - 幂等：创建订单支持 `Idempotency-Key`；支付回调按 `out_trade_no` 幂等；迁移脚本重复执行与回滚已本地验证。
 - V2.0 已接入的增量表/字段：`wx_user`、`booking_order.wx_user_id/channel=MINI/source_channel/share_link_id`、`slot.mini_visible`、`checkin_code`/`checkin_record`、`share_link`、`ai_request_log`/`ai_asset`。其余租户、平台、巡检、导入等表只建表不开放功能。
+- **MySQL 8 认证**：应用账号默认 `caching_sha2_password`，API 连接已开启 `allowPublicKeyRetrieval=true`（`database.module.ts`），避免首连 `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`。若改用 `mysql_native_password`，直接在 `deploy/sql/least-privilege-grants.sql` 的 `CREATE USER` 上加 `IDENTIFIED WITH mysql_native_password BY ...`，二选一，不要同时依赖两边。
 
 ## 测试
 

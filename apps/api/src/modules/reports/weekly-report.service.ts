@@ -3,6 +3,7 @@ import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { assertShopAccess } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
 import { nowLocal, toIso, todayLocal } from '../../common/utils/datetime';
+import { avgTicketFen } from '../../common/utils/ticket';
 import { DatabaseService } from '../../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ShopsService } from '../shops/shops.service';
@@ -350,6 +351,7 @@ export class WeeklyReportService {
     const groupSuccessCount = Number(orders?.groupSuccessCount ?? 0);
     const grossPaidFen = cents(Number(paid?.total ?? orders?.grossPaid ?? 0));
     const refundedFen = cents(Number(refund?.total ?? 0));
+    const netRevenueFen = cents(grossPaidFen - refundedFen);
 
     return {
       weekStart,
@@ -366,10 +368,11 @@ export class WeeklyReportService {
       groupSuccessRate: ratio(groupSuccessCount, groupOrderCount),
       grossPaidFen,
       refundedFen,
-      netRevenueFen: grossPaidFen - refundedFen,
+      netRevenueFen,
       orderCount,
       completedOrderCount,
-      avgTicketFen: completedOrderCount ? Math.round(grossPaidFen / completedOrderCount) : 0,
+      // 客单价与看板同一 helper：净实收（支付 − 退款）/ 完成订单数
+      avgTicketFen: avgTicketFen(netRevenueFen, completedOrderCount),
     };
   }
 

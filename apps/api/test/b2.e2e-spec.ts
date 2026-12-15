@@ -288,6 +288,7 @@ describe('Batch 2 跑得动 (e2e)', () => {
     // 与看板逐日同口径：周报实收 = 本周 7 天看板实收之和
     const weekStart = String(weekly.body.data.weekStart);
     let dashboardSum = 0;
+    let dashboardCompleted = 0;
     for (let offset = 0; offset < 7; offset += 1) {
       const date = new Date(`${weekStart}T00:00:00Z`);
       date.setUTCDate(date.getUTCDate() + offset);
@@ -298,8 +299,13 @@ describe('Batch 2 跑得动 (e2e)', () => {
         .set('Authorization', `Bearer ${staffToken}`)
         .expect(200);
       dashboardSum += Number(overview.body.data.kpis.revenue ?? 0);
+      dashboardCompleted += Number(overview.body.data.kpis.completedOrders ?? 0);
     }
     expect(weekly.body.data.netRevenueFen).toBe(dashboardSum);
+    // 客单价同源：净实收 / 完成订单数（与看板同一公式）
+    expect(weekly.body.data.avgTicketFen).toBe(
+      dashboardCompleted > 0 ? Math.round(dashboardSum / dashboardCompleted) : 0,
+    );
 
     const records = await db.query<{ status: string; failCode: string | null }>(
       `SELECT status, fail_code AS failCode FROM notification_record
