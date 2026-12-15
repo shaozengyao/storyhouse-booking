@@ -8,7 +8,7 @@ import { GrantSubscriptionDto, TestSubscriptionDto } from './dto/subscription.dt
 import { SubscriptionsService } from './subscriptions.service';
 
 /**
- * B2-5 订阅消息：3 条模板的授权、落库、去重与发送状态。
+ * B2-5 订阅消息：4 条模板的授权、落库、去重与发送状态。
  * 真实下发需要资质，接口统一返回 EXTERNAL_BLOCKED，不伪造 SENT。
  */
 @Controller()

@@ -10,6 +10,9 @@ const detail = ref<OrderDetail | null>(null);
 const loading = ref(true);
 const error = ref('');
 const remaining = ref(0);
+const subscribed = ref(false);
+const subscribing = ref(false);
+const subNotice = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
@@ -76,6 +79,33 @@ function goHome(): void {
   uni.switchTab({ url: '/pages/home/index' });
 }
 
+/**
+ * B2-5 订阅授权：真实微信订阅消息模板未过审（EXTERNAL_BLOCKED），
+ * 这里只落授权记录，不伪造“已发送”；站内消息不受影响。
+ */
+async function acceptSubscribe(): Promise<void> {
+  if (subscribing.value || subscribed.value) {
+    return;
+  }
+  subscribing.value = true;
+  subNotice.value = '';
+  try {
+    await ensureLogin();
+    await api.grantSubscription({
+      templateCode: 'N-04',
+      action: 'ACCEPT',
+      sceneCode: 'N-04',
+      sourcePage: 'pay_success',
+    });
+    subscribed.value = true;
+    uni.showToast({ title: '已记录成局提醒授权', icon: 'none' });
+  } catch (err) {
+    subNotice.value = (err as Error).message;
+  } finally {
+    subscribing.value = false;
+  }
+}
+
 onLoad((options) => {
   orderId.value = String(options?.orderId ?? '');
   void load();
@@ -123,6 +153,23 @@ onUnload(() => {
       </view>
 
       <view v-if="error" class="error">{{ error }}</view>
+
+      <view class="notice">
+        <view class="notice__text">
+          <view class="notice__title">开启成局提醒</view>
+          <view class="notice__sub">
+            订阅消息模板审核中（EXTERNAL_BLOCKED），授权会先记录；成局与开场信息仍可在订单页查看。
+          </view>
+          <view v-if="subNotice" class="notice__err">{{ subNotice }}</view>
+        </view>
+        <view
+          class="sh-btn sh-btn--ghost notice__btn"
+          :class="{ 'notice__btn--done': subscribed }"
+          @tap="acceptSubscribe"
+        >
+          {{ subscribed ? '已授权' : subscribing ? '提交中…' : '接收提醒' }}
+        </view>
+      </view>
 
       <view v-if="order" class="info">
         <view class="info__row">
@@ -315,6 +362,51 @@ onUnload(() => {
   background: $m-card;
   animation: sh-rise 500ms $e-out both;
   animation-delay: 200ms;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin-top: 24rpx;
+  padding: 24rpx 26rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 26rpx;
+  background: $m-card-2;
+}
+
+.notice__text {
+  flex: 1;
+}
+
+.notice__title {
+  color: $m-ink;
+  font-size: 26rpx;
+  font-weight: 650;
+}
+
+.notice__sub {
+  margin-top: 6rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+  line-height: 1.5;
+}
+
+.notice__err {
+  margin-top: 6rpx;
+  color: $m-red;
+  font-size: 21rpx;
+}
+
+.notice__btn {
+  width: 180rpx;
+  height: 72rpx;
+  font-size: 23rpx;
+}
+
+.notice__btn--done {
+  border-color: $m-brandline;
+  color: $m-brand;
 }
 
 .invite__text {

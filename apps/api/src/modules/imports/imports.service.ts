@@ -136,7 +136,6 @@ export class ImportsService {
             WHERE id = ?`,
           [dto.fileName, totalRows, successRows, warningRows, errorRows, resultSummary, batchId],
         );
-        await runner.query('DELETE FROM import_row WHERE batch_id = ?', [batchId]);
       } else {
         const inserted = (await runner.query(
           `INSERT INTO import_batch
@@ -161,9 +160,12 @@ export class ImportsService {
       }
 
       for (const row of validation.rows) {
+        // 应用账号无 DELETE：同文件重复预检按 (batch_id,row_no) 幂等覆盖，不物理删除
         await runner.query(
-          `INSERT INTO import_row (batch_id, row_no, raw, status, message)
-           VALUES (?, ?, ?, ?, ?)`,
+          `INSERT INTO import_row (batch_id, row_no, raw, status, message, target_type, target_id)
+           VALUES (?, ?, ?, ?, ?, NULL, NULL)
+           ON DUPLICATE KEY UPDATE raw = VALUES(raw), status = VALUES(status),
+             message = VALUES(message), target_type = NULL, target_id = NULL`,
           [batchId, row.rowNo, JSON.stringify(row.values), row.status, row.message],
         );
       }
@@ -198,6 +200,37 @@ export class ImportsService {
       [batch.id],
     );
     return this.toBatchView(batch, rows);
+  }
+
+  /** 错误行导出：错误/提醒行 + 行号 + 原因 + 脱敏后的原始字段（BOM，Excel 可直接打开） */
+  async errorCsv(user: AuthUser, batchNo: string) {
+    const batch = await this.loadBatch(batchNo);
+    assertShopAccess(user, String(batch.shopId));
+    const rows = await this.db.query<StoredRow>(
+      `SELECT row_no AS rowNo, raw, status, message, target_type AS targetType, target_id AS targetId
+         FROM import_row WHERE batch_id = ? AND status IN ('ERROR','WARN') ORDER BY row_no`,
+      [batch.id],
+    );
+    const lines = ['行号,状态,原因,内容'];
+    for (const row of rows) {
+      const values = this.maskValues(batch.importType, this.rawValues(row.raw));
+      lines.push(
+        [
+          row.rowNo,
+          row.status === 'ERROR' ? '错误' : '提醒',
+          row.message ?? '',
+          Object.entries(values)
+            .map(([key, value]) => `${key}=${value}`)
+            .join('; '),
+        ]
+          .map((cell) => this.csvField(cell))
+          .join(','),
+      );
+    }
+    return {
+      filename: `导入错误_${batch.batchNo}.csv`,
+      content: `\uFEFF${lines.join('\n')}\n`,
+    };
   }
 
   async confirm(user: AuthUser, batchNo: string) {
@@ -534,6 +567,18 @@ export class ImportsService {
     };
   }
 
+  /** CSV 转义：公式注入前缀 + 引号包裹 */
+  private csvField(value: unknown): string {
+    let text = value === null || value === undefined ? '' : String(value);
+    if (/^[=+\-@]/.test(text)) {
+      text = `'${text}`;
+    }
+    if (/[",\r\n]/.test(text)) {
+      text = `"${text.replace(/"/g, '""')}"`;
+    }
+    return text;
+  }
+
   private assertType(type: string): ImportType {
     if (!IMPORT_SPECS[type as ImportType]) {
       throw new BadRequestException({ code: 40000, message: '导入类型仅支持 THEME/ROOM/STAFF' });
@@ -541,8 +586,7 @@ export class ImportsService {
     return type as ImportType;
   }
 
-  private createBatchNo(importType: ImportType): string {
-    const now = new Date(Date.now() + 8 * 3600 * 1000);
+  private createBatchNo(importType: ImportType): string {    const now = new Date(Date.now() + 8 * 3600 * 1000);
     const stamp = now.toISOString().slice(0, 10).replace(/-/g, '');
     return `IMP${stamp}${importType.slice(0, 3)}${randomInt(1000, 9999)}`;
   }

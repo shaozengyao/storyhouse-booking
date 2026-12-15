@@ -190,6 +190,16 @@ describe('Batch 2 跑得动 (e2e)', () => {
       .set('Authorization', `Bearer ${staffToken}`)
       .expect(422);
 
+    // 错误行可导出 CSV（BOM + 行号 + 原因）
+    const errorsCsv = await request(app.getHttpServer())
+      .get(`/api/store/imports/${bad.body.data.batchNo}/errors.csv`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(errorsCsv.text.charCodeAt(0)).toBe(0xfeff);
+    expect(errorsCsv.text).toContain('行号,状态,原因');
+    expect(errorsCsv.text).toContain('错误');
+    expect(errorsCsv.text).toContain('2,错误');
+
     // 场地与人员导入复用同一套校验
     const roomCsv = ['name,capacity,status,theme_names', `B2厅${suffix},8,IDLE,${themeName}`].join(
       '\n',
@@ -249,7 +259,21 @@ describe('Batch 2 跑得动 (e2e)', () => {
       .expect(200);
     expect(typeof weekly.body.data.netRevenueFen).toBe('number');
     expect(typeof weekly.body.data.seatRate).toBe('number');
+    expect(weekly.body.data.todo.map((item: { key: string }) => item.key)).toEqual([
+      'grouping',
+      'diff1',
+      'missingDm',
+      'pendingStart',
+      'refundPending',
+    ]);
     expect(weekly.body.data.externalDependencies.wechatSubscribe).toBe('EXTERNAL_BLOCKED');
+
+    // 非法 weekStart 返回 400（不是 500/422）
+    await request(app.getHttpServer())
+      .get('/api/store/reports/weekly')
+      .query({ shopId: '1', weekStart: '2026-02-30' })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(400);
 
     const pushed = await request(app.getHttpServer())
       .post('/api/store/reports/weekly/push')
@@ -260,6 +284,22 @@ describe('Batch 2 跑得动 (e2e)', () => {
     expect(pushed.body.data.pushStatus).toBe('SENT');
     expect(pushed.body.data.channels.wechatSubscribe).toBe('EXTERNAL_BLOCKED');
     expect(pushed.body.data.channels.wecom).toBe('EXTERNAL_BLOCKED');
+
+    // 与看板逐日同口径：周报实收 = 本周 7 天看板实收之和
+    const weekStart = String(weekly.body.data.weekStart);
+    let dashboardSum = 0;
+    for (let offset = 0; offset < 7; offset += 1) {
+      const date = new Date(`${weekStart}T00:00:00Z`);
+      date.setUTCDate(date.getUTCDate() + offset);
+      const day = date.toISOString().slice(0, 10);
+      const overview = await request(app.getHttpServer())
+        .get('/api/reports/overview')
+        .query({ shopId: '1', date: day })
+        .set('Authorization', `Bearer ${staffToken}`)
+        .expect(200);
+      dashboardSum += Number(overview.body.data.kpis.revenue ?? 0);
+    }
+    expect(weekly.body.data.netRevenueFen).toBe(dashboardSum);
 
     const records = await db.query<{ status: string; failCode: string | null }>(
       `SELECT status, fail_code AS failCode FROM notification_record
@@ -343,11 +383,11 @@ describe('Batch 2 跑得动 (e2e)', () => {
       .expect(409);
   }, 60000);
 
-  it('B2-5 订阅消息：3 模板、授权去重、拒绝 7 天、发送 EXTERNAL_BLOCKED', async () => {
+  it('B2-5 订阅消息：4 模板、授权去重、拒绝 7 天、发送 EXTERNAL_BLOCKED', async () => {
     const templates = await request(app.getHttpServer())
       .get('/api/public/subscription-templates')
       .expect(200);
-    expect(templates.body.data.templates).toHaveLength(3);
+    expect(templates.body.data.templates).toHaveLength(4);
     expect(templates.body.data.delivery).toBe('EXTERNAL_BLOCKED');
     expect(
       templates.body.data.templates.every(
@@ -373,14 +413,14 @@ describe('Batch 2 跑得动 (e2e)', () => {
     const reject = await request(app.getHttpServer())
       .post('/api/mini/subscriptions')
       .set('Authorization', `Bearer ${playerToken}`)
-      .send({ templateCode: 'N-05', action: 'REJECT' })
+      .send({ templateCode: 'N-03', action: 'REJECT' })
       .expect(200);
     createdGrantIds.push(Number(reject.body.data.id));
     expect(reject.body.data.rejectUntil).toBeTruthy();
     const rejectAgain = await request(app.getHttpServer())
       .post('/api/mini/subscriptions')
       .set('Authorization', `Bearer ${playerToken}`)
-      .send({ templateCode: 'N-05', action: 'REJECT' })
+      .send({ templateCode: 'N-03', action: 'REJECT' })
       .expect(200);
     expect(rejectAgain.body.data.duplicated).toBe(true);
 
@@ -394,7 +434,7 @@ describe('Batch 2 跑得动 (e2e)', () => {
       .get('/api/store/notifications/subscriptions')
       .set('Authorization', `Bearer ${staffToken}`)
       .expect(200);
-    expect(summary.body.data.templates).toHaveLength(3);
+    expect(summary.body.data.templates).toHaveLength(4);
     expect(summary.body.data.delivery).toBe('EXTERNAL_BLOCKED');
 
     const sent = await request(app.getHttpServer())

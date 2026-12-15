@@ -1,4 +1,4 @@
-import { Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { assertShopAccess } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
@@ -36,7 +36,7 @@ interface TopTheme {
 }
 
 interface WeeklyTodo {
-  key: 'grouping' | 'missingDm' | 'reset';
+  key: 'grouping' | 'diff1' | 'missingDm' | 'pendingStart' | 'refundPending';
   label: string;
   count: number;
   landing: string;
@@ -194,11 +194,18 @@ export class WeeklyReportService {
   }
 
   private resolveWeekStart(value?: string): string {
-    if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      throw new UnprocessableEntityException({
-        code: 42200,
-        message: 'weekStart 日期格式应为 YYYY-MM-DD',
-      });
+    if (value) {
+      const parsed = new Date(`${value}T00:00:00Z`);
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+        Number.isNaN(parsed.getTime()) ||
+        parsed.toISOString().slice(0, 10) !== value
+      ) {
+        throw new BadRequestException({
+          code: 40000,
+          message: 'weekStart 日期格式应为 YYYY-MM-DD',
+        });
+      }
     }
     return mondayOf(value || todayLocal());
   }
@@ -207,7 +214,7 @@ export class WeeklyReportService {
     const metrics = await this.computeMetrics(shopId, weekStart);
     const prev = await this.computeMetrics(shopId, shiftDay(weekStart, -7));
     const topThemes = await this.topThemes(shopId, weekStart);
-    const todo = await this.buildTodo(shopId, shiftDay(weekStart, 7));
+    const todo = await this.buildTodo(shopId);
     const suggestion = this.buildSuggestion(metrics, todo);
 
     await this.db.execute(
@@ -288,7 +295,7 @@ export class WeeklyReportService {
     const slot = await this.db.queryOne<Record<string, unknown>>(
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN status = 'DONE' THEN 1 ELSE 0 END) AS completed,
-              SUM(CASE WHEN sold_seats = 0 AND status <> 'CANCELLED' THEN 1 ELSE 0 END) AS empty,
+              SUM(CASE WHEN sold_seats = 0 AND status <> 'CANCELLED' THEN 1 ELSE 0 END) AS emptyCount,
               SUM(CASE WHEN status IN ('IN_PROGRESS','RESETTING','DONE') THEN max_players ELSE 0 END) AS capacity
          FROM slot WHERE shop_id = ? AND start_at >= ? AND start_at < ?`,
       [shopId, startAt, endAt],
@@ -315,11 +322,15 @@ export class WeeklyReportService {
       [shopId, startAt, endAt],
     );
 
+    // 与看板 overview 完全同一公式：逐日 = 场次开场日命中 AND 支付日命中，
+    // 因此周汇总必须再加 DATE(paid_at)=DATE(start_at)，否则跨日预付订单会虚增。
     const paid = await this.db.queryOne<{ total: number }>(
       `SELECT COALESCE(SUM(o.paid_amount), 0) AS total
-         FROM booking_order o
-        WHERE o.shop_id = ? AND o.paid_at >= ? AND o.paid_at < ?`,
-      [shopId, startAt, endAt],
+         FROM booking_order o JOIN slot s ON s.id = o.slot_id
+        WHERE s.shop_id = ? AND s.start_at >= ? AND s.start_at < ?
+          AND o.paid_at >= ? AND o.paid_at < ?
+          AND DATE(o.paid_at) = DATE(s.start_at)`,
+      [shopId, startAt, endAt, startAt, endAt],
     );
 
     const refund = await this.db.queryOne<{ total: number }>(
@@ -345,8 +356,8 @@ export class WeeklyReportService {
       weekEnd,
       slotCount,
       completedSlotCount: Number(slot?.completed ?? 0),
-      emptySlotCount: Number(slot?.empty ?? 0),
-      emptyRate: ratio(Number(slot?.empty ?? 0), slotCount),
+      emptySlotCount: Number(slot?.emptyCount ?? 0),
+      emptyRate: ratio(Number(slot?.emptyCount ?? 0), slotCount),
       seatRate: ratio(attended, capacity),
       attendance: attended,
       capacity,
@@ -384,48 +395,74 @@ export class WeeklyReportService {
     }));
   }
 
-  /** 下周待办只列可执行项：待成局 / 缺 DM / 待复位 */
-  private async buildTodo(shopId: number, nextWeekStart: string): Promise<WeeklyTodo[]> {
-    const startAt = `${nextWeekStart} 00:00:00`;
-    const endAt = `${shiftDay(nextWeekStart, 7)} 00:00:00`;
-
-    const grouping = await this.db.queryOne<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM slot s
-        WHERE s.shop_id = ? AND s.start_at >= ? AND s.start_at < ?
-          AND s.status IN ('PUBLISHED','LOCKED')
-          AND s.sold_seats < s.min_players AND s.group_deadline > NOW()`,
-      [shopId, startAt, endAt],
-    );
-    const missingDm = await this.db.queryOne<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM task k JOIN slot s ON s.id = k.slot_id
-        WHERE k.shop_id = ? AND s.start_at >= ? AND s.start_at < ?
-          AND k.status = 'PENDING' AND k.role_type = 'DM'`,
-      [shopId, startAt, endAt],
-    );
-    const reset = await this.db.queryOne<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM slot
-        WHERE shop_id = ? AND status = 'RESETTING'`,
-      [shopId],
-    );
+  /**
+   * 待办直接复用 B1 的 5 个待办 key 与同一 WHERE，保证周报与 PS-37 chip 同口径：
+   * grouping / diff1 / missingDm / pendingStart / refundPending（无 pendingReset）。
+   */
+  private async buildTodo(shopId: number): Promise<WeeklyTodo[]> {
+    const day = todayLocal();
+    const [groupRow, dmRow, startRow, refundRow] = await Promise.all([
+      this.db.queryOne<{ groupingCount: number; diff1Count: number }>(
+        `SELECT SUM(CASE WHEN diff >= 2 THEN 1 ELSE 0 END) AS groupingCount,
+                SUM(CASE WHEN diff = 1 THEN 1 ELSE 0 END) AS diff1Count
+           FROM (SELECT GREATEST(min_players - sold_seats, 0) AS diff
+                   FROM slot
+                  WHERE shop_id = ? AND DATE(start_at) = ?
+                    AND status = 'LOCKED' AND group_deadline IS NOT NULL
+                    AND group_deadline > NOW()) pending`,
+        [shopId, day],
+      ),
+      this.db.queryOne<{ total: number }>(
+        `SELECT COUNT(*) AS total FROM task k JOIN slot s ON s.id = k.slot_id
+          WHERE s.shop_id = ? AND DATE(s.start_at) = ?
+            AND k.status = 'PENDING' AND k.role_type = 'DM'`,
+        [shopId, day],
+      ),
+      this.db.queryOne<{ total: number }>(
+        `SELECT COUNT(*) AS total FROM slot
+          WHERE shop_id = ? AND DATE(start_at) = ?
+            AND status = 'CONFIRMED'
+            AND start_at <= DATE_ADD(NOW(), INTERVAL 30 MINUTE)`,
+        [shopId, day],
+      ),
+      this.db.queryOne<{ total: number }>(
+        `SELECT COUNT(DISTINCT o.id) AS total
+           FROM refund_record r JOIN booking_order o ON o.id = r.order_id
+          WHERE o.shop_id = ? AND r.status IN ('PENDING','PROCESSING','FAILED')`,
+        [shopId],
+      ),
+    ]);
 
     return [
       {
         key: 'grouping',
         label: '待成局',
-        count: Number(grouping?.total ?? 0),
+        count: Number(groupRow?.groupingCount ?? 0),
         landing: '/orders?view=group&filter=grouping',
+      },
+      {
+        key: 'diff1',
+        label: '可放行',
+        count: Number(groupRow?.diff1Count ?? 0),
+        landing: '/orders?view=group&filter=diff1',
       },
       {
         key: 'missingDm',
         label: '缺 DM 任务',
-        count: Number(missingDm?.total ?? 0),
+        count: Number(dmRow?.total ?? 0),
         landing: '/dispatch?filter=pending&role=DM',
       },
       {
-        key: 'reset',
-        label: '待复位场次',
-        count: Number(reset?.total ?? 0),
-        landing: '/checklist?filter=pendingReset',
+        key: 'pendingStart',
+        label: '待开',
+        count: Number(startRow?.total ?? 0),
+        landing: '/dashboard?filter=pending-start',
+      },
+      {
+        key: 'refundPending',
+        label: '退款待处理',
+        count: Number(refundRow?.total ?? 0),
+        landing: '/orders?refund=pending',
       },
     ];
   }
@@ -442,7 +479,7 @@ export class WeeklyReportService {
     }
     const pending = todo.reduce((sum, item) => sum + item.count, 0);
     if (pending > 0) {
-      return `本周节奏正常，下周有 ${pending} 项待办（待成局/缺 DM/待复位），建议周一上午先清空待办再排新场。`;
+      return `本周节奏正常，当前有 ${pending} 项待办（待成局/可放行/缺 DM/待开/退款），建议先清空待办再排新场。`;
     }
     return '本周节奏正常，保持当前排期密度即可。';
   }

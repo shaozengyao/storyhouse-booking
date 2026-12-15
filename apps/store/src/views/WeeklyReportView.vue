@@ -185,8 +185,8 @@ onMounted(async () => {
       <div class="columns">
         <div class="card">
           <div class="card-head">
-            <h2>下周待办</h2>
-            <span class="small muted">只列可执行项</span>
+            <h2>当前待办</h2>
+            <span class="small muted">与看板 5 个待办 chip 同口径</span>
           </div>
           <div v-if="!report.todo.length" class="small muted">暂无待办</div>
           <div v-for="item in report.todo" :key="item.key" class="todo-row" @click="goTodo(item.landing)">

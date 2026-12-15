@@ -119,6 +119,19 @@ async function confirmImport(): Promise<void> {
   }
 }
 
+async function downloadErrors(): Promise<void> {
+  if (!validation.value) {
+    return;
+  }
+  const blob = await importsApi.errorsCsv(validation.value.batchNo);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `导入错误_${validation.value.batchNo}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function restart(): void {
   step.value = 0;
   content.value = '';
@@ -217,6 +230,9 @@ onMounted(loadTemplate);
 
       <div class="toolbar mt">
         <el-button @click="step = 1">返回修改</el-button>
+        <el-button v-if="validation.errorRows || validation.warningRows" @click="downloadErrors">
+          导出错误行
+        </el-button>
         <div class="grow" />
         <el-button
           type="primary"

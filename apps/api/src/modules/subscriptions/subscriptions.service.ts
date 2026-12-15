@@ -25,7 +25,7 @@ interface GrantRow {
 }
 
 /**
- * B2-5 订阅消息（3 条模板）：
+ * B2-5 订阅消息（4 条模板）：
  * - 授权/拒绝落 subscribe_grant，拒绝后 7 天静默（R-22）；
  * - 同一用户 + 模板的 ACCEPT 未消费时幂等返回，不重复堆积；
  * - 真实下发未接入：发送接口只写 notification_record 的 EXTERNAL_BLOCKED，不返回 SENT。

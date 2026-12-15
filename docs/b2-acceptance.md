@@ -11,7 +11,7 @@
 | 1 | B2-1 | **B2-2** | Excel 导入向导（PS-32） |
 | 2 | B2-3 | B2-3 | 经营周报（PS-31） |
 | 3 | B2-4 | B2-4 | 今日可约解禁（PS-30 / PL-23） |
-| 4 | B2-5 | B2-5 | 订阅消息（3 条模板） |
+| 4 | B2-5 | B2-5 | 订阅消息（4 条模板） |
 | — | B2-2 | **B2-1** | 员工自助轻端：只报告，未开工 |
 
 ## 1. B2-1 Excel 导入（PS-32）
@@ -27,6 +27,7 @@
 | 仅店长可导 | 控制器 `@Roles(SHOP_MANAGER)`；e2e 前台账号 403 |
 | 敏感字段 | 人员手机号只用于写入 `staff`，预检/详情响应统一脱敏 `137****1234` |
 | 前端向导 | 设置 → 导入：选类型 → 下载模板 → 上传/粘贴 CSV → 预检结果 → 确认导入；`components/settings/ImportWizard.vue` |
+| 错误行导出 | `GET /api/store/imports/:batchNo/errors.csv`：错误/提醒行 + 行号 + 原因 + 脱敏字段，带 BOM；向导内“导出错误行”按钮 |
 
 **边界**：文件格式为 UTF-8 CSV（Excel 可直接打开/保存），未引入 .xlsx 解析依赖；若必须直读 .xlsx，需要新增解析库并单独做安全评审（当前不擅自加依赖）。单次 ≤500 行 / 2MB。
 
@@ -34,15 +35,17 @@
 
 | 验收项 | 实现 / 举证 |
 |---|---|
-| 指标与看板同口径 | 场次按开场日；实收 = 支付（`paid_at`）− 退款成功（`finished_at/created_at`）；上座分母为已开场场次容量；拼场成功率 = 成局 / 拼场单 |
+| 指标与看板同口径 | 逐日看板 = 场次开场日命中 AND 支付日命中；周汇总同公式（`DATE(paid_at)=DATE(start_at)` 且都在本周），实收 = 支付 − 退款成功 |
 | 接口 | `GET /api/store/reports/weekly?shopId=&weekStart=`；`POST /api/store/reports/weekly/push` |
 | 落库 | `shop_weekly_report` 按 `(shop_id, week_start)` upsert，写 `prev_week/top_themes/todo/suggestion/version`；零 DDL |
 | 无数据周 | `hasData=false` + “本周无经营数据”，不臆造指标 |
-| 下周待办只列可执行项 | 待成局 / 缺 DM 任务 / 待复位，各带数量与落页链接 |
+| 下周待办只列可执行项 | 复用 B1 的 5 个待办 key：`grouping / diff1 / missingDm / pendingStart / refundPending`（无 `pendingReset`），WHERE 与 PS-37 chip 同一套 |
 | 推送 | 站内消息发给 `shop_member` 的 ACTIVE 店长（`N-16`）；订阅消息/企微返回 `EXTERNAL_BLOCKED`，不伪造 SENT；`push_status` 落库，失败可重试 |
 | 门店开关 | `shop_rule_config.weekly_report_enabled`，关闭后推送 422 |
 | 权限 | 店长 / 财务可看，前台 403；推送仅店长 |
 | 前端 | 侧栏“周报”（仅店长/财务可见）→ `WeeklyReportView.vue`：周切换、四项指标与环比、Top3 主题、待办、建议、推送 |
+| 入参校验 | 非法 `weekStart`（格式或日期不存在）返回 **400**，不落 SQL |
+| 推送开关 | `shop_rule_config.weekly_report_enabled`，关闭后推送 422 |
 
 ## 3. B2-4 今日可约（PS-30 / PL-23）
 
@@ -56,16 +59,17 @@
 | 曝光/点击/成交 | 现有 `exposure_count/click_count/order_count` 保留并在放量池展示 |
 | 门店开关配置 | 设置 → 规则新增“今日可约”开关、“特价下限（%）”、“经营周报推送” |
 
-## 4. B2-5 订阅消息（3 条模板）
+## 4. B2-5 订阅消息（4 条模板）
 
 | 验收项 | 实现 / 举证 |
 |---|---|
-| 3 条模板 | `N-04 拼场结果（成局/流局）`、`N-05 开场前 2 小时提醒`、`N-07 退款结果`；`GET /api/public/subscription-templates` |
+| 4 条模板 | `N-02 拼场还差 N 人`、`N-03 拼场即将截止`、`N-04 已成局`、`N-06 未成局已退款`（product-review §8 的 4 条）；`GET /api/public/subscription-templates` |
 | 授权落库 | `POST /api/mini/subscriptions` 写 `subscribe_grant`（ACCEPT/REJECT、场景码、来源页、授予时间） |
 | 去重 | 同一玩家 + 模板的有效 ACCEPT 幂等返回原记录 `duplicated=true`；拒绝后 7 天内重复 REJECT 也幂等 |
 | 拒绝静默 | `reject_until = +7 天`（R-22） |
 | 不伪造 SENT | 真实下发未接入：发送验证只写 `notification_record(status=MOCK_SENT, fail_code=EXTERNAL_BLOCKED)`，响应 `status=EXTERNAL_BLOCKED`；同一天同模板同接收人按 `biz_key` 去重 |
-| 门店可见 | 设置 → 通知：3 条模板、微信模板 ID 未配置、授权/拒绝/已用计数、`EXTERNAL_BLOCKED` 标签、验证发送按钮 |
+| 门店可见 | 设置 → 通知：4 条模板、微信模板 ID 未配置、授权/拒绝/已用计数、`EXTERNAL_BLOCKED` 标签、验证发送按钮 |
+| 玩家入口 | 支付成功页“接收提醒”按钮：只调授权接口落库并提示模板审核中，不伪造微信下发 |
 | 站内可用 | 模板未过审不影响站内消息（B1-2 消息中心继续工作） |
 
 ## 5. 测试与验证
@@ -109,3 +113,17 @@
 | B2-2 员工自助 | 未开工 | 见第 6 节，等形态确认 |
 | B2-6 稳定性治理 | 未做 | 不在本批 |
 | B2-7 代客下单 / B2-8 报价页 | 冻结 | 未触碰 |
+
+## 8. 验收修复记录（第二轮）
+
+| # | 级别 | 问题 | 修复 | 举证 |
+|---|---|---|---|---|
+| 1 | P0 | 周报 `AS empty` 撞 MySQL 8 保留字，周报接口 500 | 改 `AS emptyCount` 并同步取值；全仓 `AS <alias>` 扫描仅此一处保留字 | `GET /reports/weekly` 200；b2 e2e |
+| 2 | P1 | 最小权限脚本缺导入/周报表，实跑 1142 | `least-privilege-grants.sql` 补 `import_batch` / `import_row` / `shop_weekly_report` 的 SELECT/INSERT/UPDATE（无 DELETE） | 本地撤销 `sh_app` 全部权限后按脚本重授，全量 e2e 用 `sh_app` 跑通 |
+| 3 | P1 | 重复预检 `DELETE import_row` 与应用账号无 DELETE 冲突 | 改为 `INSERT ... ON DUPLICATE KEY UPDATE`（`batch_id,row_no` 幂等覆盖），应用账号无 DELETE | 同文件重复预检 e2e；`DELETE` 探针返回 1142 |
+| 4 | P1 | 周报实收 25200 vs 看板 20200（跨日预付订单被周报多算） | 周汇总改为与看板逐日完全同公式：`DATE(paid_at)=DATE(start_at)` 且两者都在本周 | e2e 断言周报实收 = 本周 7 天看板实收之和（20200） |
+| 5 | P2 | 周报待办 `filter=grouping`、`pendingReset` 无人消费 | 待办改用 B1 的 5 个 key（`grouping/diff1/missingDm/pendingStart/refundPending`），WHERE 与 PS-37 chip 同一套 | e2e 断言 5 个 key 顺序 |
+| 6 | P2 | 非法 `weekStart` 返回 422 | 改为 400（格式 + 真实日期双校验） | e2e `2026-02-30` → 400 |
+| 7 | P2 | 导入错误行无法带走 | 新增 `errors.csv` 导出 + 向导按钮 | e2e 校验 BOM 与 `2,错误` |
+| 8 | P2 | 订阅模板 product-review 4 条、实现 3 条 | 对齐为 `N-02/N-03/N-04/N-06`；小程序支付成功页加“接收提醒”授权入口（真实未接，只落授权并标 `EXTERNAL_BLOCKED`） | e2e 4 模板；`pages/success` 入口 |
+

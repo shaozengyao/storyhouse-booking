@@ -1,4 +1,4 @@
-import { http } from './http';
+import { getStoredToken, http } from './http';
 
 /** B2-1 Excel 导入（PS-32） */
 export type ImportType = 'THEME' | 'ROOM' | 'STAFF';
@@ -73,11 +73,22 @@ export const importsApi = {
     http.get<ImportValidation>(`/store/imports/${batchNo}`),
   confirm: (batchNo: string): Promise<ImportResult> =>
     http.post<ImportResult>(`/store/imports/${batchNo}/confirm`),
+  /** 错误行导出：错误/提醒行 CSV（带鉴权，返回 Blob） */
+  errorsCsv: async (batchNo: string): Promise<Blob> => {
+    const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+    const response = await fetch(`${base}/store/imports/${batchNo}/errors.csv`, {
+      headers: { Authorization: `Bearer ${getStoredToken()}` },
+    });
+    if (!response.ok) {
+      throw new Error('导出失败，请稍后重试');
+    }
+    return response.blob();
+  },
 };
 
 /** B2-3 经营周报（PS-31） */
 export interface WeeklyTodo {
-  key: 'grouping' | 'missingDm' | 'reset';
+  key: 'grouping' | 'diff1' | 'missingDm' | 'pendingStart' | 'refundPending';
   label: string;
   count: number;
   landing: string;
@@ -139,7 +150,7 @@ export const weeklyApi = {
     http.post<WeeklyPushResult>('/store/reports/weekly/push', { shopId, weekStart }),
 };
 
-/** B2-5 订阅消息（3 条模板） */
+/** B2-5 订阅消息（4 条模板） */
 export interface SubscriptionTemplate {
   code: string;
   name: string;

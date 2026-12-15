@@ -40,7 +40,7 @@ onMounted(load);
 <template>
   <div v-loading="loading" class="sub-panel">
     <div class="hint-bar">
-      订阅消息 3 条：拼场结果、开场前 2 小时提醒、退款结果。模板未过审、类目资质未齐备，
+      订阅消息 4 条：拼场进度、即将截止、已成局、未成局退款。模板未过审、类目资质未齐备，
       真实下发统一为 <span class="strong">EXTERNAL_BLOCKED</span>；授权记录照常落库，
       站内消息不受影响。
     </div>
