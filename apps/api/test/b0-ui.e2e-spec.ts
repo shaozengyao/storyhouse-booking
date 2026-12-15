@@ -20,7 +20,7 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
   function todayStart(minutesAhead: number): string {
     const now = new Date();
     const date = new Date(now.getTime() + minutesAhead * 60_000);
-    // 跨天时压到当天 23:50，保证核销码场次日期仍是“今天”
+    // 跨天时压到当天 23:50，保证核销码场次仍是“今天”（42203）
     if (date.getDate() !== now.getDate()) {
       date.setTime(now.getTime());
       date.setHours(23, 50, 0, 0);
@@ -30,6 +30,18 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
     const dd = String(date.getDate()).padStart(2, '0');
     const hh = String(date.getHours()).padStart(2, '0');
     const mi = String(date.getMinutes()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}T${hh}:${mi}:00+08:00`;
+  }
+
+  /** 显式给出仍在未来的拼场截止，避免 21:50 后默认「开场前 120 分钟」已过期导致必败 */
+  function groupDeadlineBefore(startAt: string, minutes: number): string {
+    const start = new Date(startAt);
+    const deadline = new Date(start.getTime() - minutes * 60_000);
+    const yyyy = deadline.getFullYear();
+    const mm = String(deadline.getMonth() + 1).padStart(2, '0');
+    const dd = String(deadline.getDate()).padStart(2, '0');
+    const hh = String(deadline.getHours()).padStart(2, '0');
+    const mi = String(deadline.getMinutes()).padStart(2, '0');
     return `${yyyy}-${mm}-${dd}T${hh}:${mi}:00+08:00`;
   }
 
@@ -87,6 +99,10 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
   });
 
   it('按 6 位码检索 → 核销 → 再检索返回已核销人/时间', async () => {
+    const startAt = todayStart(180);
+    const deadline = groupDeadlineBefore(startAt, 5);
+    // 临近午夜时拼场截止无法落在未来（且场次必须属于今天），回退包场模式，核销链路不变
+    const groupViable = new Date(deadline).getTime() > Date.now() + 30_000;
     const created = await request(app.getHttpServer())
       .post('/api/slots')
       .set('Authorization', `Bearer ${staffToken}`)
@@ -94,8 +110,9 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
         shopId: '1',
         themeId: '1',
         roomId: '1',
-        startAt: todayStart(180),
-        saleMode: 'GROUP',
+        startAt,
+        groupDeadline: groupViable ? deadline : undefined,
+        saleMode: groupViable ? 'GROUP' : 'PACKAGE',
         packagePrice: 128800,
         seatPrice: 16800,
         minPlayers: 4,
@@ -115,7 +132,7 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
       .set('Authorization', `Bearer ${playerToken}`)
       .send({
         slotId,
-        mode: 'GROUP',
+        mode: groupViable ? 'GROUP' : 'PACKAGE',
         seats: 4,
         contactName: '核销台测试',
         contactPhone: '13900000001',

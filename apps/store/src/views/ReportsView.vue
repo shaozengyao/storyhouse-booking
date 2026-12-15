@@ -461,11 +461,19 @@ onMounted(async () => {
           </template>
         </el-table-column>
         <el-table-column prop="orders" label="下单" width="78" />
-        <el-table-column label="支付" width="106">
-          <template #default="{ row }">{{ row.paidOrders }} · {{ row.paidRate }}%</template>
+        <el-table-column label="支付" width="126">
+          <template #default="{ row }">
+            <span>{{ row.paidOrders }}</span>
+            <span v-if="row.insufficientSample" class="small muted"> · 样本不足</span>
+            <span v-else> · {{ row.paidRate }}%</span>
+          </template>
         </el-table-column>
-        <el-table-column label="成局" width="106">
-          <template #default="{ row }">{{ row.confirmedOrders }} · {{ row.confirmRate }}%</template>
+        <el-table-column label="成局" width="126">
+          <template #default="{ row }">
+            <span>{{ row.confirmedOrders }}</span>
+            <span v-if="row.insufficientSample" class="small muted"> · 样本不足</span>
+            <span v-else> · {{ row.confirmRate }}%</span>
+          </template>
         </el-table-column>
         <el-table-column v-if="attributionCurrent?.amountVisible" label="实收" width="112">
           <template #default="{ row }">{{ money(row.netAmount) }}</template>

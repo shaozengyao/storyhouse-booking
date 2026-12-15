@@ -155,7 +155,7 @@ function handleLogout(): void {
         </nav>
         <div v-if="DEMO_MODE" class="side-foot">
           <el-icon><RefreshLeft /></el-icon>
-          本地 MySQL 8 · 演示数据
+          本地 MySQL 8 · 测试数据
         </div>
       </aside>
 

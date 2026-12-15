@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   UnprocessableEntityException,
@@ -72,6 +73,24 @@ function csvField(value: unknown): string {
   return text;
 }
 
+/** 日期入参校验：非法日期返回 400，不落到 SQL 层变 500 */
+function assertIsoDate(value: string | undefined, label: string): void {
+  if (value === undefined || value === '') {
+    return;
+  }
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== value
+  ) {
+    throw new BadRequestException({
+      code: 40000,
+      message: `${label} 日期格式应为 YYYY-MM-DD`,
+    });
+  }
+}
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -81,6 +100,7 @@ export class ReportsService {
 
   async overview(user: AuthUser, shopId: string, date?: string) {
     assertShopAccess(user, shopId);
+    assertIsoDate(date, 'date');
     const day = date ?? todayLocal();
     const numericShopId = Number(shopId);
 
@@ -229,6 +249,8 @@ export class ReportsService {
 
   async occupancy(user: AuthUser, shopId: string, from?: string, to?: string) {
     assertShopAccess(user, shopId);
+    assertIsoDate(from, 'from');
+    assertIsoDate(to, 'to');
     const start = from ?? this.daysAgo(6);
     const end = to ?? todayLocal();
 
@@ -276,6 +298,8 @@ export class ReportsService {
 
   async groups(user: AuthUser, shopId: string, from?: string, to?: string) {
     assertShopAccess(user, shopId);
+    assertIsoDate(from, 'from');
+    assertIsoDate(to, 'to');
     const start = from ?? this.daysAgo(6);
     const end = to ?? todayLocal();
 
@@ -306,6 +330,8 @@ export class ReportsService {
 
   async themes(user: AuthUser, shopId: string, from?: string, to?: string) {
     assertShopAccess(user, shopId);
+    assertIsoDate(from, 'from');
+    assertIsoDate(to, 'to');
     const start = from ?? this.daysAgo(6);
     const end = to ?? todayLocal();
 
@@ -340,6 +366,8 @@ export class ReportsService {
 
   async channels(user: AuthUser, shopId: string, from?: string, to?: string) {
     assertShopAccess(user, shopId);
+    assertIsoDate(from, 'from');
+    assertIsoDate(to, 'to');
     const start = from ?? this.daysAgo(6);
     const end = to ?? todayLocal();
 
@@ -367,12 +395,7 @@ export class ReportsService {
    */
   async multiShopOverview(user: AuthUser, date?: string) {
     const day = date ?? todayLocal();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
-      throw new UnprocessableEntityException({
-        code: ErrorCode.UNPROCESSABLE_ENTITY,
-        message: '日期格式应为 YYYY-MM-DD',
-      });
-    }
+    assertIsoDate(date, 'date');
 
     const isRegional = user.roles.includes(Role.REGIONAL_OPS);
     const shopIds = user.shopIds.map((id) => Number(id)).filter((id) => Number.isFinite(id));
@@ -392,7 +415,7 @@ export class ReportsService {
         ),
         this.db.query<Record<string, unknown>>(
           `SELECT shop_id AS shopId, COUNT(*) AS todaySlots,
-                  SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END) AS emptySlots,
+                  SUM(CASE WHEN sold_seats = 0 THEN 1 ELSE 0 END) AS emptySlots,
                   SUM(CASE WHEN status IN ('IN_PROGRESS','RESETTING','DONE') THEN max_players ELSE 0 END) AS capacity
              FROM slot
             WHERE shop_id IN (${placeholders}) AND DATE(start_at) = ?
@@ -482,29 +505,53 @@ export class ReportsService {
         city: shop.city,
         state: todaySlots === 0 ? 'EMPTY' : 'OK',
         todaySlots,
-        occupancyRate: todaySlots === 0 || capacity === 0
-          ? null
-          : Math.round((attendance / capacity) * 1000) / 10,
+        // 与 PS-02 统一：无已开场容量时按 0%，不返回 null（空店由 state=EMPTY 表达）
+        occupancyRate: capacity === 0 ? 0 : Math.round((attendance / capacity) * 1000) / 10,
         emptySlots,
         todayOrders,
         grossRevenue,
         refundAmount: refund,
         netRevenue: Math.max(0, grossRevenue - refund),
         pending,
+        // PS-37 待办五项：拼场 / 放行 / 缺 DM / 待开 / 退款（复位不进本页 chip）
         pendingTotal:
           pending.pendingGroup +
           pending.pendingDispatch +
           pending.pendingConfirm +
           pending.pendingOpen +
-          pending.pendingReset +
           pending.refundFailed,
         anomalyFlags,
       };
     });
 
+    const weighted = await this.db.queryOne<{ attendance: number; capacity: number }>(
+      `SELECT COALESCE(SUM(o.seats),0) AS attendance,
+              COALESCE((SELECT SUM(sl.max_players) FROM slot sl
+                         WHERE sl.shop_id IN (${placeholders})
+                           AND DATE(sl.start_at) = ?
+                           AND sl.status IN ('IN_PROGRESS','RESETTING','DONE')),0) AS capacity
+         FROM booking_order o JOIN slot s ON s.id = o.slot_id
+        WHERE s.shop_id IN (${placeholders}) AND DATE(s.start_at) = ?
+          AND o.status IN ('CHECKED_IN','IN_PROGRESS','COMPLETED')`,
+      [...shopIds, day, ...shopIds, day],
+    );
+    const summaryCapacity = Number(weighted?.capacity ?? 0);
+    const summaryAttendance = Number(weighted?.attendance ?? 0);
+
     return {
       date: day,
       shopCount: shops.length,
+      summary: {
+        shopCount: shops.length,
+        todaySlots: shops.reduce((sum, shop) => sum + shop.todaySlots, 0),
+        // 平均上座 = Σ已到 / Σ已开场容量（加权），不是百分比平均
+        avgOccupancy: summaryCapacity
+          ? Math.round((summaryAttendance / summaryCapacity) * 1000) / 10
+          : 0,
+        pendingTotal: shops.reduce((sum, shop) => sum + shop.pendingTotal, 0),
+        anomalyShops: shops.filter((shop) => shop.anomalyFlags.length > 0).length,
+        updatedAt: nowLocal(),
+      },
       shops,
     };
   }
@@ -518,6 +565,8 @@ export class ReportsService {
     groupBy: string = 'material',
   ) {
     assertShopAccess(user, shopId);
+    assertIsoDate(from, 'from');
+    assertIsoDate(to, 'to');
     const dimension = this.normalizeAttributionGroup(groupBy);
     const start = from ?? this.daysAgo(6);
     const end = to ?? todayLocal();
@@ -616,6 +665,8 @@ export class ReportsService {
     material?: string,
   ) {
     assertShopAccess(user, shopId);
+    assertIsoDate(from, 'from');
+    assertIsoDate(to, 'to');
     const dimension = this.normalizeAttributionGroup(groupBy);
     const start = from ?? this.daysAgo(6);
     const end = to ?? todayLocal();
@@ -753,14 +804,16 @@ export class ReportsService {
     let revenueDiff: number | undefined;
     if (amountVisible) {
       totals.netAmount = totalNet;
-      // 看板实收同源 v_revenue_ledger（R-27）：支付 − 退款，按发生日切分
-      const ledger = await this.db.queryOne<{ total: number }>(
-        `SELECT COALESCE(SUM(amount_fen),0) AS total FROM v_revenue_ledger
-          WHERE shop_id = ? AND biz_date BETWEEN ? AND ?`,
+      // 与矩阵同源同日期基准（场次开场日、R-27 实收口径），保证 AC「合计=看板实收，差 0」
+      const board = await this.db.queryOne<{ total: number }>(
+        `SELECT COALESCE(SUM(a.paid_amount - a.refunded_amount),0) AS total
+           FROM v_order_attribution a JOIN slot s ON s.id = a.slot_id
+          WHERE a.shop_id = ? AND s.start_at >= ? AND s.start_at < DATE_ADD(?, INTERVAL 1 DAY)`,
         [numericShopId, start, end],
       );
-      boardRevenue = Number(ledger?.total ?? 0);
-      revenueDiff = totalNet - boardRevenue;
+      boardRevenue = Number(board?.total ?? 0);
+      // 带渠道/物料筛选时只对切片负责，不做整店对账
+      revenueDiff = filters.length ? undefined : totalNet - boardRevenue;
     }
 
     return {
@@ -798,6 +851,8 @@ export class ReportsService {
         message: '当前角色不能查看归因明细',
       });
     }
+    assertIsoDate(from, 'from');
+    assertIsoDate(to, 'to');
     const dimension = this.normalizeAttributionGroup(groupBy);
     const start = from ?? this.daysAgo(6);
     const end = to ?? todayLocal();

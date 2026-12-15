@@ -147,6 +147,19 @@ describe('Batch 1 能签单 (e2e)', () => {
 
     expect(response.body.data.shopCount).toBe(3);
     expect(response.body.data.shops).toHaveLength(3);
+    expect(response.body.data.summary).toMatchObject({
+      shopCount: 3,
+      todaySlots: expect.any(Number),
+      avgOccupancy: expect.any(Number),
+      pendingTotal: expect.any(Number),
+      anomalyShops: expect.any(Number),
+    });
+    expect(response.body.data.summary.todaySlots).toBe(
+      response.body.data.shops.reduce(
+        (sum: number, row: { todaySlots: number }) => sum + row.todaySlots,
+        0,
+      ),
+    );
     for (const row of response.body.data.shops) {
       expect(row).toHaveProperty('todaySlots');
       expect(row).toHaveProperty('occupancyRate');
@@ -154,6 +167,8 @@ describe('Batch 1 能签单 (e2e)', () => {
       expect(row).toHaveProperty('anomalyFlags');
       expect(row).not.toHaveProperty('contactPhone');
       expect(row).not.toHaveProperty('orders');
+      expect(typeof row.occupancyRate).toBe('number');
+      expect(typeof row.emptySlots).toBe('number');
     }
     expect(JSON.stringify(response.body.data)).not.toContain('13800000000');
 
@@ -161,6 +176,66 @@ describe('Batch 1 能签单 (e2e)', () => {
       .get('/api/store/overview/shops')
       .set('Authorization', `Bearer ${frontToken}`)
       .expect(403);
+  });
+
+  it('B1-1 区域运营只访问授权门店：未授权 1/9102 报表 403', async () => {
+    await adminExecute(
+      `INSERT IGNORE INTO shop (id, name, city, address, phone, status)
+       VALUES (9101, 'e2e 区域授权店', '测试城', 'e2e 地址', '021-00000000', 'ACTIVE')`,
+    );
+    const created = await adminExecute(
+      `INSERT INTO user_account (phone, nickname, account_type, status)
+       VALUES ('13800009101', 'e2e 区域运营', 'STAFF', 'ACTIVE')`,
+    );
+    const userId = Number((created as { insertId: number }).insertId);
+    await adminExecute(
+      `INSERT INTO shop_member (shop_id, user_id, role_code, status)
+       VALUES (9101, ?, 'REGIONAL_OPS', 'ACTIVE')`,
+      [userId],
+    );
+    try {
+      const token = await login('13800009101');
+      await request(app.getHttpServer())
+        .get('/api/store/reports/overview')
+        .query({ shopId: '1' })
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+      await request(app.getHttpServer())
+        .get('/api/store/reports/overview')
+        .query({ shopId: '9102' })
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+      await request(app.getHttpServer())
+        .get('/api/store/reports/overview')
+        .query({ shopId: '9101' })
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const overview = await request(app.getHttpServer())
+        .get('/api/store/overview/shops')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(overview.body.data.shops.every((row: { shopId: string }) => row.shopId === '9101')).toBe(
+        true,
+      );
+    } finally {
+      await adminExecute('DELETE FROM shop_member WHERE user_id = ?', [userId]);
+      await adminExecute('DELETE FROM user_account WHERE id = ?', [userId]);
+      await adminExecute('DELETE FROM shop WHERE id = 9101');
+    }
+  });
+
+  it('B1-1 非法日期返回 400 而不是 500', async () => {
+    await request(app.getHttpServer())
+      .get('/api/store/overview/shops')
+      .query({ date: '2026-13-99' })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(400);
+    await request(app.getHttpServer())
+      .get('/api/store/reports/attribution')
+      .query({ shopId: '1', groupBy: 'material', from: '2026-02-30' })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(400);
   });
 
   it('B1-3 归因：3 个物料码 + 1 张分享卡分组正确，渠道与 reports.channels() 对齐', async () => {
@@ -294,14 +369,9 @@ describe('Batch 1 能签单 (e2e)', () => {
     );
     expect(data.totals.orders).toBe(4);
     expect(data.totals).toHaveProperty('netAmount');
-    // 合计行常显：一致给 true，不一致必须给出差额
-    expect(data).toHaveProperty('consistent');
-    expect(data).toHaveProperty('revenueDiff');
-    if (data.consistent) {
-      expect(data.revenueDiff).toBe(0);
-    } else {
-      expect(data.revenueDiff).not.toBe(0);
-    }
+    // 合计行常显：与看板同源同日期基准，必须差 0
+    expect(data.consistent).toBe(true);
+    expect(data.revenueDiff).toBe(0);
 
     const drawer = await request(app.getHttpServer())
       .get('/api/store/reports/attribution/orders')

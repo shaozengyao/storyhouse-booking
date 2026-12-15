@@ -46,12 +46,12 @@ async function pay(): Promise<void> {
   try {
     if (!DEMO_MODE) {
       // 真实支付通道接入后在此发起支付；结果以服务端订单状态为准
-      ElMessage.info('支付通道暂未接入，请以订单状态为准');
+      ElMessage.info('在线支付暂未开放，请以订单状态为准');
       return;
     }
     await paymentsApi.prepay(order.value.id);
     await paymentsApi.mockSettle(order.value.id);
-    ElMessage.success('演示支付已完成');
+    ElMessage.success('模拟支付已完成');
     await load();
   } finally {
     paying.value = false;

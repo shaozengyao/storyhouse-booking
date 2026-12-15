@@ -5,13 +5,13 @@ import { Role } from '../enums/role.enum';
 
 /**
  * 门店数据范围校验（PRD 3.3 / R20）：
- * 区域运营可访问授权门店；其余店员只能访问自己绑定的门店；玩家不进入门店后台接口。
+ * 所有人（含区域运营）只能访问 user.shopIds 中授权的门店；未授权一律 403。
  */
 export function assertShopAccess(user: AuthUser, shopId: number | string): void {
   const target = String(shopId);
   const allowed = user.shopIds.map(String);
 
-  if (user.roles.includes(Role.REGIONAL_OPS) || allowed.includes(target)) {
+  if (allowed.includes(target)) {
     return;
   }
 

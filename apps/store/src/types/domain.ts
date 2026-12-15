@@ -293,7 +293,7 @@ export interface MultiShopRow {
   city: string;
   state: 'OK' | 'EMPTY';
   todaySlots: number;
-  occupancyRate: number | null;
+  occupancyRate: number;
   emptySlots: number;
   todayOrders: number;
   grossRevenue: number;
@@ -307,6 +307,14 @@ export interface MultiShopRow {
 export interface MultiShopOverview {
   date: string;
   shopCount: number;
+  summary: {
+    shopCount: number;
+    todaySlots: number;
+    avgOccupancy: number;
+    pendingTotal: number;
+    anomalyShops: number;
+    updatedAt: string;
+  };
   shops: MultiShopRow[];
 }
 

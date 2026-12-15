@@ -43,11 +43,11 @@
 
 | # | 内容 | 落点 | 状态 |
 |---|---|---|---|
-| 1 | PS-37 多店总览（P0，只读）加入 §9.1 | `prd-v2.md` §9.1 | 本文件 + 代码入口 `apps/store/src/views/MultiShopView.vue` |
-| 2 | PL-17 由 P1 升 P0 | `prd-v2.md` §9.3 | 本文件第 1 节 |
-| 3 | §7.5 三处同源（tabBar 红点无数字 / 「我的」数字徽标 / PL-17 未读数） | `prd-v2.md` §7.5 | 实现：`apps/mini/src/utils/unread.ts`（单一 `unread-count`） |
-| 4 | PS-20 补矩阵维度、n<30、未归因不丢弃、合计=看板实收 | `prd-v2.md` §9.3 | `deploy`/代码：`reports.service.ts` attributionMatrix |
-| 5 | §16 报价口径（7 天有效、价格以小程序当日为准、不含未验收能力） | `prd-v2.md` §16 | 本文件第 3 节 |
-| 6 | 索引与令牌：`page-spec-index.md` 增 PS-37 / PL-17；`tokens.css` 增 B1 尺寸段 + `@media print` | 设计与索引文件 | 由 UI/产品落库，代码侧尺寸见 `ui-b1-spec.md` §1 |
+| 1 | PS-37 多店总览（P0，只读）加入 §9.1 | `prd-v2.md` §9.1 | ✅ 已回写 §9.1/§9.2/§9.3 |
+| 2 | PL-17 由 P1 升 P0 | `prd-v2.md` §9.3 | ✅ 已回写 §8.8（PL-17 升 P0） |
+| 3 | §7.5 三处同源（tabBar 红点无数字 / 「我的」数字徽标 / PL-17 未读数） | `prd-v2.md` §7.5 | ✅ 已回写 §7.5/§8.8；实现 `apps/mini/src/utils/unread.ts` |
+| 4 | PS-20 补矩阵维度、n<30、未归因不丢弃、合计=看板实收 | `prd-v2.md` §9.3 | ✅ 已回写 §9.3 PS-20；实现 `attributionMatrix` |
+| 5 | §16 报价口径（7 天有效、价格以小程序当日为准、不含未验收能力） | `prd-v2.md` §16 | ✅ 已回写 §16 报价口径 |
+| 6 | 索引与令牌：`page-spec-index.md` 增 PS-37 / PL-17；`tokens.css` 增 B1 尺寸段 + `@media print` | 设计与索引文件 | ✅ 已回写（design/handoff） |
 
 > 冻结项（PS-08 代客下单、PS-38 报价页）在 B1 文档中**不得**出现为已交付能力；对外统一话术：代客下单由前台在 B2 提供，当前请用线下登记 + 系统锁位。

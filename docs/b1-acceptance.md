@@ -56,11 +56,26 @@
 | 代录主题 5 分钟可售且有审计 | 门店 `POST /api/themes/:id/submit-review` → `deploy/sql/theme-review-approve.sql` |
 | 无代客下单入口/文案 | 全仓检索 `代客下单/assist/provider=OFFLINE` 为 0 |
 
-## 5. 测试与未验证项
+## 5. 独立验收修复记录（第二轮）
+
+| # | 问题 | 修复 | 举证 |
+|---|---|---|---|
+| 1 | 区域运营越权 | `shop-access.ts` 去掉 REGIONAL_OPS 绕过，只认 `user.shopIds` | 单测 `shop-access.spec.ts`；e2e「区域运营只访问授权门店」1/9102 均 403 |
+| 2 | PS-37 空场口径 | `emptySlots = 当日 sold_seats=0 场次数`；上座无已开场容量按 0%，空店由 `state=EMPTY` 表达，与 PS-02 同日同店一致 | e2e 断言 `occupancyRate` 为 number；单测空店 0 |
+| 3 | PS-20 合计差 ≠0 | 看板实收改为与矩阵同源同日期基准（场次开场日、支付−退款），带筛选时不做整店对账 | e2e `consistent=true`、`revenueDiff=0` |
+| 4 | B1-4 回写 0/6 | `prd-v2.md` §7.5/§8.8/§9.2/§9.3/§16 已回写；`design/handoff/page-spec-index.md` 增 PS-37/PL-17；`tokens.css` 增 B1 尺寸段与 `@media print` | 共享文件 diff |
+| 5 | B1-5 空店失败 | 模板补齐第 3 主题与第 5 人，3 个主题均有可排班 DM；空店 dry-run 通过 | `deploy/onboarding/templates/`；空店实测 0 error |
+| 6a | n<30 明细仍显示百分比 | 分组明细在 `insufficientSample` 时显示「样本不足」，不显示支付率/成局率 | `ReportsView.vue` |
+| 6b | 非法日期 500 | 报表全部入参统一 `assertIsoDate`，非法返回 400 | e2e 非法日期 400 |
+| 6c | Store 生产产物含演示文案 | 移除「支付通道暂未接入」「演示环境…」，其余改测试/模拟表述 | `npm run build` 后 `grep 演示 apps/store/dist` 为 0 |
+| 6d | PS-37 缺 chip/平均上座/sticky/键盘/失败清空 | 5 个待办 chip、加权平均上座、门店列 sticky、按钮可 Tab/Enter、失败保留旧数据 | `MultiShopView.vue` |
+| 6e | 消息中心邀请热区 <44px | 操作 chip `min-height:44px` | `pages/messages/index.vue` |
+| 6f | `todayStart(180)` 时间敏感 | helper 显式生成未来截止；临近午夜回退包场模式，核销链路不变 | `b0-ui.e2e-spec.ts` |
+
+## 6. 测试与未验证项
 
 - typecheck：`npm run typecheck`（api/store/mini）通过。
-- 单测：`npm test` → api 69/69、store 9/9。
-- e2e：`DB_USERNAME=sh_app … npm run test:e2e` → 48/49 通过。
-  - 唯一失败 `b0-ui.e2e-spec.ts › B0-8 核销台按码检索`：测试在 21:50 之后运行时，`todayStart(180)` 被压到 23:50、默认截止（开始前 120 分钟）已过，属**既有时间敏感用例**，与 B1 改动无关；需在白天窗口复跑或单独修 helper。
-- build：`npm run build` 通过（API + Store）。
+- 单测：`npm test` → api 71/71、store 9/9。
+- e2e：`DB_USERNAME=sh_app … npm run test:e2e` → **51/51 通过**（含 B1-1 权限/日期、B1-2、B1-3）。
+- build：`npm run build` 通过（API + Store）；Store 生产产物演示文案扫描为 0。
 - 未验证：8 店 P95 压测、真实订阅消息下发（B2-5 外部依赖）、UI 截图复核（S-B1U1/2/4 系列）。

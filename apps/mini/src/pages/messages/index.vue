@@ -310,11 +310,14 @@ onShow(() => {
 }
 
 .msg__tag {
-  padding: 2rpx 14rpx;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 20rpx;
   border: 1rpx solid $m-brandline;
   border-radius: 999rpx;
   color: $m-brand;
-  font-size: 20rpx;
+  font-size: 22rpx;
 }
 
 .list-end {

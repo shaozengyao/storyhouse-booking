@@ -429,7 +429,7 @@ async function notifyOffer(item: DailyOfferCandidate): Promise<void> {
     return;
   }
   const result = await offersApi.notify(shopId, item.offerId);
-  ElMessage.success('已记录本次通知（演示环境不发送真实订阅消息）');
+  ElMessage.success('已记录本次通知');
   if (result.notice) {
     ElMessage.info(result.notice);
   }

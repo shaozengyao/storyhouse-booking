@@ -27,7 +27,7 @@ describe('ReportsService', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('多店总览按店聚合，空店返回 EMPTY 且上座率为 null', async () => {
+  it('多店总览按店聚合，空店返回 EMPTY 且上座率与 PS-02 同为 0', async () => {
     const db = {
       query: jest.fn(async (sql: string) => {
         if (sql.includes('SELECT id, name, city FROM shop')) {
@@ -90,8 +90,13 @@ describe('ReportsService', () => {
 
     const empty = result.shops[1];
     expect(empty.state).toBe('EMPTY');
-    expect(empty.occupancyRate).toBeNull();
+    // 与 PS-02 统一：无已开场容量按 0%，空店由 state 表达，不再返回 null
+    expect(empty.occupancyRate).toBe(0);
     expect(empty.todaySlots).toBe(0);
+    expect(result.summary.shopCount).toBe(2);
+    expect(result.summary.todaySlots).toBe(3);
+    expect(result.summary.pendingTotal).toBe(5);
+    expect(result.summary.anomalyShops).toBe(1);
   });
 
   it('归因接口对前台隐藏金额，并标记样本不足', async () => {
@@ -283,10 +288,10 @@ describe('ReportsService', () => {
         },
       ]),
       queryOne: jest.fn(async (sql: string) => {
-        if (sql.includes('v_revenue_ledger')) {
-          return { total: 20000 };
+        if (sql.includes('FROM shop')) {
+          return { name: '雾港剧场' };
         }
-        return { name: '雾港剧场' };
+        return { total: 20000 };
       }),
     };
     const audit = { writeStrict: jest.fn() };

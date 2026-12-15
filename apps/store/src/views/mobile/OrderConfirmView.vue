@@ -123,7 +123,7 @@ async function submit(): Promise<void> {
     if (DEMO_MODE) {
       await paymentsApi.prepay(order.orderId);
       await paymentsApi.mockSettle(order.orderId);
-      ElMessage.success('演示支付已完成');
+      ElMessage.success('模拟支付已完成');
     } else {
       ElMessage.info('订单已创建，支付结果请以订单页为准');
     }
@@ -212,7 +212,7 @@ onMounted(load);
         <div class="line total"><span>本次支付</span><span>{{ money(depositAmount) }}</span></div>
       </div>
 
-      <div v-if="DEMO_MODE" class="hint">演示模式：提交后由服务端模拟支付，不产生真实扣款。</div>
+      <div v-if="DEMO_MODE" class="hint">测试模式：提交后由服务端模拟支付，不产生真实扣款。</div>
 
       <button class="pay" :disabled="submitting" @click="submit">
         {{ submitting ? '处理中…' : `确认并支付 ${money(depositAmount)}` }}
