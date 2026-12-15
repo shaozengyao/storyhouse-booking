@@ -214,17 +214,17 @@ onMounted(async () => {
   flex-direction: column;
   gap: 2px;
   padding: 8px 10px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--sh-panel-2);
+  background: var(--panel-2);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--sh-d-1) var(--sh-e-out), background var(--sh-d-1) var(--sh-e-out);
+  transition: border-color var(--d-1) var(--e-out), background var(--d-1) var(--e-out);
 }
 
 .pending:hover {
-  border-color: var(--sh-brand-line);
-  background: var(--sh-brand-tint);
+  border-color: var(--brand-line);
+  background: var(--brand-tint);
 }
 
 .pending.zero {
@@ -238,7 +238,7 @@ onMounted(async () => {
 }
 
 .pending-label {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -264,7 +264,7 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 7px 0;
-  border-bottom: 1px dashed var(--sh-line-2);
+  border-bottom: 1px dashed var(--line-2);
 }
 
 .timeline-row:last-child {
@@ -273,7 +273,7 @@ onMounted(async () => {
 
 .time {
   width: 46px;
-  color: var(--sh-primary);
+  color: var(--brand);
   font-size: 12px;
   font-weight: 600;
 }
@@ -293,7 +293,7 @@ onMounted(async () => {
 
 .room {
   margin-left: 6px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11px;
   font-weight: 400;
 }
@@ -301,14 +301,14 @@ onMounted(async () => {
 .badge-soon {
   padding: 1px 6px;
   border-radius: 99px;
-  background: var(--sh-panel-2);
-  color: var(--sh-muted);
+  background: var(--panel-2);
+  color: var(--muted);
   font-size: 10px;
 }
 
 .ai-text {
   margin: 0 0 8px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11.5px;
   line-height: 1.7;
 }
@@ -326,7 +326,7 @@ onMounted(async () => {
 .tips {
   margin: 0;
   padding-left: 16px;
-  color: var(--sh-text-2);
+  color: var(--ink-2);
   font-size: 11.5px;
   line-height: 1.9;
 }

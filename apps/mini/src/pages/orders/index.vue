@@ -123,7 +123,7 @@ onShow(() => {
 }
 
 .head__title {
-  color: $sh-ink;
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
   font-size: 48rpx;
   letter-spacing: 0.04em;
@@ -131,7 +131,7 @@ onShow(() => {
 
 .head__sub {
   margin-top: 4rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 22rpx;
 }
 
@@ -143,17 +143,17 @@ onShow(() => {
 
 .tab {
   padding: 10rpx 24rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 999rpx;
-  background: $sh-panel;
-  color: $sh-muted;
+  background: $m-card;
+  color: $m-muted;
   font-size: 23rpx;
 }
 
 .tab--on {
-  border-color: $sh-brand-line;
-  background: $sh-brand-tint;
-  color: $sh-brand;
+  border-color: $m-brandline;
+  background: $m-tint;
+  color: $m-brand;
 }
 
 .list {
@@ -164,9 +164,9 @@ onShow(() => {
 
 .order {
   padding: 24rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 26rpx;
-  background: $sh-panel;
+  background: $m-card;
   animation: sh-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -177,7 +177,7 @@ onShow(() => {
 }
 
 .order__theme {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 30rpx;
   font-weight: 650;
 }
@@ -185,38 +185,38 @@ onShow(() => {
 .order__state {
   padding: 4rpx 14rpx;
   border-radius: 999rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   font-size: 19rpx;
-  color: $sh-muted;
+  color: $m-muted;
 }
 
 .state--pending {
-  border-color: $sh-pending-line;
-  background: $sh-pending-bg;
-  color: $sh-pending;
+  border-color: $m-amberline;
+  background: $m-amber-bg;
+  color: $m-amber;
 }
 
 .state--confirmed {
-  border-color: $sh-confirmed-line;
-  background: $sh-confirmed-bg;
-  color: $sh-confirmed;
+  border-color: $m-blueline;
+  background: $m-blue-bg;
+  color: $m-blue;
 }
 
 .state--live {
-  border-color: $sh-live-line;
-  background: $sh-live-bg;
-  color: $sh-live;
+  border-color: $m-greenline;
+  background: $m-green-bg;
+  color: $m-green;
 }
 
 .state--danger {
-  border-color: $sh-danger-line;
-  background: $sh-danger-bg;
-  color: $sh-danger;
+  border-color: $m-redline;
+  background: $m-red-bg;
+  color: $m-red;
 }
 
 .order__meta {
   margin-top: 8rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 22rpx;
 }
 
@@ -228,12 +228,12 @@ onShow(() => {
 }
 
 .order__seats {
-  color: $sh-ink-2;
+  color: $m-ink2;
   font-size: 23rpx;
 }
 
 .order__amount {
-  color: $sh-pending;
+  color: $m-amber;
   font-size: 30rpx;
   font-weight: 650;
 }
@@ -242,8 +242,8 @@ onShow(() => {
   margin-top: 14rpx;
   padding: 12rpx 16rpx;
   border-radius: 14rpx;
-  background: $sh-pending-bg;
-  color: $sh-pending;
+  background: $m-amber-bg;
+  color: $m-amber;
   font-size: 20rpx;
 }
 
@@ -253,11 +253,11 @@ onShow(() => {
   justify-content: space-between;
   align-items: center;
   padding-top: 14rpx;
-  border-top: 1rpx dashed $sh-line;
+  border-top: 1rpx dashed $m-line;
 }
 
 .order__code-value {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 28rpx;
   letter-spacing: 0.08em;
 }
@@ -268,14 +268,14 @@ onShow(() => {
 }
 
 .empty__title {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 30rpx;
   font-weight: 600;
 }
 
 .empty__sub {
   margin-top: 8rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 22rpx;
 }
 
@@ -286,7 +286,7 @@ onShow(() => {
 
 .error {
   margin-top: 30rpx;
-  color: $sh-danger;
+  color: $m-red;
   font-size: 24rpx;
 }
 

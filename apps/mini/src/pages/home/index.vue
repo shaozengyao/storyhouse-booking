@@ -181,8 +181,8 @@ onPullDownRefresh(async () => {
   width: 56rpx;
   height: 56rpx;
   border-radius: 16rpx;
-  background: linear-gradient(135deg, $sh-brand, #12897b);
-  color: $sh-brand-ink;
+  background: linear-gradient(135deg, $m-brand, #12897b);
+  color: $m-on-brand;
   font-weight: 800;
   font-size: 26rpx;
   display: flex;
@@ -193,20 +193,20 @@ onPullDownRefresh(async () => {
 .brand__name {
   font-size: 26rpx;
   font-weight: 650;
-  color: $sh-ink;
+  color: $m-ink;
   letter-spacing: 0.02em;
 }
 
 .brand__sub {
   font-size: 20rpx;
-  color: $sh-faint;
+  color: $m-faint;
 }
 
 .motion {
   padding: 8rpx 18rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 999rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 20rpx;
 }
 
@@ -215,7 +215,7 @@ onPullDownRefresh(async () => {
   margin-top: 24rpx;
   height: 424rpx;
   border-radius: 36rpx;
-  border: 1rpx solid $sh-brand-line;
+  border: 1rpx solid $m-brandline;
   background: linear-gradient(155deg, #142322 0%, #0d1416 55%, #161d1a 100%);
   overflow: hidden;
 }
@@ -244,7 +244,7 @@ onPullDownRefresh(async () => {
   padding: 6rpx 16rpx;
   border: 1rpx solid rgba(217, 182, 120, 0.45);
   border-radius: 999rpx;
-  color: $sh-ai;
+  color: $m-gold;
   font-size: 18rpx;
   letter-spacing: 0.12em;
 }
@@ -253,7 +253,7 @@ onPullDownRefresh(async () => {
   position: absolute;
   left: 32rpx;
   bottom: 150rpx;
-  color: $sh-ink;
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
   font-size: 64rpx;
   font-weight: 600;
@@ -265,7 +265,7 @@ onPullDownRefresh(async () => {
   position: absolute;
   left: 32rpx;
   bottom: 112rpx;
-  color: $sh-ink-2;
+  color: $m-ink2;
   font-size: 24rpx;
 }
 
@@ -273,7 +273,7 @@ onPullDownRefresh(async () => {
   position: absolute;
   left: 32rpx;
   bottom: 72rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 22rpx;
   display: flex;
   gap: 10rpx;
@@ -286,8 +286,8 @@ onPullDownRefresh(async () => {
   height: 68rpx;
   padding: 0 28rpx;
   border-radius: 20rpx;
-  background: $sh-brand;
-  color: $sh-brand-ink;
+  background: $m-brand;
+  color: $m-on-brand;
   font-size: 24rpx;
   font-weight: 650;
   display: flex;
@@ -303,41 +303,41 @@ onPullDownRefresh(async () => {
   width: 300rpx;
   margin-right: 18rpx;
   padding: 22rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 26rpx;
-  background: $sh-panel;
+  background: $m-card;
   animation: sh-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .tonight__time {
-  color: $sh-brand;
+  color: $m-brand;
   font-size: 30rpx;
   font-weight: 600;
 }
 
 .tonight__name {
   margin-top: 4rpx;
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 28rpx;
   font-weight: 600;
 }
 
 .tonight__meta {
   margin-top: 6rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 20rpx;
 }
 
 .tonight__price {
   margin-top: 14rpx;
-  color: $sh-pending;
+  color: $m-amber;
   font-size: 28rpx;
   font-weight: 600;
 }
 
 .tonight__empty {
   padding: 32rpx;
-  color: $sh-faint;
+  color: $m-faint;
   font-size: 24rpx;
 }
 
@@ -348,9 +348,9 @@ onPullDownRefresh(async () => {
 }
 
 .theme {
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 28rpx;
-  background: $sh-panel;
+  background: $m-card;
   overflow: hidden;
   animation: sh-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -371,7 +371,7 @@ onPullDownRefresh(async () => {
 }
 
 .theme__mono {
-  color: $sh-faint;
+  color: $m-faint;
   font-size: 18rpx;
   letter-spacing: 0.14em;
 }
@@ -380,7 +380,7 @@ onPullDownRefresh(async () => {
   position: absolute;
   left: 24rpx;
   bottom: 22rpx;
-  color: $sh-ink;
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
   font-size: 44rpx;
   letter-spacing: 0.04em;
@@ -391,7 +391,7 @@ onPullDownRefresh(async () => {
 }
 
 .theme__desc {
-  color: $sh-ink-2;
+  color: $m-ink2;
   font-size: 24rpx;
   line-height: 1.6;
   display: -webkit-box;
@@ -402,7 +402,7 @@ onPullDownRefresh(async () => {
 
 .theme__meta {
   margin-top: 10rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 21rpx;
   display: flex;
   gap: 8rpx;
@@ -416,38 +416,38 @@ onPullDownRefresh(async () => {
 }
 
 .theme__price {
-  color: $sh-pending;
+  color: $m-amber;
   font-size: 30rpx;
   font-weight: 600;
 }
 
 .unit {
   font-size: 20rpx;
-  color: $sh-muted;
+  color: $m-muted;
   margin-left: 4rpx;
 }
 
 .theme__next {
   padding: 4rpx 14rpx;
-  border: 1rpx solid $sh-brand-line;
+  border: 1rpx solid $m-brandline;
   border-radius: 999rpx;
-  color: $sh-brand;
+  color: $m-brand;
   font-size: 20rpx;
 }
 
 .shop-card {
   margin-top: 40rpx;
   padding: 26rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 28rpx;
-  background: $sh-panel;
+  background: $m-card;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
 .shop-card__name {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 28rpx;
   font-weight: 600;
 }
@@ -455,7 +455,7 @@ onPullDownRefresh(async () => {
 .shop-card__addr,
 .shop-card__time {
   margin-top: 4rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 21rpx;
 }
 
@@ -463,9 +463,9 @@ onPullDownRefresh(async () => {
   height: 60rpx;
   padding: 0 22rpx;
   border-radius: 18rpx;
-  border: 1rpx solid $sh-brand-line;
-  background: $sh-brand-tint;
-  color: $sh-brand;
+  border: 1rpx solid $m-brandline;
+  background: $m-tint;
+  color: $m-brand;
   font-size: 22rpx;
   display: flex;
   align-items: center;
@@ -490,10 +490,10 @@ onPullDownRefresh(async () => {
 .error {
   margin-top: 40rpx;
   padding: 40rpx;
-  border: 1rpx solid $sh-danger-line;
+  border: 1rpx solid $m-redline;
   border-radius: 24rpx;
-  background: $sh-danger-bg;
-  color: $sh-danger;
+  background: $m-red-bg;
+  color: $m-red;
   font-size: 24rpx;
 }
 
@@ -502,6 +502,6 @@ onPullDownRefresh(async () => {
 }
 
 .dot {
-  color: $sh-faint;
+  color: $m-faint;
 }
 </style>

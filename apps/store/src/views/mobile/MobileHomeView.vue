@@ -138,14 +138,14 @@ onMounted(load);
 }
 
 .ai-title {
-  color: var(--sh-primary);
+  color: var(--brand);
   font-size: 13px;
   font-weight: 600;
 }
 
 .ai-sub {
   margin-top: 2px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 10.5px;
 }
 
@@ -169,7 +169,7 @@ onMounted(load);
 .theme-card {
   margin-bottom: 10px;
   overflow: hidden;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 14px;
   background: #fff;
   cursor: pointer;
@@ -233,15 +233,15 @@ onMounted(load);
 .tag {
   padding: 1px 7px;
   border-radius: 99px;
-  background: var(--sh-panel-2);
-  color: var(--sh-text-2);
+  background: var(--panel-2);
+  color: var(--ink-2);
   font-size: 10.5px;
 }
 
 .theme-desc {
   display: -webkit-box;
   overflow: hidden;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11.5px;
   line-height: 1.65;
   -webkit-box-orient: vertical;
@@ -263,12 +263,12 @@ onMounted(load);
 
 .price-unit {
   margin-left: 2px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 10.5px;
 }
 
 .next {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 10.5px;
 }
 </style>

@@ -121,6 +121,47 @@ export interface Order {
   roomName?: string | null;
 }
 
+export interface OrderDetail {
+  order: Order;
+  participants: Array<{
+    id: number;
+    name: string;
+    phoneMasked?: string | null;
+    isLead: boolean | number;
+    checkedInAt?: string | null;
+  }>;
+  payments: Array<{
+    id: number;
+    outTradeNo: string;
+    payType: string;
+    amount: number | null;
+    status: string;
+    paidAt?: string | null;
+    providerTxnId?: string | null;
+  }>;
+  refunds: Array<{
+    id: number;
+    refundNo: string;
+    amount: number | null;
+    reason: string;
+    status: string;
+    retryCount?: number;
+    finishedAt?: string | null;
+  }>;
+  slot: {
+    id: string;
+    themeName: string;
+    roomName: string;
+    startAt: string;
+    endAt: string;
+    groupDeadline?: string | null;
+    minPlayers: number;
+    maxPlayers: number;
+    soldSeats: number;
+    status: string;
+  } | null;
+}
+
 export type AiCapability = 'AI-01' | 'AI-03' | 'AI-07' | 'AI-08';
 
 export type AiTaskStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'REJECTED';

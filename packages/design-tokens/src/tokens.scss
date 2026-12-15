@@ -1,38 +1,76 @@
-// 小程序（uni-app）SCSS 令牌；与 tokens.css 保持同源
-$sh-bg: #0a0e10;
-$sh-panel: #111819;
-$sh-panel-2: #0e1416;
-$sh-ink: #e8f0ed;
-$sh-ink-2: #c4d1cc;
-$sh-muted: #94a29d;
-$sh-faint: #7a8883;
-$sh-line: #202a2c;
-$sh-line-2: #192224;
-$sh-brand: #3fd1b4;
-$sh-brand-hover: #6be3c9;
-$sh-brand-ink: #061512;
-$sh-brand-tint: #0e2a26;
-$sh-brand-line: #1e4a43;
-$sh-pending: #f0b45f;
-$sh-pending-bg: #241c12;
-$sh-pending-line: #44341e;
-$sh-confirmed: #8faeff;
-$sh-confirmed-bg: #131b2c;
-$sh-confirmed-line: #283758;
-$sh-live: #5bd69b;
-$sh-live-bg: #0e2418;
-$sh-live-line: #1f5338;
-$sh-danger: #f2796f;
-$sh-danger-bg: #261414;
-$sh-danger-line: #4e2727;
-$sh-neutral: #9ca9a5;
-$sh-neutral-bg: #161f21;
-$sh-neutral-line: #2a3638;
-$sh-ai: #d9b678;
-$sh-ai-bg: #241e12;
-$sh-ai-line: #463a22;
-$sh-r-btn: 10px;
-$sh-r-card: 14px;
-$sh-r-sheet: 20px;
-$sh-e-out: cubic-bezier(0.16, 1, 0.3, 1);
-$sh-e-spring: cubic-bezier(0.34, 1.3, 0.44, 1);
+/**
+ * 玩家端暗夜令牌（SCSS 变量）
+ * 唯一来源：design/handoff/tokens.css v2.2 → 变量 m-*
+ * 基础库不支持 CSS 变量时，编译期 SCSS 变量保证一致。
+ */
+$m-bg: #080c0e;
+$m-card: #111a1c;
+$m-card-2: #0d1416;
+$m-panel: #121a1c;
+
+$m-ink: #edf4f1;
+$m-ink2: #c4d1cc;
+$m-muted: #96a49f;
+$m-faint: #7b8984;
+
+$m-line: #1f2a2c;
+$m-line2: #182224;
+
+$m-brand: #3fd1b4;
+$m-brand2: #6be3c9;
+$m-tint: #0e2a26;
+$m-tint2: #0b201d;
+$m-brandline: #1e4a43;
+$m-on-brand: #061512;
+
+$m-amber: #f0b45f;
+$m-amber-bg: #241c12;
+$m-amberline: #44341e;
+$m-blue: #8faeff;
+$m-blue-bg: #131b2c;
+$m-blueline: #283758;
+$m-green: #5bd69b;
+$m-green-bg: #0e2418;
+$m-greenline: #1f5338;
+$m-red: #f2796f;
+$m-red-bg: #261414;
+$m-redline: #4e2727;
+$m-gray: #9ca9a5;
+$m-gray-bg: #161f21;
+$m-grayline: #2a3638;
+$m-gold: #d9b678;
+$m-gold-bg: #241e12;
+$m-goldline: #463a22;
+
+$m-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+$m-shadow-sheet: 0 -18px 48px rgba(0, 0, 0, 0.45);
+
+$m-r-xs: 4px;
+$m-r-sm: 6px;
+$m-r-btn: 10px;
+$m-r-card: 14px;
+$m-r-cover: 16px;
+$m-r-cta: 12px;
+$m-r-sheet: 20px;
+$m-r-pill: 999px;
+
+$m-page-x: 16px;
+$m-card-pad: 14px;
+$m-card-gap: 12px;
+$m-cta-h: 48px;
+$m-touch: 44px;
+
+$sans: 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', -apple-system, BlinkMacSystemFont,
+  'Segoe UI', sans-serif;
+$serif: 'Noto Serif CJK SC', 'Songti SC', 'Source Han Serif SC', serif;
+$mono: 'SF Mono', 'JetBrains Mono', 'Roboto Mono', ui-monospace, Menlo, Consolas, monospace;
+
+$d-1: 0.12s;
+$d-2: 0.22s;
+$d-3: 0.36s;
+$d-4: 0.56s;
+$d-5: 0.9s;
+$stagger: 42ms;
+$e-out: cubic-bezier(0.16, 1, 0.3, 1);
+$e-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+$e-spring: cubic-bezier(0.34, 1.3, 0.44, 1);

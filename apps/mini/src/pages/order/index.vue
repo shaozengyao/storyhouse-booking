@@ -182,7 +182,7 @@ onLoad(async (options) => {
 }
 
 .card__title {
-  color: $sh-ink;
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
   font-size: 40rpx;
   letter-spacing: 0.04em;
@@ -190,7 +190,7 @@ onLoad(async (options) => {
 
 .card__meta {
   margin-top: 6rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 22rpx;
 }
 
@@ -205,7 +205,7 @@ onLoad(async (options) => {
 }
 
 .section__title {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 28rpx;
   font-weight: 650;
   margin-bottom: 14rpx;
@@ -221,9 +221,9 @@ onLoad(async (options) => {
   width: 72rpx;
   height: 72rpx;
   border-radius: 20rpx;
-  border: 1rpx solid $sh-line;
-  background: $sh-panel;
-  color: $sh-ink;
+  border: 1rpx solid $m-line;
+  background: $m-card;
+  color: $m-ink;
   font-size: 34rpx;
   display: flex;
   align-items: center;
@@ -233,13 +233,13 @@ onLoad(async (options) => {
 .stepper__value {
   width: 84rpx;
   text-align: center;
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 36rpx;
   font-weight: 650;
 }
 
 .stepper__hint {
-  color: $sh-faint;
+  color: $m-faint;
   font-size: 20rpx;
 }
 
@@ -250,48 +250,48 @@ onLoad(async (options) => {
   height: 92rpx;
   padding: 0 20rpx;
   margin-bottom: 14rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 20rpx;
-  background: $sh-panel;
+  background: $m-card;
 }
 
 .field__label {
   width: 96rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 23rpx;
 }
 
 .field__input {
   flex: 1;
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 26rpx;
 }
 
 .fee {
   padding: 22rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 24rpx;
-  background: $sh-panel;
+  background: $m-card;
 }
 
 .fee__row {
   display: flex;
   justify-content: space-between;
-  color: $sh-ink-2;
+  color: $m-ink2;
   font-size: 24rpx;
   padding: 6rpx 0;
 }
 
 .fee__tip {
   margin-top: 10rpx;
-  color: $sh-faint;
+  color: $m-faint;
   font-size: 20rpx;
 }
 
 .ai-entry {
   margin-top: 28rpx;
   padding: 22rpx 24rpx;
-  border: 1rpx solid $sh-ai-line;
+  border: 1rpx solid $m-goldline;
   border-radius: 24rpx;
   background: linear-gradient(120deg, rgba(217, 182, 120, 0.12), rgba(17, 26, 28, 0.9));
   display: flex;
@@ -300,22 +300,22 @@ onLoad(async (options) => {
 }
 
 .ai-entry__title {
-  color: $sh-ai;
+  color: $m-gold;
   font-size: 25rpx;
   font-weight: 650;
 }
 
 .ai-entry__sub {
   margin-top: 2rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 20rpx;
 }
 
 .ai-entry__tag {
   padding: 4rpx 12rpx;
-  border: 1rpx solid $sh-ai-line;
+  border: 1rpx solid $m-goldline;
   border-radius: 999rpx;
-  color: $sh-ai;
+  color: $m-gold;
   font-size: 18rpx;
 }
 
@@ -324,23 +324,23 @@ onLoad(async (options) => {
   display: flex;
   gap: 14rpx;
   padding: 18rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 20rpx;
-  background: $sh-panel-2;
+  background: $m-card-2;
 }
 
 .rules--on {
-  border-color: $sh-brand-line;
-  background: $sh-brand-tint;
+  border-color: $m-brandline;
+  background: $m-tint;
 }
 
 .rules__box {
   width: 40rpx;
   height: 40rpx;
   border-radius: 10rpx;
-  border: 1rpx solid $sh-line;
-  color: $sh-brand-ink;
-  background: $sh-panel;
+  border: 1rpx solid $m-line;
+  color: $m-on-brand;
+  background: $m-card;
   font-size: 24rpx;
   display: flex;
   align-items: center;
@@ -348,13 +348,13 @@ onLoad(async (options) => {
 }
 
 .rules--on .rules__box {
-  background: $sh-brand;
-  border-color: $sh-brand;
+  background: $m-brand;
+  border-color: $m-brand;
 }
 
 .rules__text {
   flex: 1;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 21rpx;
   line-height: 1.6;
 }
@@ -364,12 +364,12 @@ onLoad(async (options) => {
 }
 
 .price__label {
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 20rpx;
 }
 
 .price__value {
-  color: $sh-pending;
+  color: $m-amber;
   font-size: 34rpx;
   font-weight: 650;
 }
@@ -380,6 +380,6 @@ onLoad(async (options) => {
 
 .error {
   margin-top: 30rpx;
-  color: $sh-danger;
+  color: $m-red;
 }
 </style>

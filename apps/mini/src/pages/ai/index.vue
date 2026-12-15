@@ -164,14 +164,14 @@ onLoad(async (options) => {
 }
 
 .intro__mono {
-  color: $sh-ai;
+  color: $m-gold;
   font-size: 18rpx;
   letter-spacing: 0.16em;
 }
 
 .intro__title {
   margin-top: 10rpx;
-  color: $sh-ink;
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
   font-size: 46rpx;
   line-height: 1.3;
@@ -179,7 +179,7 @@ onLoad(async (options) => {
 
 .intro__sub {
   margin-top: 10rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 23rpx;
 }
 
@@ -188,7 +188,7 @@ onLoad(async (options) => {
 }
 
 .section__title {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 27rpx;
   font-weight: 650;
   margin-bottom: 14rpx;
@@ -202,17 +202,17 @@ onLoad(async (options) => {
 
 .chip {
   padding: 12rpx 24rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 999rpx;
-  background: $sh-panel;
-  color: $sh-muted;
+  background: $m-card;
+  color: $m-muted;
   font-size: 23rpx;
 }
 
 .chip--on {
-  border-color: $sh-ai-line;
-  background: $sh-ai-bg;
-  color: $sh-ai;
+  border-color: $m-goldline;
+  background: $m-gold-bg;
+  color: $m-gold;
 }
 
 .auth {
@@ -220,23 +220,23 @@ onLoad(async (options) => {
   display: flex;
   gap: 14rpx;
   padding: 18rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 20rpx;
-  background: $sh-panel-2;
+  background: $m-card-2;
 }
 
 .auth--on {
-  border-color: $sh-brand-line;
-  background: $sh-brand-tint;
+  border-color: $m-brandline;
+  background: $m-tint;
 }
 
 .auth__box {
   width: 40rpx;
   height: 40rpx;
   border-radius: 10rpx;
-  border: 1rpx solid $sh-line;
-  background: $sh-panel;
-  color: $sh-brand-ink;
+  border: 1rpx solid $m-line;
+  background: $m-card;
+  color: $m-on-brand;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -244,13 +244,13 @@ onLoad(async (options) => {
 }
 
 .auth--on .auth__box {
-  background: $sh-brand;
-  border-color: $sh-brand;
+  background: $m-brand;
+  border-color: $m-brand;
 }
 
 .auth__text {
   flex: 1;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 21rpx;
   line-height: 1.6;
 }
@@ -267,16 +267,16 @@ onLoad(async (options) => {
 }
 
 .result__title {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 28rpx;
   font-weight: 650;
 }
 
 .result__badge {
   padding: 4rpx 12rpx;
-  border: 1rpx solid $sh-ai-line;
+  border: 1rpx solid $m-goldline;
   border-radius: 999rpx;
-  color: $sh-ai;
+  color: $m-gold;
   font-size: 18rpx;
 }
 
@@ -291,8 +291,8 @@ onLoad(async (options) => {
   height: 420rpx;
   border-radius: 22rpx;
   overflow: hidden;
-  border: 1rpx solid $sh-line;
-  background: $sh-panel;
+  border: 1rpx solid $m-line;
+  background: $m-card;
 }
 
 .photo__img {
@@ -307,13 +307,13 @@ onLoad(async (options) => {
   padding: 4rpx 10rpx;
   border-radius: 8rpx;
   background: rgba(3, 6, 7, 0.7);
-  color: $sh-ai;
+  color: $m-gold;
   font-size: 16rpx;
 }
 
 .result__meta {
   margin-top: 12rpx;
-  color: $sh-faint;
+  color: $m-faint;
   font-size: 18rpx;
 }
 
@@ -339,13 +339,13 @@ onLoad(async (options) => {
 }
 
 .loading__text {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 27rpx;
 }
 
 .loading__sub {
   margin-top: 6rpx;
-  color: $sh-faint;
+  color: $m-faint;
   font-size: 19rpx;
 }
 
@@ -355,7 +355,7 @@ onLoad(async (options) => {
 
 .placeholder__frame {
   height: 520rpx;
-  border: 1rpx dashed $sh-line;
+  border: 1rpx dashed $m-line;
   border-radius: 28rpx;
   background: linear-gradient(150deg, #131c1d, #0b1113);
   display: flex;
@@ -369,8 +369,8 @@ onLoad(async (options) => {
   width: 96rpx;
   height: 96rpx;
   border-radius: 26rpx;
-  border: 1rpx solid $sh-ai-line;
-  color: $sh-ai;
+  border: 1rpx solid $m-goldline;
+  color: $m-gold;
   font-family: 'Noto Serif CJK SC', serif;
   font-size: 46rpx;
   display: flex;
@@ -379,26 +379,26 @@ onLoad(async (options) => {
 }
 
 .placeholder__text {
-  color: $sh-faint;
+  color: $m-faint;
   font-size: 22rpx;
 }
 
 .off {
   margin-top: 40rpx;
   padding: 32rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 22rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 23rpx;
 }
 
 .error {
   margin-top: 30rpx;
   padding: 24rpx;
-  border: 1rpx solid $sh-danger-line;
+  border: 1rpx solid $m-redline;
   border-radius: 20rpx;
-  background: $sh-danger-bg;
-  color: $sh-danger;
+  background: $m-red-bg;
+  color: $m-red;
   font-size: 23rpx;
 }
 

@@ -108,7 +108,7 @@ function handleLogout(): void {
 <style scoped>
 .shell {
   min-height: 100%;
-  background: var(--sh-bg);
+  background: var(--bg);
 }
 
 .topbar {
@@ -120,15 +120,15 @@ function handleLogout(): void {
   gap: 14px;
   height: 52px;
   padding: 0 16px;
-  background: var(--sh-panel);
-  border-bottom: 1px solid var(--sh-line);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 9px;
-  color: var(--sh-text);
+  color: var(--ink);
   font-weight: 700;
   letter-spacing: 0.2px;
 }
@@ -139,26 +139,26 @@ function handleLogout(): void {
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  background: linear-gradient(135deg, var(--sh-brand), #12897b);
-  color: var(--sh-brand-ink);
+  background: linear-gradient(135deg, var(--brand), var(--brand-2));
+  color: var(--on-brand);
   font-size: 12px;
   font-weight: 800;
 }
 
 .badge {
   padding: 2px 7px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 99px;
-  background: var(--sh-panel-2);
-  color: var(--sh-muted);
+  background: var(--panel-2);
+  color: var(--muted);
   font-size: 11px;
   font-weight: 500;
 }
 
 .shop {
   padding-left: 12px;
-  border-left: 1px solid var(--sh-line-2);
-  color: var(--sh-muted);
+  border-left: 1px solid var(--line-2);
+  color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -179,8 +179,8 @@ function handleLogout(): void {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: var(--sh-brand-tint);
-  color: var(--sh-brand);
+  background: var(--brand-tint);
+  color: var(--brand);
   font-size: 11px;
   font-weight: 700;
 }
@@ -193,26 +193,26 @@ function handleLogout(): void {
 
 .user-name {
   font-size: 12px;
-  color: var(--sh-text);
+  color: var(--ink);
 }
 
 .user-role {
   font-size: 10px;
-  color: var(--sh-muted);
+  color: var(--muted);
 }
 
 .player-link {
   padding: 3px 9px;
-  border: 1px solid var(--sh-brand-line);
+  border: 1px solid var(--brand-line);
   border-radius: 99px;
-  background: var(--sh-brand-tint);
-  color: var(--sh-brand);
+  background: var(--brand-tint);
+  color: var(--brand);
   font-size: 11px;
   font-weight: 600;
 }
 
 .logout {
-  color: var(--sh-muted);
+  color: var(--muted);
 }
 
 .body {
@@ -228,13 +228,13 @@ function handleLogout(): void {
   height: calc(100vh - 52px);
   padding: 12px 9px;
   overflow: auto;
-  background: var(--sh-panel-2);
-  border-right: 1px solid var(--sh-line);
+  background: var(--panel-2);
+  border-right: 1px solid var(--line);
 }
 
 .side-label {
   padding: 9px 10px 5px;
-  color: var(--sh-faint);
+  color: var(--faint);
   font-size: 10px;
   letter-spacing: 1.2px;
   text-transform: uppercase;
@@ -253,19 +253,19 @@ function handleLogout(): void {
   padding: 8px 10px;
   border: 1px solid transparent;
   border-radius: 7px;
-  color: var(--sh-ink-2);
+  color: var(--ink-2);
   font-size: 12.5px;
 }
 
 .nav-item:hover {
-  background: var(--sh-panel);
-  border-color: var(--sh-line);
+  background: var(--panel);
+  border-color: var(--line);
 }
 
 .nav-item.on {
-  background: var(--sh-brand-tint);
-  border-color: var(--sh-brand-line);
-  color: var(--sh-brand);
+  background: var(--brand-tint);
+  border-color: var(--brand-line);
+  color: var(--brand);
   font-weight: 600;
 }
 
@@ -279,8 +279,8 @@ function handleLogout(): void {
   gap: 6px;
   margin-top: 14px;
   padding: 8px 10px;
-  border-top: 1px solid var(--sh-line-2);
-  color: var(--sh-muted);
+  border-top: 1px solid var(--line-2);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -305,7 +305,7 @@ function handleLogout(): void {
     height: auto;
     padding: 8px;
     border-right: none;
-    border-bottom: 1px solid var(--sh-line);
+    border-bottom: 1px solid var(--line);
   }
 
   .side-label,

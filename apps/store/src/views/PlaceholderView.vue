@@ -44,7 +44,7 @@ const prd = computed(() => route.meta.prd ?? '');
 
 .page-sub {
   margin-top: 2px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -54,25 +54,25 @@ const prd = computed(() => route.meta.prd ?? '');
   align-items: center;
   gap: 8px;
   padding: 52px 20px;
-  border: 1px dashed #cfded9;
-  border-radius: var(--sh-radius);
-  background: var(--sh-panel-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-btn);
+  background: var(--panel-2);
   text-align: center;
 }
 
 .mark {
   padding: 2px 9px;
-  border: 1px solid #bfe3dc;
+  border: 1px solid var(--brand-line);
   border-radius: 99px;
-  background: var(--sh-soft);
-  color: var(--sh-primary);
+  background: var(--panel-2);
+  color: var(--brand);
   font-size: 10px;
   letter-spacing: 0.8px;
   text-transform: uppercase;
 }
 
 .placeholder p {
-  color: #374151;
+  color: var(--ink-2);
   font-size: 12px;
 }
 

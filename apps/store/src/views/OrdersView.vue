@@ -479,7 +479,7 @@ watch(page, load);
   gap: 6px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: var(--sh-panel-2);
+  background: var(--panel-2);
   font-size: 11.5px;
 }
 
@@ -497,8 +497,8 @@ watch(page, load);
 .section {
   margin-top: 4px;
   padding-bottom: 4px;
-  border-bottom: 1px solid var(--sh-line-2);
-  color: var(--sh-muted);
+  border-bottom: 1px solid var(--line-2);
+  color: var(--muted);
   font-size: 11px;
 }
 

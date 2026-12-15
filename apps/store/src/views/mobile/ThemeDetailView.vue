@@ -222,13 +222,13 @@ onMounted(load);
 
 .stat {
   padding: 8px 10px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
 }
 
 .stat-label {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 10.5px;
 }
 
@@ -240,14 +240,14 @@ onMounted(load);
 }
 
 .small-value {
-  color: var(--sh-text);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 600;
 }
 
 .block {
   padding: 12px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
 }
@@ -260,7 +260,7 @@ onMounted(load);
 
 .desc {
   margin: 0;
-  color: var(--sh-text-2);
+  color: var(--ink-2);
   font-size: 12px;
   line-height: 1.75;
 }
@@ -275,8 +275,8 @@ onMounted(load);
 .tag {
   padding: 1px 7px;
   border-radius: 99px;
-  background: var(--sh-panel-2);
-  color: var(--sh-text-2);
+  background: var(--panel-2);
+  color: var(--ink-2);
   font-size: 10.5px;
 }
 
@@ -285,7 +285,7 @@ onMounted(load);
   align-items: center;
   justify-content: space-between;
   padding: 5px 0;
-  border-bottom: 1px dashed var(--sh-line-2);
+  border-bottom: 1px dashed var(--line-2);
   font-size: 12px;
 }
 
@@ -308,18 +308,18 @@ onMounted(load);
 .date-chip {
   flex-shrink: 0;
   padding: 4px 9px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 99px;
   background: #fff;
-  color: var(--sh-text-2);
+  color: var(--ink-2);
   font-size: 11px;
   cursor: pointer;
 }
 
 .date-chip.on {
-  border-color: var(--sh-primary);
-  background: var(--sh-soft);
-  color: var(--sh-primary);
+  border-color: var(--brand);
+  background: var(--panel-2);
+  color: var(--brand);
   font-weight: 600;
 }
 
@@ -329,7 +329,7 @@ onMounted(load);
   justify-content: space-between;
   gap: 8px;
   padding: 9px 0;
-  border-bottom: 1px dashed var(--sh-line-2);
+  border-bottom: 1px dashed var(--line-2);
 }
 
 .slot:last-child {
@@ -343,7 +343,7 @@ onMounted(load);
 
 .slot-meta {
   margin-top: 2px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 10.5px;
 }
 
@@ -361,14 +361,14 @@ onMounted(load);
 }
 
 .btn.ghost {
-  border: 1px solid var(--sh-primary);
+  border: 1px solid var(--brand);
   background: #fff;
-  color: var(--sh-primary);
+  color: var(--brand);
 }
 
 .btn.solid {
-  border: 1px solid var(--sh-primary);
-  background: var(--sh-primary);
+  border: 1px solid var(--brand);
+  background: var(--brand);
   color: #fff;
 }
 

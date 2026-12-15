@@ -7,7 +7,7 @@ $page-pad: 32rpx;
   background:
     radial-gradient(420rpx 320rpx at 78% -8%, rgba(63, 209, 180, 0.14), transparent 65%),
     radial-gradient(520rpx 360rpx at 15% 105%, rgba(217, 182, 120, 0.07), transparent 70%),
-    $sh-bg;
+    $m-bg;
 }
 
 .sh-nav {
@@ -16,20 +16,20 @@ $page-pad: 32rpx;
   justify-content: space-between;
   height: 88rpx;
   padding-top: 44rpx;
-  color: $sh-ink;
+  color: $m-ink;
 }
 
 .sh-nav__back {
   width: 64rpx;
   height: 64rpx;
   border-radius: 50%;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   background: rgba(17, 26, 28, 0.86);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 34rpx;
-  color: $sh-ink;
+  color: $m-ink;
 }
 
 .sh-nav__title {
@@ -51,26 +51,26 @@ $page-pad: 32rpx;
 .sh-section__title {
   font-size: 30rpx;
   font-weight: 650;
-  color: $sh-ink;
+  color: $m-ink;
 }
 
 .sh-section__more {
   font-size: 22rpx;
-  color: $sh-muted;
+  color: $m-muted;
 }
 
 .sh-card {
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 28rpx;
-  background: $sh-panel;
+  background: $m-card;
   overflow: hidden;
 }
 
 .sh-btn {
   height: 96rpx;
   border-radius: 24rpx;
-  background: $sh-brand;
-  color: $sh-brand-ink;
+  background: $m-brand;
+  color: $m-on-brand;
   font-size: 30rpx;
   font-weight: 650;
   display: flex;
@@ -80,9 +80,9 @@ $page-pad: 32rpx;
 }
 
 .sh-btn--ghost {
-  background: $sh-brand-tint;
-  border: 1rpx solid $sh-brand-line;
-  color: $sh-brand;
+  background: $m-tint;
+  border: 1rpx solid $m-brandline;
+  color: $m-brand;
 }
 
 .sh-btn--disabled {
@@ -96,16 +96,16 @@ $page-pad: 32rpx;
   height: 48rpx;
   padding: 0 18rpx;
   border-radius: 999rpx;
-  border: 1rpx solid $sh-line;
-  background: $sh-panel-2;
-  color: $sh-muted;
+  border: 1rpx solid $m-line;
+  background: $m-card-2;
+  color: $m-muted;
   font-size: 22rpx;
 }
 
 .sh-chip--on {
-  border-color: $sh-brand-line;
-  background: $sh-brand-tint;
-  color: $sh-brand;
+  border-color: $m-brandline;
+  background: $m-tint;
+  color: $m-brand;
 }
 
 .sh-mono {
@@ -114,11 +114,11 @@ $page-pad: 32rpx;
 }
 
 .sh-muted {
-  color: $sh-muted;
+  color: $m-muted;
 }
 
 .sh-faint {
-  color: $sh-faint;
+  color: $m-faint;
   font-size: 20rpx;
 }
 
@@ -130,7 +130,7 @@ $page-pad: 32rpx;
   z-index: 20;
   padding: 18rpx $page-pad calc(18rpx + env(safe-area-inset-bottom));
   background: rgba(12, 18, 20, 0.94);
-  border-top: 1rpx solid $sh-line;
+  border-top: 1rpx solid $m-line;
   display: flex;
   align-items: center;
   gap: 20rpx;

@@ -146,7 +146,7 @@ onLoad((options) => {
   margin-top: 16rpx;
   height: 480rpx;
   border-radius: 36rpx;
-  border: 1rpx solid $sh-brand-line;
+  border: 1rpx solid $m-brandline;
   background: linear-gradient(150deg, #1b2b28, #0d1416 60%, #1a1712);
   overflow: hidden;
 }
@@ -165,7 +165,7 @@ onLoad((options) => {
   position: absolute;
   top: 32rpx;
   left: 32rpx;
-  color: $sh-ai;
+  color: $m-gold;
   font-size: 18rpx;
   letter-spacing: 0.14em;
 }
@@ -174,7 +174,7 @@ onLoad((options) => {
   position: absolute;
   left: 32rpx;
   bottom: 100rpx;
-  color: $sh-ink;
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
   font-size: 68rpx;
   font-weight: 600;
@@ -193,15 +193,15 @@ onLoad((options) => {
   margin-top: 22rpx;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 26rpx;
-  background: $sh-panel;
+  background: $m-card;
   padding: 22rpx 0;
 }
 
 .fact {
   text-align: center;
-  border-right: 1rpx solid $sh-line-2;
+  border-right: 1rpx solid $m-line2;
 }
 
 .fact:last-child {
@@ -209,14 +209,14 @@ onLoad((options) => {
 }
 
 .fact__value {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 32rpx;
   font-weight: 600;
 }
 
 .fact__label {
   margin-top: 2rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 20rpx;
 }
 
@@ -231,19 +231,19 @@ onLoad((options) => {
 }
 
 .section__title {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 30rpx;
   font-weight: 650;
 }
 
 .section__more {
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 22rpx;
 }
 
 .desc {
   margin-top: 14rpx;
-  color: $sh-ink-2;
+  color: $m-ink2;
   font-size: 26rpx;
   line-height: 1.7;
 }
@@ -251,10 +251,10 @@ onLoad((options) => {
 .notice {
   margin-top: 16rpx;
   padding: 16rpx 20rpx;
-  border: 1rpx solid $sh-pending-line;
+  border: 1rpx solid $m-amberline;
   border-radius: 18rpx;
-  background: $sh-pending-bg;
-  color: $sh-pending;
+  background: $m-amber-bg;
+  color: $m-amber;
   font-size: 22rpx;
 }
 
@@ -267,30 +267,30 @@ onLoad((options) => {
 
 .role {
   padding: 14rpx 22rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 18rpx;
-  background: $sh-panel-2;
+  background: $m-card-2;
   display: flex;
   align-items: center;
   gap: 12rpx;
 }
 
 .role__name {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 24rpx;
   font-weight: 600;
 }
 
 .role__count,
 .role__diff {
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 21rpx;
 }
 
 .ai-entry {
   margin-top: 36rpx;
   padding: 24rpx;
-  border: 1rpx solid $sh-ai-line;
+  border: 1rpx solid $m-goldline;
   border-radius: 26rpx;
   background: linear-gradient(120deg, rgba(217, 182, 120, 0.12), rgba(17, 26, 28, 0.9));
   display: flex;
@@ -300,22 +300,22 @@ onLoad((options) => {
 }
 
 .ai-entry__title {
-  color: $sh-ai;
+  color: $m-gold;
   font-size: 26rpx;
   font-weight: 650;
 }
 
 .ai-entry__sub {
   margin-top: 4rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 21rpx;
 }
 
 .ai-entry__tag {
   padding: 4rpx 12rpx;
-  border: 1rpx solid $sh-ai-line;
+  border: 1rpx solid $m-goldline;
   border-radius: 999rpx;
-  color: $sh-ai;
+  color: $m-gold;
   font-size: 18rpx;
   white-space: nowrap;
 }
@@ -323,16 +323,16 @@ onLoad((options) => {
 .slot {
   margin-top: 14rpx;
   padding: 20rpx 22rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 22rpx;
-  background: $sh-panel;
+  background: $m-card;
   display: flex;
   align-items: center;
   gap: 18rpx;
 }
 
 .slot__time {
-  color: $sh-brand;
+  color: $m-brand;
   font-size: 28rpx;
   font-weight: 600;
 }
@@ -342,24 +342,24 @@ onLoad((options) => {
 }
 
 .slot__name {
-  color: $sh-ink-2;
+  color: $m-ink2;
   font-size: 24rpx;
 }
 
 .slot__meta {
   margin-top: 2rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 20rpx;
 }
 
 .slot__price {
-  color: $sh-pending;
+  color: $m-amber;
   font-size: 26rpx;
 }
 
 .empty {
   padding: 32rpx;
-  color: $sh-faint;
+  color: $m-faint;
   font-size: 24rpx;
   text-align: center;
 }
@@ -369,19 +369,19 @@ onLoad((options) => {
 }
 
 .price__label {
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 20rpx;
 }
 
 .price__value {
-  color: $sh-pending;
+  color: $m-amber;
   font-size: 34rpx;
   font-weight: 650;
 }
 
 .unit {
   font-size: 20rpx;
-  color: $sh-muted;
+  color: $m-muted;
 }
 
 .flex1 {
@@ -391,9 +391,9 @@ onLoad((options) => {
 .error {
   margin-top: 40rpx;
   padding: 32rpx;
-  border: 1rpx solid $sh-danger-line;
-  background: $sh-danger-bg;
-  color: $sh-danger;
+  border: 1rpx solid $m-redline;
+  background: $m-red-bg;
+  color: $m-red;
   border-radius: 24rpx;
 }
 </style>

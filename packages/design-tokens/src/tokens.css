@@ -1,75 +1,255 @@
-/**
- * 暗夜主题设计令牌（来源：design/design-system.md v2.2）
- * 组件只引用变量，不写死 hex；Web 用 tokens.css，小程序用 tokens.scss。
- */
-:root,
-page {
-  --sh-bg: #0a0e10;
-  --sh-panel: #111819;
-  --sh-panel-2: #0e1416;
-  --sh-float: #0e1416;
+/* ==========================================================================
+   戏舍 StoryHouse · Design Tokens v2.2
+   --------------------------------------------------------------------------
+   用法：
+   - 门店端：html 或 [data-app="store"]，暗夜为默认；浅色用 [data-theme="light"] / body.theme-day
+   - 玩家端：page 或 [data-app="player"]，暗夜为默认；浅色用 [data-theme="light"]
+   - 变量名保持与原型一致：门店端无前缀，玩家端 m- 前缀
+   - 只导出令牌，不包含组件样式；组件定制见 components-*.md
+   ========================================================================== */
 
-  --sh-ink: #e8f0ed;
-  --sh-ink-2: #c4d1cc;
-  --sh-muted: #94a29d;
-  --sh-faint: #7a8883;
+/* --------------------------------------------------------------------------
+   0. 共享：字体 / 动效 / 圆角 / 阴影 / 层级
+   -------------------------------------------------------------------------- */
+:root {
+  --sans: "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --serif: "Noto Serif CJK SC", "Songti SC", "Source Han Serif SC", serif;
+  --mono: "SF Mono", "JetBrains Mono", "Roboto Mono", ui-monospace, Menlo, Consolas, monospace;
 
-  --sh-line: #202a2c;
-  --sh-line-2: #192224;
+  /* 动效时长：5 档 */
+  --d-1: .12s;   /* 按压 / hover */
+  --d-2: .22s;   /* 页面 / 遮罩 */
+  --d-3: .36s;   /* 卡片揭示 */
+  --d-4: .56s;   /* 转场帘 / 分享卡 */
+  --d-5: .9s;    /* 入场仪式 / 显影 */
+  --stagger: 42ms;
+  --amb: 26s;
 
-  --sh-brand: #3fd1b4;
-  --sh-brand-hover: #6be3c9;
-  --sh-brand-ink: #061512;
-  --sh-brand-tint: #0e2a26;
-  --sh-brand-line: #1e4a43;
+  /* 缓动 */
+  --e-out: cubic-bezier(.16, 1, .3, 1);
+  --e-in-out: cubic-bezier(.65, 0, .35, 1);
+  --e-spring: cubic-bezier(.34, 1.3, .44, 1);
 
-  --sh-pending: #f0b45f;
-  --sh-pending-bg: #241c12;
-  --sh-pending-line: #44341e;
+  /* 层级（门店） */
+  --z-content: 1;
+  --z-table-head: 2;
+  --z-topbar: 15;
+  --z-sidebar: 20;
+  --z-mask: 50;
+  --z-drawer: 60;
+  --z-modal: 70;
+  --z-toast: 90;
 
-  --sh-confirmed: #8faeff;
-  --sh-confirmed-bg: #131b2c;
-  --sh-confirmed-line: #283758;
-
-  --sh-live: #5bd69b;
-  --sh-live-bg: #0e2418;
-  --sh-live-line: #1f5338;
-
-  --sh-danger: #f2796f;
-  --sh-danger-bg: #261414;
-  --sh-danger-line: #4e2727;
-
-  --sh-neutral: #9ca9a5;
-  --sh-neutral-bg: #161f21;
-  --sh-neutral-line: #2a3638;
-
-  --sh-ai: #d9b678;
-  --sh-ai-bg: #241e12;
-  --sh-ai-line: #463a22;
-
-  --sh-r-xs: 4px;
-  --sh-r-sm: 6px;
-  --sh-r-btn: 8px;
-  --sh-r-md: 10px;
-  --sh-r-card: 12px;
-  --sh-r-lg: 16px;
-  --sh-r-pill: 999px;
-
-  --sh-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.45);
-  --sh-shadow-2: 0 24px 60px rgba(0, 0, 0, 0.55);
-
-  --sh-d-1: 0.12s;
-  --sh-d-2: 0.22s;
-  --sh-d-3: 0.36s;
-  --sh-d-4: 0.56s;
-  --sh-d-5: 0.9s;
-  --sh-stagger: 42ms;
-  --sh-e-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --sh-e-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --sh-e-spring: cubic-bezier(0.34, 1.3, 0.44, 1);
-
-  --sh-font-sans: "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", -apple-system,
-    BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --sh-font-serif: "Noto Serif CJK SC", "Songti SC", "Source Han Serif SC", serif;
-  --sh-font-mono: "SF Mono", "JetBrains Mono", "Roboto Mono", ui-monospace, Menlo, monospace;
+  /* 层级（玩家） */
+  --z-stage: 1;
+  --z-ink: 3;
+  --z-sticky: 5;
+  --z-bar: 20;
+  --z-nav: 25;
+  --z-veil: 60;
+  --z-sheet: 90;
+  --z-paywait: 95;
+  --z-toast-m: 100;
 }
+
+/* --------------------------------------------------------------------------
+   1. 门店端 · 暗夜（默认）
+   -------------------------------------------------------------------------- */
+:root,
+[data-app="store"] {
+  color-scheme: dark;
+
+  --bg: #0A0E10;
+  --panel: #111819;
+  --panel-2: #0E1416;
+  --panel-3: #161F21;
+
+  --ink: #E8F0ED;
+  --ink-2: #C2CFCA;
+  --muted: #94A29D;
+  --faint: #7A8883;
+
+  --line: #202A2C;
+  --line-2: #192224;
+
+  --brand: #3FD1B4;
+  --brand-2: #6BE3C9;
+  --brand-tint: #0E2A26;
+  --brand-line: #1E4A43;
+  --on-brand: #061512;
+
+  --amber: #F0B45F;
+  --amber-tint: #241C12;
+  --amber-line: #44341E;
+  --blue: #8FAEFF;
+  --blue-tint: #131B2C;
+  --blue-line: #283758;
+  --green: #5BD69B;
+  --green-tint: #0E2418;
+  --green-line: #1F5338;
+  --red: #F2796F;
+  --red-tint: #261414;
+  --red-line: #4E2727;
+  --gray: #9CA9A5;
+  --gray-tint: #161F21;
+  --gray-line: #2A3638;
+  --gold: #D9B678;
+  --gold-tint: #241E12;
+  --gold-line: #463A22;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .45);
+  --shadow-2: 0 24px 60px rgba(0, 0, 0, .55);
+  --shadow-3: 0 6px 16px rgba(0, 0, 0, .35);
+
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-card: 12px;
+  --r-btn: 8px;
+  --r-input: 7px;
+  --r-pill: 999px;
+
+  --row: 40px;
+  --row-compact: 32px;
+  --cell-x: 12px;
+  --page-x: 24px;
+  --font-base: 13px;
+  --font-table: 12.5px;
+}
+
+/* 门店端 · 浅色覆盖（能力储备，默认不暴露切换入口） */
+[data-app="store"][data-theme="light"],
+body.theme-day {
+  color-scheme: light;
+
+  --bg: #F4F7F6;
+  --panel: #FFFFFF;
+  --panel-2: #F7FAF9;
+  --panel-3: #EEF2F0;
+
+  --ink: #1F2937;
+  --ink-2: #4B5563;
+  --muted: #6B7280;
+  --faint: #8A9490;
+
+  --line: #E6ECE9;
+  --line-2: #EFF3F1;
+
+  --brand: #0F766E;
+  --brand-2: #0D9488;
+  --brand-tint: #E9F4F1;
+  --brand-line: #BFE0D9;
+  --on-brand: #FFFFFF;
+
+  --amber: #B45309; --amber-tint: #FEF6E7; --amber-line: #F3D9A4;
+  --blue: #1D4ED8;  --blue-tint: #EAF0FF;  --blue-line: #C9D8FF;
+  --green: #15803D; --green-tint: #E9F7EF; --green-line: #BFE4CD;
+  --red: #B91C1C;   --red-tint: #FDECEC;   --red-line: #F3C6C6;
+  --gray: #5B6B66;  --gray-tint: #F1F5F3;  --gray-line: #DCE5E1;
+  --gold: #A67C2E;  --gold-tint: #FBF3E2;  --gold-line: #E6D2A8;
+
+  --shadow-1: 0 1px 2px rgba(16, 24, 40, .06);
+  --shadow-2: 0 24px 60px rgba(16, 24, 40, .18);
+  --shadow-3: 0 6px 16px rgba(16, 24, 40, .10);
+}
+
+/* --------------------------------------------------------------------------
+   2. 玩家端 · 暗夜（默认）
+   -------------------------------------------------------------------------- */
+page,
+[data-app="player"],
+.m-app {
+  color-scheme: dark;
+
+  --m-bg: #080C0E;
+  --m-card: #111A1C;
+  --m-card-2: #0D1416;
+  --m-panel: #121A1C;
+
+  --m-ink: #EDF4F1;
+  --m-ink2: #C4D1CC;
+  --m-muted: #96A49F;
+  --m-faint: #7B8984;
+
+  --m-line: #1F2A2C;
+  --m-line2: #182224;
+
+  --m-brand: #3FD1B4;
+  --m-brand2: #6BE3C9;
+  --m-tint: #0E2A26;
+  --m-tint2: #0B201D;
+  --m-brandline: #1E4A43;
+  --m-on-brand: #061512;
+
+  --m-amber: #F0B45F; --m-amber-bg: #241C12; --m-amberline: #44341E;
+  --m-blue: #8FAEFF;  --m-blue-bg: #131B2C;  --m-blueline: #283758;
+  --m-green: #5BD69B; --m-green-bg: #0E2418; --m-greenline: #1F5338;
+  --m-red: #F2796F;   --m-red-bg: #261414;   --m-redline: #4E2727;
+  --m-gray: #9CA9A5;  --m-gray-bg: #161F21;  --m-grayline: #2A3638;
+  --m-gold: #D9B678;  --m-gold-bg: #241E12;  --m-goldline: #463A22;
+
+  --m-shadow: 0 6px 16px rgba(0, 0, 0, .35);
+  --m-shadow-sheet: 0 -18px 48px rgba(0, 0, 0, .45);
+
+  --m-r-xs: 4px;
+  --m-r-sm: 6px;
+  --m-r-btn: 10px;
+  --m-r-card: 14px;
+  --m-r-cover: 16px;
+  --m-r-cta: 12px;
+  --m-r-sheet: 20px;
+  --m-r-pill: 999px;
+
+  --m-page-x: 16px;
+  --m-page-top: 0px;
+  --m-card-pad: 14px;
+  --m-card-gap: 12px;
+  --m-cta-h: 48px;
+  --m-touch: 44px;
+}
+
+/* 玩家端 · 浅色覆盖（能力储备） */
+[data-app="player"][data-theme="light"],
+.m-app.theme-day,
+page.theme-day {
+  color-scheme: light;
+
+  --m-bg: #F7FAF9;
+  --m-card: #FFFFFF;
+  --m-card-2: #F2F7F5;
+  --m-panel: #FFFFFF;
+
+  --m-ink: #14201C;
+  --m-ink2: #43524D;
+  --m-muted: #6B7A75;
+  --m-faint: #8A9893;
+
+  --m-line: #E3EBE7;
+  --m-line2: #EEF4F1;
+
+  --m-brand: #0F766E;
+  --m-brand2: #0D9488;
+  --m-tint: #E9F4F1;
+  --m-tint2: #F1F8F6;
+  --m-brandline: #BFE0D9;
+  --m-on-brand: #FFFFFF;
+
+  --m-amber: #A6641E; --m-amber-bg: #FDF5E8; --m-amberline: #EBD3A8;
+  --m-blue: #1D4ED8;  --m-blue-bg: #EDF2FF;  --m-blueline: #C9D8FF;
+  --m-green: #15803D; --m-green-bg: #E9F7EF; --m-greenline: #BFE4CD;
+  --m-red: #B91C1C;   --m-red-bg: #FDECEC;   --m-redline: #F3C6C6;
+  --m-gray: #5B6B66;  --m-gray-bg: #F1F5F3;  --m-grayline: #DCE5E1;
+  --m-gold: #A67C2E;  --m-gold-bg: #FBF3E2;  --m-goldline: #E6D2A8;
+
+  --m-shadow: 0 6px 16px rgba(16, 24, 40, .10);
+  --m-shadow-sheet: 0 -18px 48px rgba(16, 24, 40, .18);
+}
+
+/* --------------------------------------------------------------------------
+   3. 使用约定（务必遵守）
+   --------------------------------------------------------------------------
+   1) 组件只引用语义变量，不写死 hex；状态色必须成组使用「文字 + 底色 + 描边」。
+   2) 亮青底 #3FD1B4 只能配深墨字 #061512 / #FFFFFF 仅限 #0F766E 以下的深青。
+   3) 暗色层级：L0 --bg → L1 --panel + 1px --line → L2 浮层再提一档。
+   4) 动效只作用于 transform / opacity；进度条用 scaleX，不用 width。
+   5) 小程序不支持 backdrop-filter 时，底栏用 rgba(12,18,20,.94) 实色兜底。
+   ========================================================================== */

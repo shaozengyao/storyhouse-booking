@@ -1,39 +1,37 @@
-@import './tokens.css';
-
 /* Element Plus 暗夜主题映射到 StoryHouse 令牌 */
 :root,
 html.dark {
-  --el-color-primary: var(--sh-brand);
-  --el-color-primary-light-3: var(--sh-brand-hover);
+  --el-color-primary: var(--brand);
+  --el-color-primary-light-3: var(--brand-2);
   --el-color-primary-light-5: #2fa28c;
-  --el-color-primary-light-7: var(--sh-brand-tint);
+  --el-color-primary-light-7: var(--brand-tint);
   --el-color-primary-light-8: #13201f;
   --el-color-primary-light-9: #0f1a19;
-  --el-color-primary-dark-2: var(--sh-brand-hover);
-  --el-color-success: var(--sh-live);
-  --el-color-warning: var(--sh-pending);
-  --el-color-danger: var(--sh-danger);
-  --el-text-color-primary: var(--sh-ink);
-  --el-text-color-regular: var(--sh-ink-2);
-  --el-text-color-secondary: var(--sh-muted);
-  --el-text-color-placeholder: var(--sh-faint);
-  --el-border-color: var(--sh-line);
-  --el-border-color-light: var(--sh-line);
-  --el-border-color-lighter: var(--sh-line-2);
-  --el-border-color-extra-light: var(--sh-line-2);
-  --el-fill-color-blank: var(--sh-panel);
-  --el-fill-color: var(--sh-panel-2);
-  --el-fill-color-light: var(--sh-panel-2);
-  --el-fill-color-lighter: var(--sh-panel-2);
-  --el-bg-color: var(--sh-panel);
-  --el-bg-color-page: var(--sh-bg);
-  --el-bg-color-overlay: var(--sh-float);
+  --el-color-primary-dark-2: var(--brand-2);
+  --el-color-success: var(--green);
+  --el-color-warning: var(--amber);
+  --el-color-danger: var(--red);
+  --el-text-color-primary: var(--ink);
+  --el-text-color-regular: var(--ink-2);
+  --el-text-color-secondary: var(--muted);
+  --el-text-color-placeholder: var(--faint);
+  --el-border-color: var(--line);
+  --el-border-color-light: var(--line);
+  --el-border-color-lighter: var(--line-2);
+  --el-border-color-extra-light: var(--line-2);
+  --el-fill-color-blank: var(--panel);
+  --el-fill-color: var(--panel-2);
+  --el-fill-color-light: var(--panel-2);
+  --el-fill-color-lighter: var(--panel-2);
+  --el-bg-color: var(--panel);
+  --el-bg-color-page: var(--bg);
+  --el-bg-color-overlay: var(--panel-2);
   --el-mask-color: rgba(3, 6, 7, 0.72);
   --el-box-shadow-light: 0 8px 24px rgba(0, 0, 0, 0.45);
   --el-border-radius-base: 6px;
   --el-border-radius-small: 5px;
   --el-font-size-base: 13px;
-  --el-font-family: var(--sh-font-sans);
+  --el-font-family: var(--sans);
 }
 
 *,
@@ -50,8 +48,8 @@ body,
 
 body {
   margin: 0;
-  background: var(--sh-bg);
-  color: var(--sh-text);
+  background: var(--bg);
+  color: var(--ink);
   font-family: var(--el-font-family);
   font-size: 13px;
   line-height: 1.55;
@@ -59,7 +57,7 @@ body {
 }
 
 a {
-  color: var(--sh-primary);
+  color: var(--brand);
   text-decoration: none;
 }
 
@@ -76,7 +74,7 @@ p {
 }
 
 .muted {
-  color: var(--sh-muted);
+  color: var(--muted);
 }
 
 .el-button {
@@ -84,12 +82,12 @@ p {
 }
 
 .el-card {
-  border-color: var(--sh-line);
+  border-color: var(--line);
   box-shadow: none;
 }
 
 .el-form-item__label {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -120,15 +118,15 @@ p {
 
 .page-sub {
   margin-top: 2px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 12px;
 }
 
 .card {
   padding: 12px;
-  background: var(--sh-panel);
-  border: 1px solid var(--sh-line);
-  border-radius: var(--sh-radius);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
 }
 
 .card-head {
@@ -138,7 +136,7 @@ p {
   gap: 8px;
   margin-bottom: 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--sh-line-2);
+  border-bottom: 1px solid var(--line-2);
 }
 
 .card-head h2,
@@ -155,13 +153,13 @@ p {
 
 .metric {
   padding: 10px 12px;
-  background: var(--sh-panel);
-  border: 1px solid var(--sh-line);
-  border-radius: var(--sh-radius);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
 }
 
 .metric-label {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -175,7 +173,7 @@ p {
 
 .metric-foot {
   margin-top: 2px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -192,13 +190,13 @@ p {
 
 .empty {
   padding: 34px 16px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 12px;
   text-align: center;
 }
 
 .muted {
-  color: var(--sh-muted);
+  color: var(--muted);
 }
 
 .small {
@@ -217,10 +215,10 @@ p {
 
 .hint-bar {
   padding: 7px 10px;
-  border: 1px solid var(--sh-brand-line);
+  border: 1px solid var(--brand-line);
   border-radius: 7px;
-  background: var(--sh-brand-tint);
-  color: var(--sh-brand);
+  background: var(--brand-tint);
+  color: var(--brand);
   font-size: 11.5px;
   line-height: 1.6;
 }
@@ -236,59 +234,155 @@ p {
 html.dark body {
   background:
     radial-gradient(1200px 480px at 78% -10%, rgba(63, 209, 180, 0.08), transparent 65%),
-    var(--sh-bg);
-  color: var(--sh-ink-2);
+    var(--bg);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
 .el-table {
-  --el-table-bg-color: var(--sh-panel);
-  --el-table-tr-bg-color: var(--sh-panel);
-  --el-table-header-bg-color: var(--sh-panel-2);
-  --el-table-row-hover-bg-color: var(--sh-brand-tint);
-  --el-table-border-color: var(--sh-line);
-  --el-table-header-text-color: var(--sh-muted);
-  --el-table-text-color: var(--sh-ink-2);
+  --el-table-bg-color: var(--panel);
+  --el-table-tr-bg-color: var(--panel);
+  --el-table-header-bg-color: var(--panel-2);
+  --el-table-row-hover-bg-color: var(--brand-tint);
+  --el-table-border-color: var(--line);
+  --el-table-header-text-color: var(--muted);
+  --el-table-text-color: var(--ink-2);
   font-size: 12.5px;
 }
 
 .el-table th.el-table__cell {
   font-weight: 500;
   letter-spacing: 0.02em;
+  height: 36px;
+  padding: 4px 0;
+  background: var(--panel-2);
+}
+
+.el-table td.el-table__cell {
+  height: 40px;
+  padding: 4px 0;
+}
+
+.el-table .cell {
+  padding: 0 var(--cell-x);
+  line-height: 1.45;
+}
+
+body.compact .el-table td.el-table__cell {
+  height: 32px;
+}
+
+body.compact .el-table th.el-table__cell {
+  height: 32px;
+}
+
+.el-tag {
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  --el-tag-bg-color: var(--gray-tint);
+  --el-tag-border-color: var(--gray-line);
+  --el-tag-text-color: var(--gray);
+}
+
+.el-tag--success {
+  --el-tag-bg-color: var(--green-tint);
+  --el-tag-border-color: var(--green-line);
+  --el-tag-text-color: var(--green);
+}
+
+.el-tag--warning {
+  --el-tag-bg-color: var(--amber-tint);
+  --el-tag-border-color: var(--amber-line);
+  --el-tag-text-color: var(--amber);
+}
+
+.el-tag--danger {
+  --el-tag-bg-color: var(--red-tint);
+  --el-tag-border-color: var(--red-line);
+  --el-tag-text-color: var(--red);
+}
+
+.el-tag--info {
+  --el-tag-bg-color: var(--gray-tint);
+  --el-tag-border-color: var(--gray-line);
+  --el-tag-text-color: var(--gray);
+}
+
+.el-tag--primary {
+  --el-tag-bg-color: var(--brand-tint);
+  --el-tag-border-color: var(--brand-line);
+  --el-tag-text-color: var(--brand);
+}
+
+.el-tag--plain {
+  background: var(--panel-2);
+}
+
+.el-button--primary {
+  --el-button-text-color: var(--on-brand);
+  --el-button-bg-color: var(--brand);
+  --el-button-border-color: var(--brand);
+  --el-button-hover-bg-color: var(--brand-2);
+  --el-button-hover-border-color: var(--brand-2);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: var(--r-pill);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (max-width: 900px) {
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .el-table__inner-wrapper::before {
-  background-color: var(--sh-line);
+  background-color: var(--line);
 }
 
 .el-input__wrapper,
 .el-textarea__inner,
 .el-select__wrapper {
-  background-color: var(--sh-panel-2);
-  box-shadow: 0 0 0 1px var(--sh-line) inset;
+  background-color: var(--panel-2);
+  box-shadow: 0 0 0 1px var(--line) inset;
 }
 
 .el-input__inner,
 .el-textarea__inner {
-  color: var(--sh-ink-2);
+  color: var(--ink-2);
 }
 
 .el-dialog,
 .el-drawer {
-  background: var(--sh-float);
-  border: 1px solid var(--sh-line);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
 }
 
 .el-drawer__header,
 .el-dialog__header {
-  color: var(--sh-ink);
-  border-bottom: 1px solid var(--sh-line-2);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line-2);
 }
 
 .el-pagination {
-  --el-pagination-bg-color: var(--sh-panel-2);
-  --el-pagination-text-color: var(--sh-ink-2);
-  --el-pagination-button-bg-color: var(--sh-panel-2);
+  --el-pagination-bg-color: var(--panel-2);
+  --el-pagination-text-color: var(--ink-2);
+  --el-pagination-button-bg-color: var(--panel-2);
 }
 
 .el-tag {
@@ -296,18 +390,18 @@ html.dark body {
 }
 
 .el-message {
-  border-color: var(--sh-line);
-  background: var(--sh-float);
+  border-color: var(--line);
+  background: var(--panel-2);
 }
 
 .el-message__content {
-  color: var(--sh-ink-2);
+  color: var(--ink-2);
 }
 
 .mono,
 .metric-value,
 .amount {
-  font-family: var(--sh-font-mono);
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -315,16 +409,16 @@ html.dark body {
   font-size: 20px;
   font-weight: 650;
   letter-spacing: -0.02em;
-  color: var(--sh-ink);
+  color: var(--ink);
 }
 
 .page-sub {
-  color: var(--sh-muted);
+  color: var(--muted);
 }
 
 .card-head h2,
 .card-head h3 {
-  color: var(--sh-ink);
+  color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

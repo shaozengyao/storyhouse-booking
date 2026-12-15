@@ -18,7 +18,7 @@
 <style scoped>
 .mobile-shell {
   min-height: 100vh;
-  background: linear-gradient(180deg, #eaf4f1 0%, var(--sh-bg) 220px);
+  background: linear-gradient(180deg, #eaf4f1 0%, var(--bg) 220px);
 }
 
 .mobile-top {
@@ -31,12 +31,12 @@
   height: 48px;
   padding: 0 14px;
   background: rgba(255, 255, 255, 0.96);
-  border-bottom: 1px solid var(--sh-line);
+  border-bottom: 1px solid var(--line);
   backdrop-filter: blur(8px);
 }
 
 .brand {
-  color: var(--sh-primary);
+  color: var(--brand);
   font-size: 15px;
   font-weight: 800;
   letter-spacing: 0.2px;
@@ -46,8 +46,8 @@
   padding: 1px 7px;
   border: 1px solid #bfe3dc;
   border-radius: 99px;
-  background: var(--sh-soft);
-  color: var(--sh-primary);
+  background: var(--panel-2);
+  color: var(--brand);
   font-size: 10px;
 }
 
@@ -56,7 +56,7 @@
 }
 
 .link {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 12px;
 }
 

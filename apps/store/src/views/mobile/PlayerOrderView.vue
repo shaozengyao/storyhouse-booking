@@ -211,7 +211,7 @@ onMounted(load);
 .back {
   width: 28px;
   height: 28px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 50%;
   background: #fff;
   cursor: pointer;
@@ -224,7 +224,7 @@ onMounted(load);
 
 .card {
   padding: 12px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
 }
@@ -240,7 +240,7 @@ onMounted(load);
 }
 
 .status-sub {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11.5px;
 }
 
@@ -249,7 +249,7 @@ onMounted(load);
 }
 
 .code-label {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -259,7 +259,7 @@ onMounted(load);
   border: 1px dashed #9fd4ca;
   border-radius: 10px;
   background: #f4fbf9;
-  color: var(--sh-primary);
+  color: var(--brand);
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 19px;
   font-weight: 700;
@@ -284,7 +284,7 @@ onMounted(load);
   align-items: center;
   justify-content: space-between;
   padding: 4px 0;
-  border-bottom: 1px dashed var(--sh-line-2);
+  border-bottom: 1px dashed var(--line-2);
   font-size: 12px;
 }
 
@@ -293,7 +293,7 @@ onMounted(load);
 }
 
 .line span:first-child {
-  color: var(--sh-muted);
+  color: var(--muted);
 }
 
 .actions {
@@ -318,9 +318,9 @@ onMounted(load);
 }
 
 .ghost {
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   background: #fff;
-  color: var(--sh-text-2);
+  color: var(--ink-2);
 }
 
 .center {
@@ -333,14 +333,14 @@ onMounted(load);
   justify-content: space-between;
   margin-bottom: 6px;
   padding: 8px 10px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 9px;
   font-size: 12px;
   cursor: pointer;
 }
 
 .slot-option.on {
-  border-color: var(--sh-primary);
-  background: var(--sh-soft);
+  border-color: var(--brand);
+  background: var(--panel-2);
 }
 </style>

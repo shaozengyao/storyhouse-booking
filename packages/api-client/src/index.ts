@@ -4,6 +4,7 @@ import type {
   ComplianceResult,
   MaterialDraft,
   Order,
+  OrderDetail,
   Paged,
   PublicSlot,
   ShareCardResult,
@@ -62,7 +63,13 @@ export function createApiClient(options: ApiClientOptions) {
       call<PublicSlot[]>({ path: '/public/slots', query: { shopId, themeId, date } }),
     listMyOrders: (query?: { status?: string; page?: number; pageSize?: number }) =>
       call<Paged<Order>>({ path: '/orders', query }),
-    getOrder: (orderId: string) => call<{ order: Order }>({ path: `/orders/${orderId}` }),
+    getOrder: (orderId: string) => call<OrderDetail>({ path: `/orders/${orderId}` }),
+    cancelOrder: (orderId: string, reason?: string) =>
+      call<{ orderId: string; status: string }>({
+        method: 'POST',
+        path: `/orders/${orderId}/cancel`,
+        body: { reason },
+      }),
     createOrder: (input: CreateOrderInput) =>
       call<{ orderId: string; orderNo: string; status: string }>({
         method: 'POST',

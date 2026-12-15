@@ -20,13 +20,13 @@ const router = useRouter();
   justify-content: center;
   gap: 12px;
   min-height: 100vh;
-  background: var(--sh-bg);
-  color: var(--sh-muted);
+  background: var(--bg);
+  color: var(--muted);
   font-size: 13px;
 }
 
 .code {
-  color: var(--sh-text);
+  color: var(--ink);
   font-size: 44px;
   font-weight: 700;
   letter-spacing: -1px;

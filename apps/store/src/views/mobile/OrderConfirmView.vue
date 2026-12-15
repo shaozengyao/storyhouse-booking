@@ -231,7 +231,7 @@ onMounted(load);
 .back {
   width: 28px;
   height: 28px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 50%;
   background: #fff;
   cursor: pointer;
@@ -244,7 +244,7 @@ onMounted(load);
 
 .card {
   padding: 12px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
 }
@@ -256,7 +256,7 @@ onMounted(load);
 
 .meta {
   margin-top: 3px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11.5px;
 }
 
@@ -269,19 +269,19 @@ onMounted(load);
 
 .mode {
   padding: 8px 0;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 9px;
   background: #fff;
-  color: var(--sh-text-2);
+  color: var(--ink-2);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .mode.on {
-  border-color: var(--sh-primary);
-  background: var(--sh-soft);
-  color: var(--sh-primary);
+  border-color: var(--brand);
+  background: var(--panel-2);
+  color: var(--brand);
 }
 
 .mode:disabled {
@@ -299,7 +299,7 @@ onMounted(load);
 
 .label {
   width: 56px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11.5px;
 }
 
@@ -321,7 +321,7 @@ onMounted(load);
 .line.total {
   margin-top: 4px;
   padding-top: 6px;
-  border-top: 1px dashed var(--sh-line-2);
+  border-top: 1px dashed var(--line-2);
   font-weight: 700;
 }
 

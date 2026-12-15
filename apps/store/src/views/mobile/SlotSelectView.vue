@@ -132,10 +132,10 @@ onMounted(load);
 .back {
   width: 28px;
   height: 28px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 50%;
   background: #fff;
-  color: var(--sh-text-2);
+  color: var(--ink-2);
   cursor: pointer;
 }
 
@@ -145,7 +145,7 @@ onMounted(load);
 }
 
 .sub {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -159,18 +159,18 @@ onMounted(load);
 .date-chip {
   flex-shrink: 0;
   padding: 5px 10px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 99px;
   background: #fff;
-  color: var(--sh-text-2);
+  color: var(--ink-2);
   font-size: 11px;
   cursor: pointer;
 }
 
 .date-chip.on {
-  border-color: var(--sh-primary);
-  background: var(--sh-soft);
-  color: var(--sh-primary);
+  border-color: var(--brand);
+  background: var(--panel-2);
+  color: var(--brand);
   font-weight: 600;
 }
 
@@ -182,7 +182,7 @@ onMounted(load);
 
 .card {
   padding: 11px 12px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
 }
@@ -215,13 +215,13 @@ onMounted(load);
 }
 
 .state.empty {
-  background: var(--sh-panel-2);
-  color: var(--sh-muted);
+  background: var(--panel-2);
+  color: var(--muted);
 }
 
 .meta {
   margin-top: 3px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -249,14 +249,14 @@ onMounted(load);
 }
 
 .ghost {
-  border: 1px solid var(--sh-primary);
+  border: 1px solid var(--brand);
   background: #fff;
-  color: var(--sh-primary);
+  color: var(--brand);
 }
 
 .solid {
-  border: 1px solid var(--sh-primary);
-  background: var(--sh-primary);
+  border: 1px solid var(--brand);
+  background: var(--brand);
   color: #fff;
 }
 

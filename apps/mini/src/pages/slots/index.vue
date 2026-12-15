@@ -188,14 +188,14 @@ onLoad(async (options) => {
 }
 
 .theme-line__name {
-  color: $sh-ink;
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
   font-size: 38rpx;
   letter-spacing: 0.04em;
 }
 
 .theme-line__meta {
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 21rpx;
 }
 
@@ -212,28 +212,28 @@ onLoad(async (options) => {
   width: 108rpx;
   height: 124rpx;
   margin-right: 14rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 22rpx;
-  background: $sh-panel;
+  background: $m-card;
 }
 
 .date--on {
-  border-color: $sh-brand-line;
-  background: $sh-brand-tint;
+  border-color: $m-brandline;
+  background: $m-tint;
 }
 
 .date__week {
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 20rpx;
 }
 
 .date--on .date__week {
-  color: $sh-brand;
+  color: $m-brand;
 }
 
 .date__day {
   margin-top: 4rpx;
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 26rpx;
   font-weight: 600;
 }
@@ -241,10 +241,10 @@ onLoad(async (options) => {
 .rule-bar {
   margin-top: 20rpx;
   padding: 14rpx 18rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 16rpx;
-  background: $sh-panel-2;
-  color: $sh-muted;
+  background: $m-card-2;
+  color: $m-muted;
   font-size: 21rpx;
 }
 
@@ -257,9 +257,9 @@ onLoad(async (options) => {
 
 .slot {
   padding: 24rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 26rpx;
-  background: $sh-panel;
+  background: $m-card;
   animation: sh-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -274,14 +274,14 @@ onLoad(async (options) => {
 }
 
 .slot__time {
-  color: $sh-brand;
+  color: $m-brand;
   font-size: 34rpx;
   font-weight: 650;
 }
 
 .slot__room {
   flex: 1;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 22rpx;
 }
 
@@ -289,20 +289,20 @@ onLoad(async (options) => {
   padding: 4rpx 14rpx;
   border-radius: 999rpx;
   font-size: 19rpx;
-  border: 1rpx solid $sh-line;
-  color: $sh-muted;
+  border: 1rpx solid $m-line;
+  color: $m-muted;
 }
 
 .state--waiting {
-  border-color: $sh-pending-line;
-  background: $sh-pending-bg;
-  color: $sh-pending;
+  border-color: $m-amberline;
+  background: $m-amber-bg;
+  color: $m-amber;
 }
 
 .state--ready {
-  border-color: $sh-confirmed-line;
-  background: $sh-confirmed-bg;
-  color: $sh-confirmed;
+  border-color: $m-blueline;
+  background: $m-blue-bg;
+  color: $m-blue;
 }
 
 .slot__progress {
@@ -316,18 +316,18 @@ onLoad(async (options) => {
   flex: 1;
   height: 10rpx;
   border-radius: 999rpx;
-  background: $sh-panel-2;
+  background: $m-card-2;
   overflow: hidden;
 }
 
 .slot__fill {
   height: 100%;
   border-radius: 999rpx;
-  background: linear-gradient(90deg, $sh-brand, $sh-pending);
+  background: linear-gradient(90deg, $m-brand, $m-amber);
 }
 
 .slot__count {
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 21rpx;
 }
 
@@ -339,25 +339,25 @@ onLoad(async (options) => {
 }
 
 .slot__price {
-  color: $sh-pending;
+  color: $m-amber;
   font-size: 30rpx;
   font-weight: 650;
 }
 
 .unit {
   font-size: 20rpx;
-  color: $sh-muted;
+  color: $m-muted;
 }
 
 .slot__left {
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 20rpx;
 }
 
 .empty {
   padding: 60rpx 0;
   text-align: center;
-  color: $sh-faint;
+  color: $m-faint;
   font-size: 24rpx;
 }
 
@@ -374,8 +374,8 @@ onLoad(async (options) => {
   width: 100%;
   padding: 18rpx 32rpx calc(28rpx + env(safe-area-inset-bottom));
   border-radius: 40rpx 40rpx 0 0;
-  border-top: 1rpx solid $sh-line;
-  background: $sh-panel;
+  border-top: 1rpx solid $m-line;
+  background: $m-card;
   animation: sh-rise 300ms cubic-bezier(0.34, 1.3, 0.44, 1) both;
 }
 
@@ -384,7 +384,7 @@ onLoad(async (options) => {
   height: 8rpx;
   margin: 0 auto 20rpx;
   border-radius: 999rpx;
-  background: $sh-line;
+  background: $m-line;
 }
 
 .sheet__head {
@@ -394,14 +394,14 @@ onLoad(async (options) => {
 }
 
 .sheet__title {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 32rpx;
   font-weight: 650;
 }
 
 .sheet__meta {
   margin-top: 4rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 22rpx;
 }
 
@@ -409,8 +409,8 @@ onLoad(async (options) => {
   width: 56rpx;
   height: 56rpx;
   border-radius: 50%;
-  border: 1rpx solid $sh-line;
-  color: $sh-muted;
+  border: 1rpx solid $m-line;
+  color: $m-muted;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -428,7 +428,7 @@ onLoad(async (options) => {
   margin-top: 18rpx;
   display: flex;
   justify-content: space-between;
-  color: $sh-ink-2;
+  color: $m-ink2;
   font-size: 24rpx;
 }
 
@@ -436,14 +436,14 @@ onLoad(async (options) => {
   margin: 18rpx 0 24rpx;
   padding: 14rpx 18rpx;
   border-radius: 16rpx;
-  background: $sh-panel-2;
-  color: $sh-muted;
+  background: $m-card-2;
+  color: $m-muted;
   font-size: 21rpx;
   line-height: 1.6;
 }
 
 .error {
   margin-top: 30rpx;
-  color: $sh-danger;
+  color: $m-red;
 }
 </style>

@@ -191,7 +191,7 @@ onMounted(async () => {
 }
 
 .bar-value {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 10.5px;
 }
 
@@ -203,17 +203,17 @@ onMounted(async () => {
   max-width: 26px;
   margin: 4px 0;
   border-radius: 4px;
-  background: var(--sh-panel-2);
+  background: var(--panel-2);
 }
 
 .bar-fill {
   width: 100%;
   border-radius: 4px;
-  background: linear-gradient(180deg, #34b39c, #0f766e);
+  background: linear-gradient(180deg, var(--brand), var(--brand-line));
 }
 
 .bar-label {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 10px;
 }
 
@@ -235,18 +235,18 @@ onMounted(async () => {
 .channel-track {
   height: 8px;
   border-radius: 99px;
-  background: var(--sh-panel-2);
+  background: var(--panel-2);
   overflow: hidden;
 }
 
 .channel-fill {
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, #4fc3ae, #0f766e);
+  background: linear-gradient(90deg, var(--brand), var(--brand-line));
 }
 
 .channel-value {
-  color: var(--sh-muted);
+  color: var(--muted);
   text-align: right;
 }
 

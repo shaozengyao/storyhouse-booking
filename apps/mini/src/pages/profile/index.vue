@@ -53,9 +53,9 @@ onShow(async () => {
 .profile {
   margin-top: 24rpx;
   padding: 28rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 28rpx;
-  background: $sh-panel;
+  background: $m-card;
   display: flex;
   align-items: center;
   gap: 20rpx;
@@ -65,9 +65,9 @@ onShow(async () => {
   width: 92rpx;
   height: 92rpx;
   border-radius: 50%;
-  background: $sh-brand-tint;
-  border: 1rpx solid $sh-brand-line;
-  color: $sh-brand;
+  background: $m-tint;
+  border: 1rpx solid $m-brandline;
+  color: $m-brand;
   font-size: 36rpx;
   font-weight: 700;
   display: flex;
@@ -76,22 +76,22 @@ onShow(async () => {
 }
 
 .name {
-  color: $sh-ink;
+  color: $m-ink;
   font-size: 32rpx;
   font-weight: 650;
 }
 
 .sub {
   margin-top: 4rpx;
-  color: $sh-muted;
+  color: $m-muted;
   font-size: 21rpx;
 }
 
 .cells {
   margin-top: 24rpx;
-  border: 1rpx solid $sh-line;
+  border: 1rpx solid $m-line;
   border-radius: 24rpx;
-  background: $sh-panel;
+  background: $m-card;
   overflow: hidden;
 }
 
@@ -100,8 +100,8 @@ onShow(async () => {
   align-items: center;
   justify-content: space-between;
   padding: 28rpx 24rpx;
-  border-bottom: 1rpx solid $sh-line-2;
-  color: $sh-ink-2;
+  border-bottom: 1rpx solid $m-line2;
+  color: $m-ink2;
   font-size: 25rpx;
 }
 
@@ -110,12 +110,12 @@ onShow(async () => {
 }
 
 .arrow {
-  color: $sh-faint;
+  color: $m-faint;
 }
 
 .note {
   margin-top: 24rpx;
-  color: $sh-faint;
+  color: $m-faint;
   font-size: 20rpx;
   line-height: 1.7;
 }

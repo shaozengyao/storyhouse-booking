@@ -130,17 +130,17 @@ async function submit(): Promise<void> {
   background:
     radial-gradient(900px 480px at 12% -10%, rgba(63, 209, 180, 0.16) 0%, transparent 60%),
     radial-gradient(700px 360px at 92% 110%, rgba(217, 182, 120, 0.08) 0%, transparent 55%),
-    var(--sh-bg);
+    var(--bg);
 }
 
 .login-card {
   width: 100%;
   max-width: 380px;
   padding: 26px 26px 20px;
-  background: var(--sh-panel);
-  border: 1px solid var(--sh-line);
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 14px;
-  box-shadow: var(--sh-shadow-2);
+  box-shadow: var(--shadow-2);
 }
 
 .brand-line {
@@ -156,8 +156,8 @@ async function submit(): Promise<void> {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--sh-brand), #12897b);
-  color: var(--sh-brand-ink);
+  background: linear-gradient(135deg, var(--brand), var(--brand-2));
+  color: var(--on-brand);
   font-size: 16px;
   font-weight: 800;
 }
@@ -169,7 +169,7 @@ async function submit(): Promise<void> {
 }
 
 .brand-sub {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -180,7 +180,7 @@ async function submit(): Promise<void> {
   margin-bottom: 16px;
   padding: 3px;
   border-radius: 9px;
-  background: var(--sh-panel-2);
+  background: var(--panel-2);
 }
 
 .type-item {
@@ -188,16 +188,16 @@ async function submit(): Promise<void> {
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .type-item.on {
-  background: var(--sh-brand-tint);
-  color: var(--sh-brand);
-  box-shadow: inset 0 0 0 1px var(--sh-brand-line);
+  background: var(--brand-tint);
+  color: var(--brand);
+  box-shadow: inset 0 0 0 1px var(--brand-line);
 }
 
 .code-row {
@@ -209,7 +209,7 @@ async function submit(): Promise<void> {
 
 .code-hint {
   flex-shrink: 0;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -221,12 +221,12 @@ async function submit(): Promise<void> {
 .accounts {
   margin-top: 18px;
   padding-top: 14px;
-  border-top: 1px dashed var(--sh-line);
+  border-top: 1px dashed var(--line);
 }
 
 .accounts-title {
   margin-bottom: 8px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -238,22 +238,22 @@ async function submit(): Promise<void> {
 
 .account {
   padding: 3px 8px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 99px;
-  background: var(--sh-panel-2);
-  color: var(--sh-ink-2);
+  background: var(--panel-2);
+  color: var(--ink-2);
   font-size: 11px;
   cursor: pointer;
 }
 
 .account:hover {
-  border-color: var(--sh-brand-line);
-  color: var(--sh-brand);
+  border-color: var(--brand-line);
+  color: var(--brand);
 }
 
 .foot {
   margin-top: 14px;
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 10.5px;
   line-height: 1.6;
 }

@@ -16,8 +16,8 @@ onLaunch(() => {
 @import './styles/animations.scss';
 
 page {
-  background: $sh-bg;
-  color: $sh-ink-2;
+  background: $m-bg;
+  color: $m-ink2;
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
   font-size: 28rpx;
   line-height: 1.6;

@@ -243,8 +243,8 @@ onMounted(async () => {
   margin: 1px 4px 1px 0;
   padding: 0 6px;
   border-radius: 99px;
-  background: var(--sh-panel-2);
-  color: var(--sh-text-2);
+  background: var(--panel-2);
+  color: var(--ink-2);
   font-size: 10.5px;
 }
 

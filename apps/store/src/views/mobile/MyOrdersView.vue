@@ -73,7 +73,7 @@ onMounted(load);
 }
 
 .sub {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -85,7 +85,7 @@ onMounted(load);
 
 .card {
   padding: 11px 12px;
-  border: 1px solid var(--sh-line);
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
   cursor: pointer;
@@ -104,12 +104,12 @@ onMounted(load);
 
 .meta {
   margin-top: 3px;
-  color: var(--sh-text-2);
+  color: var(--ink-2);
   font-size: 11.5px;
 }
 
 .meta.small {
-  color: var(--sh-muted);
+  color: var(--muted);
   font-size: 10.5px;
 }
 
@@ -119,7 +119,7 @@ onMounted(load);
   justify-content: space-between;
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px dashed var(--sh-line-2);
+  border-top: 1px dashed var(--line-2);
 }
 
 .amount {
@@ -133,7 +133,7 @@ onMounted(load);
 }
 
 .link {
-  color: var(--sh-primary);
+  color: var(--brand);
   font-size: 12px;
 }
 </style>

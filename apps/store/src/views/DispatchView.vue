@@ -324,7 +324,7 @@ onMounted(async () => {
   margin: 8px 0;
   padding: 8px 10px;
   border-radius: 8px;
-  background: var(--sh-panel-2);
+  background: var(--panel-2);
 }
 
 .coverage-row {
@@ -336,7 +336,7 @@ onMounted(async () => {
 }
 
 .gap {
-  color: #c07c1a;
+  color: var(--amber);
 }
 
 .assign-form {
@@ -360,7 +360,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   padding: 5px 0;
-  border-bottom: 1px dashed var(--sh-line-2);
+  border-bottom: 1px dashed var(--line-2);
   font-size: 12px;
 }
 

@@ -245,7 +245,7 @@ onMounted(async () => {
   align-items: center;
   gap: 12px;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--sh-line-2);
+  border-bottom: 1px solid var(--line-2);
 }
 
 .progress-text {
@@ -259,7 +259,7 @@ onMounted(async () => {
 
 .group-title {
   margin-bottom: 4px;
-  color: var(--sh-primary);
+  color: var(--brand);
   font-size: 11px;
   font-weight: 600;
 }
@@ -274,19 +274,23 @@ onMounted(async () => {
 
 .required {
   margin-left: 2px;
-  color: #d9534f;
+  color: var(--red);
 }
 
 .note :deep(.el-input__wrapper) {
-  background: var(--sh-panel-2);
+  background: var(--panel-2);
 }
 
 .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-table-head);
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--sh-line-2);
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
 }
 </style>
