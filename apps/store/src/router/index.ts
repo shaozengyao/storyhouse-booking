@@ -11,6 +11,7 @@ declare module 'vue-router' {
     prd?: string;
     public?: boolean;
     mobile?: boolean;
+    multiShop?: boolean;
   }
 }
 
@@ -33,6 +34,12 @@ const router = createRouter({
           name: 'dashboard',
           component: () => import('@/views/DashboardView.vue'),
           meta: { title: '工作台' },
+        },
+        {
+          path: 'multi-shop',
+          name: 'multi-shop',
+          component: () => import('@/views/MultiShopView.vue'),
+          meta: { title: '多店总览', summary: '跨店只读汇总', prd: 'PS-37', multiShop: true },
         },
         {
           path: 'schedule',
@@ -162,6 +169,16 @@ router.beforeEach(async (to) => {
 
   if (auth.isPlayer && !to.meta.mobile) {
     return { name: 'm-home' };
+  }
+
+  if (to.meta.multiShop) {
+    const allowed = Boolean(
+      auth.user &&
+        (auth.user.shopIds.length > 1 || auth.user.roles.includes('REGIONAL_OPS')),
+    );
+    if (!allowed) {
+      return { name: 'dashboard' };
+    }
   }
 
   return true;

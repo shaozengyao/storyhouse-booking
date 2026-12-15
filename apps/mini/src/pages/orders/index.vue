@@ -4,6 +4,7 @@ import { onShow } from '@dcloudio/uni-app';
 import type { Order } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
 import { money, dateLabel, PLAYER_ORDER_LABELS } from '@/utils/format';
+import { refreshUnread } from '@/utils/unread';
 
 const filters = [
   { key: 'ALL', label: '全部' },
@@ -62,6 +63,7 @@ function openDetail(order: Order): void {
 
 onShow(() => {
   void load();
+  void refreshUnread();
 });
 </script>
 

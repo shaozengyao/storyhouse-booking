@@ -277,3 +277,140 @@ export interface PublicSlot {
   status: string;
   groupState: 'READY' | 'EMPTY' | 'WAITING';
 }
+
+export interface MultiShopPending {
+  pendingGroup: number;
+  pendingDispatch: number;
+  pendingConfirm: number;
+  pendingOpen: number;
+  pendingReset: number;
+  refundFailed: number;
+}
+
+export interface MultiShopRow {
+  shopId: string;
+  shopName: string;
+  city: string;
+  state: 'OK' | 'EMPTY';
+  todaySlots: number;
+  occupancyRate: number | null;
+  emptySlots: number;
+  todayOrders: number;
+  grossRevenue: number;
+  refundAmount: number;
+  netRevenue: number;
+  pending: MultiShopPending;
+  pendingTotal: number;
+  anomalyFlags: string[];
+}
+
+export interface MultiShopOverview {
+  date: string;
+  shopCount: number;
+  shops: MultiShopRow[];
+}
+
+export interface AttributionRow {
+  key: string;
+  label: string;
+  orders: number;
+  paidOrders: number;
+  confirmedOrders: number;
+  paidRate: number;
+  confirmRate: number;
+  insufficientSample: boolean;
+  amount?: number;
+  netAmount?: number;
+}
+
+export interface AttributionResult {
+  from: string;
+  to: string;
+  groupBy: 'material' | 'channel' | 'card';
+  amountVisible: boolean;
+  sampleSize: number;
+  insufficientSample: boolean;
+  updatedAt: string;
+  rows: AttributionRow[];
+}
+
+export interface AttributionCell {
+  key: string;
+  label: string;
+  orders: number;
+  paidOrders: number;
+  confirmedOrders: number;
+  confirmRate: number | null;
+  insufficientSample: boolean;
+  amount?: number;
+  netAmount?: number;
+}
+
+export interface AttributionMatrixRow {
+  key: string;
+  label: string;
+  orders: number;
+  paidOrders: number;
+  confirmedOrders: number;
+  cells: AttributionCell[];
+  amount?: number;
+  netAmount?: number;
+}
+
+export interface AttributionMatrix {
+  from: string;
+  to: string;
+  groupBy: 'material' | 'channel' | 'card';
+  amountVisible: boolean;
+  updatedAt: string;
+  sampleThreshold: number;
+  columns: Array<{ key: string; label: string }>;
+  rows: AttributionMatrixRow[];
+  totals: {
+    orders: number;
+    paidOrders: number;
+    confirmedOrders: number;
+    confirmRate: number | null;
+    insufficientSample: boolean;
+    netAmount?: number;
+  };
+  boardRevenue?: number;
+  revenueDiff?: number;
+  consistent: boolean;
+}
+
+export interface AttributionOrderRow {
+  orderNo: string;
+  createdAt: string;
+  themeName: string;
+  seats: number;
+  netAmount: number;
+  status: string;
+  channelLabel: string;
+  groupLabel: string;
+  phoneMasked: string;
+}
+
+export interface AttributionOrdersResult {
+  page: number;
+  pageSize: number;
+  total: number;
+  rows: AttributionOrderRow[];
+}
+
+export interface SlotReminderState {
+  state: 'UNREMINDED' | 'REMINDED' | 'READ';
+  lastAt: string | null;
+  source: 'AUTO' | 'MANUAL' | null;
+  sceneCode: string | null;
+  remindAgainAt: string | null;
+}
+
+export interface SlotReminderLog {
+  id: string;
+  sceneCode: string;
+  source: 'AUTO' | 'MANUAL';
+  sentAt: string | null;
+  readAt: string | null;
+  createdAt: string | null;
+}

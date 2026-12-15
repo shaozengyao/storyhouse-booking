@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onLaunch } from '@dcloudio/uni-app';
+import { onLaunch, onShow } from '@dcloudio/uni-app';
+import { refreshUnread } from './utils/unread';
 
 onLaunch(() => {
   // 全局只保留“动效开关”，关闭后页面信息与操作不变（design-system §7.4）
@@ -7,6 +8,11 @@ onLaunch(() => {
   if (motion === '') {
     uni.setStorageSync('sh_motion', 'on');
   }
+});
+
+onShow(() => {
+  // 未读红点唯一来源：/mini/messages/unread-count
+  void refreshUnread();
 });
 </script>
 

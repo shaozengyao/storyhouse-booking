@@ -48,6 +48,12 @@ function chooseDate(date: string): void {
   void loadSlots();
 }
 
+/** PL-04 唯一差额口径：diff ≤ 0 时不再显示「还差 0 人」 */
+function diffOf(slot: PublicSlot): number {
+  if (slot.saleMode === 'PACKAGE') return 0;
+  return Math.max(0, Number(slot.minPlayers ?? 0) - Number(slot.soldSeats ?? 0));
+}
+
 function openSheet(slot: PublicSlot): void {
   if (slot.status === 'CONFIRMED' || slot.remainingSeats <= 0) {
     uni.showToast({ title: '该场次已成局', icon: 'none' });
@@ -141,14 +147,14 @@ onLoad(async (options) => {
             {{ slot.status === 'CONFIRMED' ? '已成局' : GROUP_STATE_LABELS[slot.groupState] }}
           </view>
         </view>
-        <view class="slot__progress">
-          <view class="slot__bar">
-            <view
-              class="slot__fill progress-grow"
-              :style="{ width: `${Math.min(100, (slot.soldSeats / slot.maxPlayers) * 100)}%` }"
-            />
-          </view>
-          <text class="slot__count sh-mono">{{ slot.soldSeats }}/{{ slot.maxPlayers }}</text>
+        <view class="slot__meta-row">
+          <text v-if="diffOf(slot) > 0" class="slot__diff">还差 {{ diffOf(slot) }} 人</text>
+          <text v-else-if="slot.groupState === 'READY' || slot.status === 'CONFIRMED'" class="slot__full">已成局</text>
+          <text v-else class="slot__full">已满员，待成局</text>
+          <text v-if="slot.saleMode !== 'PACKAGE' && slot.groupDeadline" class="slot__deadline">
+            {{ timeOf(slot.groupDeadline) }} 截止
+          </text>
+          <text class="slot__count sh-mono">已拼 {{ slot.soldSeats }}/{{ slot.maxPlayers }}</text>
         </view>
         <view class="slot__foot">
           <view class="slot__price sh-mono">{{ money(slot.seatPrice) }}<text class="unit">/人</text></view>
@@ -183,7 +189,13 @@ onLoad(async (options) => {
         </view>
         <view class="sheet__row">
           <text>成局差额</text>
-          <text class="sh-mono">还差 {{ Math.max(0, selected.minPlayers - selected.soldSeats) }} 人</text>
+          <text class="sh-mono">
+            {{ diffOf(selected) > 0 ? `还差 ${diffOf(selected)} 人` : '已满员，待成局' }}
+          </text>
+        </view>
+        <view v-if="selected.saleMode !== 'PACKAGE' && selected.groupDeadline" class="sheet__row">
+          <text>拼场截止</text>
+          <text class="sh-mono">{{ timeOf(selected.groupDeadline) }}</text>
         </view>
         <view class="sheet__rule">未达最小人数将自动全额退定金，1–3 个工作日原路到账。</view>
         <view class="sh-btn" @tap="confirm">确认拼场</view>
@@ -322,12 +334,30 @@ onLoad(async (options) => {
   color: $m-blue;
 }
 
-.slot__progress {
+.slot__meta-row {
   margin-top: 18rpx;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 14rpx;
 }
+
+.slot__diff {
+  color: $m-amber;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+
+.slot__full {
+  color: $m-muted;
+  font-size: 23rpx;
+}
+
+.slot__deadline {
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+/* PL-04 禁止渐变进度：卡片内不再渲染进度条，仅保留文本口径 */
 
 .slot__bar {
   flex: 1;

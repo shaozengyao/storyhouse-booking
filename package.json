@@ -21,7 +21,9 @@
     "typecheck": "npm run typecheck -w @storyhouse/api && npm run typecheck -w @storyhouse/store && npm run typecheck -w @storyhouse/mini",
     "test": "npm run test -w @storyhouse/api && npm run test -w @storyhouse/store",
     "test:e2e": "npm run test:e2e -w @storyhouse/api",
-    "seed": "npm run seed -w @storyhouse/api"
+    "seed": "npm run seed -w @storyhouse/api",
+    "onboarding:dry-run": "node deploy/onboarding/import-onboarding.mjs --dry-run",
+    "onboarding:import": "node deploy/onboarding/import-onboarding.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

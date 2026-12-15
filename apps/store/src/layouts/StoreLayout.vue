@@ -9,6 +9,7 @@ import {
   DataBoard,
   RefreshLeft,
   Setting,
+  Shop,
   SwitchButton,
   Tickets,
   TrendCharts,
@@ -60,6 +61,7 @@ function openField(): void {
 
 const navItems = [
   { name: 'dashboard', label: '今日', icon: DataBoard },
+  { name: 'multi-shop', label: '多店', icon: Shop, multiShop: true },
   { name: 'schedule', label: '排期', icon: Calendar },
   { name: 'orders', label: '订单', icon: Tickets },
   { name: 'dispatch', label: '派单', icon: UserFilled },
@@ -67,6 +69,17 @@ const navItems = [
   { name: 'reports', label: '数据', icon: TrendCharts },
   { name: 'settings', label: '设置', icon: Setting },
 ] as const;
+
+const canMultiShop = computed(() => {
+  const user = auth.user;
+  return Boolean(
+    user && (user.shopIds.length > 1 || user.roles.includes('REGIONAL_OPS')),
+  );
+});
+
+const visibleNavItems = computed(() =>
+  navItems.filter((item) => !('multiShop' in item) || canMultiShop.value),
+);
 
 const miniPreviewUrl = import.meta.env.VITE_MINI_PREVIEW_URL || 'http://localhost:5174';
 
@@ -130,7 +143,7 @@ function handleLogout(): void {
         <div class="side-label">门店运营</div>
         <nav class="nav">
           <router-link
-            v-for="item in navItems"
+            v-for="item in visibleNavItems"
             :key="item.name"
             :to="{ name: item.name }"
             class="nav-item"

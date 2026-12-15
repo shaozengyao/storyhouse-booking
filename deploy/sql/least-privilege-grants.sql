@@ -60,8 +60,10 @@ GRANT SELECT, INSERT ON storyhouse.checkin_record TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT ON storyhouse.order_change_log TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT ON storyhouse.track_event TO 'sh_app'@'10.20.%';
 
--- 统计视图：只读
+-- 统计视图：只读（B1-3 归因矩阵 / 看板实收同源）
 GRANT SELECT ON storyhouse.v_slot_role_coverage TO 'sh_app'@'10.20.%';
+GRANT SELECT ON storyhouse.v_order_attribution TO 'sh_app'@'10.20.%';
+GRANT SELECT ON storyhouse.v_revenue_ledger TO 'sh_app'@'10.20.%';
 
 -- 平台/运营：只读
 GRANT SELECT ON storyhouse.tenant TO 'sh_app'@'10.20.%';

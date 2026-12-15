@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
-import { NotificationsController } from './notifications.controller';
+import {
+  MiniMessagesController,
+  NotificationsController,
+  SlotRemindersController,
+} from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 
 @Module({
-  controllers: [NotificationsController],
+  controllers: [NotificationsController, SlotRemindersController, MiniMessagesController],
   providers: [NotificationsService],
   exports: [NotificationsService],
 })

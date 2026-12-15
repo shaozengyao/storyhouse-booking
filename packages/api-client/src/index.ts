@@ -6,6 +6,7 @@ import type {
   DailyOffer,
   MaterialDraftResult,
   MaterialReviewResult,
+  MiniMessageList,
   Order,
   OrderDetail,
   Paged,
@@ -16,6 +17,7 @@ import type {
   Shop,
   Theme,
   TryonResult,
+  UnreadCount,
 } from '@storyhouse/types';
 
 export interface ApiRequestOptions {
@@ -108,6 +110,18 @@ export function createApiClient(options: ApiClientOptions) {
         path: '/payments/mock/settle',
         body: { orderId },
       }),
+
+    // ---------- 消息中心（PL-17）：未读数单一来源 ----------
+    listMessages: (query?: { group?: string; cursor?: number; limit?: number }) =>
+      call<MiniMessageList>({ path: '/mini/messages', query }),
+    messageUnreadCount: () => call<UnreadCount>({ path: '/mini/messages/unread-count' }),
+    readMessage: (messageId: string) =>
+      call<{ id: number; readAt: string }>({
+        method: 'POST',
+        path: `/mini/messages/${messageId}/read`,
+      }),
+    readAllMessages: () =>
+      call<{ updated: number }>({ method: 'POST', path: '/mini/messages/read-all' }),
 
     // ---------- AI（mock / 真实模型由服务端 env 切换） ----------
     aiFeatureFlags: (query?: { shopId?: string; themeId?: string }) =>

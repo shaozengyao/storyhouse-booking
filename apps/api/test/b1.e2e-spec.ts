@@ -1,0 +1,368 @@
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/app.setup';
+import { nowLocal } from '../src/common/utils/datetime';
+import { DatabaseService } from '../src/database/database.service';
+import { adminExecute } from './support/admin-db';
+
+/** 远期开场时间，避开种子场次与其他 e2e */
+function futureStart(daysAhead: number, minute = 0): string {
+  const start = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000);
+  start.setUTCHours(10, minute, 0, 0);
+  const date = `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}-${String(start.getUTCDate()).padStart(2, '0')}`;
+  return `${date}T10:${String(minute).padStart(2, '0')}:00+08:00`;
+}
+
+describe('Batch 1 能签单 (e2e)', () => {
+  let app: INestApplication;
+  let db: DatabaseService;
+  let staffToken = '';
+  let frontToken = '';
+  const createdSlotIds: number[] = [];
+  const extraShopIds = [9001, 9002];
+  const createdQrIds: number[] = [];
+  const createdShareIds: number[] = [];
+
+  async function login(phone: string): Promise<string> {
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ phone, code: '123456' })
+      .expect(200);
+    return response.body.data.accessToken as string;
+  }
+
+  async function createSlot(options: {
+    roomId: string;
+    minPlayers: number;
+    maxPlayers: number;
+    startAt: string;
+    saleMode?: string;
+    packagePrice?: number;
+  }): Promise<string> {
+    const created = await request(app.getHttpServer())
+      .post('/api/slots')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        shopId: '1',
+        themeId: '1',
+        roomId: options.roomId,
+        startAt: options.startAt,
+        saleMode: options.saleMode ?? 'GROUP',
+        packagePrice: options.packagePrice ?? 128800,
+        seatPrice: 16800,
+        minPlayers: options.minPlayers,
+        maxPlayers: options.maxPlayers,
+      });
+    expect(created.status).toBe(201);
+    const slotId = created.body.data.slot.id as string;
+    createdSlotIds.push(Number(slotId));
+    await request(app.getHttpServer())
+      .post(`/api/slots/${slotId}/publish`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(201);
+    return slotId;
+  }
+
+  async function cleanupSlot(slotId: number): Promise<void> {
+    const orders = await db.query<{ id: number }>('SELECT id FROM booking_order WHERE slot_id = ?', [
+      slotId,
+    ]);
+    const orderIds = orders.map((item) => Number(item.id));
+    if (orderIds.length) {
+      const marks = orderIds.map(() => '?').join(',');
+      await adminExecute(`DELETE FROM notification_record WHERE order_id IN (${marks})`, orderIds);
+      await adminExecute(`DELETE FROM checkin_record WHERE order_id IN (${marks})`, orderIds);
+      await adminExecute(`DELETE FROM checkin_code WHERE order_id IN (${marks})`, orderIds);
+      await adminExecute(`DELETE FROM order_change_log WHERE order_id IN (${marks})`, orderIds);
+      await adminExecute(`DELETE FROM refund_record WHERE order_id IN (${marks})`, orderIds);
+      await adminExecute(`DELETE FROM payment_record WHERE order_id IN (${marks})`, orderIds);
+      await adminExecute(`DELETE FROM order_participant WHERE order_id IN (${marks})`, orderIds);
+      await adminExecute(`DELETE FROM booking_order WHERE id IN (${marks})`, orderIds);
+    }
+    await adminExecute(
+      'DELETE FROM share_visit WHERE share_link_id IN (SELECT id FROM share_link WHERE slot_id = ?)',
+      [slotId],
+    );
+    await adminExecute('DELETE FROM share_link WHERE slot_id = ?', [slotId]);
+    await adminExecute('DELETE FROM task WHERE slot_id = ?', [slotId]);
+    await adminExecute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [slotId]);
+    await adminExecute('DELETE FROM slot WHERE id = ?', [slotId]);
+  }
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.init();
+    db = app.get(DatabaseService);
+
+    staffToken = await login('13800000000');
+    frontToken = await login('13800000002');
+  }, 60000);
+
+  afterAll(async () => {
+    for (const qrId of createdQrIds) {
+      await adminExecute('DELETE FROM qr_code WHERE id = ?', [qrId]);
+    }
+    for (const shareId of createdShareIds) {
+      await adminExecute('DELETE FROM share_link WHERE id = ?', [shareId]);
+    }
+    for (const slotId of createdSlotIds) {
+      await cleanupSlot(slotId);
+    }
+    for (const shopId of extraShopIds) {
+      await adminExecute('DELETE FROM shop_member WHERE shop_id = ?', [shopId]);
+      await adminExecute('DELETE FROM shop WHERE id = ?', [shopId]);
+    }
+    if (app) {
+      await app.close();
+    }
+  });
+
+  it('B1-1 多店总览：3 店账号 3 行，单店账号 403，不含明细与手机号', async () => {
+    for (const [id, name, city] of [
+      [9001, 'e2e 多店一', '测试城'],
+      [9002, 'e2e 多店二', '测试城'],
+    ] as const) {
+      await adminExecute(
+        `INSERT IGNORE INTO shop (id, name, city, address, phone, status)
+         VALUES (?, ?, ?, 'e2e 地址', '021-00000000', 'ACTIVE')`,
+        [id, name, city],
+      );
+      await adminExecute(
+        `INSERT IGNORE INTO shop_member (shop_id, user_id, role_code, status)
+         VALUES (?, 1, 'SHOP_MANAGER', 'ACTIVE')`,
+        [id],
+      );
+    }
+
+    const multiToken = await login('13800000000');
+    const response = await request(app.getHttpServer())
+      .get('/api/store/overview/shops')
+      .query({ date: nowLocal().slice(0, 10) })
+      .set('Authorization', `Bearer ${multiToken}`)
+      .expect(200);
+
+    expect(response.body.data.shopCount).toBe(3);
+    expect(response.body.data.shops).toHaveLength(3);
+    for (const row of response.body.data.shops) {
+      expect(row).toHaveProperty('todaySlots');
+      expect(row).toHaveProperty('occupancyRate');
+      expect(row).toHaveProperty('pending');
+      expect(row).toHaveProperty('anomalyFlags');
+      expect(row).not.toHaveProperty('contactPhone');
+      expect(row).not.toHaveProperty('orders');
+    }
+    expect(JSON.stringify(response.body.data)).not.toContain('13800000000');
+
+    await request(app.getHttpServer())
+      .get('/api/store/overview/shops')
+      .set('Authorization', `Bearer ${frontToken}`)
+      .expect(403);
+  });
+
+  it('B1-3 归因：3 个物料码 + 1 张分享卡分组正确，渠道与 reports.channels() 对齐', async () => {
+    const slotId = await createSlot({
+      roomId: '1',
+      minPlayers: 4,
+      maxPlayers: 8,
+      startAt: futureStart(801, 5),
+    });
+    const slotDate = futureStart(801, 5).slice(0, 10);
+
+    const materials = ['DOOR', 'TABLET', 'POSTER'] as const;
+    for (const [index, material] of materials.entries()) {
+      const result = await adminExecute(
+        `INSERT INTO qr_code (scene, shop_id, theme_id, material, channel, status)
+         VALUES (?, 1, 1, ?, 'OFFLINE', 'ACTIVE')`,
+        [`e2e-b1-${Date.now()}-${index}`, material],
+      );
+      createdQrIds.push(Number((result as { insertId: number }).insertId));
+    }
+
+    const share = await adminExecute(
+      `INSERT INTO share_link (share_no, slot_id, shop_id, theme_id, share_type, status)
+       VALUES (?, ?, 1, 1, 'FRIEND', 'ACTIVE')`,
+      [`B1E2E${Date.now()}`.slice(0, 24), Number(slotId)],
+    );
+    const shareId = Number((share as { insertId: number }).insertId);
+    createdShareIds.push(shareId);
+    const shareNo = await db.queryOne<{ shareNo: string }>(
+      'SELECT share_no AS shareNo FROM share_link WHERE id = ?',
+      [shareId],
+    );
+
+    const qrRows = await db.query<{ id: number; material: string }>(
+      `SELECT id, material FROM qr_code WHERE id IN (${createdQrIds.map(() => '?').join(',')})`,
+      createdQrIds,
+    );
+
+    for (const [index, qr] of qrRows.entries()) {
+      await request(app.getHttpServer())
+        .post('/api/orders')
+        .set('Authorization', `Bearer ${staffToken}`)
+        .send({
+          slotId,
+          mode: 'GROUP',
+          seats: 1,
+          contactName: `物料客${index}`,
+          contactPhone: `1390000100${index}`,
+          qrCodeId: String(qr.id),
+        })
+        .expect(201);
+    }
+    await request(app.getHttpServer())
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        slotId,
+        mode: 'GROUP',
+        seats: 1,
+        contactName: '分享客',
+        contactPhone: '13900001009',
+        shareNo: shareNo?.shareNo,
+      })
+      .expect(201);
+
+    const materialAttr = await request(app.getHttpServer())
+      .get('/api/store/reports/attribution')
+      .query({ shopId: '1', groupBy: 'material', from: slotDate, to: slotDate })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    const keys = materialAttr.body.data.rows.map((row: { key: string }) => row.key);
+    expect(keys).toEqual(expect.arrayContaining(['DOOR', 'TABLET', 'POSTER', 'UNATTRIBUTED']));
+    expect(materialAttr.body.data.amountVisible).toBe(true);
+
+    const cardAttr = await request(app.getHttpServer())
+      .get('/api/store/reports/attribution')
+      .query({ shopId: '1', groupBy: 'card', from: slotDate, to: slotDate })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    const friend = cardAttr.body.data.rows.find((row: { key: string }) => row.key === 'FRIEND');
+    expect(friend?.orders).toBe(1);
+
+    const [channelAttr, channelsReport] = await Promise.all([
+      request(app.getHttpServer())
+        .get('/api/store/reports/attribution')
+        .query({ shopId: '1', groupBy: 'channel', from: slotDate, to: slotDate })
+        .set('Authorization', `Bearer ${staffToken}`)
+        .expect(200),
+      request(app.getHttpServer())
+        .get('/api/store/reports/channels')
+        .query({ shopId: '1', from: slotDate, to: slotDate })
+        .set('Authorization', `Bearer ${staffToken}`)
+        .expect(200),
+    ]);
+    const offlineAttr = channelAttr.body.data.rows.find(
+      (row: { key: string }) => row.key === 'OFFLINE',
+    );
+    const offlineChannel = channelsReport.body.data.find(
+      (row: { channel: string }) => row.channel === 'OFFLINE',
+    );
+    expect(offlineAttr.orders).toBe(offlineChannel.total);
+    expect(offlineAttr.amount).toBe(offlineChannel.amount);
+  });
+
+  it('B1-3 前台调用归因不返回金额列', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/store/reports/attribution')
+      .query({ shopId: '1', groupBy: 'channel' })
+      .set('Authorization', `Bearer ${frontToken}`)
+      .expect(200);
+    expect(response.body.data.amountVisible).toBe(false);
+    for (const row of response.body.data.rows) {
+      expect(row).not.toHaveProperty('amount');
+      expect(row).not.toHaveProperty('netAmount');
+    }
+  });
+
+  it('B1-3 渠道×物料矩阵：合计常显、与看板实收一致、前台裁剪金额', async () => {
+    const slotDate = futureStart(801, 5).slice(0, 10);
+    const matrix = await request(app.getHttpServer())
+      .get('/api/store/reports/attribution/matrix')
+      .query({ shopId: '1', groupBy: 'material', from: slotDate, to: slotDate })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+
+    const data = matrix.body.data;
+    const rowKeys = data.rows.map((row: { key: string }) => row.key);
+    expect(rowKeys).toEqual(expect.arrayContaining(['QR_MATERIAL', 'SHARE']));
+    expect(data.columns.map((column: { key: string }) => column.key)).toEqual(
+      expect.arrayContaining(['DOOR', 'TABLET', 'POSTER', 'UNATTRIBUTED']),
+    );
+    expect(data.totals.orders).toBe(4);
+    expect(data.totals).toHaveProperty('netAmount');
+    // 合计行常显：一致给 true，不一致必须给出差额
+    expect(data).toHaveProperty('consistent');
+    expect(data).toHaveProperty('revenueDiff');
+    if (data.consistent) {
+      expect(data.revenueDiff).toBe(0);
+    } else {
+      expect(data.revenueDiff).not.toBe(0);
+    }
+
+    const drawer = await request(app.getHttpServer())
+      .get('/api/store/reports/attribution/orders')
+      .query({
+        shopId: '1',
+        groupBy: 'material',
+        rowKey: 'QR_MATERIAL',
+        colKey: 'DOOR',
+        from: slotDate,
+        to: slotDate,
+      })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(drawer.body.data.total).toBe(1);
+    expect(drawer.body.data.rows[0].phoneMasked).toMatch(/^139\*{4}\d{4}$/);
+    expect(drawer.body.data.rows[0]).not.toHaveProperty('contactPhone');
+
+    const frontMatrix = await request(app.getHttpServer())
+      .get('/api/store/reports/attribution/matrix')
+      .query({ shopId: '1', groupBy: 'material', from: slotDate, to: slotDate })
+      .set('Authorization', `Bearer ${frontToken}`)
+      .expect(200);
+    expect(frontMatrix.body.data.amountVisible).toBe(false);
+    expect(frontMatrix.body.data.totals.netAmount).toBeUndefined();
+    for (const row of frontMatrix.body.data.rows) {
+      for (const cell of row.cells) {
+        expect(cell).not.toHaveProperty('netAmount');
+      }
+    }
+
+    await request(app.getHttpServer())
+      .get('/api/store/reports/attribution/orders')
+      .query({ shopId: '1', groupBy: 'material', rowKey: 'QR_MATERIAL' })
+      .set('Authorization', `Bearer ${frontToken}`)
+      .expect(403);
+  });
+
+  it('B1-3 导出 CSV：BOM、文件名、聚合行数与审计；前台 403', async () => {
+    const slotDate = futureStart(801, 5).slice(0, 10);
+    const exported = await request(app.getHttpServer())
+      .get('/api/store/reports/attribution/csv')
+      .query({ shopId: '1', groupBy: 'material', from: slotDate, to: slotDate })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+
+    expect(exported.headers['content-type']).toContain('text/csv');
+    expect(exported.headers['content-disposition']).toContain('attachment');
+    expect(exported.text.charCodeAt(0)).toBe(0xfeff);
+    expect(exported.text).toContain('合计');
+    expect(exported.text).toContain('未归因');
+
+    const audit = await db.queryOne<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM audit_log
+        WHERE action = 'REPORT_ATTRIBUTION_EXPORT' AND object_id = 1`,
+    );
+    expect(Number(audit?.total ?? 0)).toBeGreaterThan(0);
+
+    await request(app.getHttpServer())
+      .get('/api/store/reports/attribution/csv')
+      .query({ shopId: '1', groupBy: 'material' })
+      .set('Authorization', `Bearer ${frontToken}`)
+      .expect(403);
+  });
+});

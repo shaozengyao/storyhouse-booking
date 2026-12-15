@@ -362,3 +362,31 @@ export interface DailyOffer {
   orderCount: number;
   slot?: PublicSlot;
 }
+
+// ---------------------------------------------------------------- B1-2 消息中心（PL-17）
+
+export type MiniMessageGroup = 'GROUP' | 'ORDER' | 'REFUND' | 'SYSTEM';
+
+export interface MiniMessage {
+  id: string;
+  group: MiniMessageGroup;
+  sceneCode: string;
+  title: string;
+  body: string;
+  actionLabel: string;
+  actionType: 'SLOT' | 'ORDER' | 'NONE';
+  orderId: string | null;
+  slotId: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface MiniMessageList {
+  list: MiniMessage[];
+  nextCursor: number | null;
+}
+
+export interface UnreadCount {
+  count: number;
+  groups: Record<string, number>;
+}

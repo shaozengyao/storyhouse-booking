@@ -1,5 +1,14 @@
 import { http } from './http';
-import type { ChecklistDetail, TaskItem } from '@/types/domain';
+import type {
+  AttributionMatrix,
+  AttributionOrdersResult,
+  AttributionResult,
+  ChecklistDetail,
+  MultiShopOverview,
+  SlotReminderLog,
+  SlotReminderState,
+  TaskItem,
+} from '@/types/domain';
 import type {
   ComplianceRecord,
   ComplianceResult,
@@ -47,6 +56,64 @@ export const reportsApi = {
     http.get('/reports/themes', { shopId, from, to }),
   channels: (shopId: string, from?: string, to?: string) =>
     http.get('/reports/channels', { shopId, from, to }),
+  attribution: (
+    shopId: string,
+    groupBy: 'material' | 'channel' | 'card',
+    from?: string,
+    to?: string,
+  ): Promise<AttributionResult> =>
+    http.get<AttributionResult>('/reports/attribution', { shopId, groupBy, from, to }),
+  attributionMatrix: (
+    shopId: string,
+    groupBy: 'material' | 'channel' | 'card',
+    from?: string,
+    to?: string,
+  ): Promise<AttributionMatrix> =>
+    http.get<AttributionMatrix>('/reports/attribution/matrix', { shopId, groupBy, from, to }),
+  attributionOrders: (
+    shopId: string,
+    params: {
+      groupBy: 'material' | 'channel' | 'card';
+      rowKey: string;
+      colKey: string;
+      from?: string;
+      to?: string;
+      page?: number;
+      pageSize?: number;
+    },
+  ): Promise<AttributionOrdersResult> =>
+    http.get<AttributionOrdersResult>('/reports/attribution/orders', { shopId, ...params }),
+  /** B1-3 聚合导出（format=csv），返回带鉴权的完整 URL */
+  attributionCsvUrl: (
+    shopId: string,
+    params: { groupBy: string; from?: string; to?: string },
+  ): string => {
+    const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+    const query = new URLSearchParams({ shopId, ...params });
+    return `${base}/reports/attribution/csv?${query.toString()}`;
+  },
+};
+
+/** B1-1 多店只读总览 */
+export const overviewApi = {
+  shops: (date?: string): Promise<MultiShopOverview> =>
+    http.get<MultiShopOverview>('/store/overview/shops', { date }),
+};
+
+/** B1-2 拼场提醒回执（PS-10） */
+export const remindersApi = {
+  slotStates: (
+    shopId: string,
+    slotIds: string[],
+  ): Promise<Record<string, SlotReminderState>> =>
+    http.get<Record<string, SlotReminderState>>('/store/notifications/slots', {
+      shopId,
+      slotIds: slotIds.join(','),
+    }),
+  remind: (slotId: string): Promise<{ sent: number; diff: number; sceneCode: string }> =>
+    http.post(`/store/slots/${slotId}/remind`),
+  logs: (slotId: string): Promise<SlotReminderLog[]> =>
+    http.get<SlotReminderLog[]>(`/store/slots/${slotId}/reminders`),
 };
 
 export interface AiSettings {

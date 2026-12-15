@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfiguration } from '../../config/configuration';
+import { NotificationsService } from '../notifications/notifications.service';
 import { OrdersService } from '../orders/orders.service';
 
 const SWEEP_INTERVAL_MS = 30_000;
@@ -21,6 +22,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly ordersService: OrdersService,
+    private readonly notifications: NotificationsService,
     private readonly configService: ConfigService<AppConfiguration, true>,
   ) {}
 
@@ -50,6 +52,12 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       const reminded = await this.ordersService.sendClassReminders();
       if (reminded > 0) {
         this.logger.log(`已发送开场提醒 ${reminded} 条`);
+      }
+
+      // 拼场截止前 2h / 30min 站内提醒（N-02 / N-03），按 bizKey 幂等
+      const groupReminded = await this.notifications.scanGroupReminders();
+      if (groupReminded > 0) {
+        this.logger.log(`已发送拼场提醒 ${groupReminded} 条`);
       }
 
       // 退款消费者：REFUND_WORKER_ENABLED=false 时跳过，仅保留人工 QUEUE + 监控。

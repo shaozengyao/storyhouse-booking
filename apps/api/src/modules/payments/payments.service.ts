@@ -9,7 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { AuditService } from '../../common/audit/audit.service';
-import { nowLocal } from '../../common/utils/datetime';
+import { nowLocal, toIso } from '../../common/utils/datetime';
 import { ensureRefundRecord } from '../../common/utils/refund';
 import type { AppConfiguration } from '../../config/configuration';
 import { DatabaseService } from '../../database/database.service';
@@ -425,9 +425,24 @@ export class PaymentsService {
     });
 
     // 通知记录落地（V2.0 只落库不真实下发，PRD §7.5 / D-11）
-    const contact = await this.db.queryOne<{ userId: number | null; contactPhone: string | null }>(
-      'SELECT user_id AS userId, contact_phone AS contactPhone FROM booking_order WHERE id = ?',
+    const contact = await this.db.queryOne<{
+      userId: number | null;
+      wxUserId: number | null;
+      contactPhone: string | null;
+    }>(
+      'SELECT user_id AS userId, wx_user_id AS wxUserId, contact_phone AS contactPhone FROM booking_order WHERE id = ?',
       [payment.orderId],
+    );
+    const slotInfo = await this.db.queryOne<{
+      themeName: string;
+      roomName: string;
+      startAt: string;
+      groupDeadline: string | null;
+    }>(
+      `SELECT t.name AS themeName, r.name AS roomName, s.start_at AS startAt, s.group_deadline AS groupDeadline
+         FROM slot s JOIN theme t ON t.id = s.theme_id JOIN room r ON r.id = s.room_id
+        WHERE s.id = ?`,
+      [result.slotId],
     );
     const slotSeats = await this.db.queryOne<{ paidSeats: number; minPlayers: number }>(
       `SELECT
@@ -446,7 +461,9 @@ export class PaymentsService {
       const payload = {
         template: grouped ? ('GROUP_SUCCESS' as const) : ('GROUP_ALMOST_READY' as const),
         shopId: result.shopId,
-        userId: contact?.userId === null ? undefined : Number(contact?.userId),
+        // 玩家消息中心按 wx_user.id 收件（DBA P1-06）；无微信身份时退回账号维度
+        receiverType: (contact?.wxUserId ? 'WX_USER' : 'USER_ACCOUNT') as 'WX_USER' | 'USER_ACCOUNT',
+        receiverId: Number(contact?.wxUserId ?? contact?.userId ?? 0),
         phone: contact?.contactPhone ?? undefined,
         orderId: payment.orderId,
         slotId: result.slotId,
@@ -455,6 +472,11 @@ export class PaymentsService {
           orderId: payment.orderId,
           slotId: result.slotId,
           remaining,
+          diff: remaining,
+          themeName: slotInfo?.themeName ?? '',
+          roomName: slotInfo?.roomName ?? '',
+          startAt: toIso(slotInfo?.startAt ?? null) ?? '',
+          groupDeadline: toIso(slotInfo?.groupDeadline ?? null) ?? '',
         },
       };
       // 成局走站内 + 短信兜底；还差 1 人仅站内提醒

@@ -3,13 +3,19 @@ import { ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import { ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
+import { refreshUnread } from '@/utils/unread';
 
 const nickname = ref('小满');
 const logged = ref(false);
+const unreadCount = ref(0);
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 
 async function openOrders(): Promise<void> {
   uni.switchTab({ url: '/pages/orders/index' });
+}
+
+function openMessages(): void {
+  uni.navigateTo({ url: '/pages/messages/index' });
 }
 
 function toggleMotion(event: Event): void {
@@ -22,6 +28,8 @@ onShow(async () => {
   try {
     await ensureLogin();
     logged.value = true;
+    const unread = await refreshUnread();
+    unreadCount.value = unread.count;
   } catch {
     logged.value = false;
   }
@@ -39,6 +47,13 @@ onShow(async () => {
     </view>
 
     <view class="cells">
+      <view class="cell" @tap="openMessages">
+        <text>消息中心</text>
+        <view class="cell__right">
+          <text v-if="unreadCount > 0" class="badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</text>
+          <text class="arrow">›</text>
+        </view>
+      </view>
       <view class="cell" @tap="openOrders">
         <text>我的订单</text><text class="arrow">›</text>
       </view>
@@ -123,6 +138,24 @@ onShow(async () => {
 
 .arrow {
   color: $m-faint;
+}
+
+.cell__right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.badge {
+  min-width: 32rpx;
+  padding: 0 10rpx;
+  border-radius: 999rpx;
+  background: $m-brand;
+  color: #0d1416;
+  font-family: ui-monospace, monospace;
+  font-size: 20rpx;
+  line-height: 32rpx;
+  text-align: center;
 }
 
 .note {

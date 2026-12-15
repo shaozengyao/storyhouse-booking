@@ -1,12 +1,83 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { assertShopAccess } from '../../common/access/shop-access';
-import { addDays, nowLocal, toIso, todayLocal } from '../../common/utils/datetime';
+import { AuditService } from '../../common/audit/audit.service';
+import { ErrorCode } from '../../common/enums/error-code.enum';
+import { Role } from '../../common/enums/role.enum';
+import { addDays, maskPhone, nowLocal, toIso, todayLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
+
+const ATTRIBUTION_GROUPS = ['material', 'channel', 'card'] as const;
+type AttributionGroup = (typeof ATTRIBUTION_GROUPS)[number];
+
+/** 渠道行固定顺序：自然流量 → 分享 → 线下物料 → 公众号 → 平台 → 线下 */
+const SOURCE_CHANNEL_ORDER = [
+  'NATURAL',
+  'SHARE',
+  'QR_MATERIAL',
+  'OFFICIAL_ACCOUNT',
+  'MEITUAN',
+  'DOUYIN',
+  'OFFLINE',
+];
+
+/** 样本阈值：支付订单 < 30 不展示转化率（UI AC-B1U2-03） */
+const ATTRIBUTION_SAMPLE_THRESHOLD = 30;
+
+interface AttributionCell {
+  key: string;
+  label: string;
+  orders: number;
+  paidOrders: number;
+  confirmedOrders: number;
+  confirmRate: number | null;
+  insufficientSample: boolean;
+  amount?: number;
+  netAmount?: number;
+}
+
+interface AttributionMatrixRow {
+  key: string;
+  label: string;
+  orders: number;
+  paidOrders: number;
+  confirmedOrders: number;
+  cells: AttributionCell[];
+  amount?: number;
+  netAmount?: number;
+}
+
+interface AttributionTotals {
+  orders: number;
+  paidOrders: number;
+  confirmedOrders: number;
+  confirmRate: number | null;
+  insufficientSample: boolean;
+  netAmount?: number;
+}
+
+/** CSV 字段转义：公式注入前缀 + 引号包裹（UI §2.8-5） */
+function csvField(value: unknown): string {
+  let text = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@]/.test(text)) {
+    text = `'${text}`;
+  }
+  if (/[",\r\n]/.test(text)) {
+    text = `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
 
 @Injectable()
 export class ReportsService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
 
   async overview(user: AuthUser, shopId: string, date?: string) {
     assertShopAccess(user, shopId);
@@ -243,8 +314,8 @@ export class ReportsService {
               COUNT(DISTINCT s.id) AS slots,
               COALESCE(SUM(s.sold_seats),0) AS soldSeats,
               COALESCE(SUM(s.max_players),0) AS capacity,
-              COALESCE(SUM((SELECT COALESCE(SUM(o.paid_amount),0) FROM booking_order o
-                             WHERE o.slot_id = s.id AND o.status NOT IN ('CANCELLED','REFUNDED'))),0) AS revenue
+              COALESCE(SUM((SELECT COALESCE(SUM(o.paid_amount - o.refunded_amount),0) FROM booking_order o
+                             WHERE o.slot_id = s.id)),0) AS revenue
          FROM theme t LEFT JOIN slot s
            ON s.theme_id = t.id AND DATE(s.start_at) BETWEEN ? AND ?
         WHERE t.shop_id = ?
@@ -273,7 +344,8 @@ export class ReportsService {
     const end = to ?? todayLocal();
 
     const rows = await this.db.query<Record<string, unknown>>(
-      `SELECT o.channel, COUNT(*) AS total, COALESCE(SUM(o.paid_amount),0) AS amount
+      `SELECT o.channel, COUNT(*) AS total, COALESCE(SUM(o.paid_amount),0) AS amount,
+              COALESCE(SUM(o.paid_amount - o.refunded_amount),0) AS netAmount
          FROM booking_order o JOIN slot s ON s.id = o.slot_id
         WHERE o.shop_id = ? AND DATE(s.start_at) BETWEEN ? AND ?
         GROUP BY o.channel ORDER BY total DESC`,
@@ -284,8 +356,662 @@ export class ReportsService {
       channel: row.channel,
       total: Number(row.total ?? 0),
       amount: Number(row.amount ?? 0),
+      netAmount: Number(row.netAmount ?? 0),
       ratio: total ? Math.round((Number(row.total ?? 0) / total) * 1000) / 10 : 0,
     }));
+  }
+
+  /**
+   * B1-1 多店只读总览：一次集合聚合，禁止按店循环（N+1）。
+   * 口径与 PS-02 的 reports.overview() 一致：上座分母 = 已开场容量，实收 = 支付 − 退款。
+   */
+  async multiShopOverview(user: AuthUser, date?: string) {
+    const day = date ?? todayLocal();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      throw new UnprocessableEntityException({
+        code: ErrorCode.UNPROCESSABLE_ENTITY,
+        message: '日期格式应为 YYYY-MM-DD',
+      });
+    }
+
+    const isRegional = user.roles.includes(Role.REGIONAL_OPS);
+    const shopIds = user.shopIds.map((id) => Number(id)).filter((id) => Number.isFinite(id));
+    if (!shopIds.length || (!isRegional && shopIds.length <= 1)) {
+      throw new ForbiddenException({
+        code: ErrorCode.FORBIDDEN,
+        message: '多店总览仅对多店账号或区域运营开放',
+      });
+    }
+
+    const placeholders = shopIds.map(() => '?').join(',');
+    const [shopRows, slotRows, attendanceRows, orderRows, refundRows, pendingRows] =
+      await Promise.all([
+        this.db.query<Record<string, unknown>>(
+          `SELECT id, name, city FROM shop WHERE id IN (${placeholders}) AND status = 'ACTIVE' ORDER BY id`,
+          shopIds,
+        ),
+        this.db.query<Record<string, unknown>>(
+          `SELECT shop_id AS shopId, COUNT(*) AS todaySlots,
+                  SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END) AS emptySlots,
+                  SUM(CASE WHEN status IN ('IN_PROGRESS','RESETTING','DONE') THEN max_players ELSE 0 END) AS capacity
+             FROM slot
+            WHERE shop_id IN (${placeholders}) AND DATE(start_at) = ?
+            GROUP BY shop_id`,
+          [...shopIds, day],
+        ),
+        this.db.query<Record<string, unknown>>(
+          `SELECT s.shop_id AS shopId, COALESCE(SUM(o.seats),0) AS attendance
+             FROM booking_order o JOIN slot s ON s.id = o.slot_id
+            WHERE s.shop_id IN (${placeholders}) AND DATE(s.start_at) = ?
+              AND o.status IN ('CHECKED_IN','IN_PROGRESS','COMPLETED')
+            GROUP BY s.shop_id`,
+          [...shopIds, day],
+        ),
+        this.db.query<Record<string, unknown>>(
+          `SELECT s.shop_id AS shopId, COUNT(*) AS todayOrders,
+                  COALESCE(SUM(CASE WHEN DATE(o.paid_at) = ? THEN o.paid_amount ELSE 0 END),0) AS grossRevenue
+             FROM booking_order o JOIN slot s ON s.id = o.slot_id
+            WHERE s.shop_id IN (${placeholders}) AND DATE(s.start_at) = ?
+            GROUP BY s.shop_id`,
+          [day, ...shopIds, day],
+        ),
+        this.db.query<Record<string, unknown>>(
+          `SELECT o.shop_id AS shopId, COALESCE(SUM(r.amount),0) AS refundAmount
+             FROM refund_record r JOIN booking_order o ON o.id = r.order_id
+            WHERE o.shop_id IN (${placeholders}) AND r.status = 'SUCCESS'
+              AND DATE(COALESCE(r.finished_at, r.created_at)) = ?
+            GROUP BY o.shop_id`,
+          [...shopIds, day],
+        ),
+        this.db.query<Record<string, unknown>>(
+          `SELECT s.id AS shopId,
+                  (SELECT COUNT(DISTINCT o.slot_id) FROM booking_order o
+                    WHERE o.shop_id = s.id AND o.status = 'PENDING_GROUP') AS pendingGroup,
+                  (SELECT COUNT(DISTINCT c.slot_id) FROM v_slot_role_coverage c
+                     JOIN slot sl ON sl.id = c.slot_id
+                    WHERE sl.shop_id = s.id AND sl.status IN ('PUBLISHED','LOCKED','CONFIRMED')
+                      AND c.gap_count > 0
+                      AND DATE(sl.start_at) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)) AS pendingDispatch,
+                  (SELECT COUNT(*) FROM task k JOIN slot sl ON sl.id = k.slot_id
+                    WHERE sl.shop_id = s.id AND k.status = 'PENDING') AS pendingConfirm,
+                  (SELECT COUNT(*) FROM slot sl
+                    WHERE sl.shop_id = s.id AND sl.status = 'CONFIRMED' AND DATE(sl.start_at) = ?
+                      AND NOT EXISTS (SELECT 1 FROM checklist_record c
+                                       WHERE c.slot_id = sl.id AND c.type = 'OPEN' AND c.status = 'COMPLETED')) AS pendingOpen,
+                  (SELECT COUNT(*) FROM slot sl WHERE sl.shop_id = s.id AND sl.status = 'RESETTING') AS pendingReset,
+                  (SELECT COUNT(*) FROM refund_record r JOIN booking_order o ON o.id = r.order_id
+                    WHERE o.shop_id = s.id AND r.status = 'FAILED') AS refundFailed
+             FROM shop s WHERE s.id IN (${placeholders}) ORDER BY s.id`,
+          [day, ...shopIds],
+        ),
+      ]);
+
+    const find = (rows: Array<Record<string, unknown>>, shopId: number) =>
+      rows.find((row) => Number(row.shopId) === shopId);
+
+    const shops = shopRows.map((shop) => {
+      const shopId = Number(shop.id);
+      const slot = find(slotRows, shopId) ?? {};
+      const attendance = Number(find(attendanceRows, shopId)?.attendance ?? 0);
+      const order = find(orderRows, shopId) ?? {};
+      const refund = Number(find(refundRows, shopId)?.refundAmount ?? 0);
+      const pendingRow = find(pendingRows, shopId) ?? {};
+
+      const todaySlots = Number(slot.todaySlots ?? 0);
+      const emptySlots = Number(slot.emptySlots ?? 0);
+      const capacity = Number(slot.capacity ?? 0);
+      const todayOrders = Number(order.todayOrders ?? 0);
+      const grossRevenue = Number(order.grossRevenue ?? 0);
+      const pending = {
+        pendingGroup: Number(pendingRow.pendingGroup ?? 0),
+        pendingDispatch: Number(pendingRow.pendingDispatch ?? 0),
+        pendingConfirm: Number(pendingRow.pendingConfirm ?? 0),
+        pendingOpen: Number(pendingRow.pendingOpen ?? 0),
+        pendingReset: Number(pendingRow.pendingReset ?? 0),
+        refundFailed: Number(pendingRow.refundFailed ?? 0),
+      };
+      const anomalyFlags: string[] = [];
+      if (pending.refundFailed > 0) anomalyFlags.push('REFUND_FAILED');
+      if (pending.pendingDispatch > 0) anomalyFlags.push('DISPATCH_GAP');
+      if (pending.pendingOpen > 0) anomalyFlags.push('OPEN_NOT_CHECKED');
+      if (emptySlots > 0) anomalyFlags.push('EMPTY_SLOT');
+
+      return {
+        shopId: String(shopId),
+        shopName: shop.name,
+        city: shop.city,
+        state: todaySlots === 0 ? 'EMPTY' : 'OK',
+        todaySlots,
+        occupancyRate: todaySlots === 0 || capacity === 0
+          ? null
+          : Math.round((attendance / capacity) * 1000) / 10,
+        emptySlots,
+        todayOrders,
+        grossRevenue,
+        refundAmount: refund,
+        netRevenue: Math.max(0, grossRevenue - refund),
+        pending,
+        pendingTotal:
+          pending.pendingGroup +
+          pending.pendingDispatch +
+          pending.pendingConfirm +
+          pending.pendingOpen +
+          pending.pendingReset +
+          pending.refundFailed,
+        anomalyFlags,
+      };
+    });
+
+    return {
+      date: day,
+      shopCount: shops.length,
+      shops,
+    };
+  }
+
+  /** B1-3 渠道 × 物料 × 分享卡归因，数据源 v_order_attribution（零 DDL）。 */
+  async attribution(
+    user: AuthUser,
+    shopId: string,
+    from?: string,
+    to?: string,
+    groupBy: string = 'material',
+  ) {
+    assertShopAccess(user, shopId);
+    const dimension = this.normalizeAttributionGroup(groupBy);
+    const start = from ?? this.daysAgo(6);
+    const end = to ?? todayLocal();
+
+    const groupExpr = this.attributionGroupExpr(dimension);
+
+    const rows = await this.db.query<Record<string, unknown>>(
+      `SELECT ${groupExpr} AS groupKey,
+              COUNT(*) AS orders,
+              SUM(CASE WHEN a.paid_amount > 0 THEN 1 ELSE 0 END) AS paidOrders,
+              SUM(CASE WHEN a.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS','COMPLETED') THEN 1 ELSE 0 END) AS confirmedOrders,
+              COALESCE(SUM(a.paid_amount),0) AS amount,
+              COALESCE(SUM(a.paid_amount - a.refunded_amount),0) AS netAmount
+         FROM v_order_attribution a JOIN slot s ON s.id = a.slot_id
+        WHERE a.shop_id = ? AND s.start_at >= ? AND s.start_at < DATE_ADD(?, INTERVAL 1 DAY)
+        GROUP BY ${groupExpr} ORDER BY orders DESC, groupKey`,
+      [Number(shopId), start, end],
+    );
+
+    // 前台只做现场接待，不展示金额列（B1-3 验收④）；店长/财务/区域运营可见。
+    const amountVisible = this.amountVisible(user);
+    const totalOrders = rows.reduce((sum, row) => sum + Number(row.orders ?? 0), 0);
+
+    return {
+      from: start,
+      to: end,
+      groupBy: dimension,
+      amountVisible,
+      sampleSize: totalOrders,
+      insufficientSample: totalOrders < 30,
+      updatedAt: nowLocal(),
+      rows: rows.map((row) => {
+        const orders = Number(row.orders ?? 0);
+        const paidOrders = Number(row.paidOrders ?? 0);
+        const confirmedOrders = Number(row.confirmedOrders ?? 0);
+        const item: Record<string, unknown> = {
+          key: String(row.groupKey),
+          label: this.attributionLabel(dimension, String(row.groupKey)),
+          orders,
+          paidOrders,
+          confirmedOrders,
+          paidRate: orders ? Math.round((paidOrders / orders) * 1000) / 10 : 0,
+          confirmRate: orders ? Math.round((confirmedOrders / orders) * 1000) / 10 : 0,
+          insufficientSample: orders < 30,
+        };
+        if (amountVisible) {
+          item.amount = Number(row.amount ?? 0);
+          item.netAmount = Number(row.netAmount ?? 0);
+        }
+        return item;
+      }),
+    };
+  }
+
+  private attributionLabel(groupBy: string, key: string): string {
+    const dict: Record<string, Record<string, string>> = {
+      material: {
+        TABLET: '平板点单',
+        DOOR: '门口立牌',
+        CASHIER: '收银台',
+        POSTER: '海报',
+        DM_CARD: 'DM 卡片',
+        BANNER: '易拉宝',
+        OTHER: '其他物料',
+        UNATTRIBUTED: '未归因',
+      },
+      channel: {
+        SELF: '自营线上',
+        MINI: '小程序',
+        MEITUAN: '美团',
+        DOUYIN: '抖音',
+        OFFLINE: '线下',
+      },
+      card: {
+        FRIEND: '好友分享',
+        TIMELINE: '朋友圈',
+        POSTER: '分享海报',
+        QR: '分享二维码',
+        NO_SHARE: '非分享',
+      },
+    };
+    return dict[groupBy]?.[key] ?? key;
+  }
+
+  /**
+   * B1-3 渠道 × 物料矩阵：一次请求返回全部单元格（禁止前端按单元格请求）。
+   * 行 = 来源渠道，列 = 所选分组维度（物料 / 下单渠道 / 分享卡版式）。
+   */
+  async attributionMatrix(
+    user: AuthUser,
+    shopId: string,
+    from?: string,
+    to?: string,
+    groupBy: string = 'material',
+    channel?: string,
+    material?: string,
+  ) {
+    assertShopAccess(user, shopId);
+    const dimension = this.normalizeAttributionGroup(groupBy);
+    const start = from ?? this.daysAgo(6);
+    const end = to ?? todayLocal();
+    const numericShopId = Number(shopId);
+    const amountVisible = this.amountVisible(user);
+    const colExpr = this.attributionGroupExpr(dimension);
+
+    const filters: string[] = [];
+    const params: unknown[] = [numericShopId, start, end];
+    if (channel) {
+      filters.push('a.source_channel = ?');
+      params.push(channel);
+    }
+    if (material) {
+      filters.push('a.material = ?');
+      params.push(material);
+    }
+
+    const cells = await this.db.query<Record<string, unknown>>(
+      `SELECT a.source_channel AS rowKey, ${colExpr} AS colKey,
+              COUNT(*) AS orders,
+              SUM(CASE WHEN a.paid_amount > 0 THEN 1 ELSE 0 END) AS paidOrders,
+              SUM(CASE WHEN a.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS','COMPLETED') THEN 1 ELSE 0 END) AS confirmedOrders,
+              COALESCE(SUM(a.paid_amount),0) AS amount,
+              COALESCE(SUM(a.paid_amount - a.refunded_amount),0) AS netAmount
+         FROM v_order_attribution a JOIN slot s ON s.id = a.slot_id
+        WHERE a.shop_id = ? AND s.start_at >= ? AND s.start_at < DATE_ADD(?, INTERVAL 1 DAY)
+          ${filters.length ? `AND ${filters.join(' AND ')}` : ''}
+        GROUP BY a.source_channel, ${colExpr}`,
+      params,
+    );
+
+    const columnKeys = [...new Set(cells.map((cell) => String(cell.colKey)))].sort((left, right) =>
+      this.compareAttributionKey(dimension, left, right),
+    );
+
+    const rowMap = new Map<
+      string,
+      {
+        orders: number;
+        paidOrders: number;
+        confirmedOrders: number;
+        amount: number;
+        netAmount: number;
+        cells: Map<string, AttributionCell>;
+      }
+    >();
+    for (const cell of cells) {
+      const rowKey = String(cell.rowKey);
+      const colKey = String(cell.colKey);
+      const row = rowMap.get(rowKey) ?? {
+        orders: 0,
+        paidOrders: 0,
+        confirmedOrders: 0,
+        amount: 0,
+        netAmount: 0,
+        cells: new Map<string, AttributionCell>(),
+      };
+      const orders = Number(cell.orders ?? 0);
+      const paidOrders = Number(cell.paidOrders ?? 0);
+      const confirmedOrders = Number(cell.confirmedOrders ?? 0);
+      const amount = Number(cell.amount ?? 0);
+      const netAmount = Number(cell.netAmount ?? 0);
+      const item: AttributionCell = {
+        key: colKey,
+        label: this.attributionLabel(dimension, colKey),
+        orders,
+        paidOrders,
+        confirmedOrders,
+        confirmRate:
+          paidOrders >= ATTRIBUTION_SAMPLE_THRESHOLD
+            ? Math.round((confirmedOrders / paidOrders) * 1000) / 10
+            : null,
+        insufficientSample: paidOrders < ATTRIBUTION_SAMPLE_THRESHOLD,
+      };
+      if (amountVisible) {
+        item.amount = amount;
+        item.netAmount = netAmount;
+      }
+      row.cells.set(colKey, item);
+      row.orders += orders;
+      row.paidOrders += paidOrders;
+      row.confirmedOrders += confirmedOrders;
+      row.amount += amount;
+      row.netAmount += netAmount;
+      rowMap.set(rowKey, row);
+    }
+
+    const rows = [...rowMap.entries()]
+      .sort(([left], [right]) => this.compareSourceChannel(left, right))
+      .map(([key, value]) => {
+        const item: AttributionMatrixRow = {
+          key,
+          label: this.sourceChannelLabel(key),
+          orders: value.orders,
+          paidOrders: value.paidOrders,
+          confirmedOrders: value.confirmedOrders,
+          cells: columnKeys.map(
+            (columnKey) =>
+              value.cells.get(columnKey) ?? {
+                key: columnKey,
+                label: this.attributionLabel(dimension, columnKey),
+                orders: 0,
+                paidOrders: 0,
+                confirmedOrders: 0,
+                confirmRate: null,
+                insufficientSample: true,
+              },
+          ),
+        };
+        if (amountVisible) {
+          item.amount = value.amount;
+          item.netAmount = value.netAmount;
+        }
+        return item;
+      });
+
+    const totalOrders = rows.reduce((sum, row) => sum + Number(row.orders ?? 0), 0);
+    const totalPaid = rows.reduce((sum, row) => sum + Number(row.paidOrders ?? 0), 0);
+    const totalConfirmed = rows.reduce((sum, row) => sum + Number(row.confirmedOrders ?? 0), 0);
+    const totalNet = rows.reduce((sum, row) => sum + Number(row.netAmount ?? 0), 0);
+
+    const totals: AttributionTotals = {
+      orders: totalOrders,
+      paidOrders: totalPaid,
+      confirmedOrders: totalConfirmed,
+      confirmRate:
+        totalPaid >= ATTRIBUTION_SAMPLE_THRESHOLD
+          ? Math.round((totalConfirmed / totalPaid) * 1000) / 10
+          : null,
+      insufficientSample: totalPaid < ATTRIBUTION_SAMPLE_THRESHOLD,
+    };
+
+    let boardRevenue: number | undefined;
+    let revenueDiff: number | undefined;
+    if (amountVisible) {
+      totals.netAmount = totalNet;
+      // 看板实收同源 v_revenue_ledger（R-27）：支付 − 退款，按发生日切分
+      const ledger = await this.db.queryOne<{ total: number }>(
+        `SELECT COALESCE(SUM(amount_fen),0) AS total FROM v_revenue_ledger
+          WHERE shop_id = ? AND biz_date BETWEEN ? AND ?`,
+        [numericShopId, start, end],
+      );
+      boardRevenue = Number(ledger?.total ?? 0);
+      revenueDiff = totalNet - boardRevenue;
+    }
+
+    return {
+      from: start,
+      to: end,
+      groupBy: dimension,
+      amountVisible,
+      updatedAt: nowLocal(),
+      sampleThreshold: ATTRIBUTION_SAMPLE_THRESHOLD,
+      columns: columnKeys.map((key) => ({ key, label: this.attributionLabel(dimension, key) })),
+      rows,
+      totals,
+      boardRevenue,
+      revenueDiff,
+      consistent: revenueDiff === undefined ? true : revenueDiff === 0,
+    };
+  }
+
+  /** 归因抽屉：单元格下钻订单，分页 20，手机号脱敏；前台不可用（AC-B1U2-06）。 */
+  async attributionOrders(
+    user: AuthUser,
+    shopId: string,
+    from?: string,
+    to?: string,
+    groupBy: string = 'material',
+    rowKey?: string,
+    colKey?: string,
+    page = 1,
+    pageSize = 20,
+  ) {
+    assertShopAccess(user, shopId);
+    if (!this.amountVisible(user)) {
+      throw new ForbiddenException({
+        code: ErrorCode.FORBIDDEN,
+        message: '当前角色不能查看归因明细',
+      });
+    }
+    const dimension = this.normalizeAttributionGroup(groupBy);
+    const start = from ?? this.daysAgo(6);
+    const end = to ?? todayLocal();
+    const size = Math.min(Math.max(Number(pageSize) || 20, 1), 100);
+    const current = Math.max(Number(page) || 1, 1);
+    const offset = (current - 1) * size;
+    const colExpr = this.attributionGroupExpr(dimension);
+
+    const where: string[] = [
+      'a.shop_id = ?',
+      's.start_at >= ?',
+      's.start_at < DATE_ADD(?, INTERVAL 1 DAY)',
+    ];
+    const params: unknown[] = [Number(shopId), start, end];
+    if (rowKey) {
+      where.push('a.source_channel = ?');
+      params.push(rowKey);
+    }
+    if (colKey) {
+      where.push(`${colExpr} = ?`);
+      params.push(colKey);
+    }
+    const whereSql = where.join(' AND ');
+
+    const totals = await this.db.queryOne<{ total: number }>(
+      `SELECT COUNT(*) AS total
+         FROM v_order_attribution a JOIN slot s ON s.id = a.slot_id
+        WHERE ${whereSql}`,
+      params,
+    );
+    const rows = await this.db.query<Record<string, unknown>>(
+      `SELECT o.order_no AS orderNo, o.created_at AS createdAt, t.name AS themeName, o.seats,
+              o.status, o.contact_phone AS contactPhone,
+              o.paid_amount - o.refunded_amount AS netAmount,
+              a.source_channel AS sourceChannel, ${colExpr} AS groupKey
+         FROM v_order_attribution a
+         JOIN booking_order o ON o.id = a.order_id
+         JOIN slot s ON s.id = a.slot_id
+         JOIN theme t ON t.id = s.theme_id
+        WHERE ${whereSql}
+        ORDER BY o.created_at DESC, o.id DESC
+        LIMIT ? OFFSET ?`,
+      [...params, size, offset],
+    );
+
+    return {
+      page: current,
+      pageSize: size,
+      total: Number(totals?.total ?? 0),
+      rows: rows.map((row) => ({
+        orderNo: String(row.orderNo),
+        createdAt: toIso(row.createdAt as string),
+        themeName: String(row.themeName ?? ''),
+        seats: Number(row.seats ?? 0),
+        netAmount: Number(row.netAmount ?? 0),
+        status: String(row.status),
+        channelLabel: this.sourceChannelLabel(String(row.sourceChannel)),
+        groupLabel: this.attributionLabel(dimension, String(row.groupKey)),
+        phoneMasked: maskPhone(row.contactPhone ? String(row.contactPhone) : null),
+      })),
+    };
+  }
+
+  /** 当前视图聚合导出（非明细）：同一入参 + format=csv，字段与矩阵一致。 */
+  async attributionCsv(
+    user: AuthUser,
+    shopId: string,
+    from?: string,
+    to?: string,
+    groupBy: string = 'material',
+    channel?: string,
+    material?: string,
+    ip?: string | null,
+  ) {
+    assertShopAccess(user, shopId);
+    if (!this.amountVisible(user)) {
+      throw new ForbiddenException({
+        code: ErrorCode.FORBIDDEN,
+        message: '当前角色不能导出归因数据',
+      });
+    }
+    const dimension = this.normalizeAttributionGroup(groupBy);
+    const matrix = await this.attributionMatrix(user, shopId, from, to, dimension, channel, material);
+    const shop = await this.db.queryOne<{ name: string }>(`SELECT name FROM shop WHERE id = ?`, [
+      Number(shopId),
+    ]);
+
+    const groupLabel =
+      dimension === 'material' ? '物料' : dimension === 'channel' ? '下单渠道' : '分享卡版式';
+    const filename = `归因_${shop?.name ?? shopId}_${matrix.from.replace(/-/g, '')}-${matrix.to.replace(/-/g, '')}.csv`;
+
+    const lines: string[] = [];
+    lines.push([csvField('门店'), csvField(shop?.name ?? '')].join(','));
+    lines.push([csvField('区间'), csvField(`${matrix.from} 至 ${matrix.to}`)].join(','));
+    lines.push([csvField('分组'), csvField(groupLabel)].join(','));
+    lines.push([csvField('生成时间'), csvField(new Date().toISOString())].join(','));
+    lines.push([csvField('操作人'), csvField(user.name || user.userId)].join(','));
+    lines.push([csvField('行数'), csvField(matrix.rows.length)].join(','));
+    lines.push('');
+    lines.push(
+      ['渠道', groupLabel, '下单', '支付', '成局', '转化率', '实收(元)']
+        .map(csvField)
+        .join(','),
+    );
+    for (const row of matrix.rows) {
+      for (const cell of row.cells) {
+        lines.push(
+          [
+            row.label,
+            cell.label,
+            cell.orders,
+            cell.paidOrders,
+            cell.confirmedOrders,
+            cell.confirmRate === null ? '样本不足' : `${cell.confirmRate}%`,
+            (Number(cell.netAmount ?? 0) / 100).toFixed(2),
+          ]
+            .map(csvField)
+            .join(','),
+        );
+      }
+    }
+    const totals = matrix.totals;
+    lines.push(
+      [
+        '合计',
+        '',
+        totals.orders,
+        totals.paidOrders,
+        totals.confirmedOrders,
+        totals.confirmRate === null ? '样本不足' : `${totals.confirmRate}%`,
+        (Number(totals.netAmount ?? 0) / 100).toFixed(2),
+      ]
+        .map(csvField)
+        .join(','),
+    );
+
+    // 审计写失败 → 导出失败（不静默返回文件）
+    await this.audit.writeStrict({
+      shopId: Number(shopId),
+      actor: user,
+      action: 'REPORT_ATTRIBUTION_EXPORT',
+      objectType: 'report',
+      objectId: Number(shopId),
+      reason: '归因当前视图聚合导出',
+      after: {
+        from: matrix.from,
+        to: matrix.to,
+        groupBy: dimension,
+        channel: channel ?? null,
+        material: material ?? null,
+        rows: matrix.rows.length,
+        filename,
+      },
+      ip: ip ?? null,
+    });
+
+    // UTF-8 BOM + CRLF：Excel 打开中文不乱码
+    return { filename, content: `\uFEFF${lines.join('\r\n')}\r\n` };
+  }
+
+  private normalizeAttributionGroup(groupBy: string): AttributionGroup {
+    if (!ATTRIBUTION_GROUPS.includes(groupBy as AttributionGroup)) {
+      throw new UnprocessableEntityException({
+        code: ErrorCode.UNPROCESSABLE_ENTITY,
+        message: 'groupBy 仅支持 material、channel、card',
+      });
+    }
+    return groupBy as AttributionGroup;
+  }
+
+  private attributionGroupExpr(groupBy: AttributionGroup): string {
+    if (groupBy === 'channel') {
+      return 'a.channel';
+    }
+    if (groupBy === 'card') {
+      return "COALESCE(a.share_type, 'NO_SHARE')";
+    }
+    return "COALESCE(a.material, 'UNATTRIBUTED')";
+  }
+
+  private amountVisible(user: AuthUser): boolean {
+    return user.roles.some((role) =>
+      [Role.SHOP_MANAGER, Role.FINANCE, Role.REGIONAL_OPS].includes(role),
+    );
+  }
+
+  private compareAttributionKey(groupBy: AttributionGroup, left: string, right: string): number {
+    const unassigned = groupBy === 'card' ? 'NO_SHARE' : 'UNATTRIBUTED';
+    if (left === unassigned) return 1;
+    if (right === unassigned) return -1;
+    return left.localeCompare(right);
+  }
+
+  private compareSourceChannel(left: string, right: string): number {
+    const leftIndex = SOURCE_CHANNEL_ORDER.indexOf(left);
+    const rightIndex = SOURCE_CHANNEL_ORDER.indexOf(right);
+    if (leftIndex === -1 && rightIndex === -1) return left.localeCompare(right);
+    if (leftIndex === -1) return 1;
+    if (rightIndex === -1) return -1;
+    return leftIndex - rightIndex;
+  }
+
+  private sourceChannelLabel(key: string): string {
+    const dict: Record<string, string> = {
+      NATURAL: '自然流量',
+      SHARE: '分享',
+      QR_MATERIAL: '线下物料',
+      OFFICIAL_ACCOUNT: '公众号',
+      MEITUAN: '美团',
+      DOUYIN: '抖音',
+      OFFLINE: '线下',
+      UNATTRIBUTED: '未归因',
+    };
+    return dict[key] ?? key;
   }
 
   private daysAgo(days: number): string {

@@ -1400,13 +1400,14 @@ export class OrdersService {
       shopId: number;
       slotId: number;
       userId: number | null;
+      wxUserId: number | null;
       contactPhone: string | null;
       startAt: string;
       themeName: string;
       roomName: string;
     }>(
       `SELECT o.id AS orderId, o.shop_id AS shopId, o.slot_id AS slotId, o.user_id AS userId,
-              o.contact_phone AS contactPhone, s.start_at AS startAt,
+              o.wx_user_id AS wxUserId, o.contact_phone AS contactPhone, s.start_at AS startAt,
               t.name AS themeName, r.name AS roomName
          FROM booking_order o
          JOIN slot s ON s.id = o.slot_id
@@ -1427,7 +1428,8 @@ export class OrdersService {
       await this.notifications.sendWithFallback({
         template: 'CLASS_REMINDER',
         shopId: Number(row.shopId),
-        userId: row.userId === null ? undefined : Number(row.userId),
+        receiverType: row.wxUserId ? 'WX_USER' : 'USER_ACCOUNT',
+        receiverId: Number(row.wxUserId ?? row.userId ?? 0),
         phone: row.contactPhone ?? undefined,
         orderId: Number(row.orderId),
         slotId: Number(row.slotId),

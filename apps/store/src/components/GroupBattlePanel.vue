@@ -2,9 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import StatusPill from '@/components/StatusPill.vue';
+import { remindersApi } from '@/api/ops';
 import { slotsApi } from '@/api/slots';
 import { useShopStore } from '@/stores/shop';
-import type { Slot, SlotDetail } from '@/types/domain';
+import type { Slot, SlotDetail, SlotReminderLog, SlotReminderState } from '@/types/domain';
 import { money, timeOf, todayStr } from '@/utils/format';
 
 const emit = defineEmits<{ changed: [] }>();
@@ -18,6 +19,13 @@ const filter = ref<'all' | 'soon' | 'diff1' | 'noDm'>('all');
 const drawerOpen = ref(false);
 const detail = ref<SlotDetail | null>(null);
 
+const reminderStates = ref<Record<string, SlotReminderState>>({});
+const remindingId = ref('');
+const logOpen = ref(false);
+const logLoading = ref(false);
+const logSlot = ref<Slot | null>(null);
+const reminderLogs = ref<SlotReminderLog[]>([]);
+
 const releaseOpen = ref(false);
 const releaseTarget = ref<Slot | null>(null);
 const releaseReason = ref('');
@@ -25,6 +33,7 @@ const releaseConfirmed = ref(false);
 const releasing = ref(false);
 
 let timer: number | null = null;
+let stateTimer: number | null = null;
 
 interface BattleRow {
   slot: Slot;
@@ -142,9 +151,50 @@ async function load(): Promise<void> {
   try {
     const result = await slotsApi.list(shopId, { from: todayStr(), to: todayStr() });
     slots.value = result.list;
+    await loadReminderStates();
   } finally {
     loading.value = false;
   }
+}
+
+async function loadReminderStates(): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId || !slots.value.length) {
+    reminderStates.value = {};
+    return;
+  }
+  try {
+    reminderStates.value = await remindersApi.slotStates(
+      shopId,
+      slots.value.map((slot) => slot.id),
+    );
+  } catch {
+    // 回执失败不影响拼场主操作
+  }
+}
+
+function reminderOf(row: BattleRow): SlotReminderState | null {
+  return reminderStates.value[row.slot.id] ?? null;
+}
+
+function remindLocked(row: BattleRow): boolean {
+  const state = reminderOf(row);
+  return Boolean(state?.remindAgainAt && new Date(state.remindAgainAt).getTime() > now.value);
+}
+
+function remindLockText(row: BattleRow): string {
+  const state = reminderOf(row);
+  if (!state?.remindAgainAt) return '';
+  const at = new Date(state.remindAgainAt);
+  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')} 后可再次提醒`;
+}
+
+function reminderLabel(row: BattleRow): string {
+  const state = reminderOf(row);
+  if (!state || state.state === 'UNREMINDED') return '未提醒';
+  const time = state.lastAt ? timeOf(state.lastAt) : '';
+  if (state.state === 'READ') return `已读 ${time}`;
+  return `已提醒 ${time}`;
 }
 
 async function openDetail(slot: Slot): Promise<void> {
@@ -182,16 +232,39 @@ async function submitRelease(): Promise<void> {
 }
 
 async function remind(row: BattleRow): Promise<void> {
+  if (row.overdue || remindLocked(row)) {
+    return;
+  }
   try {
     await ElMessageBox.confirm(
-      `向还差 ${row.diff} 人的场次发送站内提醒？V1 只记录提醒，不发送真实订阅消息。`,
-      '邀请提醒',
+      `向还差 ${row.diff} 人的场次发送站内提醒？30 分钟内不可重复发送。`,
+      '发送提醒',
       { confirmButtonText: '发送提醒', cancelButtonText: '取消' },
     );
   } catch {
     return;
   }
-  ElMessage.success('已记录本次提醒');
+  remindingId.value = row.slot.id;
+  try {
+    const result = await remindersApi.remind(row.slot.id);
+    ElMessage.success(`已向 ${result.sent} 位玩家发送站内提醒`);
+    await loadReminderStates();
+  } catch {
+    // 具体原因由 http 拦截器提示（如剩余锁定时长）
+  } finally {
+    remindingId.value = '';
+  }
+}
+
+async function openLogs(row: BattleRow): Promise<void> {
+  logSlot.value = row.slot;
+  logOpen.value = true;
+  logLoading.value = true;
+  try {
+    reminderLogs.value = await remindersApi.logs(row.slot.id);
+  } finally {
+    logLoading.value = false;
+  }
 }
 
 async function dissolve(row: BattleRow): Promise<void> {
@@ -254,11 +327,14 @@ onMounted(async () => {
   timer = window.setInterval(() => {
     now.value = Date.now();
   }, 1000);
+  // 提醒回执 60s 轮询：玩家读后下一次轮询转「已读」，不整页刷新
+  stateTimer = window.setInterval(() => void loadReminderStates(), 60000);
   document.addEventListener('visibilitychange', onVisibility);
 });
 
 onBeforeUnmount(() => {
   if (timer !== null) window.clearInterval(timer);
+  if (stateTimer !== null) window.clearInterval(stateTimer);
   document.removeEventListener('visibilitychange', onVisibility);
 });
 </script>
@@ -306,6 +382,21 @@ onBeforeUnmount(() => {
           <span class="small muted">{{ row.slot.groupDeadline ? `${timeOf(row.slot.groupDeadline)} 截止` : '未设截止' }}</span>
           <span class="mono remain" :class="row.urgency">{{ row.remainText }}</span>
         </div>
+        <div class="col-remind" @click.stop>
+          <el-tooltip :disabled="!remindLocked(row)" :content="remindLockText(row)" placement="top">
+            <button
+              type="button"
+              class="remind-btn"
+              :class="`remind--${reminderOf(row)?.state?.toLowerCase() ?? 'unreminded'}`"
+              :disabled="row.overdue || remindLocked(row)"
+              @click="remind(row)"
+            >
+              <span class="remind-dot" />
+              {{ remindingId === row.slot.id ? '发送中…' : reminderLabel(row) }}
+            </button>
+          </el-tooltip>
+          <button type="button" class="remind-log" @click="openLogs(row)">记录</button>
+        </div>
         <div class="col-paid mono">已付 {{ row.paid }}</div>
         <div class="col-action" @click.stop>
           <button
@@ -319,7 +410,6 @@ onBeforeUnmount(() => {
           <button v-else-if="row.overdue" type="button" class="action-disabled" disabled>
             已截止，只能解散退款
           </button>
-          <button v-else type="button" class="action-ghost" @click="remind(row)">邀请提醒</button>
           <button type="button" class="action-danger" @click="dissolve(row)">解散退款</button>
         </div>
       </div>
@@ -329,6 +419,27 @@ onBeforeUnmount(() => {
       {{ filter === 'all' ? '今天没有需要盯的拼场' : '没有符合条件的拼场' }}
       <button v-if="filter !== 'all'" class="link" type="button" @click="filter = 'all'">清除筛选</button>
     </div>
+
+    <el-drawer v-model="logOpen" size="480px" :title="`提醒记录 · ${logSlot?.themeName ?? ''}`">
+      <el-table v-loading="logLoading" :data="reminderLogs" size="small" empty-text="暂无提醒记录">
+        <el-table-column label="时间" width="140">
+          <template #default="{ row }">
+            <span class="mono">{{ (row.createdAt ?? '').slice(5, 16).replace('T', ' ') }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="方式" width="90">
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain">{{ row.source === 'MANUAL' ? '手动' : '自动' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="sceneCode" label="场景" width="80" />
+        <el-table-column label="玩家已读" width="120">
+          <template #default="{ row }">
+            <span class="small muted">{{ row.readAt ? row.readAt.slice(11, 16) : '未读' }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-drawer>
 
     <el-drawer v-model="drawerOpen" size="480px" title="场次与已付玩家">
       <template v-if="detail">
@@ -459,7 +570,7 @@ onBeforeUnmount(() => {
 
 .row {
   display: grid;
-  grid-template-columns: minmax(240px, 1fr) 180px 150px 80px 200px;
+  grid-template-columns: minmax(220px, 1fr) 170px 140px 116px 70px 190px;
   gap: 12px;
   align-items: center;
   min-height: 64px;
@@ -558,6 +669,54 @@ onBeforeUnmount(() => {
 .col-paid {
   color: var(--muted);
   font-size: 11px;
+}
+
+.col-remind {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+}
+
+.remind-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.remind-btn:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.remind-dot {
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.remind--reminded {
+  color: var(--amber);
+}
+
+.remind--read {
+  color: var(--green, #4caf7d);
+}
+
+.remind-log {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font-size: 10.5px;
+  cursor: pointer;
 }
 
 .col-action {
@@ -679,7 +838,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1139px) {
   .row {
-    grid-template-columns: minmax(160px, 1fr) 140px 120px;
+    grid-template-columns: minmax(150px, 1fr) 130px 120px 108px;
   }
 
   .col-paid,
