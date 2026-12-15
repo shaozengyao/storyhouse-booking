@@ -4,7 +4,7 @@ import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app';
 import type { PublicSlot, Theme } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { dateStr, money, timeOf } from '@/utils/format';
-import { FEATURES, DEMO_MODE } from '@/utils/features';
+import { FEATURES } from '@/utils/features';
 
 const loading = ref(true);
 const themes = ref<Theme[]>([]);
@@ -32,11 +32,6 @@ async function load(): Promise<void> {
       loading.value = false;
     }, 650);
   }
-}
-
-function toggleMotion(): void {
-  motionOn.value = !motionOn.value;
-  uni.setStorageSync('sh_motion', motionOn.value ? 'on' : 'off');
 }
 
 function openTheme(themeId: string): void {
@@ -71,7 +66,6 @@ onPullDownRefresh(async () => {
           <view class="brand__sub">静安店 · 今晚有雾</view>
         </view>
       </view>
-      <view v-if="DEMO_MODE" class="motion" @tap="toggleMotion">{{ motionOn ? '动效 开' : '动效 关' }}</view>
     </view>
 
     <template v-if="loading">

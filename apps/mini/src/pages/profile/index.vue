@@ -2,12 +2,20 @@
 import { ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import { ensureLogin } from '@/utils/api';
+import { DEMO_MODE } from '@/utils/features';
 
 const nickname = ref('小满');
 const logged = ref(false);
+const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 
 async function openOrders(): Promise<void> {
   uni.switchTab({ url: '/pages/orders/index' });
+}
+
+function toggleMotion(event: Event): void {
+  const detail = (event as unknown as { detail: { value: boolean } }).detail;
+  motionOn.value = Boolean(detail?.value);
+  uni.setStorageSync('sh_motion', motionOn.value ? 'on' : 'off');
 }
 
 onShow(async () => {
@@ -26,7 +34,7 @@ onShow(async () => {
       <view class="avatar">满</view>
       <view>
         <view class="name">{{ nickname }}</view>
-        <view class="sub">{{ logged ? '已登录 · 微信占位账号' : '未登录' }}</view>
+        <view class="sub">{{ logged ? '已登录' : '未登录' }}</view>
       </view>
     </view>
 
@@ -43,9 +51,13 @@ onShow(async () => {
       <view class="cell">
         <text>适龄与退改规则</text><text class="arrow">›</text>
       </view>
+      <view class="cell">
+        <text>动效</text>
+        <switch :checked="motionOn" color="#3FD1B4" @change="toggleMotion" />
+      </view>
     </view>
 
-    <view class="note">V2.0 骨架：微信授权、订阅消息、优惠券与客服将在后续版本接入。</view>
+    <view v-if="DEMO_MODE" class="note">V2.0 骨架：微信授权、订阅消息、优惠券与客服将在后续版本接入。</view>
   </view>
 </template>
 

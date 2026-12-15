@@ -4,8 +4,6 @@ interface PosterInput {
   shareNo: string;
   brand?: string;
   footer?: string;
-  /** 演示模式才展示“演示海报/未接入转发/MOCK”等内部信息 */
-  demo?: boolean;
 }
 
 function escapeXml(value: string): string {
@@ -41,10 +39,6 @@ export function buildPosterSvg(input: PosterInput): string {
   const copyLines = wrap(input.copy, 22).map((line) => escapeXml(line));
   const footer = escapeXml(input.footer ?? '扫码一起开场');
   const shareNo = escapeXml(input.shareNo);
-  const demoLine = input.demo
-    ? '<text x="376" y="1256" fill="#94A29D" font-family="sans-serif" font-size="24">演示海报 · 未接入微信转发</text>'
-    : '';
-  const aiLabel = input.demo ? 'AI 生成 · MOCK' : 'AI 生成';
 
   const copySvg = copyLines
     .map(
@@ -82,8 +76,7 @@ export function buildPosterSvg(input: PosterInput): string {
   </g>
   <text x="376" y="1150" fill="#E8F0ED" font-family="sans-serif" font-size="36">${footer}</text>
   <text x="376" y="1206" fill="#94A29D" font-family="sans-serif" font-size="24">分享编号 ${shareNo}</text>
-  ${demoLine}
-  <text x="${width - 96}" y="${height - 96}" text-anchor="end" fill="#D9B678" font-family="sans-serif" font-size="26">${aiLabel}</text>
+  <text x="${width - 96}" y="${height - 96}" text-anchor="end" fill="#D9B678" font-family="sans-serif" font-size="26">AI 生成</text>
 </svg>`;
 }
 

@@ -1,28 +1,79 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import type { OrderDetail } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
-import { DEMO_MODE } from '@/utils/features';
 import { buildMockQr } from '@/utils/qr-mock';
-import { dateLabel, timeOf, PLAYER_ORDER_LABELS } from '@/utils/format';
+import { dateLabel, timeOf, money } from '@/utils/format';
 
 const orderId = ref('');
 const detail = ref<OrderDetail | null>(null);
 const loading = ref(true);
 const refreshing = ref(false);
 const error = ref('');
+const now = ref(Date.now());
+const lastCode = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
 const order = computed(() => detail.value?.order ?? null);
-const code = computed(() => order.value?.checkinCode ?? '');
-const checkedIn = computed(() =>
-  ['ONGOING', 'FINISHED'].includes(order.value?.status ?? ''),
+const code = computed(() => order.value?.checkinCode ?? lastCode.value);
+const formattedCode = computed(() => {
+  const value = code.value;
+  if (!value || value.length !== 6) return value || '— — — — — —';
+  return `${value.slice(0, 3)} ${value.slice(3)}`;
+});
+const qrMatrix = computed(() => buildMockQr(`${order.value?.orderNo ?? orderId.value}:${code.value}`));
+
+const checkedIn = computed(() => ['ONGOING', 'FINISHED'].includes(order.value?.status ?? ''));
+const cancelled = computed(
+  () => ['CANCELLED', 'REFUNDED'].includes(order.value?.status ?? '') || Boolean(order.value?.cancelReason),
 );
-const qrMatrix = computed(() =>
-  buildMockQr(`${order.value?.orderNo ?? orderId.value}:${code.value}`),
+const slotEndAt = computed(() =>
+  detail.value?.slot?.endAt ?? order.value?.slotStartAt ?? null,
 );
+const expired = computed(() => {
+  if (!slotEndAt.value) return false;
+  return now.value > new Date(slotEndAt.value).getTime();
+});
+const expiredLabel = computed(() => {
+  if (!detail.value?.slot) return '';
+  return `${dateLabel(detail.value.slot.startAt)} ${timeOf(detail.value.slot.startAt)}`;
+});
+
+const expiresAt = computed(() => {
+  const value = order.value?.checkinExpireAt;
+  return value ? new Date(value).getTime() : null;
+});
+const remainSeconds = computed(() => {
+  if (!expiresAt.value) return null;
+  return Math.max(0, Math.floor((expiresAt.value - now.value) / 1000));
+});
+const countdown = computed(() => {
+  if (remainSeconds.value === null) return '';
+  const minutes = Math.floor(remainSeconds.value / 60);
+  const seconds = remainSeconds.value % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+});
+
+const unpaid = computed(() => {
+  const current = order.value;
+  if (!current) return 0;
+  const total = Number(current.totalAmount ?? 0);
+  const paid = Number(current.paidAmount ?? 0);
+  return Math.max(0, total - paid);
+});
+
+const state = computed<'loading' | 'error' | 'checkedIn' | 'cancelled' | 'expired' | 'normal'>(() => {
+  if (loading.value) return 'loading';
+  if (error.value) return 'error';
+  if (checkedIn.value) return 'checkedIn';
+  if (cancelled.value) return 'cancelled';
+  if (expired.value) return 'expired';
+  return 'normal';
+});
+
+let timer: ReturnType<typeof setInterval> | null = null;
 
 async function load(): Promise<void> {
   if (!orderId.value) return;
@@ -31,6 +82,9 @@ async function load(): Promise<void> {
     await ensureLogin();
     const res = await api.getOrder(orderId.value);
     detail.value = res.data;
+    if (res.data.order.checkinCode) {
+      lastCode.value = res.data.order.checkinCode;
+    }
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -60,12 +114,22 @@ function contactShop(): void {
 onLoad((options) => {
   orderId.value = String(options?.orderId ?? '');
   void load();
+  timer = setInterval(() => {
+    now.value = Date.now();
+    if (remainSeconds.value === 0 && state.value === 'normal') {
+      void refresh();
+    }
+  }, 1000);
 });
 
 onShow(() => {
   if (detail.value) {
     void refresh();
   }
+});
+
+onBeforeUnmount(() => {
+  if (timer !== null) clearInterval(timer);
 });
 </script>
 
@@ -75,73 +139,81 @@ onShow(() => {
       <view class="sh-nav__back" @tap="goBack">‹</view>
       <view class="sh-nav__title">到店验券</view>
       <view class="nav-space" />
+      <view class="nav-refresh" @tap="refresh">{{ refreshing ? '刷新中' : '刷新' }}</view>
     </view>
 
-    <view v-if="loading" class="skeleton ticket-skeleton" />
-    <view v-else-if="error" class="error">
-      {{ error }}
+    <view v-if="state === 'loading'" class="skeleton ticket-skeleton" />
+
+    <view v-else-if="state === 'error'" class="error">
+      <view class="error__card">
+        <view class="error__code sh-mono">{{ formattedCode }}</view>
+        <view class="error__title">网络中断，码可能已过期</view>
+        <view class="error__sub">请让前台手输上方 6 位码，或重试刷新</view>
+      </view>
       <view class="sh-btn sh-btn--ghost retry" @tap="load">重试</view>
     </view>
+
     <template v-else-if="order">
-      <view class="ticket" :class="{ 'ticket--used': checkedIn }">
-        <view v-if="checkedIn" class="checked">
-          <view class="checked__mark">✓</view>
-          <view class="checked__text">已核销</view>
+      <view class="ticket-head">
+        <view class="ticket-theme">{{ order.themeName ?? detail?.slot?.themeName }}</view>
+        <view class="ticket-meta">
+          {{ dateLabel(order.slotStartAt ?? detail?.slot?.startAt) }} ·
+          {{ timeOf(order.slotStartAt ?? detail?.slot?.startAt) }} ·
+          {{ order.roomName ?? detail?.slot?.roomName }}
         </view>
+      </view>
 
-        <view class="ticket__head">
-          <view class="ticket__theme">{{ order.themeName ?? detail?.slot?.themeName }}</view>
-          <view class="ticket__meta">
-            {{ dateLabel(order.slotStartAt ?? detail?.slot?.startAt) }} ·
-            {{ timeOf(order.slotStartAt ?? detail?.slot?.startAt) }} ·
-            {{ order.roomName ?? detail?.slot?.roomName }}
-          </view>
-          <view class="ticket__state">{{ PLAYER_ORDER_LABELS[order.status] ?? order.status }}</view>
+      <view v-if="state === 'checkedIn'" class="ticket-white ticket-white--done">
+        <view class="done-mark">✓</view>
+        <view class="done-title">已核销</view>
+        <view class="done-sub">
+          {{ order.checkedInAt ? `已于 ${timeOf(order.checkedInAt)} 核销` : '工作人员已完成核销' }}
         </view>
+        <view v-if="unpaid > 0" class="done-tail">尾款 {{ money(unpaid) }} 待结清</view>
+      </view>
 
-        <view class="qr-wrap">
-          <view class="qr">
-            <view v-for="(row, y) in qrMatrix" :key="y" class="qr__row">
-              <view
-                v-for="(cell, x) in row"
-                :key="x"
-                class="qr__cell"
-                :class="{ 'qr__cell--on': cell }"
-              />
+      <view v-else-if="state === 'cancelled'" class="ticket-white ticket-white--cancel">
+        <view class="cancel-title">场次已取消</view>
+        <view class="cancel-sub">{{ order.cancelReason || '定金原路退回，如有疑问请联系门店' }}</view>
+        <view class="cancel-action" @tap="contactShop">联系门店</view>
+      </view>
+
+      <view v-else-if="state === 'expired'" class="ticket-white ticket-white--expire">
+        <view class="cancel-title">核销时间已过</view>
+        <view class="cancel-sub">场次时间 {{ expiredLabel }}，当前 {{ timeOf(new Date(now).toISOString()) }}</view>
+        <view class="cancel-action" @tap="contactShop">联系前台</view>
+      </view>
+
+      <template v-else>
+        <view class="qr-card">
+          <view class="qr-quiet">
+            <view class="qr">
+              <view v-for="(row, y) in qrMatrix" :key="y" class="qr__row">
+                <view
+                  v-for="(cell, x) in row"
+                  :key="x"
+                  class="qr__cell"
+                  :class="{ 'qr__cell--on': cell }"
+                />
+              </view>
             </view>
-            <view class="qr__scan" />
-          </view>
-          <view class="qr__caption">向工作人员出示此码</view>
-          <view v-if="DEMO_MODE" class="qr__demo">演示二维码 · 实际核销以 6 位码为准</view>
-        </view>
-
-        <view class="code-block">
-          <view class="code-block__label">核销码</view>
-          <view class="code-block__value sh-mono">{{ code || '— — — — — —' }}</view>
-        </view>
-
-        <view class="ticket__foot">
-          <view class="ticket__row">
-            <text>订单号</text>
-            <text class="sh-mono">{{ order.orderNo }}</text>
-          </view>
-          <view class="ticket__row">
-            <text>人数</text>
-            <text>{{ order.seats }} 人 · {{ order.mode === 'PACKAGE' ? '包场' : '拼场' }}</text>
           </view>
         </view>
-      </view>
 
-      <view class="bright-tip">
-        <text class="bright-tip__icon">☀</text>
-        <text>调高屏幕亮度，核销更快</text>
-      </view>
+        <view class="code-value sh-mono">{{ formattedCode }}</view>
+        <view class="code-countdown">{{ countdown ? `${countdown} 后自动刷新` : '核销码随场次有效' }}</view>
+
+        <view v-if="unpaid > 0" class="tail-row">
+          <text>尾款 {{ money(unpaid) }} · 到店支付</text>
+        </view>
+        <view v-else class="tail-row tail-row--paid">尾款已结清</view>
+
+        <view class="tip">屏幕已调亮；无法扫码？让前台输入数字码</view>
+        <view class="refresh-link" @tap="refresh">{{ refreshing ? '刷新中…' : '刷新状态' }}</view>
+      </template>
 
       <view class="actions">
-        <view class="sh-btn sh-btn--ghost" :class="{ 'sh-btn--disabled': refreshing }" @tap="refresh">
-          {{ refreshing ? '刷新中…' : '刷新核销状态' }}
-        </view>
-        <view class="link" @tap="contactShop">核销遇到问题</view>
+        <view class="sh-btn sh-btn--ghost" @tap="contactShop">核销遇到问题</view>
       </view>
     </template>
   </view>
@@ -149,7 +221,13 @@ onShow(() => {
 
 <style lang="scss" scoped>
 .nav-space {
-  width: 64rpx;
+  width: 32rpx;
+}
+
+.nav-refresh {
+  padding: 0 8rpx;
+  color: $m-muted;
+  font-size: 24rpx;
 }
 
 .ticket-skeleton {
@@ -157,38 +235,134 @@ onShow(() => {
   margin-top: 24rpx;
 }
 
-.ticket {
-  position: relative;
+.ticket-head {
   margin-top: 24rpx;
-  padding: 30rpx 28rpx 24rpx;
-  border: 1rpx solid $m-line;
-  border-radius: 28rpx;
-  background:
-    radial-gradient(90% 70% at 50% 0%, rgba(63, 209, 180, 0.16), transparent 62%),
-    $m-card;
-  overflow: hidden;
+  padding: 0 8rpx;
 }
 
-.ticket--used {
+.ticket-theme {
+  color: $m-ink;
+  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
+  font-size: 40rpx;
+}
+
+.ticket-meta {
+  margin-top: 6rpx;
+  color: $m-muted;
+  font-size: 24rpx;
+}
+
+.qr-card {
+  margin: 28rpx auto 0;
+  width: 686rpx;
+  height: 544rpx;
+  padding: 32rpx;
+  border-radius: 32rpx;
+  background: $m-qr-card;
+  box-sizing: border-box;
+}
+
+.qr-quiet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 18rpx;
+  box-sizing: border-box;
+}
+
+.qr {
+  display: flex;
+  flex-direction: column;
+  width: 480rpx;
+  height: 480rpx;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.qr__row {
+  display: flex;
+  flex: 1;
+}
+
+.qr__cell {
+  flex: 1;
+  background: $m-qr-card;
+}
+
+.qr__cell--on {
+  background: #0a0e10;
+}
+
+.code-value {
+  margin-top: 28rpx;
+  color: $m-ink;
+  font-size: 60rpx;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-align: center;
+}
+
+.code-countdown {
+  margin-top: 6rpx;
+  color: $m-muted;
+  font-size: 24rpx;
+  text-align: center;
+}
+
+.tail-row {
+  height: 96rpx;
+  margin-top: 24rpx;
+  padding: 0 24rpx;
+  border: 1rpx solid $m-amberline;
+  border-radius: 20rpx;
+  background: $m-amber-bg;
+  color: $m-amber;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tail-row--paid {
+  border-color: $m-line;
+  background: $m-card;
+  color: $m-muted;
+}
+
+.tip {
+  margin-top: 20rpx;
+  color: $m-faint;
+  font-size: 23rpx;
+  text-align: center;
+}
+
+.refresh-link {
+  margin-top: 10rpx;
+  color: $m-muted;
+  font-size: 23rpx;
+  text-align: center;
+  text-decoration: underline;
+}
+
+.ticket-white {
+  margin-top: 24rpx;
+  padding: 48rpx 32rpx;
+  border-radius: 32rpx;
+  background: $m-card;
+  border: 1rpx solid $m-line;
+  text-align: center;
+}
+
+.ticket-white--done {
   border-color: $m-greenline;
 }
 
-.checked {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16rpx;
-  background: rgba(8, 12, 14, 0.9);
-  animation: sh-fade-in 400ms $e-out both;
-}
-
-.checked__mark {
+.done-mark {
   width: 132rpx;
   height: 132rpx;
+  margin: 0 auto 16rpx;
   border: 2rpx solid $m-greenline;
   border-radius: 50%;
   background: $m-green-bg;
@@ -199,143 +373,43 @@ onShow(() => {
   justify-content: center;
 }
 
-.checked__text {
+.done-title {
   color: $m-green;
-  font-size: 28rpx;
-  letter-spacing: 0.16em;
+  font-size: 32rpx;
+  font-weight: 600;
+  letter-spacing: 0.12em;
 }
 
-.ticket__head {
-  position: relative;
-}
-
-.ticket__theme {
-  color: $m-ink;
-  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 38rpx;
-}
-
-.ticket__meta {
-  margin-top: 6rpx;
-  color: $m-muted;
-  font-size: 22rpx;
-}
-
-.ticket__state {
-  position: absolute;
-  top: 0;
-  right: 0;
-  padding: 4rpx 14rpx;
-  border: 1rpx solid $m-blueline;
-  border-radius: 999rpx;
-  background: $m-blue-bg;
-  color: $m-blue;
-  font-size: 19rpx;
-}
-
-.qr-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: 28rpx 0 8rpx;
-}
-
-.qr {
-  position: relative;
-  width: 456rpx;
-  height: 456rpx;
-  padding: 18rpx;
-  border-radius: 20rpx;
-  background: #f4f8f6;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-.qr__row {
-  display: flex;
-  flex: 1;
-}
-
-.qr__cell {
-  flex: 1;
-  background: #f4f8f6;
-}
-
-.qr__cell--on {
-  background: #080c0e;
-}
-
-.qr__scan {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 4rpx;
-  background: linear-gradient(90deg, transparent, rgba(63, 209, 180, 0.9), transparent);
-  box-shadow: 0 0 16rpx rgba(63, 209, 180, 0.6);
-  animation: sh-scan 3.4s $e-in-out infinite;
-}
-
-.qr__caption {
-  margin-top: 18rpx;
+.done-sub {
+  margin-top: 8rpx;
   color: $m-ink2;
   font-size: 24rpx;
 }
 
-.qr__demo {
-  margin-top: 4rpx;
-  color: $m-faint;
-  font-size: 19rpx;
-}
-
-.code-block {
-  margin-top: 22rpx;
-  padding: 18rpx;
-  border: 1rpx dashed $m-line;
-  border-radius: 18rpx;
-  background: $m-card-2;
-  text-align: center;
-}
-
-.code-block__label {
-  color: $m-muted;
-  font-size: 20rpx;
-}
-
-.code-block__value {
-  margin-top: 4rpx;
-  color: $m-ink;
-  font-size: 46rpx;
-  letter-spacing: 0.28em;
-}
-
-.ticket__foot {
-  margin-top: 22rpx;
-  padding-top: 16rpx;
-  border-top: 1rpx solid $m-line;
-}
-
-.ticket__row {
-  display: flex;
-  justify-content: space-between;
-  padding: 6rpx 0;
-  color: $m-muted;
-  font-size: 22rpx;
-}
-
-.ticket__row text:last-child {
-  color: $m-ink2;
-}
-
-.bright-tip {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10rpx;
-  margin-top: 20rpx;
+.done-tail {
+  margin-top: 16rpx;
   color: $m-amber;
-  font-size: 21rpx;
+  font-size: 24rpx;
+}
+
+.cancel-title {
+  color: $m-red;
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.cancel-sub {
+  margin-top: 10rpx;
+  color: $m-ink2;
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.cancel-action {
+  margin-top: 24rpx;
+  color: $m-brand;
+  font-size: 24rpx;
+  text-decoration: underline;
 }
 
 .actions {
@@ -350,17 +424,34 @@ onShow(() => {
   width: 100%;
 }
 
-.link {
-  color: $m-muted;
-  font-size: 22rpx;
-  text-decoration: underline;
+.error {
+  margin-top: 24rpx;
 }
 
-.error {
-  padding: 80rpx 24rpx;
-  color: $m-red;
-  font-size: 24rpx;
+.error__card {
+  padding: 48rpx 32rpx;
+  border: 1rpx solid $m-redline;
+  border-radius: 28rpx;
+  background: $m-red-bg;
   text-align: center;
+}
+
+.error__code {
+  color: $m-ink;
+  font-size: 56rpx;
+  letter-spacing: 0.26em;
+}
+
+.error__title {
+  margin-top: 10rpx;
+  color: $m-red;
+  font-size: 26rpx;
+}
+
+.error__sub {
+  margin-top: 6rpx;
+  color: $m-muted;
+  font-size: 22rpx;
 }
 
 .retry {
@@ -368,22 +459,5 @@ onShow(() => {
   height: 76rpx;
   margin: 24rpx auto 0;
   font-size: 24rpx;
-}
-
-@keyframes sh-scan {
-  0% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  12% {
-    opacity: 1;
-  }
-  88% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(440rpx);
-    opacity: 0;
-  }
 }
 </style>

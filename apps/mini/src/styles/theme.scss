@@ -90,6 +90,24 @@ $page-pad: 32rpx;
   color: #6e7c76;
 }
 
+/* 玩家端输入统一暗底，避免 UA 默认白底（B0-7） */
+input,
+textarea,
+picker {
+  background: $m-card-2;
+  color: $m-ink;
+}
+
+.input-placeholder {
+  color: $m-faint;
+}
+
+input:-webkit-autofill,
+textarea:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 100px $m-card-2 inset;
+  -webkit-text-fill-color: $m-ink;
+}
+
 .sh-chip {
   display: inline-flex;
   align-items: center;

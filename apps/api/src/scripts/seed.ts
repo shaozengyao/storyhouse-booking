@@ -129,20 +129,35 @@ async function main(): Promise<void> {
   );
   await connection.query(
     `INSERT IGNORE INTO checklist_template_item (template_id, item_key, label, group_name, required, sort_no) VALUES
-       (1, 'room_light', '场地清洁与灯光检查', '场地与安全', 1, 10),
-       (1, 'room_exit', '安全通道畅通', '场地与安全', 1, 20),
-       (1, 'room_monitor', '监控与录音设备正常', '场地与安全', 0, 30),
-       (1, 'prop_count', '道具清点齐全', '道具与服装', 1, 40),
-       (1, 'costume_ready', '服装与造型准备完成', '道具与服装', 1, 50),
-       (1, 'dm_ready', 'DM 到岗并确认流程', '人员准备', 1, 60),
-       (1, 'npc_ready', 'NPC 到岗并确认角色', '人员准备', 1, 70),
-       (1, 'player_list', '玩家名单与人数核对', '玩家接待', 1, 80),
-       (1, 'age_notice', '适龄提示与规则说明', '玩家接待', 1, 90),
+       (1, 'CK-01', '消防通道与安全出口畅通', '场地与安全', 1, 10),
+       (1, 'CK-02', '应急照明与疏散指示可用', '场地与安全', 0, 20),
+       (1, 'CK-03', '地面、台阶、布景无松动或锐角', '场地与安全', 1, 30),
+       (1, 'CK-04', '监控与录音设备正常', '场地与安全', 0, 40),
+       (1, 'CK-05', '道具数量与清单一致', '道具与服装', 0, 50),
+       (1, 'CK-06', '服装与妆造按角色配齐', '道具与服装', 0, 60),
+       (1, 'CK-07', '灯光与音效按场次脚本', '设备', 1, 70),
+       (1, 'CK-08', '对讲/呼叫器电量与频道', '设备', 0, 80),
+       (1, 'CK-09', '空调/新风/温湿度正常', '设备', 0, 90),
+       (1, 'CK-10', 'DM 到岗并确认流程', '人员', 1, 100),
+       (1, 'CK-11', 'NPC/场控到岗并确认角色', '人员', 0, 110),
+       (1, 'CK-12', '名单核对；安全须知与适龄提示已告知', '玩家接待', 1, 120),
        (2, 'prop_back', '道具全部归位', '场地复位', 1, 10),
        (2, 'room_restore', '场地布景复原', '场地复位', 1, 20),
        (2, 'trash_clean', '垃圾清理', '场地复位', 0, 30),
        (2, 'room_air', '房间通风与消杀', '场地复位', 1, 40)`,
   );
+  // 旧版 9 项模板升级为 12 项（仅当仍是旧条目时替换，家长自定义模板不覆盖）
+  const [legacyItems] = await connection.query<mysql.RowDataPacket[]>(
+    `SELECT item_key FROM checklist_template_item WHERE template_id = 1`,
+  );
+  const legacyKeys = legacyItems.map((item) => String(item.item_key));
+  if (legacyKeys.includes('room_light')) {
+    await connection.query(
+      `DELETE FROM checklist_template_item WHERE template_id = 1 AND item_key IN (
+         'room_light','room_exit','room_monitor','prop_count','costume_ready',
+         'dm_ready','npc_ready','player_list','age_notice')`,
+    );
+  }
 
   await connection.query(
     `INSERT IGNORE INTO room (id, shop_id, name, capacity, buffer_min, status, checklist_template_id, note) VALUES

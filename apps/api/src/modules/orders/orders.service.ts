@@ -79,6 +79,7 @@ interface OrderRow {
   maxPlayers: number;
   soldSeats: number;
   checkinCode: string | null;
+  checkinExpireAt: string | null;
 }
 
 @Injectable()
@@ -971,6 +972,130 @@ export class OrdersService {
     return this.detail(user, String(order.orderId));
   }
 
+  /**
+   * 核销台按 6 位码检索：只读，不产生核销记录。
+   * 返回可核销订单、首次核销人/时间、时间窗，供前台决定下一步。
+   */
+  async lookupCheckinCode(user: AuthUser, shopId: number, code: string) {
+    const code6 = String(code ?? '').trim();
+    assertShopAccess(user, String(shopId));
+    if (!/^\d{6}$/.test(code6)) {
+      throw new NotFoundException({
+        code: 40400,
+        message: '没有找到这个核销码，请核对 6 位数字',
+      });
+    }
+
+    const row = await this.db.queryOne<Record<string, unknown>>(
+      `SELECT cc.code6, cc.status AS codeStatus, cc.used_at AS usedAt,
+              ua.nickname AS usedByName,
+              o.id AS orderId, o.order_no AS orderNo, o.shop_id AS shopId, o.slot_id AS slotId,
+              o.status AS orderStatus, o.seats, o.contact_name AS contactName,
+              o.contact_phone AS contactPhone, o.total_amount AS totalAmount,
+              o.paid_amount AS paidAmount, o.deposit_amount AS depositAmount,
+              s.start_at AS slotStartAt, s.end_at AS slotEndAt,
+              t.name AS themeName, t.id AS themeId, r.name AS roomName
+         FROM checkin_code cc
+         JOIN booking_order o ON o.id = cc.order_id
+         JOIN slot s ON s.id = o.slot_id
+         JOIN theme t ON t.id = s.theme_id
+         JOIN room r ON r.id = s.room_id
+         LEFT JOIN user_account ua ON ua.id = cc.used_by
+        WHERE cc.code6 = ? AND cc.shop_id = ?
+        ORDER BY (cc.status = 'ACTIVE') DESC, cc.id DESC
+        LIMIT 1`,
+      [code6, shopId],
+    );
+
+    if (!row) {
+      throw new NotFoundException({
+        code: 40400,
+        message: '没有找到这个核销码，请核对 6 位数字',
+      });
+    }
+
+    const orderStatus = String(row.orderStatus);
+    const slotStartAt = String(row.slotStartAt);
+    const base = {
+      order: {
+        orderId: String(row.orderId),
+        orderNo: String(row.orderNo),
+        status: orderStatus,
+        seats: Number(row.seats),
+        contactName: String(row.contactName),
+        contactPhoneMasked: maskPhone(String(row.contactPhone)),
+        totalAmount: Number(row.totalAmount),
+        paidAmount: Number(row.paidAmount),
+        depositAmount: Number(row.depositAmount),
+        themeId: String(row.themeId),
+        themeName: String(row.themeName),
+        roomName: String(row.roomName),
+        slotStartAt,
+        slotEndAt: String(row.slotEndAt),
+      },
+      code: code6,
+    };
+
+    if (['CANCELLED', 'REFUNDED', 'REFUNDING'].includes(orderStatus)) {
+      throw new UnprocessableEntityException({
+        code: 42201,
+        message: '订单已取消，不能核销',
+        data: base,
+      });
+    }
+
+    if (
+      String(row.codeStatus) === 'USED' ||
+      ['CHECKED_IN', 'IN_PROGRESS', 'COMPLETED'].includes(orderStatus)
+    ) {
+      throw new ConflictException({
+        code: 40900,
+        message: `已于 ${row.usedAt ? toIso(new Date(String(row.usedAt))) : '先前'} 由${
+          row.usedByName ? String(row.usedByName) : '前台'
+        }核销`,
+        data: { ...base, usedAt: row.usedAt, usedByName: row.usedByName ?? null },
+      });
+    }
+
+    if (orderStatus !== 'CONFIRMED') {
+      throw new UnprocessableEntityException({
+        code: 42202,
+        message: '仅已成局订单可核销，请确认支付与拼场状态',
+        data: base,
+      });
+    }
+
+    const slotDate = String(slotStartAt).slice(0, 10);
+    if (slotDate !== todayLocal()) {
+      throw new UnprocessableEntityException({
+        code: 42203,
+        message: `这张码属于 ${slotDate} 的场次，不是今天`,
+        data: base,
+      });
+    }
+
+    const rules = await this.shopsService.getRules(Number(row.shopId));
+    const windowStart = addMinutes(slotStartAt, -rules.checkinEarlyMinutes);
+    const windowEnd = addMinutes(slotStartAt, rules.checkinLateMinutes);
+    const now = nowLocal();
+    const inside = now >= windowStart && now <= windowEnd;
+
+    if (!inside && !user.roles.includes(Role.SHOP_MANAGER)) {
+      throw new UnprocessableEntityException({
+        code: 42204,
+        message: `核销时间 ${toIso(windowStart)}–${toIso(windowEnd)}，当前不在时间窗`,
+        data: { ...base, window: { startAt: toIso(windowStart), endAt: toIso(windowEnd) }, inside },
+      });
+    }
+
+    return {
+      ...base,
+      window: { startAt: toIso(windowStart), endAt: toIso(windowEnd) },
+      inside,
+      canForce: user.roles.includes(Role.SHOP_MANAGER),
+    };
+  }
+
   async refund(user: AuthUser, orderId: string, dto: RefundOrderDto) {
     const order = await this.loadOrder(Number(orderId), user);
     const approverRole = this.configService.get('refund.approverRole', { infer: true }) as Role;
@@ -1619,7 +1744,7 @@ export class OrdersService {
               s.start_at AS slotStartAt, s.end_at AS slotEndAt, s.status AS slotStatus,
               s.theme_id AS themeId, t.name AS themeName, r.name AS roomName,
               s.min_players AS minPlayers, s.max_players AS maxPlayers, s.sold_seats AS soldSeats,
-              cc.code6 AS checkinCode
+              cc.code6 AS checkinCode, cc.expire_at AS checkinExpireAt
          FROM booking_order o
          JOIN slot s ON s.id = o.slot_id
          JOIN theme t ON t.id = s.theme_id
@@ -1686,6 +1811,7 @@ export class OrdersService {
       refundStatus: order.refundStatus,
       channel: order.channel,
       checkinCode: order.checkinCode ?? null,
+      checkinExpireAt: toIso(order.checkinExpireAt),
       groupDeadline: toIso(order.groupDeadline),
       payExpireAt: toIso(order.payExpireAt),
       paidAt: toIso(order.paidAt),

@@ -17,7 +17,7 @@ const authorized = ref(false);
 const loading = ref(false);
 const error = ref('');
 const result = ref<AiResult<TryonResult> | null>(null);
-const enabled = ref(true);
+const gate = ref<'loading' | 'enabled' | 'disabled'>('loading');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
@@ -50,7 +50,7 @@ async function generate(): Promise<void> {
 
 function saveHint(): void {
   uni.showToast({
-    title: DEMO_MODE ? '长按图片保存（演示占位）' : '长按图片保存',
+    title: '长按图片保存',
     icon: 'none',
   });
 }
@@ -73,19 +73,19 @@ onLoad(async (options) => {
     shopId.value = '';
   }
   try {
-    // 门店/主题级开关：必须携带 shopId，否则服务端按缺省开启处理（D-25）
+    // 门店/主题级开关：必须携带 shopId；关闭或读取失败都不渲染本页内容
     const flags = await api.aiFeatureFlags({
       shopId: shopId.value || undefined,
       themeId: themeId.value,
     });
-    enabled.value = Boolean(flags.data.entries?.tryon);
+    gate.value = flags.data.entries?.tryon ? 'enabled' : 'disabled';
   } catch {
-    enabled.value = true;
+    gate.value = 'disabled';
+    uni.showToast({ title: 'AI 定妆照暂不可用', icon: 'none' });
   }
-  if (!enabled.value) {
-    // 关闭后直接返回，不展示“暂未开放”空态
-    uni.showToast({ title: '该门店暂未开放 AI 能力', icon: 'none' });
-    setTimeout(() => goBack(), 400);
+  if (gate.value === 'disabled') {
+    // 关闭态直接回首页，不展示介绍页 / 灰块 / 空白
+    uni.switchTab({ url: '/pages/home/index' });
   }
 });
 </script>
@@ -98,13 +98,14 @@ onLoad(async (options) => {
       <view class="nav-space" />
     </view>
 
+    <template v-if="gate === 'enabled'">
     <view class="intro enter">
-      <view v-if="DEMO_MODE" class="intro__mono sh-mono">AI-01 · MOCK</view>
+      <view class="intro__pill">试点</view>
       <view class="intro__title">先看看你在这部戏里的样子</view>
       <view class="intro__sub">选择角色与风格，生成 2 张专属定妆照。AI 服务失败不影响正常下单。</view>
     </view>
 
-    <template v-if="enabled">
+    <template>
       <view class="section">
         <view class="section__title">角色</view>
         <view class="chips">
@@ -128,7 +129,7 @@ onLoad(async (options) => {
         <view class="loading">
           <view class="loading__pulse" />
           <view class="loading__text">正在读剧本、打光、上妆…</view>
-          <view class="loading__sub sh-mono">{{ DEMO_MODE ? '通常 8–15 秒 · 演示模式约 1 秒' : '通常 8–15 秒' }}</view>
+          <view class="loading__sub sh-mono">通常 8–15 秒</view>
         </view>
         <view class="result__grid">
           <view v-for="i in 2" :key="i" class="photo skeleton" />
@@ -171,6 +172,7 @@ onLoad(async (options) => {
         <view class="sh-btn flex1" :class="{ 'sh-btn--disabled': !authorized }" @tap="generate">生成我的定妆照</view>
       </view>
     </template>
+    </template>
   </view>
 </template>
 
@@ -183,10 +185,13 @@ onLoad(async (options) => {
   margin-top: 20rpx;
 }
 
-.intro__mono {
+.intro__pill {
+  display: inline-flex;
+  padding: 2rpx 12rpx;
+  border: 1rpx solid $m-goldline;
+  border-radius: 999rpx;
   color: $m-gold;
-  font-size: 18rpx;
-  letter-spacing: 0.16em;
+  font-size: 20rpx;
 }
 
 .intro__title {

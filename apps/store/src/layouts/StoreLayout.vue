@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
   Calendar,
+  Cellphone,
   Checked,
   DataBoard,
   RefreshLeft,
@@ -16,15 +17,46 @@ import {
 import { useAuthStore } from '@/stores/auth';
 import { useShopStore } from '@/stores/shop';
 import { ROLE_LABELS } from '@/types/api';
+import { DEMO_MODE } from '@/utils/features';
 
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const shopStore = useShopStore();
 
+const narrow = ref(false);
+let query: MediaQueryList | null = null;
+let narrowTimer: number | null = null;
+
+function syncNarrow(event: MediaQueryListEvent | MediaQueryList): void {
+  narrow.value = event.matches;
+  if (event.matches) {
+    narrowTimer = window.setTimeout(() => {
+      void router.replace({ name: 'field' });
+    }, 1500);
+  } else if (narrowTimer !== null) {
+    window.clearTimeout(narrowTimer);
+    narrowTimer = null;
+  }
+}
+
 onMounted(() => {
   void shopStore.ensureLoaded();
+  query = window.matchMedia('(max-width: 767px)');
+  syncNarrow(query);
+  query.addEventListener('change', syncNarrow);
 });
+
+onBeforeUnmount(() => {
+  query?.removeEventListener('change', syncNarrow);
+  if (narrowTimer !== null) {
+    window.clearTimeout(narrowTimer);
+  }
+});
+
+function openField(): void {
+  void router.push({ name: 'field' });
+}
 
 const navItems = [
   { name: 'dashboard', label: '今日', icon: DataBoard },
@@ -56,14 +88,26 @@ function handleLogout(): void {
       <router-link :to="{ name: 'dashboard' }" class="brand">
         <span class="logo">S</span>
         <span>StoryHouse</span>
-        <span class="badge">V2.0</span>
+        <span v-if="DEMO_MODE" class="badge">V2.0</span>
       </router-link>
       <span class="shop">
         {{ shopStore.activeShop?.name ?? '门店加载中' }}
         <template v-if="shopStore.activeShop"> · {{ shopStore.activeShop.city }}</template>
       </span>
       <div class="spacer" />
-      <a :href="miniPreviewUrl" target="_blank" rel="noreferrer" class="player-link">玩家端小程序预览</a>
+      <el-button size="small" plain class="field-entry" @click="openField">
+        <el-icon><Cellphone /></el-icon>
+        现场模式
+      </el-button>
+      <a
+        v-if="DEMO_MODE"
+        :href="miniPreviewUrl"
+        target="_blank"
+        rel="noreferrer"
+        class="player-link"
+      >
+        玩家端小程序预览
+      </a>
       <div class="user">
         <span class="avatar">{{ auth.user?.name?.slice(0, 1) ?? '访' }}</span>
         <span class="user-meta">
@@ -76,6 +120,10 @@ function handleLogout(): void {
         退出
       </el-button>
     </header>
+
+    <div v-if="narrow" class="narrow-notice">
+      手机宽度仅支持现场模式，正在为你切换…
+    </div>
 
     <div class="body">
       <aside class="sidebar">
@@ -92,7 +140,7 @@ function handleLogout(): void {
             <span>{{ item.label }}</span>
           </router-link>
         </nav>
-        <div class="side-foot">
+        <div v-if="DEMO_MODE" class="side-foot">
           <el-icon><RefreshLeft /></el-icon>
           本地 MySQL 8 · 演示数据
         </div>
@@ -213,6 +261,21 @@ function handleLogout(): void {
 
 .logout {
   color: var(--muted);
+}
+
+.field-entry {
+  height: 28px;
+}
+
+.narrow-notice {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 16px;
+  background: var(--amber-tint);
+  border-bottom: 1px solid var(--amber-line);
+  color: var(--amber);
+  font-size: 12px;
 }
 
 .body {

@@ -22,6 +22,8 @@ const rulesAccepted = ref(false);
 const submitting = ref(false);
 const loading = ref(true);
 const error = ref('');
+const focusedField = ref<'name' | 'phone' | ''>('');
+const fieldErrors = ref<{ name: string; phone: string }>({ name: '', phone: '' });
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 const total = computed(() => (slot.value ? (slot.value.seatPrice ?? 0) * seats.value : 0));
@@ -51,8 +53,20 @@ async function loadAiEntry(): Promise<void> {
     const flags = await api.aiFeatureFlags({ shopId: current.shopId, themeId: themeId.value });
     aiEnabled.value = Boolean(flags.data.entries?.tryon);
   } catch {
-    aiEnabled.value = current.aiEnabled !== false;
+    aiEnabled.value = false;
   }
+}
+
+function validate(): boolean {
+  const errors = { name: '', phone: '' };
+  if (!contactName.value.trim()) {
+    errors.name = '请填写联系人姓名';
+  }
+  if (!/^1\d{10}$/.test(contactPhone.value.trim())) {
+    errors.phone = '请填 11 位手机号';
+  }
+  fieldErrors.value = errors;
+  return !errors.name && !errors.phone;
 }
 
 async function submit(): Promise<void> {
@@ -61,6 +75,9 @@ async function submit(): Promise<void> {
     return;
   }
   if (!slot.value) return;
+  if (!validate()) {
+    return;
+  }
   submitting.value = true;
   try {
     await ensureLogin();
@@ -169,11 +186,39 @@ onLoad(async (options) => {
         <view class="section__title">联系人</view>
         <view class="field">
           <text class="field__label">姓名</text>
-          <input v-model="contactName" class="field__input" placeholder="用于现场核对" />
+          <view class="field__control">
+            <input
+              v-model="contactName"
+              class="field__input"
+              :class="{ 'field__input--focus': focusedField === 'name', 'field__input--error': !!fieldErrors.name }"
+              placeholder="用于现场核对"
+              placeholder-class="input-placeholder"
+              :cursor-spacing="20"
+              adjust-position
+              @focus="focusedField = 'name'"
+              @blur="focusedField = ''"
+            />
+            <view v-if="fieldErrors.name" class="field__error">{{ fieldErrors.name }}</view>
+          </view>
         </view>
         <view class="field">
           <text class="field__label">手机号</text>
-          <input v-model="contactPhone" class="field__input sh-mono" type="number" maxlength="11" placeholder="接收成局通知" />
+          <view class="field__control">
+            <input
+              v-model="contactPhone"
+              class="field__input sh-mono"
+              :class="{ 'field__input--focus': focusedField === 'phone', 'field__input--error': !!fieldErrors.phone }"
+              type="number"
+              maxlength="11"
+              placeholder="接收成局通知"
+              placeholder-class="input-placeholder"
+              :cursor-spacing="20"
+              adjust-position
+              @focus="focusedField = 'phone'"
+              @blur="focusedField = ''"
+            />
+            <view v-if="fieldErrors.phone" class="field__error">{{ fieldErrors.phone }}</view>
+          </view>
         </view>
       </view>
 
@@ -184,7 +229,7 @@ onLoad(async (options) => {
         </view>
         <view class="fee__row">
           <text>线上定金</text>
-          <text class="sh-mono">{{ money(total) }}<text v-if="DEMO_MODE">（演示按全款）</text></text>
+          <text class="sh-mono">{{ money(total) }}</text>
         </view>
         <view class="fee__tip">未成局自动原路退款；到店尾款以门店规则为准。</view>
       </view>
@@ -291,26 +336,55 @@ onLoad(async (options) => {
 
 .field {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 18rpx;
-  height: 92rpx;
-  padding: 0 20rpx;
-  margin-bottom: 14rpx;
-  border: 1rpx solid $m-line;
-  border-radius: 20rpx;
-  background: $m-card;
+  margin-bottom: 18rpx;
 }
 
 .field__label {
-  width: 96rpx;
-  color: $m-muted;
-  font-size: 23rpx;
+  width: 128rpx;
+  padding-top: 32rpx;
+  color: $m-ink2;
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
+.field__control {
+  flex: 1;
+  min-width: 0;
 }
 
 .field__input {
-  flex: 1;
+  width: 100%;
+  height: 96rpx;
+  padding: 0 28rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 20rpx;
+  background: $m-input-bg;
   color: $m-ink;
-  font-size: 26rpx;
+  font-size: 28rpx;
+  line-height: 96rpx;
+  box-sizing: border-box;
+}
+
+.field__input::placeholder {
+  color: $m-faint;
+}
+
+.field__input--focus {
+  border-color: $m-brand;
+  box-shadow: 0 0 0 3rpx rgba(63, 209, 180, 0.22);
+}
+
+.field__input--error {
+  border-color: $m-red;
+}
+
+.field__error {
+  margin-top: 6rpx;
+  color: $m-red;
+  font-size: 24rpx;
+  line-height: 36rpx;
 }
 
 .fee {

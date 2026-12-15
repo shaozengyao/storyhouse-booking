@@ -65,7 +65,7 @@
   --panel-3: #161F21;
 
   --ink: #E8F0ED;
-  --ink-2: #C2CFCA;
+  --ink-2: #C4D1CC;
   --muted: #94A29D;
   --faint: #7A8883;
 
@@ -106,6 +106,7 @@
   --r-card: 12px;
   --r-btn: 8px;
   --r-input: 7px;
+  --r-cover: 16px;
   --r-pill: 999px;
 
   --row: 40px;
@@ -114,6 +115,22 @@
   --page-x: 24px;
   --font-base: 13px;
   --font-table: 12.5px;
+
+  /* 现场模式（FieldShell，<768） */
+  --field-row: 54px;
+  --field-cta: 56px;
+  --field-bar: 72px;
+  --field-hit: 44px;
+
+  /* 排期块 */
+  --slot-w-min: 12px;
+  --slot-w-comfort: 28px;
+  --slot-pad-x: 6px;
+  --slot-pad-y: 4px;
+  --ppm: 1.32px;
+  --stripe-gap: 6px;
+  --amber-wash: rgba(240, 180, 95, 0.06);
+  --focus-ring: 0 0 0 2px var(--brand), 0 0 0 4px var(--bg);
 }
 
 /* 门店端 · 浅色覆盖（能力储备，默认不暴露切换入口） */
@@ -205,6 +222,14 @@ page,
   --m-card-gap: 12px;
   --m-cta-h: 48px;
   --m-touch: 44px;
+
+  /* 玩家端输入与核销码 */
+  --m-input-h: 48px;
+  --m-input-bg: #0D1416; /* = --m-card-2，仅登记别名 */
+  --m-focus: 0 0 0 1px var(--m-brand), 0 0 0 3px var(--m-tint);
+  --m-qr-size: 240px;
+  --m-qr-quiet: 9px;
+  --m-qr-card: #FFFFFF; /* 全站唯一允许的纯白面：扫码卡 */
 }
 
 /* 玩家端 · 浅色覆盖（能力储备） */

@@ -64,13 +64,53 @@ export const SLOT_STATUS: Record<string, { label: string; type: TagType }> = {
   DRAFT: { label: '草稿', type: 'info' },
   PUBLISHED: { label: '可约', type: 'primary' },
   LOCKED: { label: '待成局', type: 'warning' },
-  CONFIRMED: { label: '已成局', type: 'success' },
+  CONFIRMED: { label: '已成局', type: 'primary' },
   IN_PROGRESS: { label: '进行中', type: 'success' },
   RESETTING: { label: '待复位', type: 'info' },
   DONE: { label: '已完成', type: 'info' },
   CANCELLED: { label: '已取消', type: 'info' },
   CONFLICT: { label: '冲突', type: 'danger' },
 };
+
+/** 状态语义：门店 / 排期块 / 小程序三处同值，样式只由 data-status 驱动 */
+export type StatusSemantic =
+  | 'available'
+  | 'pending'
+  | 'confirmed'
+  | 'in_progress'
+  | 'resetting'
+  | 'conflict'
+  | 'neutral';
+
+const SLOT_SEMANTIC: Record<string, StatusSemantic> = {
+  PUBLISHED: 'available',
+  LOCKED: 'pending',
+  CONFIRMED: 'confirmed',
+  IN_PROGRESS: 'in_progress',
+  RESETTING: 'resetting',
+  CONFLICT: 'conflict',
+};
+
+const ORDER_SEMANTIC: Record<string, StatusSemantic> = {
+  PENDING_PAY: 'pending',
+  PENDING_GROUP: 'pending',
+  CONFIRMED: 'confirmed',
+  CHECKED_IN: 'in_progress',
+  IN_PROGRESS: 'in_progress',
+  COMPLETED: 'neutral',
+  NO_SHOW: 'conflict',
+  CANCELLED: 'neutral',
+  REFUNDING: 'pending',
+  REFUNDED: 'neutral',
+};
+
+export function slotSemantic(status: string): StatusSemantic {
+  return SLOT_SEMANTIC[status] ?? 'neutral';
+}
+
+export function orderSemantic(status: string): StatusSemantic {
+  return ORDER_SEMANTIC[status] ?? 'neutral';
+}
 
 export const ORDER_STATUS: Record<string, { label: string; type: TagType }> = {
   PENDING_PAY: { label: '待支付', type: 'warning' },

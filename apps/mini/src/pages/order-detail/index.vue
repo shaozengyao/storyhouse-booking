@@ -176,7 +176,7 @@ async function payNow(): Promise<void> {
   try {
     if (!DEMO_MODE) {
       // 真实支付通道接入后在此调用 uni.requestPayment，并以服务端回调结果为准
-      uni.showToast({ title: '支付通道暂未接入，请联系门店', icon: 'none' });
+      uni.showToast({ title: '支付暂不可用，请联系门店', icon: 'none' });
       return;
     }
     await api.prepay(order.value.id);
@@ -248,9 +248,7 @@ function cancelOrder(): void {
 function contactShop(): void {
   uni.showModal({
     title: '联系门店',
-    content: DEMO_MODE
-      ? '演示环境未接入客服电话，可到店或在小程序内留言。'
-      : '请到店联系工作人员，或在小程序内留言。',
+    content: '请到店联系工作人员，或在小程序内留言。',
     showCancel: false,
     confirmText: '知道了',
   });

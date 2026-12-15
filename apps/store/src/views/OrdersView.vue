@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Refresh } from '@element-plus/icons-vue';
+import { Refresh, Search } from '@element-plus/icons-vue';
+import CheckinDesk from '@/components/CheckinDesk.vue';
+import GroupBattlePanel from '@/components/GroupBattlePanel.vue';
+import StatusPill from '@/components/StatusPill.vue';
 import { offersApi, type DailyOfferCandidate } from '@/api/ops';
 import { ordersApi, type OrderDetailResult } from '@/api/orders';
 import { slotsApi } from '@/api/slots';
@@ -14,8 +17,6 @@ import {
   addDaysStr,
   CHANNEL_LABELS,
   dayLabel,
-  ORDER_STATUS,
-  statusOf,
   dateTime,
   money,
   timeOf,
@@ -24,6 +25,29 @@ import {
 
 const shopStore = useShopStore();
 const route = useRoute();
+const router = useRouter();
+
+type ViewTab = 'pool' | 'group' | 'checkin';
+
+const viewTab = ref<ViewTab>(normalizeTab(route.query.tab));
+const search = ref('');
+const searchRef = ref<HTMLInputElement | null>(null);
+const badges = reactive({ pool: 0, group: 0, checkin: 0 });
+
+function normalizeTab(value: unknown): ViewTab {
+  return value === 'group' || value === 'checkin' ? value : 'pool';
+}
+
+function setViewTab(tab: ViewTab): void {
+  viewTab.value = tab;
+  const query = { ...route.query };
+  if (tab === 'pool') {
+    delete query.tab;
+  } else {
+    query.tab = tab;
+  }
+  void router.replace({ name: 'orders', query });
+}
 
 const tabs = [
   { key: 'ALL', label: '全部', status: '' },
@@ -55,6 +79,81 @@ const currentStatus = computed(
   () => tabs.find((tab) => tab.key === activeTab.value)?.status ?? '',
 );
 
+const visibleOrders = computed(() => {
+  const keyword = search.value.trim().toLowerCase();
+  if (!keyword) {
+    return orders.value;
+  }
+  return orders.value.filter(
+    (order) =>
+      order.orderNo.toLowerCase().includes(keyword) ||
+      order.contactName.includes(keyword) ||
+      (order.contactPhoneMasked ?? order.contactPhone ?? '').includes(keyword),
+  );
+});
+
+async function loadBadges(): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) return;
+  try {
+    const [slotResult, confirmed] = await Promise.all([
+      slotsApi.list(shopId, { from: todayStr(), to: todayStr() }),
+      ordersApi.list({
+        shopId,
+        date: todayStr(),
+        status: 'CONFIRMED',
+        page: 1,
+        pageSize: 1,
+      }),
+    ]);
+    badges.checkin = confirmed.total;
+    badges.group = slotResult.list.filter((slot) => {
+      if (slot.saleMode === 'PACKAGE') return false;
+      if (!['LOCKED', 'PUBLISHED'].includes(slot.status)) return false;
+      const diff = Math.max(0, Number(slot.minPlayers ?? 0) - Number(slot.soldSeats ?? 0));
+      const overdue =
+        Boolean(slot.groupDeadline) &&
+        new Date(String(slot.groupDeadline)).getTime() <= Date.now();
+      return overdue || diff <= 2;
+    }).length;
+  } catch {
+    // 角标失败不阻断主流程
+  }
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null;
+  if (!element) return false;
+  return (
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName) ||
+    Boolean(element.isContentEditable)
+  );
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key.toLowerCase() === 'k' && !isTypingTarget(event.target)) {
+    event.preventDefault();
+    setViewTab('checkin');
+    return;
+  }
+  if (event.key === 'Escape') {
+    if (isTypingTarget(event.target)) {
+      (event.target as HTMLElement).blur();
+      return;
+    }
+    if (viewTab.value !== 'pool') {
+      setViewTab('pool');
+    }
+    return;
+  }
+  if (event.key === '/' && !isTypingTarget(event.target)) {
+    event.preventDefault();
+    setViewTab('pool');
+    void nextTick(() => searchRef.value?.focus());
+  }
+}
+
 async function load(): Promise<void> {
   const shopId = shopStore.activeShopId;
   if (!shopId) {
@@ -73,6 +172,7 @@ async function load(): Promise<void> {
     });
     orders.value = result.list;
     total.value = result.total;
+    badges.pool = result.total;
   } finally {
     loading.value = false;
   }
@@ -343,10 +443,23 @@ onMounted(async () => {
     themes.value = await shopsApi.themes(shopId);
   }
   await load();
+  await loadBadges();
   if (route.query.panel === 'daily') {
     await openOffers();
   }
+  window.addEventListener('keydown', onKeydown);
 });
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown);
+});
+
+watch(
+  () => route.query.tab,
+  (value) => {
+    viewTab.value = normalizeTab(value);
+  },
+);
 
 watch([activeTab, () => filters.date, () => filters.channel, () => filters.themeId], () => {
   page.value = 1;
@@ -360,10 +473,19 @@ watch(page, load);
   <div class="page">
     <div class="page-head">
       <div>
-        <div class="page-title">订单与拼场</div>
-        <div class="page-sub">订单池、拼场放行 / 解散、现场核销与退款</div>
+        <div class="page-title">订单</div>
+        <div class="page-sub">订单池、拼场作战与现场核销</div>
       </div>
-      <div class="toolbar">
+      <div v-if="viewTab === 'pool'" class="toolbar">
+        <el-input
+          ref="searchRef"
+          v-model="search"
+          placeholder="搜索订单号 / 联系人（/）"
+          clearable
+          style="width: 200px"
+        >
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
         <el-date-picker v-model="filters.date" type="date" value-format="YYYY-MM-DD" style="width: 140px" />
         <el-select v-model="filters.themeId" placeholder="全部主题" clearable style="width: 130px">
           <el-option v-for="theme in themes" :key="theme.id" :label="theme.name" :value="theme.id" />
@@ -381,12 +503,42 @@ watch(page, load);
       </div>
     </div>
 
-    <div class="card">
+    <div class="subnav" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="viewTab === 'pool'"
+        :class="{ on: viewTab === 'pool' }"
+        @click="setViewTab('pool')"
+      >
+        订单池 <span class="badge mono">{{ badges.pool }}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="viewTab === 'group'"
+        :class="{ on: viewTab === 'group' }"
+        @click="setViewTab('group')"
+      >
+        拼场作战 <span class="badge mono">{{ badges.group }}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="viewTab === 'checkin'"
+        :class="{ on: viewTab === 'checkin' }"
+        @click="setViewTab('checkin')"
+      >
+        核销台 <span class="badge mono">{{ badges.checkin }}</span>
+      </button>
+    </div>
+
+    <div v-if="viewTab === 'pool'" class="card">
       <el-tabs v-model="activeTab" class="tabs">
         <el-tab-pane v-for="tab in tabs" :key="tab.key" :label="tab.label" :name="tab.key" />
       </el-tabs>
 
-      <el-table :data="orders" v-loading="loading" size="small" empty-text="当前筛选下暂无订单">
+      <el-table :data="visibleOrders" v-loading="loading" size="small" empty-text="当前筛选下暂无订单">
         <el-table-column label="订单 / 联系人" min-width="170">
           <template #default="{ row }">
             <div class="strong">{{ row.orderNo }}</div>
@@ -413,9 +565,7 @@ watch(page, load);
         </el-table-column>
         <el-table-column label="状态" width="94">
           <template #default="{ row }">
-            <el-tag size="small" :type="statusOf(ORDER_STATUS, row.status).type" effect="light">
-              {{ statusOf(ORDER_STATUS, row.status).label }}
-            </el-tag>
+            <StatusPill kind="order" :status="row.status" size="sm" />
           </template>
         </el-table-column>
         <el-table-column label="操作" width="216" fixed="right">
@@ -471,6 +621,10 @@ watch(page, load);
       </div>
     </div>
 
+    <GroupBattlePanel v-else-if="viewTab === 'group'" @changed="loadBadges" />
+
+    <CheckinDesk v-else variant="desktop" />
+
     <el-drawer v-model="drawerOpen" size="560px" :with-header="false" destroy-on-close>
       <div v-if="detail" class="detail">
         <div class="detail-head">
@@ -481,11 +635,8 @@ watch(page, load);
               {{ dateTime(detail.order.slotStartAt) }}
             </div>
           </div>
-          <el-tag :type="statusOf(ORDER_STATUS, detail.order.status).type" effect="dark">
-            {{ statusOf(ORDER_STATUS, detail.order.status).label }}
-          </el-tag>
+          <StatusPill kind="order" :status="detail.order.status" />
         </div>
-
         <div class="grid">
           <div><span class="muted">模式</span>{{ detail.order.mode === 'PACKAGE' ? '包场' : '拼场' }}</div>
           <div><span class="muted">人数</span>{{ detail.order.seats }} 人</div>
@@ -706,6 +857,65 @@ watch(page, load);
 <style scoped>
 .tabs {
   margin-bottom: 2px;
+}
+
+.subnav {
+  position: sticky;
+  top: 52px;
+  z-index: 21;
+  display: flex;
+  gap: 4px;
+  height: 40px;
+  margin: -10px -2px 0;
+  padding: 0 2px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.subnav button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.subnav button.on {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.subnav button.on::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 2px;
+  background: var(--brand);
+}
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.subnav button.on .badge {
+  background: var(--brand-tint);
+  color: var(--brand);
 }
 
 .pager {

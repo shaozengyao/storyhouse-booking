@@ -138,6 +138,8 @@ export interface Order {
   createdAt: string;
   slotStartAt?: string | null;
   checkinCode?: string | null;
+  checkinExpireAt?: string | null;
+  checkedInAt?: string | null;
   /** 取消原因（玩家端取消/流局说明） */
   cancelReason?: string | null;
   themeName?: string | null;

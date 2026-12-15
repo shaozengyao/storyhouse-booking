@@ -1,0 +1,178 @@
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/app.setup';
+import { DatabaseService } from '../src/database/database.service';
+import { signPaymentPayload } from '../src/modules/payments/payment-signature';
+
+describe('B0-8 核销台按码检索 (e2e)', () => {
+  let app: INestApplication;
+  let db: DatabaseService;
+  let staffToken = '';
+  let playerToken = '';
+  let slotId = '';
+  let orderId = '';
+  let code6 = '';
+
+  function todayStart(minutesAhead: number): string {
+    const date = new Date(Date.now() + minutesAhead * 60_000);
+    const yyyy = date.getFullYear();
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const dd = String(date.getDate()).padStart(2, '0');
+    const hh = String(date.getHours()).padStart(2, '0');
+    const mi = String(date.getMinutes()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}T${hh}:${mi}:00+08:00`;
+  }
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.init();
+    db = app.get(DatabaseService);
+
+    staffToken = (
+      await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ phone: '13800000000', code: '123456' })
+        .expect(200)
+    ).body.data.accessToken;
+    playerToken = (
+      await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ phone: '13900000001', code: '123456', accountType: 'PLAYER' })
+        .expect(200)
+    ).body.data.accessToken;
+    // 让"现在"落进核销时间窗，测试结束恢复
+    await db.execute(
+      `UPDATE shop_rule_config SET checkin_early_minutes = 240 WHERE shop_id = 1`,
+    );
+  }, 60000);
+
+  afterAll(async () => {
+    if (!db) {
+      return;
+    }
+    if (orderId) {
+      await db.execute('DELETE FROM checkin_record WHERE order_id = ?', [orderId]);
+      await db.execute('DELETE FROM checkin_code WHERE order_id = ?', [orderId]);
+      await db.execute('DELETE FROM notification_record WHERE order_id = ?', [orderId]);
+      await db.execute('DELETE FROM order_change_log WHERE order_id = ?', [orderId]);
+      await db.execute('DELETE FROM order_participant WHERE order_id = ?', [orderId]);
+      await db.execute('DELETE FROM payment_record WHERE order_id = ?', [orderId]);
+      await db.execute('DELETE FROM booking_order WHERE id = ?', [orderId]);
+    }
+    if (slotId) {
+      await db.execute('DELETE FROM task WHERE slot_id = ?', [slotId]);
+      await db.execute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [slotId]);
+      await db.execute('DELETE FROM slot WHERE id = ?', [slotId]);
+    }
+    await db.execute(`UPDATE shop_rule_config SET checkin_early_minutes = 30 WHERE shop_id = 1`);
+    await app.close();
+  });
+
+  it('按 6 位码检索 → 核销 → 再检索返回已核销人/时间', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/api/slots')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        shopId: '1',
+        themeId: '1',
+        roomId: '1',
+        startAt: todayStart(180),
+        saleMode: 'GROUP',
+        packagePrice: 128800,
+        seatPrice: 16800,
+        minPlayers: 4,
+        maxPlayers: 8,
+      });
+    if (created.status !== 201) {
+      throw new Error(`创建场次失败 ${created.status} ${JSON.stringify(created.body)}`);
+    }
+    slotId = String(created.body.data.slot.id);
+    await request(app.getHttpServer())
+      .post(`/api/slots/${slotId}/publish`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(201);
+
+    const order = await request(app.getHttpServer())
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${playerToken}`)
+      .send({
+        slotId,
+        mode: 'GROUP',
+        seats: 4,
+        contactName: '核销台测试',
+        contactPhone: '13900000001',
+        rulesAccepted: true,
+      });
+    if (order.status !== 201) {
+      throw new Error(`下单失败 ${order.status} ${JSON.stringify(order.body)}`);
+    }
+    orderId = String(order.body.data.orderId);
+
+    const prepay = await request(app.getHttpServer())
+      .post('/api/payments/prepay')
+      .set('Authorization', `Bearer ${playerToken}`)
+      .send({ orderId })
+      .expect(200);
+
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = signPaymentPayload(process.env.PAYMENT_CALLBACK_SECRET ?? '', {
+      outTradeNo: prepay.body.data.outTradeNo,
+      amount: prepay.body.data.amount,
+      status: 'SUCCESS',
+      timestamp,
+    });
+    const callback = await request(app.getHttpServer())
+      .post('/api/payments/callback')
+      .set('X-Pay-Timestamp', timestamp)
+      .set('X-Pay-Signature', signature)
+      .send({
+        outTradeNo: prepay.body.data.outTradeNo,
+        amount: prepay.body.data.amount,
+        success: true,
+      });
+    expect([200, 201]).toContain(callback.status);
+
+    const detail = await request(app.getHttpServer())
+      .get(`/api/orders/${orderId}`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    code6 = String(detail.body.data.order.checkinCode);
+    expect(code6).toMatch(/^\d{6}$/);
+    expect(detail.body.data.order.status).toBe('CONFIRMED');
+
+    const lookup = await request(app.getHttpServer())
+      .get('/api/orders/checkin/lookup')
+      .query({ shopId: '1', code: code6 })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(lookup.body.data.order.orderId).toBe(orderId);
+    expect(lookup.body.data.inside).toBe(true);
+    expect(lookup.body.data.window.startAt).toBeTruthy();
+
+    await request(app.getHttpServer())
+      .post(`/api/orders/${orderId}/checkin`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({})
+      .expect(201);
+
+    const duplicate = await request(app.getHttpServer())
+      .get('/api/orders/checkin/lookup')
+      .query({ shopId: '1', code: code6 })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(409);
+    expect(duplicate.body.code).toBe(40900);
+    expect(duplicate.body.message).toContain('核销');
+    expect(duplicate.body.data.usedAt).toBeTruthy();
+
+    const missing = await request(app.getHttpServer())
+      .get('/api/orders/checkin/lookup')
+      .query({ shopId: '1', code: '000000' })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(404);
+    expect(missing.body.code).toBe(40400);
+  }, 60000);
+});

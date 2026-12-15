@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import MobileLayout from '@/layouts/MobileLayout.vue';
+import FieldShell from '@/layouts/FieldShell.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -68,6 +69,18 @@ const router = createRouter({
           name: 'settings',
           component: () => import('@/views/SettingsView.vue'),
           meta: { title: '基础配置', summary: '主题、场地、人员与规则', prd: 'S-08' },
+        },
+      ],
+    },
+    {
+      path: '/field',
+      component: FieldShell,
+      children: [
+        {
+          path: '',
+          name: 'field',
+          component: () => import('@/views/field/FieldView.vue'),
+          meta: { title: '现场模式' },
         },
       ],
     },

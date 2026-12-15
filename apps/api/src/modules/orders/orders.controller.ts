@@ -35,6 +35,16 @@ export class OrdersController {
     return this.ordersService.list(user, { status, date, channel, themeId, shopId, page, pageSize });
   }
 
+  @Get('checkin/lookup')
+  @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK)
+  lookupCheckin(
+    @CurrentUser() user: AuthUser,
+    @Query('shopId') shopId: string,
+    @Query('code') code: string,
+  ) {
+    return this.ordersService.lookupCheckinCode(user, Number(shopId), code);
+  }
+
   @Get(':orderId')
   detail(@CurrentUser() user: AuthUser, @Param('orderId') orderId: string) {
     return this.ordersService.detail(user, orderId);

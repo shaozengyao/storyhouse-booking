@@ -40,8 +40,8 @@ async function loadAiEntry(): Promise<void> {
     const flags = await api.aiFeatureFlags({ shopId: current.shopId, themeId: themeId.value });
     aiEnabled.value = Boolean(flags.data.entries?.tryon);
   } catch {
-    // 开关查询失败时按主题字段兜底，不阻断浏览
-    aiEnabled.value = current.aiEnabled !== false;
+    // 配置读取失败按关闭处理，避免关闭后仍露出 AI 入口
+    aiEnabled.value = false;
   }
 }
 

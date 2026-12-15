@@ -4,9 +4,11 @@ import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { Refresh } from '@element-plus/icons-vue';
 import { aiApi, eventsApi, reportsApi } from '@/api/ops';
+import { ordersApi } from '@/api/orders';
+import StatusPill from '@/components/StatusPill.vue';
 import { useShopStore } from '@/stores/shop';
 import type { ReportOverview } from '@/types/domain';
-import { money, statusOf, SLOT_STATUS, timeOf, todayStr } from '@/utils/format';
+import { money, timeOf, todayStr } from '@/utils/format';
 import { FEATURES } from '@/utils/features';
 
 const router = useRouter();
@@ -21,6 +23,7 @@ const aiFlags = ref<{
   entries: { tryon: boolean; shareCard: boolean; materials: boolean; compliance: boolean };
 } | null>(null);
 const loading = ref(false);
+const checkinCount = ref(0);
 const today = todayStr();
 
 const kpis = computed(() => overview.value?.kpis);
@@ -56,6 +59,27 @@ async function loadAi(): Promise<void> {
   }
 }
 
+async function loadCheckinCount(): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) return;
+  try {
+    const result = await ordersApi.list({
+      shopId,
+      date: today,
+      status: 'CONFIRMED',
+      page: 1,
+      pageSize: 1,
+    });
+    checkinCount.value = result.total;
+  } catch {
+    checkinCount.value = 0;
+  }
+}
+
+function openOrdersTab(tab: 'group' | 'checkin'): void {
+  void router.push({ name: 'orders', query: { tab } });
+}
+
 function gotoTab(to: string): void {
   void router.push({ name: to });
 }
@@ -79,7 +103,7 @@ function openTryon(): void {
 
 onMounted(async () => {
   await shopStore.ensureLoaded();
-  await Promise.all([load(), loadAi()]);
+  await Promise.all([load(), loadAi(), loadCheckinCount()]);
 });
 </script>
 
@@ -161,9 +185,7 @@ onMounted(async () => {
                 <span v-if="slot.pendingTasks"> · 待确认任务 {{ slot.pendingTasks }}</span>
               </div>
             </div>
-            <el-tag size="small" :type="statusOf(SLOT_STATUS, slot.status).type" effect="light">
-              {{ statusOf(SLOT_STATUS, slot.status).label }}
-            </el-tag>
+            <StatusPill kind="slot" :status="slot.status" size="sm" />
           </div>
         </div>
         <div v-else class="empty">今日暂无场次，去排期看板创建第一场</div>
@@ -198,6 +220,12 @@ onMounted(async () => {
           <div class="quick">
             <el-button plain @click="gotoTab('schedule')">新建场次</el-button>
             <el-button plain @click="gotoTab('orders')">订单池</el-button>
+            <el-button plain @click="openOrdersTab('group')">
+              拼场作战（待放行 {{ pending.pendingGroup ?? 0 }}）
+            </el-button>
+            <el-button plain @click="openOrdersTab('checkin')">
+              核销（待核销 {{ checkinCount }}）
+            </el-button>
             <el-button plain @click="gotoTab('dispatch')">派单</el-button>
             <el-button plain @click="gotoTab('checklist')">现场检查</el-button>
           </div>

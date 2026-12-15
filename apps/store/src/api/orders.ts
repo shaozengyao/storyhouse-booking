@@ -46,9 +46,34 @@ export interface OrderSummary {
   groupDeadline: string | null;
 }
 
+export interface CheckinLookupResult {
+  code: string;
+  order: {
+    orderId: string;
+    orderNo: string;
+    status: string;
+    seats: number;
+    contactName: string;
+    contactPhoneMasked: string;
+    totalAmount: number;
+    paidAmount: number;
+    depositAmount: number;
+    themeId: string;
+    themeName: string;
+    roomName: string;
+    slotStartAt: string;
+    slotEndAt: string;
+  };
+  window: { startAt: string; endAt: string };
+  inside: boolean;
+  canForce: boolean;
+}
+
 export const ordersApi = {
   list: (params: Record<string, unknown>): Promise<OrderListResult> =>
     http.get<OrderListResult>('/orders', params),
+  lookupCheckin: (shopId: string, code: string): Promise<CheckinLookupResult> =>
+    http.get<CheckinLookupResult>('/orders/checkin/lookup', { shopId, code }, true),
   detail: (orderId: string): Promise<OrderDetailResult> =>
     http.get<OrderDetailResult>(`/orders/${orderId}`),
   create: (payload: CreateOrderPayload, idempotencyKey?: string): Promise<OrderSummary> =>
@@ -65,8 +90,10 @@ export const ordersApi = {
     reason?: string,
   ): Promise<OrderSummary> =>
     http.post<OrderSummary>(`/orders/${orderId}/reschedule`, { targetSlotId, reason }),
-  checkin: (orderId: string, force = false): Promise<OrderDetailResult> =>
-    http.post<OrderDetailResult>(`/orders/${orderId}/checkin`, { force }),
+  checkin: (orderId: string, force = false, silent = false): Promise<OrderDetailResult> =>
+    silent
+      ? http.postSilent<OrderDetailResult>(`/orders/${orderId}/checkin`, { force })
+      : http.post<OrderDetailResult>(`/orders/${orderId}/checkin`, { force }),
   revealPhone: (
     orderId: string,
     reason: string,
