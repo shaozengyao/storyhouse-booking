@@ -97,6 +97,18 @@ export type OrderStatus =
   | 'REFUNDED'
   | 'NO_SHOW';
 
+/** 玩家端对外 7 态（内部 10 态不外泄，PRD v2 §7.2） */
+export type PlayerOrderStatus =
+  | 'TO_PAY'
+  | 'GROUPING'
+  | 'UPCOMING'
+  | 'ONGOING'
+  | 'FINISHED'
+  | 'MISSED'
+  | 'CLOSED';
+
+export type PlayerRefundSubStatus = 'NONE' | 'PENDING' | 'DONE' | 'FAILED';
+
 export interface Order {
   id: string;
   orderNo: string;
@@ -106,12 +118,19 @@ export interface Order {
   seats: number;
   contactName: string;
   contactPhone: string;
+  contactPhoneMasked?: string;
+  phoneVisible?: boolean;
+  canRevealPhone?: boolean;
   totalAmount: number | null;
   depositAmount: number | null;
   paidAmount: number | null;
   refundedAmount: number | null;
   amountVisible?: boolean;
-  status: OrderStatus;
+  /** 门店端为内部状态，玩家端为对外 7 态 */
+  status: OrderStatus | PlayerOrderStatus;
+  statusText?: string | null;
+  refundSubStatus?: PlayerRefundSubStatus | null;
+  refundSubStatusText?: string | null;
   payExpireAt?: string | null;
   groupDeadline?: string | null;
   createdAt: string;

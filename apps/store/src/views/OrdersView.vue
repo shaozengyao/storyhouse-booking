@@ -43,6 +43,7 @@ const pageSize = ref(20);
 
 const drawerOpen = ref(false);
 const detail = ref<OrderDetailResult | null>(null);
+const revealedPhone = ref('');
 
 const rescheduleOpen = ref(false);
 const rescheduleTarget = ref('');
@@ -78,7 +79,30 @@ async function load(): Promise<void> {
 
 async function openDetail(orderId: string): Promise<void> {
   drawerOpen.value = true;
+  revealedPhone.value = '';
   detail.value = await ordersApi.detail(orderId);
+}
+
+/** 前台查看完整手机号：默认脱敏，查看明文需二次确认并写审计（D-06） */
+async function revealPhone(): Promise<void> {
+  if (!detail.value) {
+    return;
+  }
+  let reason = '';
+  try {
+    const result = await ElMessageBox.prompt('查看完整手机号会记录审计，请填写用途', '查看完整手机号', {
+      confirmButtonText: '确认查看',
+      cancelButtonText: '取消',
+      inputPlaceholder: '例如：当场核销联系玩家',
+      inputValidator: (value: string) => (value?.trim() ? true : '请填写用途'),
+    });
+    reason = result.value ?? '';
+  } catch {
+    return;
+  }
+  const result = await ordersApi.revealPhone(detail.value.order.id, reason.trim());
+  revealedPhone.value = result.contactPhone;
+  ElMessage.success('已记录审计，60 秒内可查看');
 }
 
 async function doCheckin(order: Order): Promise<void> {
@@ -469,6 +493,20 @@ watch(page, load);
           <div><span class="muted">已付</span>{{ money(detail.order.paidAmount) }}</div>
           <div><span class="muted">已退</span>{{ money(detail.order.refundedAmount) }}</div>
           <div><span class="muted">渠道</span>{{ CHANNEL_LABELS[detail.order.channel] ?? detail.order.channel }}</div>
+          <div>
+            <span class="muted">联系手机</span>
+            {{ revealedPhone || detail.order.contactPhone || detail.order.contactPhoneMasked }}
+            <el-button
+              v-if="detail.order.canRevealPhone && !revealedPhone"
+              link
+              type="primary"
+              size="small"
+              @click="revealPhone"
+            >
+              查看明文
+            </el-button>
+            <span v-if="revealedPhone" class="small muted">（查看已写审计）</span>
+          </div>
           <div><span class="muted">拼场截止</span>{{ timeOf(detail.order.groupDeadline) }}</div>
         </div>
 

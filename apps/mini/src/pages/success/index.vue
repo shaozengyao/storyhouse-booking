@@ -15,7 +15,7 @@ const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-m
 
 const order = computed(() => detail.value?.order ?? null);
 const slot = computed(() => detail.value?.slot ?? null);
-const isGroup = computed(() => order.value?.status === 'PENDING_GROUP');
+const isGroup = computed(() => order.value?.status === 'GROUPING');
 const need = computed(() =>
   slot.value ? Math.max(0, slot.value.minPlayers - slot.value.soldSeats) : 0,
 );

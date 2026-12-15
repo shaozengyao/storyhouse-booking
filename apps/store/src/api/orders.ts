@@ -67,6 +67,11 @@ export const ordersApi = {
     http.post<OrderSummary>(`/orders/${orderId}/reschedule`, { targetSlotId, reason }),
   checkin: (orderId: string, force = false): Promise<OrderDetailResult> =>
     http.post<OrderDetailResult>(`/orders/${orderId}/checkin`, { force }),
+  revealPhone: (
+    orderId: string,
+    reason: string,
+  ): Promise<{ orderId: string; contactPhone: string; expiresInSeconds: number; audited: boolean }> =>
+    http.post(`/orders/${orderId}/reveal-phone`, { reason }),
   refund: (orderId: string, amount?: number, reason?: string): Promise<OrderDetailResult> =>
     http.post<OrderDetailResult>(`/orders/${orderId}/refund`, { amount, reason }),
 };

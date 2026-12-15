@@ -43,15 +43,13 @@ export const GROUP_STATE_LABELS: Record<string, string> = {
   READY: '已成局',
 };
 
+/** 玩家端对外 7 态文案（内部枚举不下发，PRD v2 §7.2 / D-04） */
 export const PLAYER_ORDER_LABELS: Record<string, string> = {
-  PENDING_PAY: '待支付',
-  PENDING_GROUP: '待成局',
-  CONFIRMED: '待到场',
-  CHECKED_IN: '已到店',
-  IN_PROGRESS: '进行中',
-  COMPLETED: '已完成',
-  CANCELLED: '已取消',
-  REFUNDING: '退款中',
-  REFUNDED: '已退款',
-  NO_SHOW: '未到场',
+  TO_PAY: '待支付',
+  GROUPING: '待成局',
+  UPCOMING: '待到场',
+  ONGOING: '进行中',
+  FINISHED: '已完成',
+  MISSED: '未到场',
+  CLOSED: '已取消',
 };

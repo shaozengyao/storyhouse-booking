@@ -19,15 +19,16 @@ const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 const filtered = computed(() => {
   if (filter.value === 'ALL') return orders.value;
-  if (filter.value === 'DONE') return orders.value.filter((item) => ['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(item.status));
-  return orders.value.filter((item) => ['PENDING_PAY', 'PENDING_GROUP', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS'].includes(item.status));
+  if (filter.value === 'DONE') return orders.value.filter((item) => ['FINISHED', 'CLOSED', 'MISSED'].includes(item.status));
+  return orders.value.filter((item) => ['TO_PAY', 'GROUPING', 'UPCOMING', 'ONGOING'].includes(item.status));
 });
 
 const statusClass = (status: string): string => {
-  if (['CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS'].includes(status)) return 'confirmed';
-  if (['PENDING_PAY', 'PENDING_GROUP'].includes(status)) return 'pending';
-  if (['CANCELLED', 'REFUNDED'].includes(status)) return 'muted';
-  if (status === 'REFUNDING') return 'danger';
+  if (['UPCOMING', 'ONGOING'].includes(status)) return 'confirmed';
+  if (['TO_PAY', 'GROUPING'].includes(status)) return 'pending';
+  if (status === 'CLOSED') return 'muted';
+  if (status === 'FINISHED') return 'done';
+  if (status === 'MISSED') return 'muted';
   return 'live';
 };
 
@@ -97,7 +98,7 @@ onShow(() => {
           <text class="order__seats">{{ order.mode === 'PACKAGE' ? '包场' : '拼场' }} · {{ order.seats }} 人</text>
           <text class="order__amount sh-mono">{{ money(order.totalAmount) }}</text>
         </view>
-        <view v-if="order.status === 'PENDING_GROUP'" class="order__hint">拼场中，成局后自动确认，未成局原路退款</view>
+        <view v-if="order.status === 'GROUPING'" class="order__hint">拼场中，成局后自动确认，未成局原路退款</view>
         <view v-else-if="order.checkinCode" class="order__code">
           <text class="sh-faint">核销码</text>
           <text class="order__code-value sh-mono">{{ order.checkinCode }}</text>

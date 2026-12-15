@@ -17,7 +17,7 @@ const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-m
 const order = computed(() => detail.value?.order ?? null);
 const code = computed(() => order.value?.checkinCode ?? '');
 const checkedIn = computed(() =>
-  ['CHECKED_IN', 'IN_PROGRESS', 'COMPLETED'].includes(order.value?.status ?? ''),
+  ['ONGOING', 'FINISHED'].includes(order.value?.status ?? ''),
 );
 const qrMatrix = computed(() =>
   buildMockQr(`${order.value?.orderNo ?? orderId.value}:${code.value}`),

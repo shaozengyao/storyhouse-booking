@@ -126,6 +126,9 @@ export interface Order {
   seats: number;
   contactName: string;
   contactPhone: string;
+  contactPhoneMasked?: string;
+  phoneVisible?: boolean;
+  canRevealPhone?: boolean;
   totalAmount: number | null;
   depositAmount: number | null;
   paidAmount: number | null;

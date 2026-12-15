@@ -30,29 +30,31 @@ const refund = computed(() => (detail.value?.refunds ?? [])[0]);
 const statusTone = computed(() => {
   const status = order.value?.status;
   if (!status) return 'muted';
-  if (['CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS'].includes(status)) return 'confirmed';
-  if (['PENDING_PAY', 'PENDING_GROUP'].includes(status)) return 'pending';
-  if (status === 'COMPLETED') return 'done';
-  if (status === 'REFUNDING') return 'danger';
-  if (['CANCELLED', 'REFUNDED', 'NO_SHOW'].includes(status)) return 'muted';
+  if (['UPCOMING', 'ONGOING'].includes(status)) return 'confirmed';
+  if (['TO_PAY', 'GROUPING'].includes(status)) return 'pending';
+  if (status === 'FINISHED') return 'done';
+  if (['MISSED', 'CLOSED'].includes(status)) return 'muted';
   return 'muted';
 });
 
 const statusHint = computed(() => {
   const status = order.value?.status;
-  if (status === 'PENDING_PAY') return `请在 ${timeOf(order.value?.payExpireAt)} 前完成支付，超时自动释放名额`;
-  if (status === 'PENDING_GROUP') {
+  if (status === 'TO_PAY') return `请在 ${timeOf(order.value?.payExpireAt)} 前完成支付，超时自动释放名额`;
+  if (status === 'GROUPING') {
     const need = slot.value ? Math.max(0, slot.value.minPlayers - slot.value.soldSeats) : 0;
     return need > 0 ? `还差 ${need} 人成局，未成局将原路全额退款` : '人数已达标，等待门店确认成局';
   }
-  if (status === 'CONFIRMED') return '请提前 15 分钟到店，出示核销码入场';
-  if (status === 'CHECKED_IN') return '已核销，工作人员会引导你进场';
-  if (status === 'IN_PROGRESS') return '演出进行中，祝你玩得尽兴';
-  if (status === 'COMPLETED') return '本场已结束，期待下一场';
-  if (status === 'CANCELLED') return '订单已取消，如已支付将原路退款';
-  if (status === 'REFUNDING') return '退款处理中，预计 1-3 个工作日到账';
-  if (status === 'REFUNDED') return '退款已完成，请留意原支付渠道';
-  if (status === 'NO_SHOW') return '本场未到场，名额已释放';
+  if (status === 'UPCOMING') return '请提前 15 分钟到店，出示核销码入场';
+  if (status === 'ONGOING') return '已到店，演出进行中，祝你玩得尽兴';
+  if (status === 'FINISHED') return '本场已结束，期待下一场';
+  if (status === 'CLOSED') {
+    const sub = order.value?.refundSubStatus;
+    if (sub === 'PENDING') return '订单已取消，退款处理中，预计 1-3 个工作日到账';
+    if (sub === 'DONE') return '订单已取消，退款已完成，请留意原支付渠道';
+    if (sub === 'FAILED') return '订单已取消，退款异常，门店会尽快联系你';
+    return '订单已取消';
+  }
+  if (status === 'MISSED') return '本场未到场，名额已释放';
   return '';
 });
 
@@ -63,18 +65,20 @@ const steps = computed<Step[]>(() => {
     { key: 'create', label: '提交订单', note: timeOf(current.createdAt), state: 'done' },
   ];
   const paidTime = paid.value?.paidAt ? timeOf(paid.value.paidAt) : '';
-  const isPaid = ['PENDING_GROUP', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS', 'COMPLETED', 'REFUNDING', 'REFUNDED'].includes(current.status);
+  const isPaid = ['GROUPING', 'UPCOMING', 'ONGOING', 'FINISHED', 'CLOSED'].includes(current.status);
 
-  if (current.status === 'PENDING_PAY') {
+  if (current.status === 'TO_PAY') {
     list.push({ key: 'pay', label: '支付定金', note: `截止 ${timeOf(current.payExpireAt)}`, state: 'active' });
     list.push({ key: 'group', label: '等待成局', state: 'todo' });
     list.push({ key: 'arrive', label: '到店核销', state: 'todo' });
     return list;
   }
 
-  list.push({ key: 'pay', label: '支付成功', note: paidTime, state: 'done' });
+  if (isPaid) {
+    list.push({ key: 'pay', label: '支付成功', note: paidTime, state: 'done' });
+  }
 
-  if (current.status === 'PENDING_GROUP') {
+  if (current.status === 'GROUPING') {
     const need = slot.value ? Math.max(0, slot.value.minPlayers - slot.value.soldSeats) : 0;
     list.push({
       key: 'group',
@@ -86,27 +90,27 @@ const steps = computed<Step[]>(() => {
     return list;
   }
 
-  if (current.status === 'CANCELLED') {
-    list.push({ key: 'cancel', label: '订单已取消', note: refund.value?.reason ?? '门店调整', state: 'danger' });
-    return list;
-  }
-
-  if (current.status === 'REFUNDING' || current.status === 'REFUNDED') {
+  if (current.status === 'CLOSED') {
+    const sub = current.refundSubStatus;
+    if (!sub || sub === 'NONE') {
+      list.push({ key: 'cancel', label: '订单已取消', note: current.cancelReason ?? '门店调整', state: 'danger' });
+      return list;
+    }
     list.push({
       key: 'refund',
-      label: current.status === 'REFUNDED' ? '退款完成' : '退款处理中',
-      note: refund.value ? `${money(refund.value.amount)} · ${refund.value.reason}` : '',
-      state: current.status === 'REFUNDED' ? 'done' : 'active',
+      label: sub === 'DONE' ? '退款完成' : sub === 'FAILED' ? '退款异常' : '退款处理中',
+      note: refund.value ? `${money(refund.value.amount)} · ${refund.value.reason}` : '原路退回',
+      state: sub === 'DONE' ? 'done' : sub === 'FAILED' ? 'danger' : 'active',
     });
     return list;
   }
 
-  if (current.status === 'NO_SHOW') {
+  if (current.status === 'MISSED') {
     list.push({ key: 'noshow', label: '未到场', note: '名额已释放', state: 'danger' });
     return list;
   }
 
-  const checkedIn = current.status === 'CHECKED_IN' || current.status === 'IN_PROGRESS' || current.status === 'COMPLETED';
+  const checkedIn = current.status === 'ONGOING' || current.status === 'FINISHED';
   list.push({ key: 'group', label: '拼场成局', note: '已确认开场', state: 'done' });
   list.push({
     key: 'arrive',
@@ -114,7 +118,7 @@ const steps = computed<Step[]>(() => {
     note: checkedIn ? '已核销' : '出示核销码入场',
     state: checkedIn ? 'done' : 'active',
   });
-  if (current.status === 'COMPLETED') {
+  if (current.status === 'FINISHED') {
     list.push({ key: 'done', label: '已完成', note: '感谢到场', state: 'done' });
   }
   return list;
@@ -122,19 +126,22 @@ const steps = computed<Step[]>(() => {
 
 const primaryLabel = computed(() => {
   const status = order.value?.status;
-  if (status === 'PENDING_PAY') return '去支付';
-  if (status === 'PENDING_GROUP') return '邀请同场';
-  if (status === 'CONFIRMED') return '到店验券';
-  if (status === 'CHECKED_IN' || status === 'IN_PROGRESS') return '查看核销码';
-  if (status === 'REFUNDING') return '退款处理中';
+  if (status === 'TO_PAY') return '去支付';
+  if (status === 'GROUPING') return '邀请同场';
+  if (status === 'UPCOMING') return '到店验券';
+  if (status === 'ONGOING') return '查看核销码';
+  if (status === 'CLOSED' && order.value?.refundSubStatus === 'PENDING') return '退款处理中';
   return '再约一场';
 });
 
 const primaryDisabled = computed(
-  () => submitting.value || order.value?.status === 'REFUNDING' || !order.value,
+  () =>
+    submitting.value ||
+    (order.value?.status === 'CLOSED' && order.value?.refundSubStatus === 'PENDING') ||
+    !order.value,
 );
 
-const canCancel = computed(() => ['PENDING_PAY', 'PENDING_GROUP'].includes(order.value?.status ?? ''));
+const canCancel = computed(() => ['TO_PAY', 'GROUPING'].includes(order.value?.status ?? ''));
 
 const amountText = computed(() => {
   const current = order.value;
@@ -196,19 +203,19 @@ function goHome(): void {
 function onPrimary(): void {
   const status = order.value?.status;
   if (submitting.value || !status) return;
-  if (status === 'PENDING_PAY') {
+  if (status === 'TO_PAY') {
     void payNow();
     return;
   }
-  if (status === 'PENDING_GROUP') {
+  if (status === 'GROUPING') {
     goShare();
     return;
   }
-  if (status === 'CONFIRMED' || status === 'CHECKED_IN' || status === 'IN_PROGRESS') {
+  if (status === 'UPCOMING' || status === 'ONGOING') {
     goCheckin();
     return;
   }
-  if (status === 'REFUNDING') return;
+  if (status === 'CLOSED' && order.value?.refundSubStatus === 'PENDING') return;
   goHome();
 }
 
@@ -308,7 +315,7 @@ onShow(() => {
           <view class="row"><text class="row__label">联系人</text><text class="row__value">{{ order.contactName }}</text></view>
           <view class="row"><text class="row__label">手机号</text><text class="row__value sh-mono">{{ order.contactPhone }}</text></view>
           <view class="row"><text class="row__label">实付金额</text><text class="row__value sh-mono">{{ amountText }}</text></view>
-          <view v-if="order.checkinCode && ['CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS', 'COMPLETED'].includes(order.status)" class="row">
+          <view v-if="order.checkinCode && ['UPCOMING', 'ONGOING', 'FINISHED'].includes(order.status)" class="row">
             <text class="row__label">核销码</text>
             <text class="row__value sh-mono">{{ order.checkinCode }}</text>
           </view>
