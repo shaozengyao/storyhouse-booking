@@ -5,6 +5,30 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { addMinutes, nowLocal } from '../src/common/utils/datetime';
 import { DatabaseService } from '../src/database/database.service';
+import { signPaymentPayload } from '../src/modules/payments/payment-signature';
+
+/**
+ * 构造带合法签名的支付回调请求（服务端到服务端）。
+ */
+function signedPaymentCallback(
+  http: request.Test,
+  outTradeNo: string,
+  amount: number,
+  success = true,
+): request.Test {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const status = success ? 'SUCCESS' : 'FAILED';
+  const signature = signPaymentPayload(process.env.PAYMENT_CALLBACK_SECRET ?? '', {
+    outTradeNo,
+    amount,
+    status,
+    timestamp,
+  });
+  return http
+    .set('X-Pay-Timestamp', timestamp)
+    .set('X-Pay-Signature', signature)
+    .send({ outTradeNo, amount, success });
+}
 
 /**
  * V1 业务 e2e：覆盖登录 → 建场 → 发布 → 派单 → 接单 → 下单 → 模拟支付 →
@@ -223,10 +247,12 @@ describe('App (e2e)', () => {
       Number(timeoutOrderId),
     ]);
 
-    const callback = await request(app.getHttpServer())
-      .post('/api/payments/callback')
-      .send({ outTradeNo: prepay.body.data.outTradeNo, success: true })
-      .expect(422);
+    const callback = await signedPaymentCallback(
+      request(app.getHttpServer()).post('/api/payments/callback'),
+      prepay.body.data.outTradeNo,
+      prepay.body.data.amount,
+      true,
+    ).expect(422);
     expect(callback.body.code).toBe(42200);
 
     const order = await request(app.getHttpServer())
@@ -284,10 +310,12 @@ describe('App (e2e)', () => {
       .send({ orderId })
       .expect(200);
 
-    const callback = await request(app.getHttpServer())
-      .post('/api/payments/callback')
-      .send({ outTradeNo: prepay.body.data.outTradeNo, success: true })
-      .expect(200);
+    const callback = await signedPaymentCallback(
+      request(app.getHttpServer()).post('/api/payments/callback'),
+      prepay.body.data.outTradeNo,
+      prepay.body.data.amount,
+      true,
+    ).expect(200);
     expect(callback.body.data.orderStatus).toBe('CONFIRMED');
     expect(callback.body.data.slotStatus).toBe('CONFIRMED');
 
@@ -358,10 +386,12 @@ describe('App (e2e)', () => {
       .set('Authorization', `Bearer ${player()}`)
       .send({ orderId: groupOrderId })
       .expect(200);
-    await request(app.getHttpServer())
-      .post('/api/payments/callback')
-      .send({ outTradeNo: prepay.body.data.outTradeNo, success: true })
-      .expect(200);
+    await signedPaymentCallback(
+      request(app.getHttpServer()).post('/api/payments/callback'),
+      prepay.body.data.outTradeNo,
+      prepay.body.data.amount,
+      true,
+    ).expect(200);
 
     const db = app.get(DatabaseService);
     await db.execute('UPDATE slot SET group_deadline = ? WHERE id = ?', [
@@ -502,6 +532,7 @@ describe('App (e2e)', () => {
   it('AI mock 可生成定妆照与分享卡，玩家不可派单', async () => {
     const ai = await request(app.getHttpServer())
       .post('/api/ai/tryon-tasks')
+      .set('Authorization', `Bearer ${player()}`)
       .send({ themeId: '1', role: '侦探', style: '电影感', authorized: true })
       .expect(201);
     expect(ai.body.code).toBe(0);
@@ -511,6 +542,7 @@ describe('App (e2e)', () => {
 
     const share = await request(app.getHttpServer())
       .post('/api/ai/share-cards')
+      .set('Authorization', `Bearer ${player()}`)
       .send({ slotId, seatsNeeded: 2 })
       .expect(201);
     expect(share.body.data.capability).toBe('AI-03');
@@ -518,6 +550,7 @@ describe('App (e2e)', () => {
 
     const unauthorized = await request(app.getHttpServer())
       .post('/api/ai/tryon-tasks')
+      .set('Authorization', `Bearer ${player()}`)
       .send({ themeId: '1', authorized: false })
       .expect(422);
     expect(unauthorized.body.code).toBe(42200);
@@ -532,7 +565,7 @@ describe('App (e2e)', () => {
   it('小程序登录写入 wx_user，分享卡与核销流水落库', async () => {
     const login = await request(app.getHttpServer())
       .post('/api/mini/auth/login')
-      .send({})
+      .send({ code: 'demo' })
       .expect(201);
     expect(login.body.data.wxUserId).toBeDefined();
     expect(login.body.data.openid).toContain('mock_openid_');
@@ -540,6 +573,7 @@ describe('App (e2e)', () => {
 
     const share = await request(app.getHttpServer())
       .post('/api/ai/share-cards')
+      .set('Authorization', `Bearer ${player()}`)
       .send({ slotId })
       .expect(201);
     expect(share.body.data.result.shareNo).toBeTruthy();
@@ -775,6 +809,7 @@ describe('App (e2e)', () => {
     const db = app.get(DatabaseService);
     const share = await request(app.getHttpServer())
       .post('/api/ai/share-cards')
+      .set('Authorization', `Bearer ${player()}`)
       .send({ slotId: offerSlotId })
       .expect(201);
     const shareNo = String(share.body.data.result.shareNo);

@@ -1,18 +1,31 @@
-import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { AuditService } from '../../common/audit/audit.service';
 import { nowLocal } from '../../common/utils/datetime';
+import type { AppConfiguration } from '../../config/configuration';
 import { DatabaseService } from '../../database/database.service';
 import { OrdersService } from '../orders/orders.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SlotsService } from '../slots/slots.service';
-import type { PaymentCallbackDto, PrepayDto } from './dto/payment.dto';
+import type { MockSettleDto, PaymentCallbackDto, PrepayDto } from './dto/payment.dto';
+import {
+  signPaymentPayload,
+  verifyPaymentSignature,
+  type PaymentCallbackStatus,
+} from './payment-signature';
 
 /**
  * 支付 V1 为模拟流程（PRD H2 / 10.1）：
- * - prepay 返回模拟支付参数并落 payment_record(INIT)；
- * - callback 模拟微信支付回调，幂等依据 out_trade_no；
- * - 正式接入时替换 prepay 的渠道参数与 callback 的验签，其余状态流转不变。
+ * - prepay 仅在 PAYMENT_PROVIDER=mock 且非生产可用，落 payment_record(INIT)；
+ * - callback 必须校验 HMAC 签名、时间戳、支付金额与订单状态，幂等依据 out_trade_no；
+ * - 正式接入时替换 prepay 的渠道参数与 callback 的验签实现，其余状态流转不变。
  */
 @Injectable()
 export class PaymentsService {
@@ -22,9 +35,31 @@ export class PaymentsService {
     private readonly slotsService: SlotsService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly configService: ConfigService<AppConfiguration, true>,
   ) {}
 
+  private get isProduction(): boolean {
+    return this.configService.get('nodeEnv', { infer: true }) === 'production';
+  }
+
+  /** mock 支付只在 PAYMENT_PROVIDER=mock 且非生产可用；其他情况一律失败关闭。 */
+  private assertMockPaymentEnabled(): void {
+    if (this.configService.get('payment.provider', { infer: true }) !== 'mock') {
+      throw new ServiceUnavailableException({
+        code: 50100,
+        message: '真实支付通道尚未接入，请联系门店线下支付',
+      });
+    }
+    if (this.isProduction) {
+      throw new ServiceUnavailableException({
+        code: 50300,
+        message: '生产环境已禁用模拟支付',
+      });
+    }
+  }
+
   async prepay(user: AuthUser, dto: PrepayDto) {
+    this.assertMockPaymentEnabled();
     const order = await this.ordersService.loadOrder(Number(dto.orderId), user);
     if (order.status === 'PENDING_PAY' && this.isExpired(order)) {
       await this.ordersService.expireDueOrders({ shopIds: [order.shopId] });
@@ -61,11 +96,53 @@ export class PaymentsService {
       provider: 'MOCK',
       prepayId: `mock_prepay_${outTradeNo}`,
       mock: true,
-      tip: 'V1 为模拟支付：点击“模拟支付成功”即可完成定金支付',
+      tip: '演示环境由服务端模拟支付完成，不产生真实扣款',
     };
   }
 
-  async callback(dto: PaymentCallbackDto) {
+  /** 回调验签：签名、时间戳、防重放缺一不可。 */
+  private assertCallbackSignature(
+    dto: PaymentCallbackDto,
+    headers: { timestamp?: string; signature?: string },
+  ): void {
+    const timestamp = String(headers.timestamp ?? '').trim();
+    if (!/^\d+$/.test(timestamp)) {
+      throw new UnauthorizedException({
+        code: 40100,
+        message: '支付回调缺少有效时间戳',
+      });
+    }
+
+    const tolerance = this.configService.get('payment.toleranceSeconds', { infer: true });
+    const now = Math.floor(Date.now() / 1000);
+    if (Math.abs(now - Number(timestamp)) > tolerance) {
+      throw new UnauthorizedException({
+        code: 40100,
+        message: '支付回调时间戳已过期，请重新发起',
+      });
+    }
+
+    const status: PaymentCallbackStatus = dto.success === false ? 'FAILED' : 'SUCCESS';
+    const secret = this.configService.get('payment.callbackSecret', { infer: true });
+    const valid = verifyPaymentSignature(
+      secret,
+      { outTradeNo: dto.outTradeNo, amount: Number(dto.amount), status, timestamp },
+      String(headers.signature ?? ''),
+    );
+    if (!valid) {
+      throw new UnauthorizedException({
+        code: 40100,
+        message: '支付回调验签失败',
+      });
+    }
+  }
+
+  async callback(
+    dto: PaymentCallbackDto,
+    headers: { timestamp?: string; signature?: string } = {},
+  ) {
+    this.assertCallbackSignature(dto, headers);
+
     const payment = await this.db.queryOne<{
       id: number;
       orderId: number;
@@ -79,6 +156,14 @@ export class PaymentsService {
       throw new NotFoundException({ code: 40400, message: '支付流水不存在，请核对商户单号' });
     }
 
+    // 金额以服务端支付流水为准，回调金额不一致直接拒绝，避免改价支付
+    if (Number(payment.amount) !== Number(dto.amount)) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '支付金额与订单不一致，本次支付未入账',
+      });
+    }
+
     if (payment.status === 'SUCCESS') {
       return { ok: true, duplicate: true, orderId: String(payment.orderId) };
     }
@@ -86,7 +171,7 @@ export class PaymentsService {
     if (dto.success === false) {
       await this.db.execute(
         `UPDATE payment_record SET status = 'FAILED', fail_reason = ? WHERE id = ?`,
-        ['模拟支付失败', payment.id],
+        ['支付失败', payment.id],
       );
       return { ok: false, orderId: String(payment.orderId), status: 'PENDING_PAY' };
     }
@@ -267,6 +352,53 @@ export class PaymentsService {
       slotStatus: result.slotStatus,
       paidAmount: payment.amount,
     };
+  }
+
+  /**
+   * 演示环境模拟支付：由服务端用回调密钥自签，客户端始终拿不到签名密钥。
+   * 仅登录玩家可对本人订单发起，且仅 PAYMENT_PROVIDER=mock 且非生产可用。
+   */
+  async mockSettle(user: AuthUser, dto: MockSettleDto) {
+    this.assertMockPaymentEnabled();
+    const order = await this.ordersService.loadOrder(Number(dto.orderId), user);
+    const payment = await this.db.queryOne<{ outTradeNo: string; amount: number; status: string }>(
+      `SELECT out_trade_no AS outTradeNo, amount, status
+         FROM payment_record WHERE order_id = ? ORDER BY id DESC LIMIT 1`,
+      [order.orderId],
+    );
+    if (!payment) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '请先发起支付后再模拟支付',
+      });
+    }
+    if (payment.status === 'SUCCESS') {
+      return { ok: true, duplicate: true, orderId: String(order.orderId) };
+    }
+    if (payment.status !== 'INIT') {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该支付流水已关闭，请重新发起支付',
+      });
+    }
+
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const secret = this.configService.get('payment.callbackSecret', { infer: true });
+    const signature = signPaymentPayload(secret, {
+      outTradeNo: payment.outTradeNo,
+      amount: Number(payment.amount),
+      status: 'SUCCESS',
+      timestamp,
+    });
+    return this.callback(
+      {
+        outTradeNo: payment.outTradeNo,
+        amount: Number(payment.amount),
+        success: true,
+        providerTxnId: `MOCK${Date.now()}`,
+      },
+      { timestamp, signature },
+    );
   }
 
   private isExpired(order: { status: string; payExpireAt: string | null; groupDeadline: string | null }): boolean {

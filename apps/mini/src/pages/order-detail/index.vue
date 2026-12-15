@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import type { OrderDetail } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
+import { DEMO_MODE } from '@/utils/features';
 import { dateLabel, money, timeOf, PLAYER_ORDER_LABELS } from '@/utils/format';
 
 type StepState = 'done' | 'active' | 'todo' | 'danger';
@@ -173,8 +174,13 @@ async function payNow(): Promise<void> {
   if (!order.value) return;
   submitting.value = true;
   try {
-    const prepay = await api.prepay(order.value.id);
-    await api.mockPayCallback(prepay.data.outTradeNo);
+    if (!DEMO_MODE) {
+      // 真实支付通道接入后在此调用 uni.requestPayment，并以服务端回调结果为准
+      uni.showToast({ title: '支付通道暂未接入，请联系门店', icon: 'none' });
+      return;
+    }
+    await api.prepay(order.value.id);
+    await api.mockSettle(order.value.id);
     uni.redirectTo({ url: `/pages/success/index?orderId=${order.value.id}` });
   } catch (err) {
     uni.showToast({ title: (err as Error).message, icon: 'none' });
@@ -242,7 +248,9 @@ function cancelOrder(): void {
 function contactShop(): void {
   uni.showModal({
     title: '联系门店',
-    content: '演示环境未接入客服电话，可到店或在小程序内留言。',
+    content: DEMO_MODE
+      ? '演示环境未接入客服电话，可到店或在小程序内留言。'
+      : '请到店联系工作人员，或在小程序内留言。',
     showCancel: false,
     confirmText: '知道了',
   });

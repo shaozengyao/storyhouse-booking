@@ -1,3 +1,5 @@
+export type PaymentProvider = 'mock' | 'wechat';
+
 export interface AppConfiguration {
   nodeEnv: string;
   appName: string;
@@ -12,6 +14,15 @@ export interface AppConfiguration {
   };
   auth: {
     mockCode: string;
+  };
+  payment: {
+    provider: PaymentProvider;
+    callbackSecret: string;
+    toleranceSeconds: number;
+  };
+  wechat: {
+    mockEnabled: boolean;
+    mockPhoneMap: string;
   };
   db: {
     enabled: boolean;
@@ -45,11 +56,22 @@ export default (): AppConfiguration => ({
   corsOrigins: toList(process.env.CORS_ORIGINS) || ['http://localhost:5173'],
   logLevel: process.env.LOG_LEVEL ?? 'log',
   jwt: {
-    secret: process.env.JWT_SECRET ?? 'dev-only-storyhouse-jwt-secret-change-me',
+    // 不再提供硬编码兜底：缺失时 env.validation 会在启动阶段直接失败
+    secret: process.env.JWT_SECRET ?? '',
     expiresIn: toInt(process.env.JWT_EXPIRES_IN, 7200),
   },
   auth: {
-    mockCode: process.env.AUTH_MOCK_CODE ?? '123456',
+    // 仅非生产可用：生产环境由 env.validation 拒绝配置
+    mockCode: process.env.AUTH_MOCK_CODE ?? '',
+  },
+  payment: {
+    provider: process.env.PAYMENT_PROVIDER === 'wechat' ? 'wechat' : 'mock',
+    callbackSecret: process.env.PAYMENT_CALLBACK_SECRET ?? '',
+    toleranceSeconds: toInt(process.env.PAYMENT_CALLBACK_TOLERANCE_SECONDS, 300),
+  },
+  wechat: {
+    mockEnabled: process.env.WECHAT_MOCK_ENABLED !== 'false',
+    mockPhoneMap: process.env.WECHAT_MOCK_PHONE_MAP ?? '',
   },
   db: {
     enabled: process.env.DB_ENABLED !== 'false',

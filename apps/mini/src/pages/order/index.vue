@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import type { PublicSlot, Theme } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
+import { DEMO_MODE } from '@/utils/features';
 import { money, timeOf, dateLabel } from '@/utils/format';
 
 const slotId = ref('');
@@ -74,12 +75,17 @@ async function submit(): Promise<void> {
       shareNo: shareNo.value || undefined,
       qrCodeId: qrCodeId.value || undefined,
     });
-    const prepay = await api.prepay(created.data.orderId);
-    await api.mockPayCallback(prepay.data.outTradeNo);
-    uni.showToast({ title: '支付成功，已锁定名额', icon: 'success' });
-    setTimeout(() => {
+
+    // 演示模式：由服务端模拟支付并回写订单状态；客户端不直接调用回调、不自行宣布成功
+    if (DEMO_MODE) {
+      await api.prepay(created.data.orderId);
+      await api.mockSettle(created.data.orderId);
       uni.redirectTo({ url: `/pages/success/index?orderId=${created.data.orderId}` });
-    }, 800);
+      return;
+    }
+
+    // 生产：真实支付通道接入后在此调用 uni.requestPayment，并以服务端订单状态为准
+    uni.redirectTo({ url: `/pages/order-detail/index?orderId=${created.data.orderId}` });
   } catch (err) {
     uni.showToast({ title: (err as Error).message, icon: 'none' });
   } finally {
@@ -178,7 +184,7 @@ onLoad(async (options) => {
         </view>
         <view class="fee__row">
           <text>线上定金</text>
-          <text class="sh-mono">{{ money(total) }}（演示按全款）</text>
+          <text class="sh-mono">{{ money(total) }}<text v-if="DEMO_MODE">（演示按全款）</text></text>
         </view>
         <view class="fee__tip">未成局自动原路退款；到店尾款以门店规则为准。</view>
       </view>
@@ -204,7 +210,7 @@ onLoad(async (options) => {
           <view class="price__value sh-mono">{{ money(total) }}</view>
         </view>
         <view class="sh-btn flex1" :class="{ 'sh-btn--disabled': !rulesAccepted || submitting }" @tap="submit">
-          {{ submitting ? '支付中…' : '确认支付' }}
+          {{ submitting ? '提交中…' : '确认支付' }}
         </view>
       </view>
     </template>

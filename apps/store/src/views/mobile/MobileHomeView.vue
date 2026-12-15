@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus';
 import { publicApi } from '@/api/public';
 import { aiApi, eventsApi } from '@/api/ops';
 import type { Shop, Theme } from '@/types/domain';
+import { DEMO_MODE } from '@/utils/features';
 import { dateTime, money, THEME_TYPE_LABELS } from '@/utils/format';
 
 const shop = ref<Shop | null>(null);
@@ -35,7 +36,7 @@ async function load(): Promise<void> {
 function tryAi(): void {
   void eventsApi.track('ai_tryon_entry_click', { shopId: '1', source: 'player_home' });
   ElMessage.info(
-    aiFlags.value?.provider === 'mock'
+    DEMO_MODE && aiFlags.value?.provider === 'mock'
       ? 'AI 定妆照已接入 mock，请在小程序端体验完整生成流程'
       : '请在小程序端体验 AI 定妆照',
   );
@@ -54,7 +55,7 @@ onMounted(load);
 
     <section class="ai-entry" @click="tryAi">
       <div class="ai-title">AI 定妆照 · 先看看你在这部戏里的样子</div>
-      <div class="ai-sub">V2 已接入 AI mock；完整流程请在小程序体验</div>
+      <div class="ai-sub">{{ DEMO_MODE ? 'V2 已接入 AI mock；完整流程请在小程序体验' : '完整流程请在小程序体验' }}</div>
     </section>
 
     <section class="themes">

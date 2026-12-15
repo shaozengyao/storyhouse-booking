@@ -7,6 +7,7 @@ import { ordersApi, paymentsApi } from '@/api/orders';
 import { eventsApi } from '@/api/ops';
 import { useAuthStore } from '@/stores/auth';
 import type { PublicSlot, Theme } from '@/types/domain';
+import { DEMO_MODE } from '@/utils/features';
 import { dateTime, money, timeOf } from '@/utils/format';
 
 const route = useRoute();
@@ -118,9 +119,14 @@ async function submit(): Promise<void> {
       source: 'H5',
     });
 
-    const prepay = await paymentsApi.prepay(order.orderId);
-    await paymentsApi.callback(prepay.outTradeNo, true);
-    ElMessage.success('支付成功，场次已锁定');
+    // 演示模式：由服务端模拟支付并回写状态；生产不在此宣布支付成功
+    if (DEMO_MODE) {
+      await paymentsApi.prepay(order.orderId);
+      await paymentsApi.mockSettle(order.orderId);
+      ElMessage.success('演示支付已完成');
+    } else {
+      ElMessage.info('订单已创建，支付结果请以订单页为准');
+    }
     await router.replace({ name: 'm-order', params: { orderId: order.orderId } });
   } catch {
     // 错误提示由拦截器处理
@@ -206,7 +212,7 @@ onMounted(load);
         <div class="line total"><span>本次支付</span><span>{{ money(depositAmount) }}</span></div>
       </div>
 
-      <div class="hint">V1 为模拟支付：提交后自动完成定金支付，不产生真实扣款。</div>
+      <div v-if="DEMO_MODE" class="hint">演示模式：提交后由服务端模拟支付，不产生真实扣款。</div>
 
       <button class="pay" :disabled="submitting" @click="submit">
         {{ submitting ? '处理中…' : `确认并支付 ${money(depositAmount)}` }}

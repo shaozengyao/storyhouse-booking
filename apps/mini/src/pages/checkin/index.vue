@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import type { OrderDetail } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
+import { DEMO_MODE } from '@/utils/features';
 import { buildMockQr } from '@/utils/qr-mock';
 import { dateLabel, timeOf, PLAYER_ORDER_LABELS } from '@/utils/format';
 
@@ -111,7 +112,7 @@ onShow(() => {
             <view class="qr__scan" />
           </view>
           <view class="qr__caption">向工作人员出示此码</view>
-          <view class="qr__demo">演示二维码 · 实际核销以 6 位码为准</view>
+          <view v-if="DEMO_MODE" class="qr__demo">演示二维码 · 实际核销以 6 位码为准</view>
         </view>
 
         <view class="code-block">

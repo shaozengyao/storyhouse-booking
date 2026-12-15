@@ -57,6 +57,7 @@ export function getToken(): string {
 
 export async function ensureLogin(): Promise<void> {
   if (getToken()) return;
-  const login = await api.miniLogin({});
+  // 占位登录只接受受控 code（非生产）；真实接入后改为 wx.login + code2session
+  const login = await api.miniLogin({ code: 'demo' });
   setToken(login.data.token);
 }

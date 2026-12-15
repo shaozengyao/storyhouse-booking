@@ -784,7 +784,7 @@ export class AiService {
   <rect x="24" y="24" width="${width - 48}" height="${height - 48}" fill="none" stroke="${accent}" stroke-opacity="0.35"/>
   <text x="50%" y="46%" text-anchor="middle" fill="#E8F0ED" font-family="serif" font-size="${Math.round(width / 16)}">${safeTitle}</text>
   <text x="50%" y="54%" text-anchor="middle" fill="#94A29D" font-family="sans-serif" font-size="${Math.round(width / 32)}">${safeSubtitle}</text>
-  <text x="${width - 40}" y="${height - 40}" text-anchor="end" fill="#D9B678" font-family="sans-serif" font-size="${Math.round(width / 40)}">AI 生成 · MOCK</text>
+  <text x="${width - 40}" y="${height - 40}" text-anchor="end" fill="#D9B678" font-family="sans-serif" font-size="${Math.round(width / 40)}">AI 生成</text>
 </svg>`;
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
@@ -811,7 +811,7 @@ export class AiService {
     <path d="M0 ${height * 0.62} H${width}"/><path d="M0 ${height * 0.68} H${width}"/>
     <path d="M0 ${height * 0.74} H${width}"/><path d="M0 ${height * 0.8} H${width}"/>
   </g>
-  <text x="${width - 40}" y="${height - 40}" text-anchor="end" fill="#D9B678" font-family="sans-serif" font-size="${Math.round(width / 42)}">AI 生成 · MOCK</text>
+  <text x="${width - 40}" y="${height - 40}" text-anchor="end" fill="#D9B678" font-family="sans-serif" font-size="${Math.round(width / 42)}">AI 生成</text>
 </svg>`;
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }

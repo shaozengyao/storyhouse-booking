@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   IsArray,
@@ -22,8 +23,10 @@ import {
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { RateLimit } from '../../common/decorators/rate-limit.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/enums/role.enum';
+import { RateLimitGuard } from '../../common/guards/rate-limit.guard';
 import { AiService } from './ai.service';
 
 class TryonDto {
@@ -156,15 +159,18 @@ export class AiController {
     return this.aiService.updateSettings(user, dto);
   }
 
-  @Public()
+  /** 生成类端点必须登录并按用户限流，防止匿名刷 AI 配额 */
   @Post('tryon-tasks')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ limit: 10, windowMs: 60_000 })
   @HttpCode(HttpStatus.CREATED)
   tryon(@Body() dto: TryonDto) {
     return this.aiService.tryon(dto);
   }
 
-  @Public()
   @Post('share-cards')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ limit: 20, windowMs: 60_000 })
   @HttpCode(HttpStatus.CREATED)
   shareCard(@Body() dto: ShareCardDto) {
     return this.aiService.shareCard(dto);

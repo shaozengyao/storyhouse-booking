@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { DatabaseService } from '../database/database.service';
@@ -44,8 +49,16 @@ export class AuthService {
   ) {}
 
   async login(dto: LoginDto): Promise<LoginResult> {
+    // mock 验证码仅非生产可用：生产环境必须接入真实短信/微信授权后再开放登录
+    if (this.isProduction()) {
+      throw new ServiceUnavailableException({
+        code: ErrorCode.NOT_IMPLEMENTED,
+        message: '验证码登录尚未接入生产通道，请联系管理员',
+      });
+    }
+
     const mockCode = this.configService.get('auth.mockCode', { infer: true });
-    if (dto.code !== mockCode) {
+    if (!mockCode || dto.code !== mockCode) {
       throw new UnauthorizedException({
         code: ErrorCode.UNAUTHORIZED,
         message: '验证码不正确，请重新获取',
@@ -148,8 +161,22 @@ export class AuthService {
 
   /** 小程序登录占位：真实微信 code2session 接入后，替换 MiniService 中的调用即可 */
   async loginMockPlayer(phone: string): Promise<LoginResult> {
+    this.assertMockLoginAllowed();
     const mockCode = this.configService.get('auth.mockCode', { infer: true });
     return this.login({ phone, code: mockCode, accountType: 'PLAYER' });
+  }
+
+  private isProduction(): boolean {
+    return this.configService.get('nodeEnv', { infer: true }) === 'production';
+  }
+
+  private assertMockLoginAllowed(): void {
+    if (this.isProduction()) {
+      throw new ServiceUnavailableException({
+        code: ErrorCode.NOT_IMPLEMENTED,
+        message: '真实微信登录尚未接入，生产环境已禁用占位登录',
+      });
+    }
   }
 
   private async resolvePlayer(phone: string): Promise<AuthUser> {

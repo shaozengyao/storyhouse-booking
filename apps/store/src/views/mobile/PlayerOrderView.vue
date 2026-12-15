@@ -5,6 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { ordersApi, paymentsApi, type OrderDetailResult } from '@/api/orders';
 import { publicApi } from '@/api/public';
 import type { PublicSlot } from '@/types/domain';
+import { DEMO_MODE } from '@/utils/features';
 import { dateTime, money, ORDER_STATUS, statusOf, timeOf } from '@/utils/format';
 
 const route = useRoute();
@@ -43,9 +44,14 @@ async function pay(): Promise<void> {
   }
   paying.value = true;
   try {
-    const prepay = await paymentsApi.prepay(order.value.id);
-    await paymentsApi.callback(prepay.outTradeNo, true);
-    ElMessage.success('支付成功');
+    if (!DEMO_MODE) {
+      // 真实支付通道接入后在此发起支付；结果以服务端订单状态为准
+      ElMessage.info('支付通道暂未接入，请以订单状态为准');
+      return;
+    }
+    await paymentsApi.prepay(order.value.id);
+    await paymentsApi.mockSettle(order.value.id);
+    ElMessage.success('演示支付已完成');
     await load();
   } finally {
     paying.value = false;
@@ -56,11 +62,17 @@ async function cancel(): Promise<void> {
   if (!order.value) {
     return;
   }
-  await ElMessageBox.confirm('取消后名额立即释放；已支付定金将原路退回（模拟）。', '取消订单', {
-    confirmButtonText: '确认取消',
-    cancelButtonText: '返回',
-    type: 'warning',
-  });
+  await ElMessageBox.confirm(
+    DEMO_MODE
+      ? '取消后名额立即释放；已支付定金将原路退回（模拟）。'
+      : '取消后名额立即释放；已支付定金将原路退回。',
+    '取消订单',
+    {
+      confirmButtonText: '确认取消',
+      cancelButtonText: '返回',
+      type: 'warning',
+    },
+  );
   await ordersApi.cancel(order.value.id, '玩家取消');
   ElMessage.success('订单已取消，退款将按原路退回');
   await load();

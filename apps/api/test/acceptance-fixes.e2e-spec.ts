@@ -142,6 +142,7 @@ describe('验收修复回归 (e2e)', () => {
 
     const tryon = await http()
       .post('/api/ai/tryon-tasks')
+      .set('Authorization', `Bearer ${playerToken}`)
       .send({ themeId: '1', authorized: true })
       .expect(422);
     expect(tryon.body.code).toBe(42200);
@@ -183,6 +184,7 @@ describe('验收修复回归 (e2e)', () => {
 
       await http()
         .post('/api/ai/tryon-tasks')
+        .set('Authorization', `Bearer ${playerToken}`)
         .send({ themeId: '1', authorized: true })
         .expect(422);
       await http()
@@ -211,6 +213,7 @@ describe('验收修复回归 (e2e)', () => {
 
     const result = await http()
       .post('/api/ai/tryon-tasks')
+      .set('Authorization', `Bearer ${playerToken}`)
       .send({ themeId: '1', authorized: true })
       .expect(201);
     expect(result.body.data.status).toBe('SUCCEEDED');

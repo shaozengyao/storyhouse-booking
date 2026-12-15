@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import type { AiResult, TryonResult } from '@storyhouse/types';
-import { api } from '@/utils/api';
+import { api, ensureLogin } from '@/utils/api';
+import { DEMO_MODE } from '@/utils/features';
 import { money } from '@/utils/format';
 
 const themeId = ref('1');
@@ -33,6 +34,7 @@ async function generate(): Promise<void> {
   error.value = '';
   result.value = null;
   try {
+    await ensureLogin();
     // 加载与转场实现点：骨架至少停留 1.2s，避免闪屏（design-spec §7.4.2）
     const [res] = await Promise.all([
       api.aiTryon({ themeId: themeId.value, role: role.value, style: style.value, authorized: true }),
@@ -47,7 +49,10 @@ async function generate(): Promise<void> {
 }
 
 function saveHint(): void {
-  uni.showToast({ title: '长按图片保存（演示占位）', icon: 'none' });
+  uni.showToast({
+    title: DEMO_MODE ? '长按图片保存（演示占位）' : '长按图片保存',
+    icon: 'none',
+  });
 }
 
 function orderHint(): void {
@@ -94,7 +99,7 @@ onLoad(async (options) => {
     </view>
 
     <view class="intro enter">
-      <view class="intro__mono sh-mono">AI-01 · MOCK</view>
+      <view v-if="DEMO_MODE" class="intro__mono sh-mono">AI-01 · MOCK</view>
       <view class="intro__title">先看看你在这部戏里的样子</view>
       <view class="intro__sub">选择角色与风格，生成 2 张专属定妆照。AI 服务失败不影响正常下单。</view>
     </view>
@@ -123,7 +128,7 @@ onLoad(async (options) => {
         <view class="loading">
           <view class="loading__pulse" />
           <view class="loading__text">正在读剧本、打光、上妆…</view>
-          <view class="loading__sub sh-mono">通常 8–15 秒 · 演示模式约 1 秒</view>
+          <view class="loading__sub sh-mono">{{ DEMO_MODE ? '通常 8–15 秒 · 演示模式约 1 秒' : '通常 8–15 秒' }}</view>
         </view>
         <view class="result__grid">
           <view v-for="i in 2" :key="i" class="photo skeleton" />
@@ -141,7 +146,7 @@ onLoad(async (options) => {
             <view class="photo__tag">AI 生成 · {{ image.watermark }}</view>
           </view>
         </view>
-        <view class="result__meta sh-mono">
+        <view v-if="DEMO_MODE" class="result__meta sh-mono">
           {{ result.provider }} · {{ result.model }} · {{ result.usage.latencyMs }}ms · 成本 {{ money(result.cost) }}
         </view>
         <view class="result__actions">

@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import type { OrderDetail, ShareCardResult } from '@storyhouse/types';
-import { api } from '@/utils/api';
+import { api, ensureLogin } from '@/utils/api';
+import { DEMO_MODE } from '@/utils/features';
 import { buildPosterSvg, downloadPoster } from '@/utils/poster';
 import { buildMockQr } from '@/utils/qr-mock';
 import { dateLabel, timeOf } from '@/utils/format';
@@ -73,6 +74,7 @@ async function load(): Promise<void> {
   }
   loading.value = true;
   try {
+    await ensureLogin();
     const [res] = await Promise.all([
       api.aiShareCard({ slotId: slotId.value, nickname: '小满' }),
       new Promise((resolve) => setTimeout(resolve, 800)),
@@ -96,10 +98,11 @@ function savePoster(): void {
       copy: copy.value,
       shareNo: shareNo.value,
       footer: '扫码一起开场',
+      demo: DEMO_MODE,
     });
     const downloaded = downloadPoster(svg, `storyhouse-${shareNo.value}.svg`);
     uni.showToast({
-      title: downloaded ? '海报已下载（演示文件）' : '请长按海报保存到相册',
+      title: downloaded ? (DEMO_MODE ? '海报已下载（演示文件）' : '海报已下载') : '请长按海报保存到相册',
       icon: 'none',
     });
   } finally {
@@ -155,7 +158,7 @@ onLoad((options) => {
             </view>
             <view class="poster__hint">
               <view class="poster__hint-title">扫码一起开场</view>
-              <view class="poster__hint-sub">演示二维码 · 分享卡 5:4</view>
+              <view v-if="DEMO_MODE" class="poster__hint-sub">演示二维码 · 分享卡 5:4</view>
               <view class="poster__hint-sub">AI 生成文案，可编辑后分享</view>
             </view>
           </view>
@@ -170,7 +173,9 @@ onLoad((options) => {
         </view>
         <view class="sh-btn sh-btn--ghost" @tap="copyText">复制邀请文案</view>
       </view>
-      <view class="foot-note">H5 演示可直接下载海报文件；小程序端请长按图片保存，未接入微信转发</view>
+      <view class="foot-note">
+        {{ DEMO_MODE ? 'H5 演示可直接下载海报文件；小程序端请长按图片保存，未接入微信转发' : '小程序端请长按图片保存到相册' }}
+      </view>
     </template>
   </view>
 </template>

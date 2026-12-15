@@ -58,7 +58,7 @@ export function createApiClient(options: ApiClientOptions) {
     health: () => call<{ status: string; db: { status: string } }>({ path: '/health' }),
 
     // ---------- 玩家端（/api/mini 与公开只读接口） ----------
-    miniLogin: (payload: { code?: string; phone?: string }) =>
+    miniLogin: (payload: { code?: string }) =>
       call<{ token: string; openid: string; expiresIn: number; mock: boolean }>({
         method: 'POST',
         path: '/mini/auth/login',
@@ -101,11 +101,12 @@ export function createApiClient(options: ApiClientOptions) {
         path: '/payments/prepay',
         body: { orderId },
       }),
-    mockPayCallback: (outTradeNo: string) =>
-      call<{ ok: boolean; orderStatus: string; slotStatus: string }>({
+    /** 演示环境：登录玩家对本人订单发起服务端模拟支付（生产禁用） */
+    mockSettle: (orderId: string) =>
+      call<{ ok: boolean; orderId: string; orderStatus?: string; duplicate?: boolean }>({
         method: 'POST',
-        path: '/payments/callback',
-        body: { outTradeNo, success: true },
+        path: '/payments/mock/settle',
+        body: { orderId },
       }),
 
     // ---------- AI（mock / 真实模型由服务端 env 切换） ----------

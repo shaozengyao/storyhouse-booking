@@ -4,7 +4,7 @@ import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app';
 import type { PublicSlot, Theme } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { dateStr, money, timeOf } from '@/utils/format';
-import { FEATURES } from '@/utils/features';
+import { FEATURES, DEMO_MODE } from '@/utils/features';
 
 const loading = ref(true);
 const themes = ref<Theme[]>([]);
@@ -71,7 +71,7 @@ onPullDownRefresh(async () => {
           <view class="brand__sub">静安店 · 今晚有雾</view>
         </view>
       </view>
-      <view class="motion" @tap="toggleMotion">{{ motionOn ? '动效 开' : '动效 关' }}</view>
+      <view v-if="DEMO_MODE" class="motion" @tap="toggleMotion">{{ motionOn ? '动效 开' : '动效 关' }}</view>
     </view>
 
     <template v-if="loading">
