@@ -10,6 +10,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -117,6 +118,13 @@ export class CheckinOrderDto {
   @IsOptional()
   @IsBoolean()
   force?: boolean;
+}
+
+export class CheckinRevertDto {
+  @IsString({ message: '请填写撤销原因' })
+  @MinLength(2, { message: '撤销原因至少 2 个字' })
+  @MaxLength(200, { message: '撤销原因不超过 200 字' })
+  reason!: string;
 }
 
 export class RefundOrderDto {

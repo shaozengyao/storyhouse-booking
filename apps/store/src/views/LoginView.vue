@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '@/stores/auth';
 import { useShopStore } from '@/stores/shop';
+import { DEMO_ACCOUNTS, DEMO_CODE } from '@/utils/demo-login';
+import { DEMO_MODE } from '@/utils/features';
 
 const route = useRoute();
 const router = useRouter();
@@ -11,16 +13,31 @@ const auth = useAuthStore();
 const shopStore = useShopStore();
 
 const accountType = ref<'STAFF' | 'PLAYER'>('STAFF');
-const phone = ref('13800000000');
-const code = ref('123456');
+const phone = ref(DEMO_MODE ? DEMO_ACCOUNTS[0]?.phone ?? '' : '');
+const code = ref(DEMO_CODE);
 const loading = ref(false);
 
 const canSubmit = computed(() => /^1[3-9]\d{9}$/.test(phone.value) && code.value.length >= 4);
 
 function switchType(type: 'STAFF' | 'PLAYER'): void {
   accountType.value = type;
-  phone.value = type === 'PLAYER' ? '13900000001' : '13800000000';
-  code.value = '123456';
+  if (!DEMO_MODE) {
+    phone.value = '';
+    code.value = '';
+    return;
+  }
+  phone.value = type === 'PLAYER' ? demoPhone('PLAYER') : demoPhone('STAFF');
+  code.value = DEMO_CODE;
+}
+
+function demoPhone(type: 'STAFF' | 'PLAYER'): string {
+  return DEMO_ACCOUNTS.find((account) => account.type === type)?.phone ?? '';
+}
+
+function fillDemo(account: (typeof DEMO_ACCOUNTS)[number]): void {
+  accountType.value = account.type;
+  phone.value = account.phone;
+  code.value = DEMO_CODE;
 }
 
 async function submit(): Promise<void> {
@@ -88,7 +105,7 @@ async function submit(): Promise<void> {
         <el-form-item label="验证码">
           <div class="code-row">
             <el-input v-model="code" maxlength="6" placeholder="请输入验证码" />
-            <span class="code-hint">占位验证码 123456</span>
+            <span v-if="DEMO_MODE" class="code-hint">占位验证码 {{ DEMO_CODE }}</span>
           </div>
         </el-form-item>
         <el-button type="primary" class="submit" :loading="loading" @click="submit">
@@ -96,25 +113,21 @@ async function submit(): Promise<void> {
         </el-button>
       </el-form>
 
-      <div class="accounts">
-        <div class="accounts-title">演示账号（点击填入）</div>
+      <div v-if="DEMO_MODE" class="accounts">
+        <div class="accounts-title">测试账号</div>
         <div class="account-list">
-          <button class="account" @click="switchType('STAFF'); phone = '13800000000'">
-            店长 13800000000
-          </button>
-          <button class="account" @click="switchType('STAFF'); phone = '13800000002'">
-            前台 13800000002
-          </button>
-          <button class="account" @click="switchType('STAFF'); phone = '13800000003'">
-            DM 13800000003
-          </button>
-          <button class="account" @click="switchType('PLAYER'); phone = '13900000001'">
-            玩家 13900000001
+          <button
+            v-for="account in DEMO_ACCOUNTS"
+            :key="account.phone"
+            class="account"
+            @click="fillDemo(account)"
+          >
+            {{ account.label }} {{ account.phone }}
           </button>
         </div>
       </div>
 
-      <p class="foot">
+      <p v-if="DEMO_MODE" class="foot">
         V1 登录为占位实现：固定验证码 + JWT，正式接入短信 / 微信授权后替换校验逻辑。
       </p>
     </div>

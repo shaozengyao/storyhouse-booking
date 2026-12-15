@@ -10,6 +10,7 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
   let app: INestApplication;
   let db: DatabaseService;
   let staffToken = '';
+  let frontToken = '';
   let playerToken = '';
   let slotId = '';
   let orderId = '';
@@ -36,6 +37,12 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
       await request(app.getHttpServer())
         .post('/api/auth/login')
         .send({ phone: '13800000000', code: '123456' })
+        .expect(200)
+    ).body.data.accessToken;
+    frontToken = (
+      await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ phone: '13800000002', code: '123456' })
         .expect(200)
     ).body.data.accessToken;
     playerToken = (
@@ -167,6 +174,67 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
     expect(duplicate.body.code).toBe(40900);
     expect(duplicate.body.message).toContain('核销');
     expect(duplicate.body.data.usedAt).toBeTruthy();
+
+    // AC-S08 撤销核销：原因必填、前台 403、限时间窗、店长成功并恢复
+    await request(app.getHttpServer())
+      .post(`/api/orders/${orderId}/checkin/revert`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({})
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post(`/api/orders/${orderId}/checkin/revert`)
+      .set('Authorization', `Bearer ${frontToken}`)
+      .send({ reason: '前台尝试撤销' })
+      .expect(403);
+
+    await db.execute(
+      'UPDATE shop_rule_config SET checkin_early_minutes = 0, checkin_late_minutes = 0 WHERE shop_id = 1',
+    );
+    await request(app.getHttpServer())
+      .post(`/api/orders/${orderId}/checkin/revert`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ reason: '窗口外撤销' })
+      .expect(422);
+    await db.execute(
+      'UPDATE shop_rule_config SET checkin_early_minutes = 240, checkin_late_minutes = 30 WHERE shop_id = 1',
+    );
+
+    const reverted = await request(app.getHttpServer())
+      .post(`/api/orders/${orderId}/checkin/revert`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ reason: '误核销，店长撤销' })
+      .expect(200);
+    expect(reverted.body.data.order.status).toBe('CONFIRMED');
+    expect(reverted.body.data.order.checkedInAt).toBeNull();
+
+    const records = await db.query<{ result: string }>(
+      'SELECT result FROM checkin_record WHERE order_id = ? ORDER BY id ASC',
+      [orderId],
+    );
+    expect(records).toHaveLength(1);
+    expect(records[0]?.result).toBe('REVERTED');
+
+    const codes = await db.query<{ status: string }>(
+      'SELECT status FROM checkin_code WHERE order_id = ? ORDER BY id DESC LIMIT 1',
+      [orderId],
+    );
+    expect(codes[0]?.status).toBe('ACTIVE');
+
+    const audits = await db.query<{ action: string; reason: string }>(
+      `SELECT action, reason FROM audit_log
+        WHERE object_type = 'booking_order' AND object_id = ? AND action = 'ORDER_CHECKIN_REVERT'
+        ORDER BY id DESC LIMIT 1`,
+      [orderId],
+    );
+    expect(audits[0]?.reason).toContain('误核销');
+
+    // 撤销后可重新核销
+    await request(app.getHttpServer())
+      .post(`/api/orders/${orderId}/checkin`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({})
+      .expect(201);
 
     const missing = await request(app.getHttpServer())
       .get('/api/orders/checkin/lookup')

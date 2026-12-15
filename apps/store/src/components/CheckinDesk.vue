@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import type { AxiosError } from 'axios';
 import { ordersApi, type CheckinLookupResult } from '@/api/orders';
 import { useShopStore } from '@/stores/shop';
+import { useAuthStore } from '@/stores/auth';
 import type { ApiResponse } from '@/types/api';
 import { timeOf } from '@/utils/format';
 
@@ -12,6 +13,7 @@ const props = withDefaults(defineProps<{ variant?: 'desktop' | 'field' }>(), {
 });
 
 const shopStore = useShopStore();
+const auth = useAuthStore();
 const code = ref('');
 const inputRef = ref<HTMLInputElement | null>(null);
 const submitting = ref(false);
@@ -45,6 +47,7 @@ const result = ref<ResultState | null>(null);
 const recent = ref<Array<{ time: string; name: string; theme: string; ok: boolean; label: string }>>([]);
 
 const isField = computed(() => props.variant === 'field');
+const isManager = computed(() => Boolean(auth.user?.roles.includes('SHOP_MANAGER')));
 
 function focusInput(): void {
   void nextTick(() => inputRef.value?.focus());
@@ -247,8 +250,7 @@ async function submit(): Promise<void> {
   }
 }
 
-async function forceCheckin(): Promise<void> {
-  const target = result.value;
+async function forceCheckin(): Promise<void> {  const target = result.value;
   if (!target?.order || !target.canForce) {
     return;
   }
@@ -268,8 +270,48 @@ async function forceCheckin(): Promise<void> {
   await confirmCheckin(target.order.orderId, true);
 }
 
-function onInput(event: Event): void {
-  const target = event.target as HTMLInputElement;
+/** 撤销核销：AC-S08 仅店长可见/可操作，前台调用会被 403 */
+async function revoke(): Promise<void> {
+  const target = result.value;
+  if (!target?.order) {
+    return;
+  }
+  let reason = '';
+  try {
+    const { value } = await ElMessageBox.prompt(
+      '撤销后订单回到「已成局」，核销码可重新使用；操作会写入审计。请填写原因。',
+      '撤销核销',
+      {
+        inputValue: '误核销，店长确认撤销',
+        confirmButtonText: '确认撤销',
+        cancelButtonText: '返回',
+        inputValidator: (input: string) =>
+          String(input ?? '').trim().length >= 2 ? true : '原因至少 2 个字',
+      },
+    );
+    reason = String(value ?? '').trim();
+  } catch {
+    return;
+  }
+
+  try {
+    await ordersApi.revertCheckin(target.order.orderId, reason);
+    ElMessage.success('已撤销核销，可重新扫码');
+    result.value = {
+      kind: 'success',
+      title: '已撤销核销',
+      detail: '订单已回到已成局，核销码已恢复',
+      next: '重新扫码或手输 6 位码',
+      order: target.order,
+    };
+    code.value = '';
+    focusInput();
+  } catch (err) {
+    applyError(err);
+  }
+}
+
+function onInput(event: Event): void {  const target = event.target as HTMLInputElement;
   code.value = target.value.replace(/\D/g, '').slice(0, 6);
   if (code.value.length === 6) {
     void submit();
@@ -397,6 +439,14 @@ onBeforeUnmount(stopCamera);
           <span v-if="result.kind === 'success'" class="result-badge">成功</span>
           <button v-if="result.kind === 'window' && result.canForce" class="force-btn" type="button" @click="forceCheckin">
             补录
+          </button>
+          <button
+            v-if="result.kind === 'duplicate' && isManager && result.order"
+            class="force-btn revoke-btn"
+            type="button"
+            @click="revoke"
+          >
+            撤销
           </button>
         </div>
         <div class="result-detail">{{ result.detail }}</div>
@@ -624,6 +674,12 @@ onBeforeUnmount(stopCamera);
   color: var(--amber);
   font-size: 11px;
   cursor: pointer;
+}
+
+.revoke-btn {
+  border-color: var(--red-line);
+  background: var(--red-tint);
+  color: var(--red);
 }
 
 .result-detail {

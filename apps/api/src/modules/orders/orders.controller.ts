@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -6,6 +6,7 @@ import { Role } from '../../common/enums/role.enum';
 import {
   CancelOrderDto,
   CheckinOrderDto,
+  CheckinRevertDto,
   CreateOrderDto,
   RefundOrderDto,
   RescheduleOrderDto,
@@ -95,6 +96,18 @@ export class OrdersController {
     @Body() dto: CheckinOrderDto,
   ) {
     return this.ordersService.checkin(user, orderId, dto);
+  }
+
+  /** 撤销核销：PRD AC-S08 仅店长可操作，前台仅能核销/查看 */
+  @Post(':orderId/checkin/revert')
+  @HttpCode(200)
+  @Roles(Role.SHOP_MANAGER)
+  revertCheckin(
+    @CurrentUser() user: AuthUser,
+    @Param('orderId') orderId: string,
+    @Body() dto: CheckinRevertDto,
+  ) {
+    return this.ordersService.revertCheckin(user, orderId, dto);
   }
 
   /** 审批角色由 REFUND_APPROVER_ROLE 配置，服务层统一校验 */

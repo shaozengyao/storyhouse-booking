@@ -37,6 +37,7 @@ import { SlotsService } from '../slots/slots.service';
 import type {
   CancelOrderDto,
   CheckinOrderDto,
+  CheckinRevertDto,
   CreateOrderDto,
   RefundOrderDto,
   RescheduleOrderDto,
@@ -967,6 +968,112 @@ export class OrdersService {
       objectType: 'booking_order',
       objectId: order.orderId,
       after: { status: 'CHECKED_IN', forced: Boolean(dto.force) },
+    });
+
+    return this.detail(user, String(order.orderId));
+  }
+
+  /**
+   * 撤销核销（AC-S08）：仅店长，核销时间窗内可操作。
+   * 订单回 CONFIRMED、作废最近一条成功核销记录、恢复核销码并写审计。
+   */
+  async revertCheckin(user: AuthUser, orderId: string, dto: CheckinRevertDto) {
+    const order = await this.loadOrder(Number(orderId), user);
+    if (!user.roles.includes(Role.SHOP_MANAGER)) {
+      throw new ForbiddenException({ code: 40300, message: '仅店长可撤销核销' });
+    }
+
+    const rules = await this.shopsService.getRules(order.shopId);
+    const windowStart = addMinutes(order.slotStartAt, -rules.checkinEarlyMinutes);
+    const windowEnd = addMinutes(order.slotStartAt, rules.checkinLateMinutes);
+    const now = nowLocal();
+    if (now < windowStart || now > windowEnd) {
+      throw new UnprocessableEntityException({
+        code: 42205,
+        message: `撤销核销需在核销时间窗内（开场前 ${rules.checkinEarlyMinutes} 分钟至开场后 ${rules.checkinLateMinutes} 分钟）`,
+        data: { windowStart: toIso(windowStart), windowEnd: toIso(windowEnd) },
+      });
+    }
+
+    const outcome = await this.db.transaction(async (runner) => {
+      const lockedRows = (await runner.query(
+        'SELECT id, status, checked_in_at AS checkedInAt FROM booking_order WHERE id = ? FOR UPDATE',
+        [order.orderId],
+      )) as Array<{ id: number; status: string; checkedInAt: string | null }>;
+      const locked = lockedRows[0];
+      if (!locked) {
+        throw new NotFoundException({ code: 40400, message: '订单不存在' });
+      }
+      if (locked.status !== 'CHECKED_IN') {
+        return { type: 'INVALID' as const, status: locked.status };
+      }
+
+      const updated = (await runner.query(
+        `UPDATE booking_order
+            SET status = 'CONFIRMED', checked_in_at = NULL, checked_in_by = NULL
+          WHERE id = ? AND status = 'CHECKED_IN'`,
+        [order.orderId],
+      )) as { affectedRows?: number };
+      if (Number(updated.affectedRows ?? 0) !== 1) {
+        return { type: 'INVALID' as const, status: 'CONCURRENT' };
+      }
+
+      await runner.query(
+        'UPDATE order_participant SET checked_in_at = NULL WHERE order_id = ?',
+        [order.orderId],
+      );
+
+      // 只作废最近一条成功记录，保留完整尝试轨迹
+      await runner.query(
+        `UPDATE checkin_record
+            SET result = 'REVERTED', reason = ?, revert_by = ?, reverted_at = NOW()
+          WHERE order_id = ? AND result = 'SUCCESS'
+          ORDER BY id DESC
+          LIMIT 1`,
+        [`撤销核销：${dto.reason}`, user.userId, order.orderId],
+      );
+
+      // 无活跃码时恢复最近一张已用码；若已重发新码则保留新码
+      const active = (await runner.query(
+        `SELECT id FROM checkin_code WHERE order_id = ? AND status = 'ACTIVE' LIMIT 1`,
+        [order.orderId],
+      )) as Array<{ id: number }>;
+      let codeReactivated = false;
+      if (!active.length) {
+        const reactivated = (await runner.query(
+          `UPDATE checkin_code
+              SET status = 'ACTIVE', used_at = NULL, used_by = NULL
+            WHERE order_id = ? AND status = 'USED'
+            ORDER BY id DESC
+            LIMIT 1`,
+          [order.orderId],
+        )) as { affectedRows?: number };
+        codeReactivated = Number(reactivated.affectedRows ?? 0) === 1;
+      }
+
+      return {
+        type: 'SUCCESS' as const,
+        checkedInAt: locked.checkedInAt,
+        codeReactivated,
+      };
+    });
+
+    if (outcome.type !== 'SUCCESS') {
+      throw new ConflictException({
+        code: 40901,
+        message: '该订单当前不是已核销状态，无法撤销',
+      });
+    }
+
+    await this.audit.write({
+      shopId: order.shopId,
+      actor: user,
+      action: 'ORDER_CHECKIN_REVERT',
+      objectType: 'booking_order',
+      objectId: order.orderId,
+      reason: dto.reason,
+      before: { status: 'CHECKED_IN', checkedInAt: outcome.checkedInAt },
+      after: { status: 'CONFIRMED', codeReactivated: outcome.codeReactivated },
     });
 
     return this.detail(user, String(order.orderId));

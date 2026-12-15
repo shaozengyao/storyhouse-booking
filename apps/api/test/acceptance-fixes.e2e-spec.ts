@@ -74,7 +74,7 @@ describe('验收修复回归 (e2e)', () => {
   afterAll(async () => {
     await db.execute('UPDATE theme SET ai_enabled = 1 WHERE id = 1');
     await db.execute(
-      `UPDATE shop_app_config SET config = JSON_SET(config, '$.aiEnabled', CAST('true' AS JSON))
+      `UPDATE shop_app_config SET config = JSON_SET(config, '$.aiEnabled', JSON_EXTRACT('true', '$'))
         WHERE shop_id = 1 AND app_code = 'STORE'`,
     );
     await app.close();

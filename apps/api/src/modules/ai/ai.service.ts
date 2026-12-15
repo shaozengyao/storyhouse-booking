@@ -265,8 +265,8 @@ export class AiService {
       const flag = input.shopEnabled ? 'true' : 'false';
       await this.db.execute(
         `INSERT INTO shop_app_config (shop_id, app_code, config, version, status, published_at, updated_by)
-         VALUES (?, 'STORE', JSON_OBJECT('aiEnabled', CAST(? AS JSON)), 1, 'PUBLISHED', NOW(), ?)
-         ON DUPLICATE KEY UPDATE config = JSON_SET(config, '$.aiEnabled', CAST(? AS JSON)),
+         VALUES (?, 'STORE', JSON_OBJECT('aiEnabled', JSON_EXTRACT(?, '$')), 1, 'PUBLISHED', NOW(), ?)
+         ON DUPLICATE KEY UPDATE config = JSON_SET(config, '$.aiEnabled', JSON_EXTRACT(?, '$')),
                                  version = version + 1, updated_by = VALUES(updated_by),
                                  published_at = NOW()`,
         [shopIdNum, flag, Number(user.userId), flag],

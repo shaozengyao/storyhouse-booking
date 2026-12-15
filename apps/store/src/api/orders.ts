@@ -94,6 +94,8 @@ export const ordersApi = {
     silent
       ? http.postSilent<OrderDetailResult>(`/orders/${orderId}/checkin`, { force })
       : http.post<OrderDetailResult>(`/orders/${orderId}/checkin`, { force }),
+  revertCheckin: (orderId: string, reason: string): Promise<OrderDetailResult> =>
+    http.post<OrderDetailResult>(`/orders/${orderId}/checkin/revert`, { reason }),
   revealPhone: (
     orderId: string,
     reason: string,
