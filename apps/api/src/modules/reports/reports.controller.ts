@@ -5,7 +5,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/enums/role.enum';
 import { ReportsService } from './reports.service';
 
-@Controller('reports')
+@Controller(['reports', 'store/reports'])
 @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK, Role.FINANCE, Role.REGIONAL_OPS)
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}

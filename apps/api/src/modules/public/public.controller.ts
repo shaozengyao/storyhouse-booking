@@ -24,7 +24,7 @@ class QrResolveBody {
   scene!: string;
 }
 
-@Controller('public')
+@Controller(['public', 'mini/public'])
 export class PublicController {
   constructor(private readonly publicService: PublicService) {}
 

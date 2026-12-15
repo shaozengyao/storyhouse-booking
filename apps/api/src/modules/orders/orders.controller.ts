@@ -9,10 +9,15 @@ import {
   CreateOrderDto,
   RefundOrderDto,
   RescheduleOrderDto,
+  RevealPhoneDto,
 } from './dto/order.dto';
 import { OrdersService } from './orders.service';
 
-@Controller('orders')
+/**
+ * 订单接口：同时挂载 V2 四套命名空间（PRD v2 §4.2），
+ * `/api/store/orders`、`/api/mini/orders` 与历史 `/api/orders` 行为一致，权限仍由角色守卫控制。
+ */
+@Controller(['orders', 'store/orders', 'mini/orders'])
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
@@ -60,6 +65,16 @@ export class OrdersController {
     @Body() dto: RescheduleOrderDto,
   ) {
     return this.ordersService.reschedule(user, orderId, dto);
+  }
+
+  @Post(':orderId/reveal-phone')
+  @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK, Role.FINANCE)
+  revealPhone(
+    @CurrentUser() user: AuthUser,
+    @Param('orderId') orderId: string,
+    @Body() dto: RevealPhoneDto,
+  ) {
+    return this.ordersService.revealPhone(user, orderId, dto.reason);
   }
 
   @Post(':orderId/checkin')

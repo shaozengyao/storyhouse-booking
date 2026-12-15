@@ -6,9 +6,17 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
-import { assertShopAccess, canViewPhone, isRestrictedStaff } from '../../common/access/shop-access';
+import {
+  assertShopAccess,
+  canRevealPhone,
+  canViewOrderAmount,
+  canViewPhone,
+  isRestrictedStaff,
+} from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
+import { toPlayerOrderStatus } from '../../common/utils/order-status';
+import { appSourceOf } from '../../common/utils/app-source';
 import {
   addDays,
   addMinutes,
@@ -20,6 +28,7 @@ import {
   todayLocal,
 } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ShopsService } from '../shops/shops.service';
 import { SlotsService } from '../slots/slots.service';
 import type {
@@ -76,6 +85,7 @@ export class OrdersService {
     private readonly slotsService: SlotsService,
     private readonly shopsService: ShopsService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ---------------------------------------------------------------- 查询
@@ -188,7 +198,7 @@ export class OrdersService {
       order.checkinCode = await this.ensureCheckinCode(order);
     }
 
-    const showAmounts = !isRestrictedStaff(user);
+    const showAmounts = canViewOrderAmount(user);
     const participants = await this.db.query<Record<string, unknown>>(
       `SELECT id, name, phone_masked AS phoneMasked, is_lead AS isLead, checked_in_at AS checkedInAt
          FROM order_participant WHERE order_id = ? ORDER BY is_lead DESC, id`,
@@ -252,7 +262,7 @@ export class OrdersService {
         [key],
       );
       if (existing) {
-        return this.summary(await this.loadOrder(Number(existing.id), user));
+        return this.summaryFor(await this.loadOrder(Number(existing.id), user), user);
       }
     }
 
@@ -264,6 +274,29 @@ export class OrdersService {
       throw new UnprocessableEntityException({
         code: 42200,
         message: '请先勾选并确认「适龄提示、退改与拼场规则」后再提交订单',
+      });
+    }
+
+    // 停用门店不可新下单（已有订单仍可履约，PRD v2 §5.2 / AC-X06）
+    const shop = await this.db.queryOne<{ status: string }>('SELECT status FROM shop WHERE id = ?', [
+      slot.shopId,
+    ]);
+    if (!shop || shop.status !== 'ACTIVE') {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '门店已停用，暂不可下单，如有疑问请联系门店',
+      });
+    }
+
+    // 未通过审核的主题不可下单（PRD v2 §6.8 / AC-O03）
+    const themeReview = await this.db.queryOne<{ reviewStatus: string }>(
+      'SELECT review_status AS reviewStatus FROM theme WHERE id = ?',
+      [slot.themeId],
+    );
+    if (!themeReview || themeReview.reviewStatus !== 'APPROVED') {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该主题尚未通过审核，暂不可预订',
       });
     }
 
@@ -317,11 +350,12 @@ export class OrdersService {
     const payExpireAt = addMinutes(nowLocal(), rules.payTimeoutMinutes);
 
     // V2 归因：小程序身份 + 分享链接（PL-13）+ 物料二维码（PRD 2.6）；门店代下单保持 V1 语义
+    // 分享码只对「同一场次」生效，跨场次复用不归因，避免把自然流量算成分享转化（D-16）
     const wxUserId = user.wxUserId ? Number(user.wxUserId) : null;
     const shareLink = dto.shareNo
       ? await this.db.queryOne<{ id: number }>(
-          `SELECT id FROM share_link WHERE share_no = ? AND status = 'ACTIVE'`,
-          [dto.shareNo],
+          `SELECT id FROM share_link WHERE share_no = ? AND status = 'ACTIVE' AND slot_id = ?`,
+          [dto.shareNo, slot.slotId],
         )
       : null;
     const qrCode = dto.qrCodeId
@@ -333,6 +367,9 @@ export class OrdersService {
       : null;
     if (dto.qrCodeId && !qrCode) {
       throw new UnprocessableEntityException({ code: 42200, message: '二维码无效或已停用' });
+    }
+    if (qrCode && Number(qrCode.shopId) !== slot.shopId) {
+      throw new UnprocessableEntityException({ code: 42200, message: '二维码不属于当前门店' });
     }
     const channel = wxUserId
       ? 'MINI'
@@ -437,7 +474,7 @@ export class OrdersService {
       }
     }
 
-    return this.summary(await this.loadOrder(orderId, user));
+    return this.summaryFor(await this.loadOrder(orderId, user), user);
   }
 
   // ---------------------------------------------------------------- 取消 / 改签
@@ -505,6 +542,12 @@ export class OrdersService {
     return this.detail(user, String(order.orderId));
   }
 
+  /**
+   * 改签（PRD v2 §6.3 / R-11 / D-01）：
+   * - 保留原订单号，只变更场次与金额，不新建订单、不整单退款；
+   * - 差价正数补付、负数退回，写 order_change_log 与审计；
+   * - 目标场次必须已成局且有余位（包场需无拼场订单）；未成局拼场（LOCKED）不可改签（D-02/D-18）。
+   */
   async reschedule(user: AuthUser, orderId: string, dto: RescheduleOrderDto) {
     const order = await this.loadOrder(Number(orderId), user);
     if (!['CONFIRMED', 'PENDING_GROUP', 'PENDING_PAY'].includes(order.status)) {
@@ -528,17 +571,43 @@ export class OrdersService {
     if (target.slotId === order.slotId) {
       throw new UnprocessableEntityException({ code: 42200, message: '目标场次与原场次相同' });
     }
-    if (!['PUBLISHED', 'LOCKED'].includes(target.status)) {
-      throw new UnprocessableEntityException({ code: 42200, message: '目标场次不可预订' });
+    if (target.startAt <= nowLocal()) {
+      throw new UnprocessableEntityException({ code: 42200, message: '目标场次已开场，无法改签' });
     }
-    if (order.mode === 'PACKAGE' && target.soldSeats > 0) {
-      throw new ConflictException({ code: 40900, message: '目标场次已有拼场订单，无法包场改签' });
-    }
-    if (order.mode === 'GROUP' && order.seats > target.maxPlayers - target.soldSeats) {
-      throw new ConflictException({
-        code: 40900,
-        message: `目标场次余位不足（仅剩 ${target.maxPlayers - target.soldSeats} 个）`,
+    // 未成局拼场（LOCKED）不可作为改签目标，避免改签后再次流局退款（D-02）
+    if (target.status === 'LOCKED') {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '目标场次尚未成局，暂不支持改签，请选择已成局场次',
       });
+    }
+    if (!['PUBLISHED', 'CONFIRMED'].includes(target.status)) {
+      throw new UnprocessableEntityException({ code: 42200, message: '目标场次不可改签' });
+    }
+    if (target.saleMode === 'PACKAGE' && order.mode === 'GROUP') {
+      throw new UnprocessableEntityException({ code: 42200, message: '目标场次仅支持包场，无法拼场改签' });
+    }
+    if (target.saleMode === 'GROUP' && order.mode === 'PACKAGE') {
+      throw new UnprocessableEntityException({ code: 42200, message: '目标场次仅支持拼场，无法包场改签' });
+    }
+    const remaining = target.maxPlayers - target.soldSeats;
+    if (order.mode === 'GROUP') {
+      // D-18：已成局且有余位可改签；PUBLISHED（未成局）不可直接改签
+      if (target.status !== 'CONFIRMED') {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '目标场次尚未成局，暂不支持改签，请选择已成局场次',
+        });
+      }
+      if (order.seats > remaining) {
+        // D-17：满场/余位不足返回明确文案，而不是笼统的「不可预订」
+        throw new ConflictException({
+          code: 40900,
+          message: `目标场次余位不足（仅剩 ${Math.max(0, remaining)} 个），请选择其他场次`,
+        });
+      }
+    } else if (target.soldSeats > 0) {
+      throw new ConflictException({ code: 40900, message: '目标场次已有拼场订单，无法包场改签' });
     }
 
     const totalAmount =
@@ -549,68 +618,129 @@ export class OrdersService {
       Number(target.depositValue) || rules.depositRate,
       rules.minDepositPerPerson,
     );
+    const diffAmount = totalAmount - order.totalAmount;
+    const nextStatus = target.status === 'CONFIRMED' ? 'CONFIRMED' : order.status;
+    const now = nowLocal();
+    const reason = dto.reason?.trim() || '改签';
+    const appSource = appSourceOf(user);
 
-    const newOrderId = await this.db.transaction(async (runner) => {
+    const settlement = await this.db.transaction(async (runner) => {
       const reserved = await runner.query(
         `UPDATE slot SET sold_seats = sold_seats + ?
-          WHERE id = ? AND sold_seats + ? <= max_players`,
+          WHERE id = ? AND sold_seats + ? <= max_players AND status IN ('PUBLISHED','CONFIRMED')`,
         [order.seats, target.slotId, order.seats],
       );
       if (Number(reserved.affectedRows ?? 0) === 0) {
         throw new ConflictException({ code: 40900, message: '目标场次名额刚被订走，请重新选择' });
       }
 
-      const result = await runner.query(
-        `INSERT INTO booking_order
-           (order_no, shop_id, slot_id, user_id, mode, seats, contact_name, contact_phone,
-            total_amount, deposit_amount, status, channel, group_deadline, pay_expire_at,
-            reschedule_count, parent_order_id, remark)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_PAY', ?, ?, ?, ?, ?, ?)`,
+      const updated = await runner.query(
+        `UPDATE booking_order
+            SET slot_id = ?, total_amount = ?, deposit_amount = ?, group_deadline = ?,
+                status = ?, reschedule_count = reschedule_count + 1,
+                last_rescheduled_at = ?, reschedule_diff_fen = ?, remark = COALESCE(?, remark)
+          WHERE id = ? AND reschedule_count = ?`,
         [
-          `TMP${Date.now()}${Math.floor(Math.random() * 1000)}`.slice(0, 24),
-          target.shopId,
           target.slotId,
-          order.userId,
-          order.mode,
-          order.seats,
-          order.contactName,
-          order.contactPhone,
           totalAmount,
           depositAmount,
-          order.channel,
           target.groupDeadline,
-          addMinutes(nowLocal(), rules.payTimeoutMinutes),
-          order.rescheduleCount + 1,
+          nextStatus,
+          now,
+          diffAmount,
+          reason,
           order.orderId,
-          dto.reason ?? '改签',
+          order.rescheduleCount,
         ],
       );
-      const newId = Number(result.insertId);
-      await runner.query(
-        'UPDATE booking_order SET order_no = ? WHERE id = ?',
-        [`SH${todayLocal().replace(/-/g, '')}${String(newId).padStart(4, '0')}`, newId],
-      );
+      if (Number(updated.affectedRows ?? 0) === 0) {
+        throw new ConflictException({ code: 40900, message: '订单已被其他操作更新，请刷新后重试' });
+      }
 
-      await runner.query(
-        `UPDATE booking_order SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?, cancel_by = ?
-          WHERE id = ?`,
-        [nowLocal(), `改签至场次 ${target.slotId}`, 'PLAYER', order.orderId],
-      );
-      if (order.paidAmount > 0) {
-        await runner.query(
-          `INSERT INTO refund_record (order_id, refund_no, amount, reason, status, requested_by)
-           VALUES (?, ?, ?, ?, 'PENDING', ?)`,
-          [order.orderId, `RF${Date.now()}${order.orderId}`, order.paidAmount, '改签退款', Number(user.userId)],
+      // 核销码跟随新场次的有效期
+      await runner.query('UPDATE checkin_code SET expire_at = ? WHERE order_id = ?', [
+        target.endAt,
+        order.orderId,
+      ]);
+
+      let paymentId: number | null = null;
+      let refundId: number | null = null;
+      let outTradeNo: string | null = null;
+      let refundNo: string | null = null;
+
+      if (diffAmount > 0) {
+        // 补差价：复用 payment_record(EXTRA)，按 mock 支付即时入账，不重复收定金
+        outTradeNo = `PAY${Date.now()}${order.orderId}E`.slice(0, 32);
+        const payment = await runner.query(
+          `INSERT INTO payment_record
+             (order_id, out_trade_no, pay_type, provider, amount, status, paid_at,
+              provider_txn_id, raw_callback)
+           VALUES (?, ?, 'EXTRA', 'WECHAT', ?, 'SUCCESS', ?, ?, ?)`,
+          [
+            order.orderId,
+            outTradeNo,
+            diffAmount,
+            now,
+            `MOCK${Date.now()}`,
+            JSON.stringify({ mock: true, scene: 'RESCHEDULE_DIFF' }),
+          ],
         );
+        paymentId = Number(payment.insertId);
+        await runner.query('UPDATE booking_order SET paid_amount = paid_amount + ? WHERE id = ?', [
+          diffAmount,
+          order.orderId,
+        ]);
+      } else if (diffAmount < 0) {
+        // 退差价：只退差额，原单继续有效
+        const amount = -diffAmount;
+        refundNo = `RF${Date.now()}${order.orderId}`.slice(0, 32);
+        const refund = await runner.query(
+          `INSERT INTO refund_record
+             (order_id, refund_no, amount, reason, status, requested_by, approved_by, finished_at)
+           VALUES (?, ?, ?, ?, 'SUCCESS', ?, ?, ?)`,
+          [order.orderId, refundNo, amount, '改签退差价', Number(user.userId), Number(user.userId), now],
+        );
+        refundId = Number(refund.insertId);
         await runner.query(
-          `UPDATE booking_order SET status = 'REFUNDING', refund_status = 'PENDING' WHERE id = ?`,
-          [order.orderId],
+          'UPDATE booking_order SET refunded_amount = refunded_amount + ? WHERE id = ?',
+          [amount, order.orderId],
         );
       }
 
+      await runner.query(
+        `INSERT INTO order_change_log
+           (order_id, change_type, from_slot_id, to_slot_id, from_status, to_status,
+            amount_delta_fen, refund_id, payment_id, reason, operator_type, operator_id,
+            app_source, snapshot)
+         VALUES (?, 'RESCHEDULE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          order.orderId,
+          order.slotId,
+          target.slotId,
+          order.status,
+          nextStatus,
+          diffAmount,
+          refundId,
+          paymentId,
+          reason,
+          appSource === 'MINI' ? 'PLAYER' : 'SHOP',
+          Number(user.userId),
+          appSource,
+          JSON.stringify({
+            orderNo: order.orderNo,
+            fromTotalAmount: order.totalAmount,
+            toTotalAmount: totalAmount,
+            fromSlotStartAt: toIso(order.slotStartAt),
+            toSlotStartAt: toIso(target.startAt),
+          }),
+        ],
+      );
+
       await this.slotsService.releaseSeats(order.slotId, order.seats, runner);
-      await this.slotsService.markLocked(target.slotId, runner);
-      return newId;
+      if (nextStatus === 'CONFIRMED') {
+        await this.slotsService.setConfirmed(target.slotId, runner);
+      }
+      return { outTradeNo, refundNo };
     });
 
     await this.audit.write({
@@ -619,12 +749,33 @@ export class OrdersService {
       action: 'ORDER_RESCHEDULE',
       objectType: 'booking_order',
       objectId: order.orderId,
-      reason: dto.reason ?? '改签',
-      before: { slotId: order.slotId, status: order.status },
-      after: { newOrderId, targetSlotId: target.slotId, totalAmount },
+      reason,
+      before: { slotId: order.slotId, status: order.status, totalAmount: order.totalAmount },
+      after: {
+        orderNo: order.orderNo,
+        targetSlotId: target.slotId,
+        totalAmount,
+        diffAmount,
+        paymentNo: settlement.outTradeNo,
+        refundNo: settlement.refundNo,
+      },
     });
 
-    return this.summary(await this.loadOrder(newOrderId, user));
+    const updated = await this.loadOrder(order.orderId, user);
+    return {
+      ...this.summary(updated),
+      slotId: String(target.slotId),
+      reschedule: {
+        orderNo: order.orderNo,
+        fromSlotId: String(order.slotId),
+        toSlotId: String(target.slotId),
+        diffAmount,
+        direction: diffAmount > 0 ? 'PAY' : diffAmount < 0 ? 'REFUND' : 'NONE',
+        paymentNo: settlement.outTradeNo,
+        refundNo: settlement.refundNo,
+        settledAt: toIso(now),
+      },
+    };
   }
 
   // ---------------------------------------------------------------- 核销 / 退款
@@ -877,12 +1028,21 @@ export class OrdersService {
     const now = nowLocal();
     const result = await this.db.transaction(async (runner) => {
       const rows = await runner.query(
-        `SELECT id, shop_id AS shopId, slot_id AS slotId, seats, status
+        `SELECT id, shop_id AS shopId, slot_id AS slotId, seats, status,
+                user_id AS userId, contact_phone AS contactPhone
            FROM booking_order WHERE id = ? FOR UPDATE`,
         [orderId],
       );
       const order = rows[0] as
-        | { id: number; shopId: number; slotId: number; seats: number; status: string }
+        | {
+            id: number;
+            shopId: number;
+            slotId: number;
+            seats: number;
+            status: string;
+            userId: number | null;
+            contactPhone: string | null;
+          }
         | undefined;
       if (!order || order.status !== 'PENDING_PAY') {
         return null;
@@ -899,7 +1059,12 @@ export class OrdersService {
       }
 
       await this.slotsService.releaseSeats(Number(order.slotId), Number(order.seats), runner);
-      return { shopId: Number(order.shopId), slotId: Number(order.slotId) };
+      return {
+        shopId: Number(order.shopId),
+        slotId: Number(order.slotId),
+        userId: order.userId === null ? undefined : Number(order.userId),
+        contactPhone: order.contactPhone ?? undefined,
+      };
     });
 
     if (!result) {
@@ -913,6 +1078,18 @@ export class OrdersService {
       objectId: orderId,
       reason,
       after: { status: 'CANCELLED' },
+      appSource: 'SYSTEM',
+    });
+
+    await this.notifications.send({
+      template: 'PAY_TIMEOUT',
+      shopId: result.shopId,
+      userId: result.userId,
+      phone: result.contactPhone,
+      orderId,
+      slotId: result.slotId,
+      bizKey: `pay-timeout-${orderId}`,
+      data: { orderId, reason },
     });
     return true;
   }
@@ -934,11 +1111,19 @@ export class OrdersService {
       }
 
       const orders = (await runner.query(
-        `SELECT id, seats, paid_amount AS paidAmount, status
+        `SELECT id, seats, paid_amount AS paidAmount, status,
+                user_id AS userId, contact_phone AS contactPhone
            FROM booking_order
           WHERE slot_id = ? AND status IN ('PENDING_GROUP','PENDING_PAY') FOR UPDATE`,
         [slotId],
-      )) as Array<{ id: number; seats: number; paidAmount: number; status: string }>;
+      )) as Array<{
+        id: number;
+        seats: number;
+        paidAmount: number;
+        status: string;
+        userId: number | null;
+        contactPhone: string | null;
+      }>;
       if (!orders.length) {
         return null;
       }
@@ -971,7 +1156,15 @@ export class OrdersService {
         [now, reason, slotId],
       );
 
-      return { shopId: Number(slot.shopId), affectedOrders: orders.length };
+      return {
+        shopId: Number(slot.shopId),
+        affectedOrders: orders.length,
+        orders: orders.map((order) => ({
+          id: Number(order.id),
+          userId: order.userId === null ? undefined : Number(order.userId),
+          contactPhone: order.contactPhone ?? undefined,
+        })),
+      };
     });
 
     if (!result) {
@@ -985,7 +1178,21 @@ export class OrdersService {
       objectId: slotId,
       reason,
       after: { status: 'CANCELLED', affectedOrders: result.affectedOrders },
+      appSource: 'SYSTEM',
     });
+
+    for (const order of result.orders) {
+      await this.notifications.send({
+        template: 'GROUP_CANCELLED_REFUND',
+        shopId: result.shopId,
+        userId: order.userId,
+        phone: order.contactPhone,
+        orderId: order.id,
+        slotId,
+        bizKey: `group-dissolve-${order.id}`,
+        data: { orderId: order.id, reason },
+      });
+    }
     return true;
   }
 
@@ -1074,8 +1281,17 @@ export class OrdersService {
 
   private mapOrder(row: Record<string, unknown>, user: AuthUser, forDetail = false) {
     const order = this.normalizeOrder(row);
-    const showPhone = !user.roles.includes(Role.PLAYER) && canViewPhone(user);
-    const showAmounts = !isRestrictedStaff(user);
+    const playerOnly = this.isPlayerOnly(user);
+    // 玩家只看自己的手机号；店长/财务直接明文；前台默认脱敏，明文需走查看接口并留审计（D-06）
+    const showPhone = playerOnly
+      ? order.userId === Number(user.userId)
+      : canViewPhone(user);
+    const showAmounts = canViewOrderAmount(user);
+    const maskedPhone = maskPhone(order.contactPhone);
+    // 玩家端只暴露对外 7 态，内部枚举不外泄（D-04 / PRD §7.2）
+    const playerStatus = playerOnly
+      ? toPlayerOrderStatus(order.status, order.refundStatus)
+      : null;
     return {
       id: String(order.orderId),
       orderNo: order.orderNo,
@@ -1085,13 +1301,19 @@ export class OrdersService {
       mode: order.mode,
       seats: order.seats,
       contactName: order.contactName,
-      contactPhone: showPhone ? order.contactPhone : maskPhone(order.contactPhone),
+      contactPhone: showPhone ? order.contactPhone : maskedPhone,
+      contactPhoneMasked: maskedPhone,
+      phoneVisible: showPhone,
+      canRevealPhone: !showPhone && !playerOnly && canRevealPhone(user),
       totalAmount: showAmounts ? order.totalAmount : null,
       depositAmount: showAmounts ? order.depositAmount : null,
       paidAmount: showAmounts ? order.paidAmount : null,
       refundedAmount: showAmounts ? order.refundedAmount : null,
       amountVisible: showAmounts,
-      status: order.status,
+      status: playerStatus ? playerStatus.status : order.status,
+      statusText: playerStatus ? playerStatus.statusText : null,
+      refundSubStatus: playerStatus ? playerStatus.refundSubStatus : null,
+      refundSubStatusText: playerStatus ? playerStatus.refundSubStatusText : null,
       refundStatus: order.refundStatus,
       channel: order.channel,
       checkinCode: order.checkinCode ?? null,
@@ -1122,10 +1344,65 @@ export class OrdersService {
       orderNo: order.orderNo,
       slotId: String(order.slotId),
       status: order.status,
+      statusText: null,
       totalAmount: order.totalAmount,
       depositAmount: order.depositAmount,
       payExpireAt: toIso(order.payExpireAt),
       groupDeadline: toIso(order.groupDeadline),
+    };
+  }
+
+  /** 仅玩家身份（不含任何门店角色）时启用对外状态映射 */
+  private isPlayerOnly(user: AuthUser): boolean {
+    return user.roles.length === 1 && user.roles.includes(Role.PLAYER);
+  }
+
+  private summaryFor(order: OrderRow, user: AuthUser) {
+    const base = this.summary(order);
+    if (!this.isPlayerOnly(user)) {
+      return base;
+    }
+    const view = toPlayerOrderStatus(order.status, order.refundStatus);
+    return {
+      ...base,
+      status: view.status,
+      statusText: view.statusText,
+      refundSubStatus: view.refundSubStatus,
+    };
+  }
+
+  /**
+   * 前台查看完整手机号（PRD v2 §5.4 / D-06）：
+   * 默认脱敏，查看明文需二次确认并写审计，供当场核销/联系使用。
+   */
+  async revealPhone(user: AuthUser, orderId: string, reason?: string) {
+    if (!canRevealPhone(user)) {
+      throw new ForbiddenException({ code: 40300, message: '当前角色无权查看完整手机号' });
+    }
+    const order = await this.loadOrder(Number(orderId), user);
+    const note = (reason ?? '').trim();
+    if (!note) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '查看完整手机号需填写用途，便于审计追溯',
+      });
+    }
+
+    await this.audit.write({
+      shopId: order.shopId,
+      actor: user,
+      action: 'ORDER_PHONE_REVEAL',
+      objectType: 'booking_order',
+      objectId: order.orderId,
+      reason: note,
+      after: { orderNo: order.orderNo, phoneMasked: maskPhone(order.contactPhone) },
+    });
+
+    return {
+      orderId: String(order.orderId),
+      contactPhone: order.contactPhone,
+      expiresInSeconds: 60,
+      audited: true,
     };
   }
 }

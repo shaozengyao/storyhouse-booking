@@ -29,9 +29,21 @@ export function hasRole(user: AuthUser, ...roles: Role[]): boolean {
   return roles.some((role) => user.roles.includes(role));
 }
 
-/** 手机号完整可见：店长/前台/财务；其他角色脱敏 */
+/**
+ * 手机号完整可见：店长/财务直接可见；前台默认脱敏，查看明文需走查看接口并写审计（PRD v2 §5.4）。
+ */
 export function canViewPhone(user: AuthUser): boolean {
+  return hasRole(user, Role.SHOP_MANAGER, Role.FINANCE);
+}
+
+/** 前台可通过「查看明文」接口临时查看，且必须留审计 */
+export function canRevealPhone(user: AuthUser): boolean {
   return hasRole(user, Role.SHOP_MANAGER, Role.FRONT_DESK, Role.FINANCE);
+}
+
+/** 订单金额可见：店长/前台/财务/区域运营；场地、DM/NPC 不可见金额（PRD v2 §5.4） */
+export function canViewOrderAmount(user: AuthUser): boolean {
+  return hasRole(user, Role.SHOP_MANAGER, Role.FRONT_DESK, Role.FINANCE, Role.REGIONAL_OPS);
 }
 
 /**

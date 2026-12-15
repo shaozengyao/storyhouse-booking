@@ -100,6 +100,13 @@ export class RescheduleOrderDto {
   reason?: string;
 }
 
+export class RevealPhoneDto {
+  /** 查看用途，写入审计，前台二次确认时填写 */
+  @IsString({ message: '查看手机号需填写用途' })
+  @MaxLength(200, { message: '用途不超过 200 字' })
+  reason!: string;
+}
+
 export class CheckinOrderDto {
   @IsOptional()
   @IsString()

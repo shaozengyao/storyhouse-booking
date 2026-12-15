@@ -9,7 +9,7 @@ import { SlotsService } from './slots.service';
 
 const SHOP_OPERATORS = [Role.SHOP_MANAGER, Role.FRONT_DESK, Role.VENUE] as const;
 
-@Controller()
+@Controller(['', 'store'])
 export class SlotsController {
   constructor(private readonly slotsService: SlotsService) {}
 

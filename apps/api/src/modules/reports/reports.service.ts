@@ -44,17 +44,28 @@ export class ReportsService {
 
     const orderStats = await this.db.queryOne<{
       total: number;
+      completed: number;
       groupTotal: number;
       groupConfirmed: number;
       revenue: number;
     }>(
       `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN o.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed,
               SUM(CASE WHEN o.mode = 'GROUP' THEN 1 ELSE 0 END) AS groupTotal,
               SUM(CASE WHEN o.mode = 'GROUP' AND o.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS','COMPLETED') THEN 1 ELSE 0 END) AS groupConfirmed,
               COALESCE(SUM(CASE WHEN DATE(o.paid_at) = ? THEN o.paid_amount ELSE 0 END), 0) AS revenue
          FROM booking_order o JOIN slot s ON s.id = o.slot_id
         WHERE s.shop_id = ? AND DATE(s.start_at) = ?`,
       [day, numericShopId, day],
+    );
+
+    // 实收 = 支付 − 退款（PRD v2 R-27 / D-07）
+    const refundStats = await this.db.queryOne<{ refunded: number }>(
+      `SELECT COALESCE(SUM(r.amount), 0) AS refunded
+         FROM refund_record r JOIN booking_order o ON o.id = r.order_id
+        WHERE o.shop_id = ? AND r.status = 'SUCCESS'
+          AND DATE(COALESCE(r.finished_at, r.created_at)) = ?`,
+      [numericShopId, day],
     );
 
     const pendingGroup = await this.db.queryOne<{ total: number }>(
@@ -99,6 +110,10 @@ export class ReportsService {
 
     const todaySlots = slots.length;
     const publishedSlots = slots.filter((slot) => slot.status !== 'DRAFT').length;
+    const grossRevenue = Number(orderStats?.revenue ?? 0);
+    const refundAmount = Number(refundStats?.refunded ?? 0);
+    const netRevenue = Math.max(0, grossRevenue - refundAmount);
+    const completedOrders = Number(orderStats?.completed ?? 0);
 
     return {
       date: day,
@@ -110,10 +125,12 @@ export class ReportsService {
         groupSuccessRate: Number(orderStats?.groupTotal ?? 0)
           ? Math.round((Number(orderStats?.groupConfirmed ?? 0) / Number(orderStats?.groupTotal ?? 1)) * 1000) / 10
           : 0,
-        revenue: Number(orderStats?.revenue ?? 0),
-        avgTicket: Number(orderStats?.total ?? 0)
-          ? Math.round(Number(orderStats?.revenue ?? 0) / Number(orderStats?.total ?? 1))
-          : 0,
+        grossRevenue,
+        refundAmount,
+        revenue: netRevenue,
+        completedOrders,
+        // 客单价分母为已完成订单，不是全部订单（D-07）
+        avgTicket: completedOrders ? Math.round(netRevenue / completedOrders) : 0,
       },
       pending: {
         pendingGroup: Number(pendingGroup?.total ?? 0),

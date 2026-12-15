@@ -49,7 +49,19 @@ export interface AiContext {
   actorType?: 'PLAYER' | 'SHOP' | 'OPS' | 'SYSTEM';
   appSource?: 'MINI' | 'STORE' | 'OPS' | 'STAFF' | 'SYSTEM';
   actorId?: number | null;
+  /** 参与内容审核的用户输入（提示词/文案） */
+  input?: string;
 }
+
+/** 输入审核规则：命中即拒绝生成，避免涉政涉黄、未成年人、真人肖像风险（PRD v2 §9 / D-12） */
+const MODERATION_RULES: Array<{ type: string; pattern: RegExp }> = [
+  { type: '涉政', pattern: /(涉政|颠覆国家|分裂国家|邪教|暴乱|政治敏感)/ },
+  { type: '涉黄', pattern: /(涉黄|色情|裸体|嫖娼|性暗示|成人视频)/ },
+  { type: '未成年人保护', pattern: /(?:未成年|儿童|幼女|萝莉).{0,6}(?:肖像|裸|色情|性|形象|视频)/ },
+  { type: '真人肖像', pattern: /(明星肖像|真人肖像|明星脸|名人肖像|某明星)/ },
+];
+
+const IMAGE_CAPABILITIES = new Set(['AI-01', 'AI-03']);
 
 interface MaterialItemRow {
   id: number;
@@ -88,11 +100,32 @@ export class AiService {
   ) {}
 
   private get provider(): string {
-    return process.env.AI_PROVIDER ?? 'mock';
+    return (process.env.AI_PROVIDER ?? 'mock').toLowerCase();
   }
 
   private get model(): string {
     return process.env.AI_MODEL ?? 'gpt-4o-mini';
+  }
+
+  private get apiKey(): string {
+    return process.env.AI_API_KEY ?? process.env.OPENAI_API_KEY ?? '';
+  }
+
+  private get baseUrl(): string {
+    return process.env.AI_BASE_URL ?? '';
+  }
+
+  private get isProduction(): boolean {
+    return (process.env.NODE_ENV ?? 'development') === 'production';
+  }
+
+  /** 生产环境未配密钥时默认关闭 AI，不允许静默走 mock（AC-AI-12 / D-15） */
+  private get productionWithoutKey(): boolean {
+    return this.isProduction && !this.apiKey;
+  }
+
+  private get gatewayConfigured(): boolean {
+    return Boolean(this.baseUrl && this.apiKey);
   }
 
   private flags(): Record<string, boolean> {
@@ -107,18 +140,22 @@ export class AiService {
   }
 
   featureFlags() {
+    const enabled = !this.productionWithoutKey;
     return {
       provider: this.provider,
       mock: this.provider === 'mock',
+      enabled,
+      gatewayConfigured: this.gatewayConfigured,
+      productionGuard: this.productionWithoutKey ? '生产环境未配置 AI 密钥，AI 能力默认关闭' : null,
       model: this.model,
       imageModel: process.env.AI_IMAGE_MODEL || this.model,
       capabilities: this.flags(),
       // V2.0 口径：未上线能力不展示入口
       entries: {
-        tryon: this.flags()['AI-01'],
-        shareCard: this.flags()['AI-03'],
-        materials: this.flags()['AI-07'],
-        compliance: this.flags()['AI-08'],
+        tryon: enabled && this.flags()['AI-01'],
+        shareCard: enabled && this.flags()['AI-03'],
+        materials: enabled && this.flags()['AI-07'],
+        compliance: enabled && this.flags()['AI-08'],
       },
     };
   }
@@ -134,53 +171,293 @@ export class AiService {
         message: `${capability} 当前未开启，请检查 AI_FEATURE_FLAGS`,
       });
     }
-
-    if (this.provider !== 'mock') {
-      // 真实模型适配器接口已预留：AI_PROVIDER=openai-compatible 时在此调用网关。
-      // V2.0 骨架阶段不接真实模型，避免误产生费用与内容风险。
+    if (this.productionWithoutKey) {
       throw new ServiceUnavailableException({
         code: 50100,
-        message: 'AI_PROVIDER 非 mock 时需先配置模型网关适配器，V2.0 骨架暂未启用真实调用',
+        message: '生产环境未配置 AI 密钥，AI 能力默认关闭，请先配置 AI_API_KEY',
       });
     }
-
-    const startedAt = Date.now();
-    const delay = Number(process.env.AI_MOCK_DELAY_MS ?? 120);
-    if (delay > 0) {
-      await new Promise((resolve) => setTimeout(resolve, delay));
-    }
-    const failRate = Number(process.env.AI_MOCK_FAIL_RATE ?? 0);
-    if (failRate > 0 && Math.random() < failRate) {
+    if (this.provider !== 'mock' && !this.gatewayConfigured) {
       throw new ServiceUnavailableException({
         code: 50300,
-        message: 'AI 服务暂时不可用，已自动降级，请稍后重试',
+        message: `AI_PROVIDER=${this.provider} 需要配置 AI_BASE_URL 与 AI_API_KEY 后才能调用真实模型`,
       });
     }
 
-    const output = await factory();
+    // 输入审核：涉政涉黄/未成年人/真人肖像直接拒绝并留痕（D-12）
+    const inputModeration = this.moderateInput(context.input ?? '');
+    if (!inputModeration.passed) {
+      await this.logRejected(capability, inputModeration, context);
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: `AI 输入含敏感内容（${inputModeration.hits.join('、')}），已拒绝生成，请修改后重试`,
+        data: { moderation: inputModeration },
+      });
+    }
+
+    // 配额与预算熔断（D-13）
+    const quota = await this.assertQuota(capability, context);
+
+    const startedAt = Date.now();
+    let output: { result: T; moderation?: AiModeration; images?: number };
+    let usageOverride: AiUsage | null = null;
+    let cost = IMAGE_CAPABILITIES.has(capability) ? 28 : 6;
+    let providerName = 'mock';
+
+    if (this.provider === 'mock') {
+      const delay = Number(process.env.AI_MOCK_DELAY_MS ?? 120);
+      if (delay > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+      const failRate = Number(process.env.AI_MOCK_FAIL_RATE ?? 0);
+      if (failRate > 0 && Math.random() < failRate) {
+        throw new ServiceUnavailableException({
+          code: 50300,
+          message: 'AI 服务暂时不可用，已自动降级，请稍后重试',
+        });
+      }
+      output = await factory();
+    } else {
+      // 真实模型网关适配（D-14）：openai-compatible 协议，失败按降级处理
+      const gateway = await this.callGateway<T>(capability, context);
+      output = { result: gateway.result, moderation: inputModeration, images: 0 };
+      usageOverride = gateway.usage;
+      cost = gateway.costFen;
+      providerName = this.provider;
+    }
+
     const latencyMs = Date.now() - startedAt;
     const result: AiResult<T> = {
       requestId: `ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       capability,
       status: 'SUCCEEDED',
       result: output.result,
-      moderation: output.moderation ?? { passed: true, hits: [] },
+      moderation: output.moderation ?? inputModeration,
       usage: {
-        inputTokens: 480,
-        outputTokens: capability === 'AI-07' ? 1600 : 180,
+        inputTokens: usageOverride?.inputTokens ?? 480,
+        outputTokens: usageOverride?.outputTokens ?? (capability === 'AI-07' ? 1600 : 180),
         images: output.images ?? 0,
         latencyMs,
       },
-      cost: capability === 'AI-01' || capability === 'AI-03' ? 28 : 6,
-      provider: 'mock',
+      cost,
+      provider: providerName,
       model: this.model,
-      promptVersion: `v2.0-${capability.toLowerCase()}-mock`,
+      promptVersion: `v2.0-${capability.toLowerCase()}-${providerName === 'mock' ? 'mock' : 'gateway'}`,
     };
     const persisted = await this.persist(capability, result, context);
+    await this.consumeQuota(quota);
     if (persisted.assetNo) {
       result.assetNo = persisted.assetNo;
     }
     return result;
+  }
+
+  private moderateInput(text: string): AiModeration {
+    const value = String(text ?? '');
+    const hits = MODERATION_RULES.filter((rule) => rule.pattern.test(value)).map((rule) => rule.type);
+    return { passed: hits.length === 0, hits };
+  }
+
+  private async logRejected(
+    capability: AiCapability,
+    moderation: AiModeration,
+    context: AiContext,
+  ): Promise<void> {
+    if (!this.db.enabled) {
+      return;
+    }
+    try {
+      await this.db.execute(
+        `INSERT INTO ai_request_log
+           (request_id, capability, shop_id, theme_id, slot_id, order_id, wx_user_id,
+            actor_type, actor_id, app_source, status, provider, model, moderation_input,
+            moderation_output, moderation_hit, error_code, error_message, finished_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'REJECTED', ?, ?, 'REJECT', 'SKIPPED', ?, 'MODERATION_REJECT', ?, NOW())`,
+        [
+          `ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          capability,
+          context.shopId ?? null,
+          context.themeId ?? null,
+          context.slotId ?? null,
+          context.orderId ?? null,
+          context.wxUserId ?? null,
+          context.actorType ?? 'SYSTEM',
+          context.actorId ?? context.wxUserId ?? null,
+          context.appSource ?? 'SYSTEM',
+          this.provider,
+          this.model,
+          moderation.hits.join(',').slice(0, 200),
+          '输入含敏感内容，已拒绝生成',
+        ],
+      );
+    } catch {
+      // 审核留痕失败不阻断错误返回
+    }
+  }
+
+  /** 配额与月度预算校验；返回配额行用于成功后扣减。 */
+  private async assertQuota(
+    capability: AiCapability,
+    context: AiContext,
+  ): Promise<{ id: number; quotaLimit: number; extraCount: number } | null> {
+    if (!this.db.enabled) {
+      return null;
+    }
+    const budgetCny = Number(process.env.AI_MONTHLY_BUDGET_CNY ?? 200);
+    if (context.shopId && Number.isFinite(budgetCny) && budgetCny > 0) {
+      const spent = await this.db.queryOne<{ total: number }>(
+        `SELECT COALESCE(SUM(cost_fen), 0) AS total FROM ai_request_log
+          WHERE shop_id = ? AND created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')`,
+        [context.shopId],
+      );
+      if (Number(spent?.total ?? 0) >= budgetCny * 100) {
+        throw new ServiceUnavailableException({
+          code: 50300,
+          message: `本月 AI 预算已用尽（¥${budgetCny}），请调整 AI_MONTHLY_BUDGET_CNY 或次月重试`,
+        });
+      }
+    }
+
+    const period = nowLocal().slice(0, 7);
+    const kind = IMAGE_CAPABILITIES.has(capability) ? 'IMAGE' : 'TEXT';
+    const quota = await this.db.queryOne<{
+      id: number;
+      quotaLimit: number;
+      usedCount: number;
+      extraCount: number;
+      status: string;
+    }>(
+      `SELECT id, quota_limit AS quotaLimit, used_count AS usedCount,
+              extra_count AS extraCount, status
+         FROM ai_quota WHERE shop_id <=> ? AND period = ? AND asset_kind = ?`,
+      [context.shopId ?? null, period, kind],
+    );
+    if (!quota) {
+      return null;
+    }
+    if (quota.status === 'FROZEN') {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '本门店 AI 配额已冻结，请联系平台运营',
+      });
+    }
+    if (Number(quota.usedCount) >= Number(quota.quotaLimit) + Number(quota.extraCount)) {
+      await this.db.execute(`UPDATE ai_quota SET status = 'EXHAUSTED' WHERE id = ?`, [quota.id]);
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '本月 AI 配额已用完，请联系平台运营购买加量包',
+      });
+    }
+    return {
+      id: Number(quota.id),
+      quotaLimit: Number(quota.quotaLimit),
+      extraCount: Number(quota.extraCount),
+    };
+  }
+
+  private async consumeQuota(
+    quota: { id: number; quotaLimit: number; extraCount: number } | null,
+  ): Promise<void> {
+    if (!quota || !this.db.enabled) {
+      return;
+    }
+    try {
+      await this.db.execute(
+        `UPDATE ai_quota
+            SET used_count = used_count + 1,
+                status = IF(used_count + 1 >= quota_limit + extra_count, 'EXHAUSTED', status)
+          WHERE id = ?`,
+        [quota.id],
+      );
+    } catch {
+      // 扣减失败由对账任务修正
+    }
+  }
+
+  /** openai-compatible 网关调用（D-14）：返回结构化结果，失败降级为 503。 */
+  private async callGateway<T>(
+    capability: AiCapability,
+    context: AiContext,
+  ): Promise<{ result: T; usage: AiUsage; costFen: number }> {
+    const fetchFn = (
+      globalThis as unknown as {
+        fetch?: (url: string, init?: Record<string, unknown>) => Promise<{
+          ok: boolean;
+          status: number;
+          json: () => Promise<Record<string, unknown>>;
+        }>;
+      }
+    ).fetch;
+    if (!fetchFn) {
+      throw new ServiceUnavailableException({ code: 50300, message: '当前运行环境不支持 AI 网关调用' });
+    }
+
+    const startedAt = Date.now();
+    let response: Awaited<ReturnType<typeof fetchFn>>;
+    try {
+      response = await fetchFn(`${this.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.model,
+          temperature: 0.7,
+          messages: [
+            { role: 'system', content: '你是沉浸式剧场内容助手，只输出 JSON，不要额外解释。' },
+            { role: 'user', content: this.promptFor(capability, context) },
+          ],
+        }),
+      });
+    } catch {
+      throw new ServiceUnavailableException({
+        code: 50300,
+        message: 'AI 网关连接失败，已降级为模板文案，请稍后重试',
+      });
+    }
+    if (!response.ok) {
+      throw new ServiceUnavailableException({
+        code: 50300,
+        message: `AI 网关返回异常（HTTP ${response.status}），已降级为模板文案`,
+      });
+    }
+    const payload = await response.json();
+    const choices = payload.choices as Array<{ message?: { content?: string } }> | undefined;
+    const content = choices?.[0]?.message?.content ?? '';
+    let parsed: unknown = { text: content };
+    try {
+      parsed = JSON.parse(content) as unknown;
+    } catch {
+      parsed = { text: content };
+    }
+    const usage = (payload.usage ?? {}) as { prompt_tokens?: number; completion_tokens?: number };
+    const inputTokens = Number(usage.prompt_tokens ?? 0);
+    const outputTokens = Number(usage.completion_tokens ?? 0);
+    return {
+      result: parsed as T,
+      usage: {
+        inputTokens,
+        outputTokens,
+        images: 0,
+        latencyMs: Date.now() - startedAt,
+      },
+      costFen: Math.max(1, Math.ceil((inputTokens + outputTokens) / 1000) * 2),
+    };
+  }
+
+  private promptFor(capability: AiCapability, context: AiContext): string {
+    const input = context.input ?? '';
+    switch (capability) {
+      case 'AI-01':
+        return `为沉浸式剧场生成定妆照描述，主题与风格：${input}。输出 JSON：{"images":[{"url":"","width":1080,"height":1440}]}`;
+      case 'AI-03':
+        return `为沉浸式剧场生成分享卡文案，信息：${input}。输出 JSON：{"title":"","copy":""}`;
+      case 'AI-07':
+        return `为主题生成角色卡、线索卡与 DM 手册，信息：${input}。输出 JSON：{"roleCards":[],"clueCards":[],"dmManual":{},"riskNotes":[]}`;
+      default:
+        return `对以下主题文案做合规预检（敏感词/适龄/版权），信息：${input}。输出 JSON：{"risks":[],"overall":"PASS"}`;
+    }
   }
 
   /** AI 请求日志 + 生成物入库；失败不影响业务返回（与 AI 降级原则一致）。 */
@@ -419,7 +696,7 @@ export class AiService {
         },
         images: 2,
       }),
-      { themeId: Number(input.themeId), actorType: 'PLAYER', appSource: 'MINI' },
+      { themeId: Number(input.themeId), actorType: 'PLAYER', appSource: 'MINI', input: [themeName, role, style].join(' ') },
     );
   }
 
@@ -479,6 +756,7 @@ export class AiService {
         slotId: Number(slot.id),
         actorType: 'PLAYER',
         appSource: 'MINI',
+        input: [slot.themeName, slot.roomName, input.nickname ?? ''].join(' '),
       },
     );
 
@@ -598,6 +876,7 @@ export class AiService {
         actorType: 'SHOP',
         appSource: 'STORE',
         actorId: Number(user.userId),
+        input: [themeName, String(input.players), String(input.durationMin)].join(' '),
       },
     );
 
@@ -918,6 +1197,7 @@ export class AiService {
         actorType: 'SHOP',
         appSource: 'STORE',
         actorId: Number(user.userId),
+        input: text.slice(0, 2000),
       },
     );
 

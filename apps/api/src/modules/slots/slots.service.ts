@@ -19,6 +19,7 @@ import {
 } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import type { Executor } from '../../database/sql-executor';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ShopsService } from '../shops/shops.service';
 import type { AssignTaskDto, CreateSlotDto, RequiredRoleDto } from './dto/slot.dto';
 import type { SlotReasonDto, StartSlotDto } from './dto/slot-actions.dto';
@@ -67,6 +68,7 @@ export class SlotsService {
     private readonly db: DatabaseService,
     private readonly shopsService: ShopsService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ---------------------------------------------------------------- 查询
@@ -555,7 +557,8 @@ export class SlotsService {
     }
 
     const staff = await this.db.queryOne<Record<string, unknown>>(
-      `SELECT id, name, home_shop_id AS homeShopId, per_show_fee AS perShowFee, status
+      `SELECT id, name, home_shop_id AS homeShopId, per_show_fee AS perShowFee, status,
+              user_id AS userId, phone
          FROM staff WHERE id = ?`,
       [Number(dto.staffId)],
     );
@@ -580,6 +583,12 @@ export class SlotsService {
         message: `该人员未登记「${ROLE_LABEL[dto.roleType]}」技能，无法派单`,
       });
     }
+
+    // 拒单遗留的 OPEN 待改派任务视为本次派单补位，先归档，避免与本次派单冲突
+    await this.db.execute(
+      `UPDATE task SET status = 'REPLACED' WHERE slot_id = ? AND role_type = ? AND status = 'OPEN'`,
+      [slot.slotId, dto.roleType],
+    );
 
     const duplicate = await this.db.queryOne<{ id: number }>(
       `SELECT id FROM task WHERE slot_id = ? AND staff_id = ? AND status NOT IN ('DECLINED','REPLACED')`,
@@ -635,6 +644,26 @@ export class SlotsService {
       objectType: 'slot',
       objectId: slot.slotId,
       after: { taskId: result.insertId, staffId: dto.staffId, roleType: dto.roleType },
+    });
+
+    // 派单通知记录（V2.0 落库不真实下发）
+    await this.notifications.send({
+      template: 'TASK_ASSIGNED',
+      channel: 'WECOM',
+      shopId: slot.shopId,
+      userId: staff.userId === null ? undefined : Number(staff.userId),
+      phone: (staff.phone as string | null) ?? undefined,
+      slotId: slot.slotId,
+      taskId: Number(result.insertId),
+      receiverType: 'STAFF',
+      receiverName: String(staff.name ?? ''),
+      bizKey: `task-assign-${result.insertId}`,
+      data: {
+        taskId: result.insertId,
+        slotId: slot.slotId,
+        roleType: dto.roleType,
+        startAt: toIso(slot.startAt) ?? '',
+      },
     });
 
     return { taskId: String(result.insertId), status: 'PENDING' };

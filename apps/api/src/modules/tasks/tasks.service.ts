@@ -151,6 +151,12 @@ export class TasksService {
     return { taskId: String(task.id), status: 'CONFIRMED' };
   }
 
+  /**
+   * 拒单（PRD v2 R-12 / D-08）：
+   * - 保留本次 DECLINED 记录用于追溯；
+   * - 同岗位生成新的 OPEN 待改派任务，场次岗位缺口重新暴露给门店；
+   * - 响应里的 slotStatus 返回真实场次状态，而不是任务状态。
+   */
   async decline(user: AuthUser, taskId: string, dto: DeclineTaskDto) {
     const task = await this.loadTask(Number(taskId), user);
     if (task.status !== 'PENDING') {
@@ -161,10 +167,26 @@ export class TasksService {
       throw new UnprocessableEntityException({ code: 42200, message: '拒单需填写原因，便于门店改派' });
     }
 
-    await this.db.execute(
-      `UPDATE task SET status = 'DECLINED', decline_reason = ? WHERE id = ? AND status = 'PENDING'`,
-      [reason, task.id],
-    );
+    const replacementTaskId = await this.db.transaction(async (runner) => {
+      const updated = await runner.query(
+        `UPDATE task SET status = 'DECLINED', decline_reason = ? WHERE id = ? AND status = 'PENDING'`,
+        [reason, task.id],
+      );
+      if (Number(updated.affectedRows ?? 0) === 0) {
+        throw new UnprocessableEntityException({ code: 42200, message: '任务状态已变化，请刷新后重试' });
+      }
+
+      const inserted = await runner.query(
+        `INSERT INTO task
+           (shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount,
+            status, substitute_for_task_id, note)
+         SELECT shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount,
+                'OPEN', id, ?
+           FROM task WHERE id = ?`,
+        ['拒单后待改派', task.id],
+      );
+      return Number(inserted.insertId);
+    });
 
     await this.audit.write({
       shopId: task.shopId,
@@ -173,10 +195,20 @@ export class TasksService {
       objectType: 'task',
       objectId: task.id,
       reason,
-      after: { status: 'DECLINED' },
+      after: { status: 'DECLINED', replacementTaskId },
     });
 
-    return { taskId: String(task.id), status: 'DECLINED', slotStatus: task.status };
+    const slot = await this.db.queryOne<{ status: string }>('SELECT status FROM slot WHERE id = ?', [
+      task.slotId,
+    ]);
+
+    return {
+      taskId: String(task.id),
+      status: 'DECLINED',
+      slotStatus: slot?.status ?? null,
+      replacementTaskId: String(replacementTaskId),
+      replacementStatus: 'OPEN',
+    };
   }
 
   async checkin(user: AuthUser, taskId: string) {

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { DatabaseService } from '../../database/database.service';
+import { appSourceOf } from '../utils/app-source';
 import { getTraceId } from '../trace/trace.storage';
 
 export interface AuditEntry {
@@ -13,6 +14,8 @@ export interface AuditEntry {
   before?: unknown;
   after?: unknown;
   ip?: string | null;
+  /** 默认按 actor 角色推断，系统任务可显式指定 */
+  appSource?: 'MINI' | 'STORE' | 'OPS' | 'STAFF' | 'SYSTEM';
 }
 
 /** 审计日志：PRD R18 要求价格、取消、退款、改签、放行、派单变更留痕 */
@@ -24,12 +27,14 @@ export class AuditService {
     try {
       await this.db.execute(
         `INSERT INTO audit_log
-           (shop_id, actor_id, actor_role, action, object_type, object_id, reason, before_data, after_data, ip, trace_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (shop_id, actor_id, actor_role, app_source, action, object_type, object_id, reason,
+            before_data, after_data, ip, trace_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           entry.shopId ? Number(entry.shopId) : null,
           entry.actor ? Number(entry.actor.userId) : null,
           entry.actor?.roles?.[0] ?? null,
+          entry.appSource ?? appSourceOf(entry.actor),
           entry.action,
           entry.objectType,
           Number(entry.objectId),

@@ -52,7 +52,10 @@ export class PublicService {
       `SELECT t.id, t.name, t.type, t.duration_min AS durationMin, t.min_players AS minPlayers,
               t.max_players AS maxPlayers, t.age_min AS ageMin, t.price_seat AS priceSeat,
               t.price_package AS pricePackage, t.description, t.age_notice AS ageNotice
-         FROM theme t WHERE t.shop_id = ? AND t.status = 'ACTIVE' ORDER BY t.id`,
+         FROM theme t JOIN shop sh ON sh.id = t.shop_id
+        WHERE t.shop_id = ? AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'
+          AND sh.status = 'ACTIVE'
+        ORDER BY t.id`,
       [Number(shopId)],
     );
     if (!themes.length) {
@@ -104,7 +107,8 @@ export class PublicService {
               t.age_notice AS ageNotice, t.filing_status AS filingStatus, t.status,
               s.name AS shopName
          FROM theme t JOIN shop s ON s.id = t.shop_id
-        WHERE t.id = ? AND t.status = 'ACTIVE'`,
+        WHERE t.id = ? AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'
+          AND s.status = 'ACTIVE'`,
       [Number(themeId)],
     );
     if (!row) {
@@ -153,7 +157,14 @@ export class PublicService {
 
   async listSlots(shopId: string, themeId?: string, date?: string) {
     const params: unknown[] = [Number(shopId)];
-    const filters = ["s.status IN ('PUBLISHED','LOCKED','CONFIRMED')", 's.start_at > ?', 's.mini_visible = 1'];
+    const filters = [
+      "s.status IN ('PUBLISHED','LOCKED','CONFIRMED')",
+      's.start_at > ?',
+      's.mini_visible = 1',
+      "t.status = 'ACTIVE'",
+      "t.review_status = 'APPROVED'",
+      "sh.status = 'ACTIVE'",
+    ];
     params.push(nowLocal());
 
     if (themeId) {
@@ -176,6 +187,7 @@ export class PublicService {
               s.deposit_type AS depositType, s.deposit_value AS depositValue,
               s.group_deadline AS groupDeadline, s.sold_seats AS soldSeats, s.status
          FROM slot s JOIN theme t ON t.id = s.theme_id JOIN room r ON r.id = s.room_id
+         JOIN shop sh ON sh.id = s.shop_id
         WHERE s.shop_id = ? AND ${filters.join(' AND ')}
         ORDER BY s.start_at`,
       params,
@@ -194,7 +206,9 @@ export class PublicService {
               s.deposit_type AS depositType, s.deposit_value AS depositValue,
               s.group_deadline AS groupDeadline, s.sold_seats AS soldSeats, s.status
          FROM slot s JOIN theme t ON t.id = s.theme_id JOIN room r ON r.id = s.room_id
-        WHERE s.id = ? AND s.mini_visible = 1`,
+         JOIN shop sh ON sh.id = s.shop_id
+        WHERE s.id = ? AND s.mini_visible = 1 AND sh.status = 'ACTIVE'
+          AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'`,
       [Number(slotId)],
     );
     if (!row) {

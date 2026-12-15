@@ -4,6 +4,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { nowLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import { OrdersService } from '../orders/orders.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { SlotsService } from '../slots/slots.service';
 import type { PaymentCallbackDto, PrepayDto } from './dto/payment.dto';
 
@@ -20,6 +21,7 @@ export class PaymentsService {
     private readonly ordersService: OrdersService,
     private readonly slotsService: SlotsService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async prepay(user: AuthUser, dto: PrepayDto) {
@@ -218,6 +220,39 @@ export class PaymentsService {
       objectId: payment.orderId,
       after: { amount: payment.amount, orderStatus: result.orderStatus, slotStatus: result.slotStatus },
     });
+
+    // 通知记录落地（V2.0 只落库不真实下发，PRD §7.5 / D-11）
+    const contact = await this.db.queryOne<{ userId: number | null; contactPhone: string | null }>(
+      'SELECT user_id AS userId, contact_phone AS contactPhone FROM booking_order WHERE id = ?',
+      [payment.orderId],
+    );
+    const slotSeats = await this.db.queryOne<{ soldSeats: number; minPlayers: number }>(
+      'SELECT sold_seats AS soldSeats, min_players AS minPlayers FROM slot WHERE id = ?',
+      [result.slotId],
+    );
+    const grouped = result.orderStatus === 'CONFIRMED';
+    const almostReady =
+      result.orderStatus === 'PENDING_GROUP' &&
+      Number(slotSeats?.minPlayers ?? 0) - Number(slotSeats?.soldSeats ?? 0) === 1;
+    if (grouped || almostReady) {
+      await this.notifications.send({
+        template: grouped ? 'GROUP_SUCCESS' : 'GROUP_ALMOST_READY',
+        shopId: result.shopId,
+        userId: contact?.userId === null ? undefined : Number(contact?.userId),
+        phone: contact?.contactPhone ?? undefined,
+        orderId: payment.orderId,
+        slotId: result.slotId,
+        bizKey: `${grouped ? 'group-success' : 'group-almost'}-${payment.orderId}`,
+        data: {
+          orderId: payment.orderId,
+          slotId: result.slotId,
+          remaining: Math.max(
+            0,
+            Number(slotSeats?.minPlayers ?? 0) - Number(slotSeats?.soldSeats ?? 0),
+          ),
+        },
+      });
+    }
 
     return {
       ok: true,
