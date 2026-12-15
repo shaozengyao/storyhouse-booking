@@ -1,6 +1,7 @@
 /* eslint-disable no-console */
 import 'dotenv/config';
 import mysql from 'mysql2/promise';
+import { assertDemoSeedEnvironment, assertNoRealData } from './seed-guard';
 
 /**
  * 最小种子数据（可重复执行）：
@@ -36,6 +37,8 @@ function calcDeposit(total: number, seats: number, rate: number, minPerPerson: n
 }
 
 async function main(): Promise<void> {
+  assertDemoSeedEnvironment();
+
   const connection = await mysql.createConnection({
     host: process.env.DB_HOST ?? '127.0.0.1',
     port: Number(process.env.DB_PORT ?? 3306),
@@ -46,29 +49,40 @@ async function main(): Promise<void> {
     multipleStatements: true,
   });
 
-  console.log('→ 写入基础配置');
+  const [seedCheck] = await connection.query<mysql.RowDataPacket[]>(
+    `SELECT
+       (SELECT COUNT(*) FROM booking_order
+         WHERE LEFT(COALESCE(remark, ''), 8) <> ?) AS realOrders,
+       (SELECT COUNT(*) FROM user_account
+         WHERE account_type = 'PLAYER' AND phone NOT LIKE '139000%') AS realPlayers`,
+    [SEED_MARK],
+  );
+  assertNoRealData({
+    realOrders: Number(seedCheck[0]?.realOrders ?? 0),
+    realPlayers: Number(seedCheck[0]?.realPlayers ?? 0),
+  });
+
+  console.log('→ 写入基础配置（存在即跳过，不覆盖真实行）');
   await connection.query(
-    `INSERT INTO shop (id, name, city, address, phone, business_open_time, business_close_time)
-     VALUES (1, '星栖剧场·静安店', '上海', '上海市静安区愚园路 88 号 3F', '021-55660088', '10:00:00', '23:30:00')
-     ON DUPLICATE KEY UPDATE name = VALUES(name), address = VALUES(address), phone = VALUES(phone)`,
+    `INSERT IGNORE INTO shop (id, name, city, address, phone, business_open_time, business_close_time)
+     VALUES (1, '星栖剧场·静安店', '上海', '上海市静安区愚园路 88 号 3F', '021-55660088', '10:00:00', '23:30:00')`,
   );
   await connection.query(
     `INSERT IGNORE INTO shop_rule_config (shop_id) VALUES (1)`,
   );
 
   await connection.query(
-    `INSERT INTO user_account (id, phone, nickname, account_type) VALUES
+    `INSERT IGNORE INTO user_account (id, phone, nickname, account_type) VALUES
        (1, '13800000000', '演示店长', 'STAFF'),
        (2, '13800000002', '前台小周', 'STAFF'),
        (3, '13800000003', 'DM阿杰', 'STAFF'),
        (4, '13800000004', 'NPC小雨', 'STAFF'),
-       (6, '13800000006', 'DM苏芮', 'STAFF')
-     ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), account_type = VALUES(account_type)`,
+       (6, '13800000006', 'DM苏芮', 'STAFF')`,
   );
   // 演示玩家账号统一为 13900000001：已存在则复用，不写死自增 ID
   await connection.query(
-    `INSERT INTO user_account (phone, nickname, account_type) VALUES ('13900000001', '玩家小满', 'PLAYER')
-     ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), account_type = 'PLAYER'`,
+    `INSERT IGNORE INTO user_account (phone, nickname, account_type)
+     VALUES ('13900000001', '玩家小满', 'PLAYER')`,
   );
   const [playerRows] = await connection.query<mysql.RowDataPacket[]>(
     `SELECT id FROM user_account WHERE phone = '13900000001' LIMIT 1`,
@@ -84,7 +98,7 @@ async function main(): Promise<void> {
   );
 
   await connection.query(
-    `INSERT INTO theme
+    `INSERT IGNORE INTO theme
        (id, shop_id, name, type, duration_min, buffer_min, min_players, max_players, age_min,
         price_package, price_seat, deposit_type, deposit_value, min_deposit_per_person, description,
         age_notice, filing_status, content_review_status, status, review_status, ai_enabled)
@@ -95,9 +109,7 @@ async function main(): Promise<void> {
        (2, 1, '民国夜行', 'ESCAPE', 90, 20, 2, 6, 12, 68800, 12800, 'RATE', 0.3000, 5000,
         '沉浸式剧情密室，穿过 1930 年的弄堂，在夜色中寻找出口。', '建议 12 岁以上玩家体验，胆小者慎入。', 'FILED', 'PASSED', 'ACTIVE', 'APPROVED', 1),
        (3, 1, '星尘旅馆', 'NPC_HALL', 60, 15, 2, 10, 6, 98800, 9800, 'RATE', 0.3000, 5000,
-        'NPC 互动馆，住进一家只在午夜出现的旅馆，与演员共同完成一段奇幻旅程。', '适合亲子与朋友聚会，6 岁以上可在监护人陪同下体验。', 'NOT_FILED', 'PENDING', 'ACTIVE', 'PENDING', 0)
-     ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description), price_package = VALUES(price_package),
-       price_seat = VALUES(price_seat), review_status = VALUES(review_status), ai_enabled = VALUES(ai_enabled)`,
+        'NPC 互动馆，住进一家只在午夜出现的旅馆，与演员共同完成一段奇幻旅程。', '适合亲子与朋友聚会，6 岁以上可在监护人陪同下体验。', 'NOT_FILED', 'PENDING', 'ACTIVE', 'PENDING', 0)`,
   );
   await connection.query(
     `INSERT IGNORE INTO theme_tag (theme_id, tag) VALUES
@@ -111,10 +123,9 @@ async function main(): Promise<void> {
   );
 
   await connection.query(
-    `INSERT INTO checklist_template (id, shop_id, name, type, status) VALUES
+    `INSERT IGNORE INTO checklist_template (id, shop_id, name, type, status) VALUES
        (1, 1, '开场检查标准清单', 'OPEN', 'ACTIVE'),
-       (2, 1, '复位检查清单', 'RESET', 'ACTIVE')
-     ON DUPLICATE KEY UPDATE name = VALUES(name), type = VALUES(type)`,
+       (2, 1, '复位检查清单', 'RESET', 'ACTIVE')`,
   );
   await connection.query(
     `INSERT IGNORE INTO checklist_template_item (template_id, item_key, label, group_name, required, sort_no) VALUES
@@ -134,24 +145,22 @@ async function main(): Promise<void> {
   );
 
   await connection.query(
-    `INSERT INTO room (id, shop_id, name, capacity, buffer_min, status, checklist_template_id, note) VALUES
+    `INSERT IGNORE INTO room (id, shop_id, name, capacity, buffer_min, status, checklist_template_id, note) VALUES
        (1, 1, 'A厅·雾港', 8, 30, 'IDLE', 1, '主推剧本杀场地'),
        (2, 1, 'B厅·民国', 6, 20, 'IDLE', 1, '剧情密室场地'),
-       (3, 1, 'C厅·星尘', 10, 15, 'IDLE', 1, 'NPC 互动馆场地')
-     ON DUPLICATE KEY UPDATE name = VALUES(name), capacity = VALUES(capacity), checklist_template_id = VALUES(checklist_template_id)`,
+       (3, 1, 'C厅·星尘', 10, 15, 'IDLE', 1, 'NPC 互动馆场地')`,
   );
   await connection.query(
     `INSERT IGNORE INTO room_theme (room_id, theme_id) VALUES (1, 1), (2, 2), (3, 3)`,
   );
 
   await connection.query(
-    `INSERT INTO staff (id, user_id, home_shop_id, name, phone, employment_type, per_show_fee, status, note) VALUES
+    `INSERT IGNORE INTO staff (id, user_id, home_shop_id, name, phone, employment_type, per_show_fee, status, note) VALUES
        (1, 3, 1, '阿杰', '13800000003', 'FULL', 30000, 'ACTIVE', 'A 级 DM，擅长悬疑本'),
        (2, 6, 1, '苏芮', '13800000006', 'PART', 25000, 'ACTIVE', 'B 级 DM / NPC'),
        (3, 4, 1, '小雨', '13800000004', 'PART', 18000, 'ACTIVE', 'NPC 演员'),
        (4, NULL, 1, '老周', NULL, 'PART', 15000, 'ACTIVE', '兼职 NPC'),
-       (5, NULL, 1, '王师傅', NULL, 'FULL', 0, 'ACTIVE', '场地与道具管理员')
-     ON DUPLICATE KEY UPDATE name = VALUES(name), per_show_fee = VALUES(per_show_fee)`,
+       (5, NULL, 1, '王师傅', NULL, 'FULL', 0, 'ACTIVE', '场地与道具管理员')`,
   );
   await connection.query(
     `INSERT IGNORE INTO staff_skill (staff_id, theme_id, role_type, difficulty) VALUES
@@ -165,7 +174,27 @@ async function main(): Promise<void> {
     `INSERT IGNORE INTO staff_shop (staff_id, shop_id) VALUES (1, 1), (2, 1), (3, 1), (4, 1), (5, 1)`,
   );
 
-  console.log('→ 清理旧演示场次');
+  console.log('→ 清理旧演示场次（只删 __seed__ 标记行，按 FK 顺序）');
+  await connection.query(
+    `DELETE n FROM notification_record n JOIN booking_order o ON o.id = n.order_id
+      JOIN slot s ON s.id = o.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE ci FROM checkin_record ci JOIN booking_order o ON o.id = ci.order_id
+      JOIN slot s ON s.id = o.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE cc FROM checkin_code cc JOIN booking_order o ON o.id = cc.order_id
+      JOIN slot s ON s.id = o.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE cl FROM order_change_log cl JOIN booking_order o ON o.id = cl.order_id
+      JOIN slot s ON s.id = o.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
   await connection.query(
     `DELETE rr FROM refund_record rr JOIN booking_order o ON o.id = rr.order_id
       JOIN slot s ON s.id = o.slot_id WHERE s.note = ?`,
@@ -200,6 +229,15 @@ async function main(): Promise<void> {
   );
   await connection.query(
     `DELETE r FROM slot_role_requirement r JOIN slot s ON s.id = r.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE sv FROM share_visit sv JOIN share_link sl ON sl.id = sv.share_link_id
+      JOIN slot s ON s.id = sl.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE sl FROM share_link sl JOIN slot s ON s.id = sl.slot_id WHERE s.note = ?`,
     [SEED_MARK],
   );
   await connection.query(`DELETE FROM slot WHERE note = ?`, [SEED_MARK]);

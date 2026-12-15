@@ -24,6 +24,12 @@ export interface AppConfiguration {
     mockEnabled: boolean;
     mockPhoneMap: string;
   };
+  refund: {
+    workerEnabled: boolean;
+    approverRole: string;
+    retryLimit: number;
+    mockFailTimes: number;
+  };
   db: {
     enabled: boolean;
     host: string;
@@ -72,6 +78,12 @@ export default (): AppConfiguration => ({
   wechat: {
     mockEnabled: process.env.WECHAT_MOCK_ENABLED !== 'false',
     mockPhoneMap: process.env.WECHAT_MOCK_PHONE_MAP ?? '',
+  },
+  refund: {
+    workerEnabled: process.env.REFUND_WORKER_ENABLED === 'true',
+    approverRole: process.env.REFUND_APPROVER_ROLE ?? 'SHOP_MANAGER',
+    retryLimit: toInt(process.env.REFUND_RETRY_LIMIT, 3),
+    mockFailTimes: toInt(process.env.REFUND_MOCK_FAIL_TIMES, 0),
   },
   db: {
     enabled: process.env.DB_ENABLED !== 'false',

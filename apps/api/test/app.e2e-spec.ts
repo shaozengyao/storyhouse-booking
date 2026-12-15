@@ -247,19 +247,27 @@ describe('App (e2e)', () => {
       Number(timeoutOrderId),
     ]);
 
+    // 迟到支付不能丢钱：回调成功入账，但订单进入 REFUNDING 并生成退款单
     const callback = await signedPaymentCallback(
       request(app.getHttpServer()).post('/api/payments/callback'),
       prepay.body.data.outTradeNo,
       prepay.body.data.amount,
       true,
-    ).expect(422);
-    expect(callback.body.code).toBe(42200);
+    ).expect(200);
+    expect(callback.body.data.lateRefund).toBe(true);
+    expect(callback.body.data.orderStatus).toBe('REFUNDING');
+
+    const refunds = await db.query<{ total: number }>(
+      'SELECT COUNT(*) AS total FROM refund_record WHERE order_id = ?',
+      [Number(timeoutOrderId)],
+    );
+    expect(Number(refunds[0]?.total ?? 0)).toBe(1);
 
     const order = await request(app.getHttpServer())
       .get(`/api/orders/${timeoutOrderId}`)
       .set('Authorization', `Bearer ${player()}`)
       .expect(200);
-    // 玩家端按对外 7 态展示（D-04）：内部 CANCELLED 映射为 CLOSED
+    // 玩家端按对外 7 态展示（D-04）：内部 REFUNDING 映射为 CLOSED
     expect(order.body.data.order.status).toBe('CLOSED');
 
     const slot = await request(app.getHttpServer())

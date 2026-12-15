@@ -68,6 +68,30 @@ describe('validateEnv', () => {
     expect(() => validateEnv(rest)).toThrow(/PAYMENT_PROVIDER/);
   });
 
+  it('退款 worker 默认关闭，审批角色默认 SHOP_MANAGER', () => {
+    const value = validateEnv({ ...DEV_BASE });
+    expect(value.REFUND_WORKER_ENABLED).toBe(false);
+    expect(value.REFUND_APPROVER_ROLE).toBe('SHOP_MANAGER');
+  });
+
+  it('退款 worker 与审批角色可按环境配置', () => {
+    const value = validateEnv({
+      ...DEV_BASE,
+      REFUND_WORKER_ENABLED: 'true',
+      REFUND_APPROVER_ROLE: 'FINANCE',
+      REFUND_RETRY_LIMIT: '5',
+    });
+    expect(value.REFUND_WORKER_ENABLED).toBe(true);
+    expect(value.REFUND_APPROVER_ROLE).toBe('FINANCE');
+    expect(value.REFUND_RETRY_LIMIT).toBe(5);
+  });
+
+  it('非法退款审批角色启动失败', () => {
+    expect(() =>
+      validateEnv({ ...DEV_BASE, REFUND_APPROVER_ROLE: 'ROOT' }),
+    ).toThrow(/REFUND_APPROVER_ROLE/);
+  });
+
   it('生产：拒绝示例 JWT 密钥与默认数据库口令', () => {
     expect(() =>
       validateEnv({

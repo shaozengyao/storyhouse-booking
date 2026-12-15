@@ -526,16 +526,21 @@ export class AiService {
     if (!quota || !this.db.enabled) {
       return;
     }
-    try {
-      await this.db.execute(
-        `UPDATE ai_quota
-            SET used_count = used_count + 1,
-                status = IF(used_count + 1 >= quota_limit + extra_count, 'EXHAUSTED', status)
-          WHERE id = ?`,
-        [quota.id],
-      );
-    } catch {
-      // 扣减失败由对账任务修正
+    // 判定与扣减同一条语句：并发调用最多只有 limit 次 affectedRows=1。
+    const result = await this.db.execute(
+      `UPDATE ai_quota
+          SET used_count = used_count + 1,
+              status = IF(used_count + 1 >= quota_limit + extra_count, 'EXHAUSTED', status)
+        WHERE id = ?
+          AND status = 'ACTIVE'
+          AND used_count + extra_count + 1 <= quota_limit`,
+      [quota.id],
+    );
+    if (result.affectedRows !== 1) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '本月 AI 配额已用完，请联系平台运营购买加量包',
+      });
     }
   }
 

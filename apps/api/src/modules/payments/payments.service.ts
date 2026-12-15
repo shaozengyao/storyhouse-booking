@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -9,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { AuditService } from '../../common/audit/audit.service';
 import { nowLocal } from '../../common/utils/datetime';
+import { ensureRefundRecord } from '../../common/utils/refund';
 import type { AppConfiguration } from '../../config/configuration';
 import { DatabaseService } from '../../database/database.service';
 import { OrdersService } from '../orders/orders.service';
@@ -178,96 +180,178 @@ export class PaymentsService {
 
     const now = nowLocal();
     const result = await this.db.transaction(async (runner) => {
-      const orders = await runner.query(
+      // 锁序：订单行 → slot 行 → payment_record；与取消/流局保持一致。
+      const orders = (await runner.query(
         `SELECT id, shop_id AS shopId, slot_id AS slotId, mode, seats, status,
                 pay_expire_at AS payExpireAt, group_deadline AS groupDeadline
            FROM booking_order WHERE id = ? FOR UPDATE`,
         [payment.orderId],
-      );
-      const order = orders[0] as
-        | {
-            id: number;
-            shopId: number;
-            slotId: number;
-            mode: string;
-            seats: number;
-            status: string;
-            payExpireAt: string | null;
-            groupDeadline: string | null;
-          }
-        | undefined;
+      )) as Array<{
+        id: number;
+        shopId: number;
+        slotId: number;
+        mode: string;
+        seats: number;
+        status: string;
+        payExpireAt: string | null;
+        groupDeadline: string | null;
+      }>;
+      const order = orders[0];
       if (!order) {
         throw new NotFoundException({ code: 40400, message: '订单不存在' });
       }
 
-      if (order.status !== 'PENDING_PAY') {
-        await runner.query(
-          `UPDATE payment_record SET status = 'FAILED', fail_reason = ? WHERE id = ? AND status = 'INIT'`,
-          ['订单已关闭或已支付，本次支付未入账', payment.id],
-        );
-        return {
-          closed: true,
-          orderStatus: order.status,
-          shopId: Number(order.shopId),
-          slotId: Number(order.slotId),
-        };
+      const slots = (await runner.query(
+        `SELECT id, status, min_players AS minPlayers, group_deadline AS groupDeadline
+           FROM slot WHERE id = ? FOR UPDATE`,
+        [Number(order.slotId)],
+      )) as Array<{
+        id: number;
+        status: string;
+        minPlayers: number;
+        groupDeadline: string | null;
+      }>;
+      const slot = slots[0];
+      if (!slot) {
+        throw new NotFoundException({ code: 40400, message: '场次不存在' });
       }
 
-      const payExpired = Boolean(order.payExpireAt && String(order.payExpireAt) <= now);
-      const groupExpired = Boolean(order.groupDeadline && String(order.groupDeadline) <= now);
-      if (payExpired || groupExpired) {
-        const reason = groupExpired ? '拼场已截止，系统自动关闭订单' : '支付超时，系统自动关单';
-        await runner.query(
-          `UPDATE booking_order SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?,
-                  cancel_by = 'SYSTEM'
-            WHERE id = ? AND status = 'PENDING_PAY'`,
-          [now, reason, payment.orderId],
-        );
-        await runner.query(
-          `UPDATE payment_record SET status = 'CLOSED', fail_reason = ? WHERE id = ?`,
-          [reason, payment.id],
-        );
+      const payments = (await runner.query(
+        `SELECT id, status FROM payment_record WHERE id = ? FOR UPDATE`,
+        [payment.id],
+      )) as Array<{ id: number; status: string }>;
+      if (payments[0]?.status === 'SUCCESS') {
+        return { kind: 'duplicate' as const, orderId: String(payment.orderId) };
+      }
+
+      const markPaymentSuccess = async (): Promise<void> => {
+        const updated = (await runner.query(
+          `UPDATE payment_record
+              SET status = 'SUCCESS', paid_at = ?, provider_txn_id = ?, raw_callback = ?
+            WHERE id = ? AND status <> 'SUCCESS'`,
+          [
+            now,
+            dto.providerTxnId ?? `MOCK${Date.now()}`,
+            JSON.stringify({ mock: true, outTradeNo: dto.outTradeNo }),
+            payment.id,
+          ],
+        )) as { affectedRows?: number };
+        if (Number(updated.affectedRows ?? 0) !== 1) {
+          throw new ConflictException({ code: 40900, message: '支付流水状态已变化，请重试' });
+        }
+      };
+
+      const refundLatePayment = async (reason: string) => {
+        await markPaymentSuccess();
+        const updated = (await runner.query(
+          `UPDATE booking_order
+              SET paid_amount = paid_amount + ?, paid_at = ?,
+                  status = 'REFUNDING', refund_status = 'PENDING',
+                  cancel_reason = ?, cancel_by = 'SYSTEM'
+            WHERE id = ? AND status IN ('PENDING_PAY','CANCELLED','REFUNDING','REFUNDED')`,
+          [payment.amount, now, reason, payment.orderId],
+        )) as { affectedRows?: number };
+        if (Number(updated.affectedRows ?? 0) !== 1) {
+          throw new ConflictException({ code: 40900, message: '订单状态已变化，支付未入账' });
+        }
+        await ensureRefundRecord(runner, {
+          orderId: payment.orderId,
+          amount: Number(payment.amount),
+          reason,
+        });
+        // 退款订单不占座；无其他有效订单时把场次放回可约，避免僵死
         await this.slotsService.releaseSeats(Number(order.slotId), Number(order.seats), runner);
         return {
-          expired: true,
-          reason,
+          kind: 'late' as const,
+          orderId: String(payment.orderId),
           shopId: Number(order.shopId),
           slotId: Number(order.slotId),
+          amount: Number(payment.amount),
+          reason,
+        };
+      };
+
+      const slotClosed = ['CANCELLED', 'DONE'].includes(slot.status);
+      const payExpired = Boolean(order.payExpireAt && String(order.payExpireAt) <= now);
+      const groupExpired = Boolean(slot.groupDeadline && String(slot.groupDeadline) <= now);
+      const lateReason = slotClosed
+        ? '场次已取消或已结束，支付回调迟到，自动退款'
+        : payExpired
+          ? '支付超时，支付回调迟到，自动退款'
+          : groupExpired && slot.status === 'LOCKED'
+            ? '拼场已截止，支付回调迟到，自动退款'
+            : null;
+
+      if (order.status !== 'PENDING_PAY') {
+        if (['CANCELLED', 'REFUNDING', 'REFUNDED'].includes(order.status)) {
+          return refundLatePayment(lateReason ?? '订单已关闭，支付回调迟到，自动退款');
+        }
+        // 已有有效订单又收到一笔支付：只退这笔钱，不改变订单履约状态。
+        await markPaymentSuccess();
+        await ensureRefundRecord(runner, {
+          orderId: payment.orderId,
+          amount: Number(payment.amount),
+          reason: '重复支付，自动退款',
+        });
+        await runner.query(
+          `UPDATE booking_order SET refund_status = 'PENDING'
+            WHERE id = ? AND status NOT IN ('REFUNDING','REFUNDED')`,
+          [payment.orderId],
+        );
+        return {
+          kind: 'duplicatePayment' as const,
+          orderId: String(payment.orderId),
+          shopId: Number(order.shopId),
+          slotId: Number(order.slotId),
+          amount: Number(payment.amount),
         };
       }
 
-      await runner.query(
-        `UPDATE payment_record SET status = 'SUCCESS', paid_at = ?, provider_txn_id = ?, raw_callback = ?
-          WHERE id = ? AND status <> 'SUCCESS'`,
-        [now, dto.providerTxnId ?? `MOCK${Date.now()}`, JSON.stringify({ mock: true, outTradeNo: dto.outTradeNo }), payment.id],
-      );
+      if (lateReason) {
+        return refundLatePayment(lateReason);
+      }
+
+      await markPaymentSuccess();
 
       const nextStatus = order.mode === 'PACKAGE' ? 'CONFIRMED' : 'PENDING_GROUP';
-      const updated = await runner.query(
+      const updated = (await runner.query(
         `UPDATE booking_order SET paid_amount = paid_amount + ?, paid_at = ?, status = ?
-          WHERE id = ? AND status = 'PENDING_PAY'`,
-        [payment.amount, now, nextStatus, payment.orderId],
-      );
-      if (Number(updated.affectedRows ?? 0) === 0) {
-        throw new UnprocessableEntityException({
-          code: 42200,
-          message: '订单状态已变化，本次支付未入账，请刷新订单查看',
+          WHERE id = ? AND status = 'PENDING_PAY' AND paid_amount + ? <= deposit_amount`,
+        [payment.amount, now, nextStatus, payment.orderId, payment.amount],
+      )) as { affectedRows?: number };
+      if (Number(updated.affectedRows ?? 0) !== 1) {
+        throw new ConflictException({
+          code: 40900,
+          message: '订单状态或金额已变化，本次支付未入账，请刷新订单查看',
         });
       }
 
       if (order.mode === 'PACKAGE') {
-        await this.slotsService.setConfirmed(Number(order.slotId), runner);
+        const confirmed = await this.slotsService.setConfirmed(Number(order.slotId), runner);
+        if (!confirmed) {
+          throw new ConflictException({ code: 40900, message: '场次状态已变化，本次支付未入账' });
+        }
       } else {
-        await this.slotsService.tryConfirmGroup(Number(order.slotId), runner);
+        const confirmed = await this.slotsService.tryConfirmGroup(Number(order.slotId), runner);
+        if (!confirmed && slot.status === 'CONFIRMED') {
+          // 场次已成局后又补进一笔拼场支付：订单直接并入已确认场次。
+          await runner.query(
+            `UPDATE booking_order SET status = 'CONFIRMED'
+              WHERE id = ? AND status = 'PENDING_GROUP'`,
+            [payment.orderId],
+          );
+        }
       }
 
-      const finalOrder = await runner.query(
-        'SELECT status FROM booking_order WHERE id = ?',
-        [payment.orderId],
-      );
-      const finalSlot = await runner.query('SELECT status FROM slot WHERE id = ?', [order.slotId]);
+      const finalOrder = (await runner.query('SELECT status FROM booking_order WHERE id = ?', [
+        payment.orderId,
+      ])) as Array<{ status: string }>;
+      const finalSlot = (await runner.query('SELECT status FROM slot WHERE id = ?', [
+        order.slotId,
+      ])) as Array<{ status: string }>;
 
       return {
+        kind: 'normal' as const,
         orderStatus: finalOrder[0]?.status as string,
         slotStatus: finalSlot[0]?.status as string,
         shopId: Number(order.shopId),
@@ -275,27 +359,61 @@ export class PaymentsService {
       };
     });
 
-    if ('expired' in result && result.expired) {
+    if (result.kind === 'duplicate') {
+      return { ok: true, duplicate: true, orderId: result.orderId };
+    }
+
+    if (result.kind === 'late') {
       await this.audit.write({
         shopId: result.shopId,
-        action: 'PAYMENT_REJECT_EXPIRED',
+        action: 'PAYMENT_LATE_REFUND',
         objectType: 'booking_order',
         objectId: payment.orderId,
         reason: result.reason,
-        after: { status: 'CANCELLED' },
+        after: { status: 'REFUNDING', amount: result.amount },
       });
-      throw new UnprocessableEntityException({
-        code: 42200,
-        message: '订单已超过支付时限，无法支付，请重新选择场次下单',
+      await this.notifications.sendWithFallback({
+        template: 'REFUND_RESULT',
+        shopId: result.shopId,
+        orderId: payment.orderId,
+        slotId: result.slotId,
+        bizKey: `late-refund-${payment.orderId}-${payment.id}`,
+        data: { orderId: payment.orderId, amount: result.amount, status: 'PENDING', reason: result.reason },
       });
+      return {
+        ok: true,
+        lateRefund: true,
+        orderId: result.orderId,
+        orderStatus: 'REFUNDING',
+        refundReason: result.reason,
+        message: '支付成功但订单已取消/超时，退款已发起',
+      };
     }
 
-    if ('closed' in result && result.closed) {
-      throw new UnprocessableEntityException({
-        code: 42200,
-        message: '订单已关闭或已支付，本次支付未入账，请刷新订单查看',
-        data: { orderStatus: result.orderStatus },
+    if (result.kind === 'duplicatePayment') {
+      await this.audit.write({
+        shopId: result.shopId,
+        action: 'PAYMENT_DUPLICATE_REFUND',
+        objectType: 'booking_order',
+        objectId: payment.orderId,
+        reason: '重复支付，自动退款',
+        after: { amount: result.amount, status: 'REFUNDING' },
       });
+      await this.notifications.sendWithFallback({
+        template: 'REFUND_RESULT',
+        shopId: result.shopId,
+        orderId: payment.orderId,
+        slotId: result.slotId,
+        bizKey: `duplicate-refund-${payment.orderId}-${payment.id}`,
+        data: { orderId: payment.orderId, amount: result.amount, status: 'PENDING', reason: '重复支付，自动退款' },
+      });
+      return {
+        ok: true,
+        duplicatePayment: true,
+        refunded: true,
+        orderId: result.orderId,
+        refundReason: '重复支付，自动退款',
+      };
     }
 
     await this.audit.write({
@@ -311,14 +429,19 @@ export class PaymentsService {
       'SELECT user_id AS userId, contact_phone AS contactPhone FROM booking_order WHERE id = ?',
       [payment.orderId],
     );
-    const slotSeats = await this.db.queryOne<{ soldSeats: number; minPlayers: number }>(
-      'SELECT sold_seats AS soldSeats, min_players AS minPlayers FROM slot WHERE id = ?',
-      [result.slotId],
+    const slotSeats = await this.db.queryOne<{ paidSeats: number; minPlayers: number }>(
+      `SELECT
+         (SELECT COALESCE(SUM(seats),0) FROM booking_order
+           WHERE slot_id = ? AND status IN ('PENDING_GROUP','CONFIRMED','CHECKED_IN','IN_PROGRESS','COMPLETED')) AS paidSeats,
+         (SELECT min_players FROM slot WHERE id = ?) AS minPlayers`,
+      [result.slotId, result.slotId],
     );
     const grouped = result.orderStatus === 'CONFIRMED';
-    const almostReady =
-      result.orderStatus === 'PENDING_GROUP' &&
-      Number(slotSeats?.minPlayers ?? 0) - Number(slotSeats?.soldSeats ?? 0) === 1;
+    const remaining = Math.max(
+      0,
+      Number(slotSeats?.minPlayers ?? 0) - Number(slotSeats?.paidSeats ?? 0),
+    );
+    const almostReady = result.orderStatus === 'PENDING_GROUP' && remaining === 1;
     if (grouped || almostReady) {
       const payload = {
         template: grouped ? ('GROUP_SUCCESS' as const) : ('GROUP_ALMOST_READY' as const),
@@ -331,10 +454,7 @@ export class PaymentsService {
         data: {
           orderId: payment.orderId,
           slotId: result.slotId,
-          remaining: Math.max(
-            0,
-            Number(slotSeats?.minPlayers ?? 0) - Number(slotSeats?.soldSeats ?? 0),
-          ),
+          remaining,
         },
       };
       // 成局走站内 + 短信兜底；还差 1 人仅站内提醒

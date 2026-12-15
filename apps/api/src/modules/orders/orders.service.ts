@@ -5,6 +5,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import {
   assertShopAccess,
@@ -27,6 +28,8 @@ import {
   toIso,
   todayLocal,
 } from '../../common/utils/datetime';
+import { ensureRefundRecord, recalcSoldSeats } from '../../common/utils/refund';
+import type { AppConfiguration } from '../../config/configuration';
 import { DatabaseService } from '../../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ShopsService } from '../shops/shops.service';
@@ -86,6 +89,7 @@ export class OrdersService {
     private readonly shopsService: ShopsService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly configService: ConfigService<AppConfiguration, true>,
   ) {}
 
   // ---------------------------------------------------------------- 查询
@@ -506,26 +510,65 @@ export class OrdersService {
     const reason = dto.reason?.trim() || (isPlayer ? '玩家取消' : '门店取消');
     const now = nowLocal();
 
-    await this.db.transaction(async (runner) => {
-      if (order.paidAmount > 0) {
-        await runner.query(
-          `UPDATE booking_order SET status = 'REFUNDING', refund_status = 'PENDING',
-                  cancelled_at = ?, cancel_reason = ?, cancel_by = ? WHERE id = ?`,
-          [now, reason, isPlayer ? 'PLAYER' : 'SHOP', order.orderId],
-        );
-        await runner.query(
-          `INSERT INTO refund_record (order_id, refund_no, amount, reason, status, requested_by)
-           VALUES (?, ?, ?, ?, 'PENDING', ?)`,
-          [order.orderId, `RF${Date.now()}${order.orderId}`, order.paidAmount, reason, Number(user.userId)],
-        );
-      } else {
-        await runner.query(
-          `UPDATE booking_order SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?, cancel_by = ?
-            WHERE id = ?`,
-          [now, reason, isPlayer ? 'PLAYER' : 'SHOP', order.orderId],
-        );
+    const nextStatus = await this.db.transaction(async (runner) => {
+      // 锁序：订单行 → slot 行；与支付回调一致。
+      const lockedRows = (await runner.query(
+        `SELECT id, slot_id AS slotId, seats, paid_amount AS paidAmount, status
+           FROM booking_order WHERE id = ? FOR UPDATE`,
+        [order.orderId],
+      )) as Array<{
+        id: number;
+        slotId: number;
+        seats: number;
+        paidAmount: number;
+        status: string;
+      }>;
+      const locked = lockedRows[0];
+      if (!locked) {
+        throw new NotFoundException({ code: 40400, message: '订单不存在' });
       }
-      await this.slotsService.releaseSeats(order.slotId, order.seats, runner);
+      if (['CANCELLED', 'REFUNDED', 'REFUNDING', 'COMPLETED', 'NO_SHOW'].includes(locked.status)) {
+        throw new ConflictException({ code: 40900, message: '订单状态已变化，请刷新后重试' });
+      }
+      if (['CHECKED_IN', 'IN_PROGRESS'].includes(locked.status)) {
+        throw new UnprocessableEntityException({ code: 42200, message: '订单已核销，无法取消' });
+      }
+
+      await runner.query('SELECT id FROM slot WHERE id = ? FOR UPDATE', [Number(locked.slotId)]);
+
+      if (Number(locked.paidAmount) > 0) {
+        const updated = (await runner.query(
+          `UPDATE booking_order
+              SET status = 'REFUNDING', refund_status = 'PENDING',
+                  cancelled_at = ?, cancel_reason = ?, cancel_by = ?
+            WHERE id = ? AND paid_amount > 0
+              AND status IN ('PENDING_PAY','PENDING_GROUP','CONFIRMED')`,
+          [now, reason, isPlayer ? 'PLAYER' : 'SHOP', order.orderId],
+        )) as { affectedRows?: number };
+        if (Number(updated.affectedRows ?? 0) !== 1) {
+          throw new ConflictException({ code: 40900, message: '订单状态已变化，请刷新后重试' });
+        }
+        await ensureRefundRecord(runner, {
+          orderId: order.orderId,
+          amount: Number(locked.paidAmount),
+          reason,
+          requestedBy: Number(user.userId),
+        });
+      } else {
+        const updated = (await runner.query(
+          `UPDATE booking_order
+              SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?, cancel_by = ?
+            WHERE id = ? AND paid_amount = 0
+              AND status IN ('PENDING_PAY','PENDING_GROUP','CONFIRMED')`,
+          [now, reason, isPlayer ? 'PLAYER' : 'SHOP', order.orderId],
+        )) as { affectedRows?: number };
+        if (Number(updated.affectedRows ?? 0) !== 1) {
+          throw new ConflictException({ code: 40900, message: '订单状态已变化，请刷新后重试' });
+        }
+      }
+
+      await recalcSoldSeats(runner, Number(locked.slotId));
+      return Number(locked.paidAmount) > 0 ? 'REFUNDING' : 'CANCELLED';
     });
 
     await this.audit.write({
@@ -536,7 +579,7 @@ export class OrdersService {
       objectId: order.orderId,
       reason,
       before: { status: order.status, paidAmount: order.paidAmount },
-      after: { status: order.paidAmount > 0 ? 'REFUNDING' : 'CANCELLED' },
+      after: { status: nextStatus },
     });
 
     return this.detail(user, String(order.orderId));
@@ -813,36 +856,46 @@ export class OrdersService {
     if (user.roles.length === 1 && user.roles.includes(Role.PLAYER)) {
       throw new ForbiddenException({ code: 40300, message: '核销需由门店工作人员操作' });
     }
-    if (order.status === 'CHECKED_IN' || order.status === 'IN_PROGRESS') {
-      throw new UnprocessableEntityException({ code: 42200, message: '该订单已核销，请勿重复操作' });
-    }
-    if (order.status !== 'CONFIRMED') {
-      throw new UnprocessableEntityException({
-        code: 42200,
-        message: '仅已成局订单可核销，请确认支付与拼场状态',
-      });
-    }
 
     const rules = await this.shopsService.getRules(order.shopId);
     const windowStart = addMinutes(order.slotStartAt, -rules.checkinEarlyMinutes);
     const windowEnd = addMinutes(order.slotStartAt, rules.checkinLateMinutes);
     const now = nowLocal();
-    if (!dto.force && (now < windowStart || now > windowEnd)) {
-      throw new UnprocessableEntityException({
-        code: 42200,
-        message: `不在核销时间窗（开场前 ${rules.checkinEarlyMinutes} 分钟至开场后 ${rules.checkinLateMinutes} 分钟），如确需核销请前台手动确认`,
-        data: { windowStart: toIso(windowStart), windowEnd: toIso(windowEnd) },
-      });
-    }
+    const outsideWindow = now < windowStart || now > windowEnd;
 
     const checkinCode = order.checkinCode ?? (await this.ensureCheckinCode(order));
+    const codeType = checkinCode ? 'CODE6' : 'ORDER_NO';
+    const codeValue = checkinCode ?? order.orderNo;
 
-    await this.db.transaction(async (runner) => {
-      await runner.query(
+    // 原子闸门：以 UPDATE ... WHERE status='CONFIRMED' 的 affectedRows 定成败。
+    const outcome = await this.db.transaction(async (runner) => {
+      const lockedRows = (await runner.query(
+        'SELECT id, status FROM booking_order WHERE id = ? FOR UPDATE',
+        [order.orderId],
+      )) as Array<{ id: number; status: string }>;
+      const locked = lockedRows[0];
+      if (!locked) {
+        throw new NotFoundException({ code: 40400, message: '订单不存在' });
+      }
+      if (['CHECKED_IN', 'IN_PROGRESS', 'COMPLETED'].includes(locked.status)) {
+        return { type: 'DUPLICATE' as const };
+      }
+      if (locked.status !== 'CONFIRMED') {
+        return { type: 'INVALID' as const, status: locked.status };
+      }
+      if (outsideWindow && !dto.force) {
+        return { type: 'OUT_OF_WINDOW' as const };
+      }
+
+      const updated = (await runner.query(
         `UPDATE booking_order SET status = 'CHECKED_IN', checked_in_at = ?, checked_in_by = ?
           WHERE id = ? AND status = 'CONFIRMED'`,
         [now, Number(user.userId), order.orderId],
-      );
+      )) as { affectedRows?: number };
+      if (Number(updated.affectedRows ?? 0) !== 1) {
+        return { type: 'DUPLICATE' as const };
+      }
+
       await runner.query(
         'UPDATE order_participant SET checked_in_at = ? WHERE order_id = ? AND is_lead = 1',
         [now, order.orderId],
@@ -862,13 +915,49 @@ export class OrdersService {
           order.orderId,
           order.slotId,
           order.shopId,
-          checkinCode ? 'CODE6' : 'ORDER_NO',
-          checkinCode ?? order.orderNo,
+          codeType,
+          codeValue,
           Number(user.userId),
           user.roles.join(',').slice(0, 32),
         ],
       );
+      return { type: 'SUCCESS' as const };
     });
+
+    if (outcome.type !== 'SUCCESS') {
+      const result = outcome.type;
+      await this.db.execute(
+        `INSERT INTO checkin_record
+           (order_id, slot_id, shop_id, channel, code_type, code_value, result, operator_id, operator_role, reason)
+         VALUES (?, ?, ?, 'MANUAL_ORDER', ?, ?, ?, ?, ?, ?)`,
+        [
+          order.orderId,
+          order.slotId,
+          order.shopId,
+          codeType,
+          codeValue,
+          result,
+          Number(user.userId),
+          user.roles.join(',').slice(0, 32),
+          result === 'DUPLICATE' ? '重复核销，已被他人核销' : result === 'OUT_OF_WINDOW' ? '核销时间窗外' : '订单状态不允许核销',
+        ],
+      );
+
+      if (result === 'DUPLICATE') {
+        throw new ConflictException({ code: 40900, message: '该订单已核销，请勿重复操作' });
+      }
+      if (result === 'OUT_OF_WINDOW') {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: `不在核销时间窗（开场前 ${rules.checkinEarlyMinutes} 分钟至开场后 ${rules.checkinLateMinutes} 分钟），如确需核销请前台手动确认`,
+          data: { windowStart: toIso(windowStart), windowEnd: toIso(windowEnd) },
+        });
+      }
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '仅已成局订单可核销，请确认支付与拼场状态',
+      });
+    }
 
     await this.audit.write({
       shopId: order.shopId,
@@ -884,8 +973,12 @@ export class OrdersService {
 
   async refund(user: AuthUser, orderId: string, dto: RefundOrderDto) {
     const order = await this.loadOrder(Number(orderId), user);
-    if (![Role.SHOP_MANAGER, Role.FINANCE].some((role) => user.roles.includes(role))) {
-      throw new ForbiddenException({ code: 40300, message: '仅店长/财务可执行退款' });
+    const approverRole = this.configService.get('refund.approverRole', { infer: true }) as Role;
+    if (!user.roles.includes(approverRole)) {
+      throw new ForbiddenException({
+        code: 40300,
+        message: `退款审批需要 ${approverRole} 角色，请联系对应负责人`,
+      });
     }
     if (order.paidAmount <= 0) {
       throw new UnprocessableEntityException({ code: 42200, message: '该订单没有已支付金额' });
@@ -905,16 +998,27 @@ export class OrdersService {
       );
       if (pendingRefund.length) {
         await runner.query(
-          `UPDATE refund_record SET status = 'SUCCESS', finished_at = ?, provider_refund_id = ?
+          `UPDATE refund_record
+              SET status = 'SUCCESS', finished_at = ?, provider_refund_id = ?, approved_by = ?
             WHERE id = ?`,
-          [now, `MOCK${Date.now()}`, Number(pendingRefund[0].id)],
+          [now, `MOCK${Date.now()}`, Number(user.userId), Number(pendingRefund[0].id)],
         );
       } else {
         await runner.query(
           `INSERT INTO refund_record
-             (order_id, refund_no, amount, reason, status, provider_refund_id, requested_by, finished_at)
-           VALUES (?, ?, ?, ?, 'SUCCESS', ?, ?, ?)`,
-          [order.orderId, `RF${Date.now()}${order.orderId}`, amount, reason, `MOCK${Date.now()}`, Number(user.userId), now],
+             (order_id, refund_no, amount, reason, status, provider_refund_id, requested_by,
+              approved_by, finished_at)
+           VALUES (?, ?, ?, ?, 'SUCCESS', ?, ?, ?, ?)`,
+          [
+            order.orderId,
+            `RF${Date.now()}${order.orderId}`,
+            amount,
+            reason,
+            `MOCK${Date.now()}`,
+            Number(user.userId),
+            Number(user.userId),
+            now,
+          ],
         );
       }
 
@@ -1166,24 +1270,49 @@ export class OrdersService {
   private async expireGroupSlot(slotId: number): Promise<boolean> {
     const now = nowLocal();
     const reason = '拼场未成局，系统自动流局并退款';
+    // 事务外取 ID，避免普通读建立旧快照；事务内按主键加锁。
+    const initialRows = (await this.db.query(
+      `SELECT id FROM booking_order
+        WHERE slot_id = ? AND status IN ('PENDING_GROUP','PENDING_PAY') ORDER BY id`,
+      [slotId],
+    )) as Array<{ id: number }>;
+    const initialOrderIds = initialRows.map((item) => Number(item.id));
+
     const result = await this.db.transaction(async (runner) => {
+      // 锁序：先订单行（主键），再 slot 行；避免 slot_id 范围锁与支付回调死锁。
+      if (initialOrderIds.length) {
+        const marks = initialOrderIds.map(() => '?').join(',');
+        await runner.query(
+          `SELECT id FROM booking_order WHERE id IN (${marks}) ORDER BY id FOR UPDATE`,
+          initialOrderIds,
+        );
+      }
+
       const slots = await runner.query(
-        `SELECT id, shop_id AS shopId, status, group_deadline AS groupDeadline
+        `SELECT id, shop_id AS shopId, status, group_deadline AS groupDeadline,
+                min_players AS minPlayers
            FROM slot WHERE id = ? FOR UPDATE`,
         [slotId],
       );
       const slot = slots[0] as
-        | { id: number; shopId: number; status: string; groupDeadline: string | null }
+        | {
+            id: number;
+            shopId: number;
+            status: string;
+            groupDeadline: string | null;
+            minPlayers: number;
+          }
         | undefined;
       if (!slot || slot.status !== 'LOCKED' || !slot.groupDeadline || String(slot.groupDeadline) > now) {
         return null;
       }
 
+      // slot 锁已阻止新订单继续插入；普通读补上等待期间已提交的订单，避免漏退。
       const orders = (await runner.query(
         `SELECT id, seats, paid_amount AS paidAmount, status,
                 user_id AS userId, contact_phone AS contactPhone
            FROM booking_order
-          WHERE slot_id = ? AND status IN ('PENDING_GROUP','PENDING_PAY') FOR UPDATE`,
+          WHERE slot_id = ? AND status IN ('PENDING_GROUP','PENDING_PAY')`,
         [slotId],
       )) as Array<{
         id: number;
@@ -1193,37 +1322,62 @@ export class OrdersService {
         userId: number | null;
         contactPhone: string | null;
       }>;
+      const lockedIdSet = new Set(initialOrderIds);
+      if (orders.some((order) => !lockedIdSet.has(Number(order.id)))) {
+        // 等待期间有新订单，交给下一轮扫描，避免漏退或二次锁死锁。
+        return null;
+      }
       if (!orders.length) {
+        return null;
+      }
+
+      // 已支付座位聚合达到成局线时绝不流局；补一次成局，避免误退。
+      const paidSeats = orders
+        .filter((order) => Number(order.paidAmount) > 0 && order.status === 'PENDING_GROUP')
+        .reduce((sum, order) => sum + Number(order.seats), 0);
+      if (paidSeats >= Number(slot.minPlayers)) {
+        await this.slotsService.tryConfirmGroup(slotId, runner);
         return null;
       }
 
       for (const order of orders) {
         if (Number(order.paidAmount) > 0) {
-          await runner.query(
+          const updated = (await runner.query(
             `UPDATE booking_order SET status = 'REFUNDING', refund_status = 'PENDING',
-                    cancelled_at = ?, cancel_reason = ?, cancel_by = 'SYSTEM' WHERE id = ?`,
+                    cancelled_at = ?, cancel_reason = ?, cancel_by = 'SYSTEM'
+              WHERE id = ? AND paid_amount > 0 AND status IN ('PENDING_GROUP','PENDING_PAY')`,
             [now, reason, order.id],
-          );
-          await runner.query(
-            `INSERT INTO refund_record (order_id, refund_no, amount, reason, status)
-             VALUES (?, ?, ?, ?, 'PENDING')`,
-            [order.id, `RF${Date.now()}${order.id}`, Number(order.paidAmount), reason],
-          );
+          )) as { affectedRows?: number };
+          if (Number(updated.affectedRows ?? 0) !== 1) {
+            throw new ConflictException({ code: 40900, message: '订单状态已变化，流局已取消' });
+          }
+          await ensureRefundRecord(runner, {
+            orderId: Number(order.id),
+            amount: Number(order.paidAmount),
+            reason,
+          });
         } else {
-          await runner.query(
+          const updated = (await runner.query(
             `UPDATE booking_order SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?,
-                    cancel_by = 'SYSTEM' WHERE id = ?`,
+                    cancel_by = 'SYSTEM'
+              WHERE id = ? AND paid_amount = 0 AND status IN ('PENDING_GROUP','PENDING_PAY')`,
             [now, reason, order.id],
-          );
+          )) as { affectedRows?: number };
+          if (Number(updated.affectedRows ?? 0) !== 1) {
+            throw new ConflictException({ code: 40900, message: '订单状态已变化，流局已取消' });
+          }
         }
-        await this.slotsService.releaseSeats(slotId, Number(order.seats), runner);
       }
 
-      await runner.query(
+      const slotUpdated = (await runner.query(
         `UPDATE slot SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?,
-                version = version + 1 WHERE id = ?`,
+                version = version + 1 WHERE id = ? AND status = 'LOCKED'`,
         [now, reason, slotId],
-      );
+      )) as { affectedRows?: number };
+      if (Number(slotUpdated.affectedRows ?? 0) !== 1) {
+        throw new ConflictException({ code: 40900, message: '场次状态已变化，流局已取消' });
+      }
+      await recalcSoldSeats(runner, slotId);
 
       return {
         shopId: Number(slot.shopId),
@@ -1263,6 +1417,151 @@ export class OrdersService {
       });
     }
     return true;
+  }
+
+  // ---------------------------------------------------------------- 退款 worker
+
+  /**
+   * 退款消费者：由 SchedulerService 按 REFUND_WORKER_ENABLED 开关调用。
+   * - 当前只有 mock 通道；真实通道未接入时返回 0，退款单保留 PENDING 走人工兜底；
+   * - 失败按 2^n 分钟退避，超过 REFUND_RETRY_LIMIT 进人工队列（status=FAILED、next_retry_at=NULL）；
+   * - 只有订单下所有退款单都成功后才把订单置 REFUNDED。
+   */
+  async processDueRefunds(): Promise<number> {
+    if (!this.db.enabled) {
+      return 0;
+    }
+    if (!this.configService.get('refund.workerEnabled', { infer: true })) {
+      return 0;
+    }
+    const isProduction = this.configService.get('nodeEnv', { infer: true }) === 'production';
+    if (isProduction || this.configService.get('payment.provider', { infer: true }) !== 'mock') {
+      // 真实退款通道未接入，禁止在生产/真实通道下伪造成功。
+      return 0;
+    }
+
+    const now = nowLocal();
+    const retryLimit = this.configService.get('refund.retryLimit', { infer: true });
+    const mockFailTimes = this.configService.get('refund.mockFailTimes', { infer: true });
+    const candidates = await this.db.query<{ id: number }>(
+      `SELECT id FROM refund_record
+        WHERE (status = 'PENDING'
+               OR (status = 'FAILED' AND retry_count < ? AND next_retry_at IS NOT NULL
+                   AND next_retry_at <= ?))
+        ORDER BY id LIMIT 20`,
+      [retryLimit, now],
+    );
+
+    let processed = 0;
+    for (const candidate of candidates) {
+      const outcome = await this.db.transaction(async (runner) => {
+        const rows = (await runner.query(
+          `SELECT id, order_id AS orderId, amount, retry_count AS retryCount
+             FROM refund_record WHERE id = ? FOR UPDATE`,
+          [Number(candidate.id)],
+        )) as Array<{ id: number; orderId: number; amount: number; retryCount: number }>;
+        const refund = rows[0];
+        if (!refund) {
+          return null;
+        }
+        const retryCount = Number(refund.retryCount);
+
+        if (retryCount < mockFailTimes) {
+          const nextRetryCount = retryCount + 1;
+          const exhausted = nextRetryCount >= retryLimit;
+          await runner.query(
+            `UPDATE refund_record
+                SET status = 'FAILED', fail_reason = ?, retry_count = ?, next_retry_at = ?
+              WHERE id = ? AND status IN ('PENDING','FAILED')`,
+            [
+              'mock 退款通道模拟失败',
+              nextRetryCount,
+              exhausted ? null : addMinutes(now, 2 ** nextRetryCount),
+              refund.id,
+            ],
+          );
+          return { success: false as const, orderId: Number(refund.orderId) };
+        }
+
+        const updated = (await runner.query(
+          `UPDATE refund_record
+              SET status = 'SUCCESS', provider_refund_id = ?, finished_at = ?
+            WHERE id = ? AND status IN ('PENDING','FAILED')`,
+          [`MOCKREF${refund.id}${Date.now()}`, now, refund.id],
+        )) as { affectedRows?: number };
+        if (Number(updated.affectedRows ?? 0) !== 1) {
+          return null;
+        }
+
+        await runner.query(
+          `UPDATE booking_order o
+              SET refund_status = 'SUCCESS',
+                  refunded_amount = refunded_amount + ?,
+                  status = IF(o.status = 'REFUNDING', 'REFUNDED', o.status)
+            WHERE o.id = ?
+              AND NOT EXISTS (
+                SELECT 1 FROM refund_record r
+                 WHERE r.order_id = o.id AND r.id <> ? AND r.status IN ('PENDING','PROCESSING','FAILED'))`,
+          [refund.amount, refund.orderId, refund.id],
+        );
+
+        const order = (await runner.query(
+          `SELECT shop_id AS shopId, user_id AS userId, contact_phone AS contactPhone,
+                  slot_id AS slotId
+             FROM booking_order WHERE id = ?`,
+          [refund.orderId],
+        )) as Array<{
+          shopId: number;
+          userId: number | null;
+          contactPhone: string | null;
+          slotId: number;
+        }>;
+
+        return {
+          success: true as const,
+          orderId: Number(refund.orderId),
+          amount: Number(refund.amount),
+          shopId: Number(order[0]?.shopId ?? 0),
+          userId: order[0]?.userId ?? null,
+          contactPhone: order[0]?.contactPhone ?? null,
+          slotId: Number(order[0]?.slotId ?? 0),
+        };
+      });
+
+      if (!outcome) {
+        continue;
+      }
+      processed += 1;
+      if (outcome.success) {
+        await this.notifications.sendWithFallback({
+          template: 'REFUND_RESULT',
+          shopId: outcome.shopId,
+          userId: outcome.userId === null ? undefined : Number(outcome.userId),
+          phone: outcome.contactPhone ?? undefined,
+          orderId: outcome.orderId,
+          slotId: outcome.slotId,
+          bizKey: `refund-result-${outcome.orderId}-${outcome.amount}`,
+          data: { orderId: outcome.orderId, amount: outcome.amount, status: 'SUCCESS' },
+        });
+      }
+    }
+    return processed;
+  }
+
+  /** 人工兜底监控：退款单滞留与 REFUNDING 超时订单。 */
+  async refundBacklog(): Promise<{ pending: number; stuckOrders: number }> {
+    if (!this.db.enabled) {
+      return { pending: 0, stuckOrders: 0 };
+    }
+    const refunds = await this.db.queryOne<{ pending: number }>(
+      `SELECT COUNT(*) AS pending FROM refund_record
+        WHERE status IN ('PENDING','FAILED') AND created_at < DATE_SUB(NOW(), INTERVAL 2 HOUR)`,
+    );
+    const orders = await this.db.queryOne<{ stuck: number }>(
+      `SELECT COUNT(*) AS stuck FROM booking_order
+        WHERE status = 'REFUNDING' AND cancelled_at < DATE_SUB(NOW(), INTERVAL 2 HOUR)`,
+    );
+    return { pending: Number(refunds?.pending ?? 0), stuckOrders: Number(orders?.stuck ?? 0) };
   }
 
   // ---------------------------------------------------------------- 内部工具

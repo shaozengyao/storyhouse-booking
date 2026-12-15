@@ -1,4 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { AppConfiguration } from '../../config/configuration';
 import { OrdersService } from '../orders/orders.service';
 
 const SWEEP_INTERVAL_MS = 30_000;
@@ -17,7 +19,10 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private running = false;
 
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly configService: ConfigService<AppConfiguration, true>,
+  ) {}
 
   onModuleInit(): void {
     void this.sweep();
@@ -45,6 +50,22 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       const reminded = await this.ordersService.sendClassReminders();
       if (reminded > 0) {
         this.logger.log(`已发送开场提醒 ${reminded} 条`);
+      }
+
+      // 退款消费者：REFUND_WORKER_ENABLED=false 时跳过，仅保留人工 QUEUE + 监控。
+      if (this.configService.get('refund.workerEnabled', { infer: true })) {
+        const refunded = await this.ordersService.processDueRefunds();
+        if (refunded > 0) {
+          this.logger.log(`退款 worker 处理 ${refunded} 条`);
+        }
+      }
+
+      // 人工兜底监控：worker 关闭或失败时，滞留退款必须可见。
+      const backlog = await this.ordersService.refundBacklog();
+      if (backlog.pending > 0 || backlog.stuckOrders > 0) {
+        this.logger.warn(
+          `退款滞留：待处理退款单 ${backlog.pending} 条，REFUNDING 超时订单 ${backlog.stuckOrders} 条`,
+        );
       }
     } catch (error) {
       this.logger.warn(`到期清理失败：${(error as Error).message}`);

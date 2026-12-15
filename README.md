@@ -31,27 +31,28 @@ npm install
 mysql -uroot -p < /path/to/schema.sql
 
 # 2.1 应用 DBA V2.0 增量迁移（可重复执行，含回滚脚本）
-#     db-v2 为 DBA 交付物，不在本仓库内，需向 DBA 获取 schema.sql / db-v2 全量脚本
+#     db-v2 全量脚本由 DBA 提供；本仓库仅带 B0 通知增量补丁
 mysql -uroot -p < /path/to/db-v2/migration.sql
 mysql -uroot -p < /path/to/db-v2/seed.sql
 # 需要回滚时：mysql -uroot -p < /path/to/db-v2/rollback.sql
+
+# 2.2 应用 B0 增量：通知 MOCK_SENT/provider（可重复执行）
+mysql -uroot -p storyhouse < db-v2/migration-b0-notification.sql
+# 回滚：mysql -uroot -p storyhouse < db-v2/rollback-b0-notification.sql
 #
-# 说明：完成 2 → 2.1 → 5（npm run seed）即为完整初始化顺序，无需再手工补跑 migration。
+# 说明：完成 2 → 2.1 → 2.2 → 5（npm run seed）即为完整初始化顺序。
 #       seed 会把演示主题直接写为 主题 1/2 = APPROVED、主题 3 = PENDING（未审核拦截用）。
 
-# 3. 创建应用账号
-mysql -uroot -p -e "
-CREATE USER IF NOT EXISTS 'storyhouse'@'%' IDENTIFIED BY 'storyhouse';
-GRANT ALL PRIVILEGES ON storyhouse.* TO 'storyhouse'@'%';
-FLUSH PRIVILEGES;"
+# 3. 创建应用账号（最小权限；替换 __APP_DB_PASSWORD__ 后执行）
+mysql -uroot -p < deploy/sql/least-privilege-grants.sql
 
 # 4. 环境变量
 cp apps/api/.env.example apps/api/.env
 cp apps/store/.env.example apps/store/.env
 cp apps/mini/.env.example apps/mini/.env
 
-# 5. 种子数据（可重复执行，会重置演示场次）
-npm run seed
+# 5. 种子数据（双门禁：非生产 + 显式 ALLOW_DEMO_SEED=1；存量真实库拒绝执行）
+ALLOW_DEMO_SEED=1 npm run seed
 
 # 6. 启动（API + 门店端 + 小程序 H5）
 npm run dev:all
@@ -112,7 +113,9 @@ AI_API_KEY=
 ### 配额与通知
 
 - 配额缺失时首次调用自动开户：`AI_QUOTA_TEXT_LIMIT`（默认 200）/ `AI_QUOTA_IMAGE_LIMIT`（默认 60）。
-- 通知落 `notification_record`，`scene_code` 使用 PRD 场景码：N-02 拼场差人、N-03 拼场截止、N-04 成局、N-05 开场提醒、N-06 流局退款、N-07 退款结果、N-11 派单；成局/流局/提醒/退款结果补站内 + 短信兜底（mock 落库，不真实下发）。
+- 通知落 `notification_record`，`scene_code` 使用 PRD 场景码：N-02 拼场差人、N-03 拼场截止、N-04 成局、N-05 开场提醒、N-06 流局退款、N-07 退款结果、N-11 派单；成局/流局/提醒/退款结果补站内 + 短信兜底。
+- mock 通道只写 `status=MOCK_SENT` + `provider=MOCK`，绝不写 `SENT`；真实渠道有回执后才允许 `SENT`。
+- 退款 worker 默认关闭（`REFUND_WORKER_ENABLED=false`），审批角色由 `REFUND_APPROVER_ROLE` 配置（默认 `SHOP_MANAGER`）；关闭时靠 `refundBacklog` 日志监控滞留 `REFUNDING` 人工兜底。
 
 ### 命名空间（V1 约定）
 
@@ -130,7 +133,7 @@ AI_API_KEY=
 | `npm run typecheck` | 三端类型检查 |
 | `npm test` | API 单测 + 门店端单测 |
 | `npm run test:e2e` | API e2e（需 MySQL + seed） |
-| `npm run seed` | 写入 / 重置演示数据 |
+| `ALLOW_DEMO_SEED=1 npm run seed` | 写入 / 重置演示数据（存量真实库会拒绝） |
 
 ## 目录
 
@@ -167,7 +170,7 @@ storyhouse-booking/
 ```bash
 npm run typecheck
 npm test
-npm run test:e2e     # 需先 npm run seed
+npm run test:e2e     # 需先执行 migration-b0-notification.sql 与 ALLOW_DEMO_SEED=1 npm run seed
 npm run build
 npm run build:mini
 ```

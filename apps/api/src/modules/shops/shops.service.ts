@@ -1,6 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { assertShopAccess } from '../../common/access/shop-access';
+import { AuditService } from '../../common/audit/audit.service';
 import { nowLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import type { UpdateShopConfigDto } from './dto/update-shop-config.dto';
@@ -39,7 +45,10 @@ const DEFAULT_RULE: ShopRule = {
 
 @Injectable()
 export class ShopsService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
 
   async listVisibleShops(user: AuthUser) {
     if (!user.shopIds.length) {
@@ -207,6 +216,90 @@ export class ShopsService {
         .map((item) => String(item.roomId)),
       coverUrl: covers.find((item) => Number(item.themeId) === Number(theme.id))?.url ?? null,
     }));
+  }
+
+  /**
+   * 主题提交审核：唯一允许把 review_status 从 DRAFT/REJECTED 写成 PENDING 的门店路径。
+   * 放行仍走受控脚本 deploy/sql/theme-review-approve.sql，不在门店端开放。
+   */
+  async submitThemeReview(user: AuthUser, themeId: string) {
+    const existing = await this.db.queryOne<{ id: number; shopId: number }>(
+      'SELECT id, shop_id AS shopId FROM theme WHERE id = ?',
+      [Number(themeId)],
+    );
+    if (!existing) {
+      throw new NotFoundException({ code: 40400, message: '主题不存在' });
+    }
+    assertShopAccess(user, existing.shopId);
+
+    const result = await this.db.transaction(async (runner) => {
+      const rows = (await runner.query(
+        `SELECT id, shop_id AS shopId, name, price_package AS pricePackage,
+                price_seat AS priceSeat, description, age_min AS ageMin,
+                horror_level AS horrorLevel, filing_status AS filingStatus,
+                content_review_status AS contentReviewStatus, review_status AS reviewStatus
+           FROM theme WHERE id = ? AND shop_id = ? FOR UPDATE`,
+        [Number(themeId), existing.shopId],
+      )) as Array<Record<string, unknown>>;
+      const theme = rows[0];
+      if (!theme) {
+        throw new NotFoundException({ code: 40400, message: '主题不存在' });
+      }
+      if (!['DRAFT', 'REJECTED'].includes(String(theme.reviewStatus))) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '仅草稿或已驳回主题可提交审核，请刷新后重试',
+        });
+      }
+
+      const updated = (await runner.query(
+        `UPDATE theme SET review_status = 'PENDING', reviewed_at = NULL
+          WHERE id = ? AND review_status IN ('DRAFT','REJECTED')`,
+        [Number(themeId)],
+      )) as { affectedRows?: number };
+      if (Number(updated.affectedRows ?? 0) !== 1) {
+        throw new ConflictException({ code: 40900, message: '主题审核状态已变化，请刷新后重试' });
+      }
+
+      const seqRows = (await runner.query(
+        'SELECT COALESCE(MAX(submit_no), 0) + 1 AS submitNo FROM theme_review WHERE theme_id = ?',
+        [Number(themeId)],
+      )) as Array<{ submitNo: number }>;
+      const submitNo = Number(seqRows[0]?.submitNo ?? 1);
+
+      const snapshot = {
+        name: theme.name,
+        pricePackage: theme.pricePackage,
+        priceSeat: theme.priceSeat,
+        description: theme.description,
+        ageMin: theme.ageMin,
+        horrorLevel: theme.horrorLevel,
+        filingStatus: theme.filingStatus,
+        contentReviewStatus: theme.contentReviewStatus,
+      };
+      await runner.query(
+        `INSERT INTO theme_review (theme_id, submit_no, snapshot, status, submitted_by)
+         VALUES (?, ?, ?, 'SUBMITTED', ?)`,
+        [Number(themeId), submitNo, JSON.stringify(snapshot), Number(user.userId)],
+      );
+      return { submitNo, snapshot };
+    });
+
+    await this.audit.write({
+      shopId: existing.shopId,
+      actor: user,
+      action: 'THEME_SUBMIT_REVIEW',
+      objectType: 'theme',
+      objectId: Number(themeId),
+      reason: '门店提交主题审核',
+      after: { submitNo: result.submitNo, status: 'PENDING' },
+    });
+
+    return {
+      themeId: String(themeId),
+      reviewStatus: 'PENDING',
+      submitNo: result.submitNo,
+    };
   }
 
   async listRooms(user: AuthUser, shopId: string) {

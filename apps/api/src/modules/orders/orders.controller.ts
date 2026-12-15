@@ -87,8 +87,8 @@ export class OrdersController {
     return this.ordersService.checkin(user, orderId, dto);
   }
 
+  /** 审批角色由 REFUND_APPROVER_ROLE 配置，服务层统一校验 */
   @Post(':orderId/refund')
-  @Roles(Role.SHOP_MANAGER, Role.FINANCE)
   refund(
     @CurrentUser() user: AuthUser,
     @Param('orderId') orderId: string,

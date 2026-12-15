@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
+import { nowLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 
 export type NotificationChannel = 'WECHAT_SUBSCRIBE' | 'SMS' | 'IN_APP' | 'WECOM';
@@ -32,9 +33,13 @@ const FALLBACK_CHANNELS: Partial<Record<NotificationTemplate, NotificationChanne
   REFUND_RESULT: ['IN_APP', 'SMS'],
 };
 
+export type NotificationProvider = 'MOCK' | 'WECHAT' | 'SMS' | 'INBOX' | 'WECOM';
+
 export interface NotificationPayload {
   template: NotificationTemplate;
   channel?: NotificationChannel;
+  /** 默认 MOCK；真实渠道接入后显式传入，且只有回执齐全才允许 SENT */
+  provider?: NotificationProvider;
   shopId?: number;
   userId?: number;
   openid?: string;
@@ -74,6 +79,8 @@ export class NotificationsService {
     notificationId: number | null;
   }> {
     const channel = payload.channel ?? 'IN_APP';
+    const provider: NotificationProvider = payload.provider ?? 'MOCK';
+    const status = provider === 'MOCK' ? 'MOCK_SENT' : 'PENDING';
     const audience = payload.template === 'TASK_ASSIGNED' ? 'STAFF' : 'PLAYER';
     const receiverType =
       payload.receiverType ?? (audience === 'STAFF' ? 'STAFF' : 'WX_USER');
@@ -97,13 +104,14 @@ export class NotificationsService {
       try {
         const result = await this.db.execute(
           `INSERT INTO notification_record
-             (scene_code, channel, audience, receiver_type, receiver_id, receiver_name, phone_masked,
-              shop_id, order_id, slot_id, task_id, biz_key, dedup_key, status, sent_at, payload)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SENT', NOW(), ?)
+             (scene_code, channel, provider, audience, receiver_type, receiver_id, receiver_name,
+              phone_masked, shop_id, order_id, slot_id, task_id, biz_key, dedup_key, status, sent_at, payload)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`,
           [
             SCENE_CODES[payload.template] ?? payload.template.slice(0, 16),
             CHANNEL_MAP[channel],
+            provider,
             audience,
             receiverType,
             receiverId,
@@ -115,7 +123,9 @@ export class NotificationsService {
             payload.taskId ?? null,
             payload.bizKey ?? null,
             dedupKey,
-            JSON.stringify({ mock: true, template: payload.template, data: payload.data }),
+            status,
+            provider === 'MOCK' ? nowLocal() : null,
+            JSON.stringify({ mock: provider === 'MOCK', template: payload.template, data: payload.data }),
           ],
         );
         notificationId = Number(result.insertId) || null;

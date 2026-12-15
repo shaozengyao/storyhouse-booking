@@ -71,6 +71,24 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     WECHAT_MOCK_PHONE_MAP: Joi.string().allow('').default(''),
     WECHAT_APPID: Joi.string().allow('').default(''),
     WECHAT_SECRET: Joi.string().allow('').default(''),
+
+    // 退款：worker 默认关闭，保留 REFUNDING 人工兜底；审批角色按环境配置
+    REFUND_WORKER_ENABLED: Joi.boolean().truthy('true').falsy('false').default(false),
+    REFUND_APPROVER_ROLE: Joi.string()
+      .valid(
+        'SHOP_MANAGER',
+        'FRONT_DESK',
+        'FINANCE',
+        'REGIONAL_OPS',
+        'VENUE',
+        'DM',
+        'NPC',
+        'WRITER',
+      )
+      .default('SHOP_MANAGER'),
+    REFUND_RETRY_LIMIT: Joi.number().integer().min(0).max(10).default(3),
+    // 仅测试用：模拟通道失败次数，验证重试与人工队列；0=不失败
+    REFUND_MOCK_FAIL_TIMES: Joi.number().integer().min(0).max(10).default(0),
   });
 
   const { error, value } = schema.validate(config, {
