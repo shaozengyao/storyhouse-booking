@@ -4,6 +4,7 @@ import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app';
 import type { PublicSlot, Theme } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { dateStr, money, timeOf } from '@/utils/format';
+import { FEATURES } from '@/utils/features';
 
 const loading = ref(true);
 const themes = ref<Theme[]>([]);
@@ -107,7 +108,7 @@ onPullDownRefresh(async () => {
         <view class="sh-section enter" style="animation-delay: 42ms">
           <view class="sh-section__head">
             <text class="sh-section__title">今晚还有位</text>
-            <text class="sh-section__more" @tap="openToday">今日可约 ›</text>
+            <text v-if="FEATURES.dailyOffers" class="sh-section__more" @tap="openToday">今日可约 ›</text>
           </view>
           <scroll-view scroll-x class="tonight" :show-scrollbar="false">
             <view

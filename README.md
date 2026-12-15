@@ -31,9 +31,13 @@ npm install
 mysql -uroot -p < /path/to/schema.sql
 
 # 2.1 应用 DBA V2.0 增量迁移（可重复执行，含回滚脚本）
+#     db-v2 为 DBA 交付物，不在本仓库内，需向 DBA 获取 schema.sql / db-v2 全量脚本
 mysql -uroot -p < /path/to/db-v2/migration.sql
 mysql -uroot -p < /path/to/db-v2/seed.sql
 # 需要回滚时：mysql -uroot -p < /path/to/db-v2/rollback.sql
+#
+# 说明：完成 2 → 2.1 → 5（npm run seed）即为完整初始化顺序，无需再手工补跑 migration。
+#       seed 会把演示主题直接写为 主题 1/2 = APPROVED、主题 3 = PENDING（未审核拦截用）。
 
 # 3. 创建应用账号
 mysql -uroot -p -e "
@@ -97,6 +101,23 @@ AI_API_KEY=
 - mock 返回内联 SVG 占位图与结构化结果，不产生外呼与费用。
 - 切真实模型只改 `AI_PROVIDER` / `AI_BASE_URL` / `AI_API_KEY`；适配器未配置时接口返回 `50100`，不误调用。
 - 关闭能力后 `feature-flags.entries` 为 false，前端隐藏入口；AI 失败不影响下单与履约。
+
+### 门店 / 主题级 AI 开关（D-25）
+
+- 门店开关存 `shop_app_config`（`app_code='STORE'`）的 `config.aiEnabled`，缺省视为开启；
+- 主题开关存 `theme.ai_enabled`，缺省视为开启；
+- 门店端「设置 · 主题」可读写，`GET/POST /api/ai/settings`（店长写、前台只读）；
+- 关闭后：小程序主题页/下单页不展示 AI 入口、AI 页直接返回无空态；`POST /api/ai/*` 一律 422。
+
+### 配额与通知
+
+- 配额缺失时首次调用自动开户：`AI_QUOTA_TEXT_LIMIT`（默认 200）/ `AI_QUOTA_IMAGE_LIMIT`（默认 60）。
+- 通知落 `notification_record`，`scene_code` 使用 PRD 场景码：N-02 拼场差人、N-03 拼场截止、N-04 成局、N-05 开场提醒、N-06 流局退款、N-07 退款结果、N-11 派单；成局/流局/提醒/退款结果补站内 + 短信兜底（mock 落库，不真实下发）。
+
+### 命名空间（V1 约定）
+
+- V1 只暴露 `/api/tasks`、`/api/store/tasks`；`/api/staff/tasks` 默认 404（`40400`）。
+- 员工助手联调时设置 `V1_STAFF_NAMESPACE_ENABLED=true` 再启动。
 
 ## 常用脚本
 

@@ -8,6 +8,7 @@ import { ordersApi, type OrderDetailResult } from '@/api/orders';
 import { slotsApi } from '@/api/slots';
 import { shopsApi } from '@/api/shops';
 import { useShopStore } from '@/stores/shop';
+import { FEATURES } from '@/utils/features';
 import type { Order, Slot, Theme } from '@/types/domain';
 import {
   addDaysStr,
@@ -376,7 +377,7 @@ watch(page, load);
           />
         </el-select>
         <el-button :loading="loading" @click="load"><el-icon><Refresh /></el-icon></el-button>
-        <el-button type="primary" plain @click="openOffers">今日可约</el-button>
+        <el-button v-if="FEATURES.dailyOffers" type="primary" plain @click="openOffers">今日可约</el-button>
       </div>
     </div>
 

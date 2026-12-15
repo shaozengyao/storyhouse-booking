@@ -109,15 +109,20 @@ export function createApiClient(options: ApiClientOptions) {
       }),
 
     // ---------- AI（mock / 真实模型由服务端 env 切换） ----------
-    aiFeatureFlags: () =>
+    aiFeatureFlags: (query?: { shopId?: string; themeId?: string }) =>
       call<{
         provider: string;
         mock: boolean;
+        shopId: string | null;
+        themeId: string | null;
+        enabled: boolean;
+        shopEnabled: boolean;
+        themeEnabled: boolean;
         model: string;
         imageModel: string;
         capabilities: Record<string, boolean>;
         entries: { tryon: boolean; shareCard: boolean; materials: boolean; compliance: boolean };
-      }>({ path: '/ai/feature-flags' }),
+      }>({ path: '/ai/feature-flags', query }),
     aiTryon: (input: { themeId: string; role: string; style: string; authorized: boolean }) =>
       call<AiResult<TryonResult>>({ method: 'POST', path: '/ai/tryon-tasks', body: input }),
     aiShareCard: (input: { slotId: string; seatsNeeded?: number; nickname?: string }) =>

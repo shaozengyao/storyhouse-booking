@@ -41,6 +41,11 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       if (affected > 0) {
         this.logger.log(`已清理到期订单/拼场 ${affected} 条`);
       }
+      // 开场前 2 小时提醒（N-05），按订单幂等，重复扫描不会重复落库
+      const reminded = await this.ordersService.sendClassReminders();
+      if (reminded > 0) {
+        this.logger.log(`已发送开场提醒 ${reminded} 条`);
+      }
     } catch (error) {
       this.logger.warn(`到期清理失败：${(error as Error).message}`);
     } finally {

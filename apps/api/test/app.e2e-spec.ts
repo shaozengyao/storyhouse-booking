@@ -233,7 +233,8 @@ describe('App (e2e)', () => {
       .get(`/api/orders/${timeoutOrderId}`)
       .set('Authorization', `Bearer ${player()}`)
       .expect(200);
-    expect(order.body.data.order.status).toBe('CANCELLED');
+    // 玩家端按对外 7 态展示（D-04）：内部 CANCELLED 映射为 CLOSED
+    expect(order.body.data.order.status).toBe('CLOSED');
 
     const slot = await request(app.getHttpServer())
       .get(`/api/slots/${slotId}`)
@@ -267,7 +268,7 @@ describe('App (e2e)', () => {
       .send(payload)
       .expect(201);
     orderId = first.body.data.orderId;
-    expect(first.body.data.status).toBe('PENDING_PAY');
+    expect(first.body.data.status).toBe('TO_PAY');
 
     const second = await request(app.getHttpServer())
       .post('/api/orders')
@@ -376,7 +377,9 @@ describe('App (e2e)', () => {
       .get(`/api/orders/${groupOrderId}`)
       .set('Authorization', `Bearer ${player()}`)
       .expect(200);
-    expect(detail.body.data.order.status).toBe('REFUNDING');
+    // 流局退款对玩家展示为 CLOSED + 退款中（D-04 对外 7 态 + 退款子态）
+    expect(detail.body.data.order.status).toBe('CLOSED');
+    expect(detail.body.data.order.refundSubStatus).toBe('PENDING');
     expect(detail.body.data.refunds.length).toBeGreaterThan(0);
 
     const slot = await request(app.getHttpServer())

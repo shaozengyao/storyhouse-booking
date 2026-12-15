@@ -87,16 +87,17 @@ async function main(): Promise<void> {
     `INSERT INTO theme
        (id, shop_id, name, type, duration_min, buffer_min, min_players, max_players, age_min,
         price_package, price_seat, deposit_type, deposit_value, min_deposit_per_person, description,
-        age_notice, filing_status, content_review_status, status)
+        age_notice, filing_status, content_review_status, status, review_status, ai_enabled)
      VALUES
        (1, 1, '雾港谜案', 'SCRIPT', 120, 30, 4, 8, 16, 128800, 16800, 'RATE', 0.3000, 5000,
         '民国港口，一桩离奇失踪案。玩家分为港务、警署、报社三方，在 120 分钟内还原真相。',
-        '本主题含悬疑推理与轻微惊悚元素，建议 16 岁以上玩家体验；未成年人需监护人陪同。', 'FILED', 'PASSED', 'ACTIVE'),
+        '本主题含悬疑推理与轻微惊悚元素，建议 16 岁以上玩家体验；未成年人需监护人陪同。', 'FILED', 'PASSED', 'ACTIVE', 'APPROVED', 1),
        (2, 1, '民国夜行', 'ESCAPE', 90, 20, 2, 6, 12, 68800, 12800, 'RATE', 0.3000, 5000,
-        '沉浸式剧情密室，穿过 1930 年的弄堂，在夜色中寻找出口。', '建议 12 岁以上玩家体验，胆小者慎入。', 'FILED', 'PASSED', 'ACTIVE'),
+        '沉浸式剧情密室，穿过 1930 年的弄堂，在夜色中寻找出口。', '建议 12 岁以上玩家体验，胆小者慎入。', 'FILED', 'PASSED', 'ACTIVE', 'APPROVED', 1),
        (3, 1, '星尘旅馆', 'NPC_HALL', 60, 15, 2, 10, 6, 98800, 9800, 'RATE', 0.3000, 5000,
-        'NPC 互动馆，住进一家只在午夜出现的旅馆，与演员共同完成一段奇幻旅程。', '适合亲子与朋友聚会，6 岁以上可在监护人陪同下体验。', 'NOT_FILED', 'PENDING', 'ACTIVE')
-     ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description), price_package = VALUES(price_package), price_seat = VALUES(price_seat)`,
+        'NPC 互动馆，住进一家只在午夜出现的旅馆，与演员共同完成一段奇幻旅程。', '适合亲子与朋友聚会，6 岁以上可在监护人陪同下体验。', 'NOT_FILED', 'PENDING', 'ACTIVE', 'PENDING', 0)
+     ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description), price_package = VALUES(price_package),
+       price_seat = VALUES(price_seat), review_status = VALUES(review_status), ai_enabled = VALUES(ai_enabled)`,
   );
   await connection.query(
     `INSERT IGNORE INTO theme_tag (theme_id, tag) VALUES

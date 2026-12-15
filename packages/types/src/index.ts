@@ -45,6 +45,8 @@ export interface Theme {
   description: string;
   ageNotice?: string;
   filingStatus?: string;
+  /** 主题级 AI 开关：关闭后小程序不展示 AI 入口（D-25） */
+  aiEnabled?: boolean;
   tags: string[];
   roles: ThemeRole[];
   coverUrl?: string;
@@ -136,6 +138,8 @@ export interface Order {
   createdAt: string;
   slotStartAt?: string | null;
   checkinCode?: string | null;
+  /** 取消原因（玩家端取消/流局说明） */
+  cancelReason?: string | null;
   themeName?: string | null;
   roomName?: string | null;
 }

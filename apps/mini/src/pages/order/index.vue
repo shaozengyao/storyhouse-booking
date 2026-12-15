@@ -12,6 +12,7 @@ const shareNo = ref('');
 const qrScene = ref('');
 const qrCodeId = ref('');
 const theme = ref<Theme | null>(null);
+const aiEnabled = ref(false);
 const slot = ref<PublicSlot | null>(null);
 const seats = ref(2);
 const contactName = ref('小满');
@@ -36,6 +37,21 @@ function step(delta: number): void {
 
 function openAi(): void {
   uni.navigateTo({ url: `/pages/ai/index?themeId=${themeId.value}&slotId=${slotId.value}` });
+}
+
+/** 门店 + 主题级 AI 开关：关闭后不展示入口（D-25） */
+async function loadAiEntry(): Promise<void> {
+  const current = theme.value;
+  if (!current) {
+    aiEnabled.value = false;
+    return;
+  }
+  try {
+    const flags = await api.aiFeatureFlags({ shopId: current.shopId, themeId: themeId.value });
+    aiEnabled.value = Boolean(flags.data.entries?.tryon);
+  } catch {
+    aiEnabled.value = current.aiEnabled !== false;
+  }
 }
 
 async function submit(): Promise<void> {
@@ -100,6 +116,7 @@ onLoad(async (options) => {
     }
     const themeRes = await api.getTheme(themeId.value);
     theme.value = themeRes.data;
+    await loadAiEntry();
     if (slot.value) {
       seats.value = Math.min(2, Math.max(1, slot.value.remainingSeats));
     }
@@ -166,7 +183,7 @@ onLoad(async (options) => {
         <view class="fee__tip">未成局自动原路退款；到店尾款以门店规则为准。</view>
       </view>
 
-      <view class="ai-entry" @tap="openAi">
+      <view v-if="aiEnabled" class="ai-entry" @tap="openAi">
         <view>
           <view class="ai-entry__title">先看看你在这部戏里的样子</view>
           <view class="ai-entry__sub">AI 定妆照 · 可选，不影响下单</view>

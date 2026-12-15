@@ -102,6 +102,29 @@ class ComplianceDto {
   text?: string;
 }
 
+class AiThemeSettingDto {
+  @IsString()
+  @Matches(/^\d+$/, { message: '主题 ID 不合法' })
+  themeId!: string;
+
+  @IsBoolean({ message: '请明确主题 AI 开关' })
+  enabled!: boolean;
+}
+
+class UpdateAiSettingsDto {
+  @IsString()
+  @Matches(/^\d+$/, { message: '门店 ID 不合法' })
+  shopId!: string;
+
+  @IsOptional()
+  @IsBoolean({ message: '请明确门店 AI 开关' })
+  shopEnabled?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  themes?: AiThemeSettingDto[];
+}
+
 /**
  * AI 正式能力的统一入口（PRD v2 第 12 章）。
  * - V2.0 只交付 AI-01/03/07/08；
@@ -114,8 +137,23 @@ export class AiController {
 
   @Public()
   @Get('feature-flags')
-  flags(@Query('shopId') shopId?: string) {
-    return { shopId: shopId ?? null, ...this.aiService.featureFlags() };
+  flags(@Query('shopId') shopId?: string, @Query('themeId') themeId?: string) {
+    return this.aiService.featureFlags({
+      shopId: shopId ? Number(shopId) : null,
+      themeId: themeId ? Number(themeId) : null,
+    });
+  }
+
+  @Get('settings')
+  @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK)
+  settings(@CurrentUser() user: AuthUser, @Query('shopId') shopId: string) {
+    return this.aiService.getSettings(user, shopId);
+  }
+
+  @Post('settings')
+  @Roles(Role.SHOP_MANAGER)
+  updateSettings(@CurrentUser() user: AuthUser, @Body() dto: UpdateAiSettingsDto) {
+    return this.aiService.updateSettings(user, dto);
   }
 
   @Public()

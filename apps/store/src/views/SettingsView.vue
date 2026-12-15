@@ -8,7 +8,7 @@ import type {
   MaterialItem,
   MaterialItemType,
 } from '@storyhouse/types';
-import { aiApi } from '@/api/ops';
+import { aiApi, type AiSettings } from '@/api/ops';
 import { shopsApi, type ShopConfig } from '@/api/shops';
 import { useShopStore } from '@/stores/shop';
 import { useAuthStore } from '@/stores/auth';
@@ -38,6 +38,64 @@ const form = reactive({
 });
 
 const canEdit = () => auth.user?.roles.includes('SHOP_MANAGER');
+
+// ---------------- 门店 / 主题 AI 开关（D-25） ----------------
+const aiSettings = ref<AiSettings | null>(null);
+const aiSettingsSaving = ref(false);
+const shopAiEnabled = computed(() => aiSettings.value?.shopEnabled !== false);
+
+function themeAiEnabled(themeId: string): boolean {
+  return aiSettings.value?.themes.find((item) => item.themeId === themeId)?.themeEnabled === true;
+}
+
+async function loadAiSettings(): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) {
+    return;
+  }
+  try {
+    aiSettings.value = await aiApi.settings(shopId);
+  } catch {
+    aiSettings.value = null;
+  }
+}
+
+async function toggleShopAi(value: boolean): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) {
+    return;
+  }
+  aiSettingsSaving.value = true;
+  try {
+    aiSettings.value = await aiApi.updateSettings({ shopId, shopEnabled: value });
+    ElMessage.success(value ? '已开启门店 AI 能力' : '已关闭门店 AI 能力，玩家端入口同步隐藏');
+  } catch (err) {
+    await loadAiSettings();
+    ElMessage.error((err as Error).message);
+  } finally {
+    aiSettingsSaving.value = false;
+  }
+}
+
+async function toggleThemeAi(theme: Theme, value: boolean): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) {
+    return;
+  }
+  aiSettingsSaving.value = true;
+  try {
+    aiSettings.value = await aiApi.updateSettings({
+      shopId,
+      themes: [{ themeId: theme.id, enabled: value }],
+    });
+    ElMessage.success(value ? `已开启《${theme.name}》的 AI 能力` : `已关闭《${theme.name}》的 AI 能力`);
+  } catch (err) {
+    await loadAiSettings();
+    ElMessage.error((err as Error).message);
+  } finally {
+    aiSettingsSaving.value = false;
+  }
+}
 
 // ---------------- AI-07 物料生成抽屉 ----------------
 const MATERIAL_TABS: Array<{ key: MaterialItemType; label: string }> = [
@@ -243,6 +301,7 @@ async function load(): Promise<void> {
     shopsApi.rooms(shopId),
     shopsApi.staff(shopId),
     shopsApi.config(shopId),
+    loadAiSettings(),
   ]);
   themes.value = themeList;
   rooms.value = roomList;
@@ -305,6 +364,20 @@ onMounted(async () => {
     <div class="card">
       <el-tabs v-model="activeTab">
         <el-tab-pane label="主题" name="themes">
+          <div class="ai-scope">
+            <div>
+              <div class="strong">门店 AI 能力</div>
+              <div class="small muted">
+                关闭后小程序与门店端的 AI 入口全部隐藏，服务端直接拒绝（422）；主题可单独灰度。
+              </div>
+            </div>
+            <el-switch
+              :model-value="shopAiEnabled"
+              :loading="aiSettingsSaving"
+              :disabled="!canEdit()"
+              @change="(value) => toggleShopAi(Boolean(value))"
+            />
+          </div>
           <el-table :data="themes" size="small" empty-text="暂无主题">
             <el-table-column label="主题" min-width="150">
               <template #default="{ row }">
@@ -337,10 +410,21 @@ onMounted(async () => {
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="AI 能力" width="150" fixed="right">
+            <el-table-column label="AI 能力" width="200" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" size="small" @click="openMaterials(row as Theme)">物料生成</el-button>
-                <el-button link size="small" @click="openCompliance(row as Theme)">合规预检</el-button>
+                <div class="ai-cell">
+                  <el-switch
+                    :model-value="themeAiEnabled(row.id)"
+                    size="small"
+                    :disabled="!canEdit() || !shopAiEnabled || aiSettingsSaving"
+                    @change="(value) => toggleThemeAi(row as Theme, Boolean(value))"
+                  />
+                  <template v-if="shopAiEnabled && themeAiEnabled(row.id)">
+                    <el-button link type="primary" size="small" @click="openMaterials(row as Theme)">物料生成</el-button>
+                    <el-button link size="small" @click="openCompliance(row as Theme)">合规预检</el-button>
+                  </template>
+                  <span v-else class="small muted">入口隐藏</span>
+                </div>
               </template>
             </el-table-column>
           </el-table>
@@ -626,6 +710,24 @@ onMounted(async () => {
 
 .rule-form {
   max-width: 720px;
+}
+
+.ai-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.ai-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .mt {

@@ -7,6 +7,7 @@ import { money, timeOf, dateLabel } from '@/utils/format';
 
 const themeId = ref('1');
 const theme = ref<Theme | null>(null);
+const aiEnabled = ref(false);
 const loading = ref(true);
 const error = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
@@ -18,12 +19,29 @@ async function load(): Promise<void> {
   try {
     const res = await api.getTheme(themeId.value);
     theme.value = res.data;
+    await loadAiEntry();
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
     setTimeout(() => {
       loading.value = false;
     }, 500);
+  }
+}
+
+/** 门店 + 主题级 AI 开关：关闭后不展示入口（D-25） */
+async function loadAiEntry(): Promise<void> {
+  const current = theme.value;
+  if (!current) {
+    aiEnabled.value = false;
+    return;
+  }
+  try {
+    const flags = await api.aiFeatureFlags({ shopId: current.shopId, themeId: themeId.value });
+    aiEnabled.value = Boolean(flags.data.entries?.tryon);
+  } catch {
+    // 开关查询失败时按主题字段兜底，不阻断浏览
+    aiEnabled.value = current.aiEnabled !== false;
   }
 }
 
@@ -101,7 +119,7 @@ onLoad((options) => {
         </view>
       </view>
 
-      <view class="ai-entry enter" style="animation-delay: 168ms" @tap="openAi">
+      <view v-if="aiEnabled" class="ai-entry enter" style="animation-delay: 168ms" @tap="openAi">
         <view>
           <view class="ai-entry__title">AI 定妆照 · 看看你在这部戏里的样子</view>
           <view class="ai-entry__sub">选角色与风格，生成 2 张专属角色照</view>

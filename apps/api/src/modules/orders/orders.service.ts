@@ -198,7 +198,7 @@ export class OrdersService {
       order.checkinCode = await this.ensureCheckinCode(order);
     }
 
-    const showAmounts = canViewOrderAmount(user);
+    const showAmounts = this.isPlayerOnly(user) ? true : canViewOrderAmount(user);
     const participants = await this.db.query<Record<string, unknown>>(
       `SELECT id, name, phone_masked AS phoneMasked, is_lead AS isLead, checked_in_at AS checkedInAt
          FROM order_participant WHERE order_id = ? ORDER BY is_lead DESC, id`,
@@ -945,6 +945,18 @@ export class OrdersService {
       after: { refunded: amount, status: 'REFUNDED' },
     });
 
+    // 退款结果通知（N-07）：订阅消息为主，站内 + 短信兜底（D-11）
+    await this.notifications.sendWithFallback({
+      template: 'REFUND_RESULT',
+      shopId: order.shopId,
+      userId: order.userId ?? undefined,
+      phone: order.contactPhone ?? undefined,
+      orderId: order.orderId,
+      slotId: order.slotId,
+      bizKey: `refund-result-${order.orderId}-${amount}`,
+      data: { orderId: order.orderId, amount, reason, status: 'SUCCESS' },
+    });
+
     return this.detail(user, String(order.orderId));
   }
 
@@ -1011,6 +1023,63 @@ export class OrdersService {
     }
 
     return affected;
+  }
+
+  /**
+   * 开场前 2 小时提醒（N-05）：由调度任务触发，按订单幂等（同一订单只落一次）。
+   * 订阅消息为主，站内 + 短信兜底（D-11）。
+   */
+  async sendClassReminders(): Promise<number> {
+    if (!this.db.enabled) {
+      return 0;
+    }
+    const now = nowLocal();
+    const rows = await this.db.query<{
+      orderId: number;
+      shopId: number;
+      slotId: number;
+      userId: number | null;
+      contactPhone: string | null;
+      startAt: string;
+      themeName: string;
+      roomName: string;
+    }>(
+      `SELECT o.id AS orderId, o.shop_id AS shopId, o.slot_id AS slotId, o.user_id AS userId,
+              o.contact_phone AS contactPhone, s.start_at AS startAt,
+              t.name AS themeName, r.name AS roomName
+         FROM booking_order o
+         JOIN slot s ON s.id = o.slot_id
+         JOIN theme t ON t.id = s.theme_id
+         JOIN room r ON r.id = s.room_id
+        WHERE o.status = 'CONFIRMED' AND o.checked_in_at IS NULL
+          AND s.status IN ('PUBLISHED','LOCKED','CONFIRMED')
+          AND s.start_at > ? AND s.start_at <= DATE_ADD(?, INTERVAL 2 HOUR)
+          AND NOT EXISTS (
+            SELECT 1 FROM notification_record n
+             WHERE n.order_id = o.id AND n.scene_code = 'N-05'
+          )
+        ORDER BY s.start_at LIMIT 100`,
+      [now, now],
+    );
+
+    for (const row of rows) {
+      await this.notifications.sendWithFallback({
+        template: 'CLASS_REMINDER',
+        shopId: Number(row.shopId),
+        userId: row.userId === null ? undefined : Number(row.userId),
+        phone: row.contactPhone ?? undefined,
+        orderId: Number(row.orderId),
+        slotId: Number(row.slotId),
+        bizKey: `class-reminder-${row.orderId}`,
+        data: {
+          orderId: row.orderId,
+          themeName: row.themeName,
+          roomName: row.roomName,
+          startAt: toIso(row.startAt) ?? '',
+        },
+      });
+    }
+    return rows.length;
   }
 
   private isOrderDue(order: OrderRow): boolean {
@@ -1182,7 +1251,7 @@ export class OrdersService {
     });
 
     for (const order of result.orders) {
-      await this.notifications.send({
+      await this.notifications.sendWithFallback({
         template: 'GROUP_CANCELLED_REFUND',
         shopId: result.shopId,
         userId: order.userId,
@@ -1286,7 +1355,8 @@ export class OrdersService {
     const showPhone = playerOnly
       ? order.userId === Number(user.userId)
       : canViewPhone(user);
-    const showAmounts = canViewOrderAmount(user);
+    // 玩家可看自己订单金额；门店侧按角色（场地/执行角色不可见金额，D-10）
+    const showAmounts = playerOnly ? true : canViewOrderAmount(user);
     const maskedPhone = maskPhone(order.contactPhone);
     // 玩家端只暴露对外 7 态，内部枚举不外泄（D-04 / PRD §7.2）
     const playerStatus = playerOnly

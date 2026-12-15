@@ -30,3 +30,6 @@ playwright-report/
 # 运行时临时文件
 uploads/
 tmp/
+
+# 交付产物（源码 zip / bundle）
+release/

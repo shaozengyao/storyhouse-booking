@@ -235,8 +235,8 @@ export class PaymentsService {
       result.orderStatus === 'PENDING_GROUP' &&
       Number(slotSeats?.minPlayers ?? 0) - Number(slotSeats?.soldSeats ?? 0) === 1;
     if (grouped || almostReady) {
-      await this.notifications.send({
-        template: grouped ? 'GROUP_SUCCESS' : 'GROUP_ALMOST_READY',
+      const payload = {
+        template: grouped ? ('GROUP_SUCCESS' as const) : ('GROUP_ALMOST_READY' as const),
         shopId: result.shopId,
         userId: contact?.userId === null ? undefined : Number(contact?.userId),
         phone: contact?.contactPhone ?? undefined,
@@ -251,7 +251,13 @@ export class PaymentsService {
             Number(slotSeats?.minPlayers ?? 0) - Number(slotSeats?.soldSeats ?? 0),
           ),
         },
-      });
+      };
+      // 成局走站内 + 短信兜底；还差 1 人仅站内提醒
+      if (grouped) {
+        await this.notifications.sendWithFallback(payload);
+      } else {
+        await this.notifications.send(payload);
+      }
     }
 
     return {

@@ -139,25 +139,159 @@ export class AiService {
     return Object.fromEntries(CAPABILITIES.map((capability) => [capability, enabled.has(capability)]));
   }
 
-  featureFlags() {
-    const enabled = !this.productionWithoutKey;
+  /**
+   * 门店级 / 主题级 AI 开关（D-25）：
+   * - 门店开关存 shop_app_config(STORE).config.aiEnabled，缺省视为开启；
+   * - 主题开关存 theme.ai_enabled，缺省视为开启（存量主题不受灰度影响）。
+   */
+  private async loadScope(
+    shopId?: number | null,
+    themeId?: number | null,
+  ): Promise<{ shopEnabled: boolean; themeEnabled: boolean }> {
+    let shopEnabled = true;
+    let themeEnabled = true;
+    if (!this.db.enabled) {
+      return { shopEnabled, themeEnabled };
+    }
+    if (shopId) {
+      try {
+        const row = await this.db.queryOne<{ config: unknown }>(
+          `SELECT config FROM shop_app_config WHERE shop_id = ? AND app_code = 'STORE'`,
+          [Number(shopId)],
+        );
+        shopEnabled = this.readShopAiEnabled(row?.config);
+      } catch {
+        shopEnabled = true;
+      }
+    }
+    if (themeId) {
+      try {
+        const row = await this.db.queryOne<{ aiEnabled: number | null }>(
+          'SELECT ai_enabled AS aiEnabled FROM theme WHERE id = ?',
+          [Number(themeId)],
+        );
+        themeEnabled = row ? Number(row.aiEnabled) === 1 : true;
+      } catch {
+        themeEnabled = true;
+      }
+    }
+    return { shopEnabled, themeEnabled };
+  }
+
+  private readShopAiEnabled(raw: unknown): boolean {
+    if (raw === null || raw === undefined) {
+      return true;
+    }
+    let config: unknown = raw;
+    if (typeof raw === 'string') {
+      try {
+        config = JSON.parse(raw) as unknown;
+      } catch {
+        return true;
+      }
+    }
+    const value = (config as { aiEnabled?: unknown } | null)?.aiEnabled;
+    if (value === undefined || value === null) {
+      return true;
+    }
+    return !(value === false || value === 0 || value === '0' || value === 'false');
+  }
+
+  async featureFlags(query: { shopId?: number | null; themeId?: number | null } = {}) {
+    const { shopId, themeId } = query;
+    const scope = await this.loadScope(shopId, themeId);
+    const enabled = !this.productionWithoutKey && scope.shopEnabled && scope.themeEnabled;
+    const capability = this.flags();
     return {
       provider: this.provider,
       mock: this.provider === 'mock',
+      shopId: shopId ? String(shopId) : null,
+      themeId: themeId ? String(themeId) : null,
       enabled,
+      shopEnabled: scope.shopEnabled,
+      themeEnabled: scope.themeEnabled,
       gatewayConfigured: this.gatewayConfigured,
       productionGuard: this.productionWithoutKey ? '生产环境未配置 AI 密钥，AI 能力默认关闭' : null,
       model: this.model,
       imageModel: process.env.AI_IMAGE_MODEL || this.model,
-      capabilities: this.flags(),
+      capabilities: capability,
       // V2.0 口径：未上线能力不展示入口
       entries: {
-        tryon: enabled && this.flags()['AI-01'],
-        shareCard: enabled && this.flags()['AI-03'],
-        materials: enabled && this.flags()['AI-07'],
-        compliance: enabled && this.flags()['AI-08'],
+        tryon: enabled && capability['AI-01'],
+        shareCard: enabled && capability['AI-03'],
+        materials: enabled && capability['AI-07'],
+        compliance: enabled && capability['AI-08'],
       },
     };
+  }
+
+  /** 门店 AI 设置读取（设置页）：门店开关 + 各主题开关（D-25） */
+  async getSettings(user: AuthUser, shopId: string) {
+    const shopIdNum = Number(shopId);
+    assertShopAccess(user, shopIdNum);
+    const config = await this.db.queryOne<{ config: unknown }>(
+      `SELECT config FROM shop_app_config WHERE shop_id = ? AND app_code = 'STORE'`,
+      [shopIdNum],
+    );
+    const themes = await this.db.query<{ id: number; name: string; aiEnabled: number | null }>(
+      `SELECT id, name, ai_enabled AS aiEnabled FROM theme WHERE shop_id = ? ORDER BY id`,
+      [shopIdNum],
+    );
+    return {
+      shopId: String(shopIdNum),
+      shopEnabled: this.readShopAiEnabled(config?.config),
+      themes: themes.map((theme) => ({
+        themeId: String(theme.id),
+        name: theme.name,
+        themeEnabled: Number(theme.aiEnabled) === 1,
+      })),
+    };
+  }
+
+  /** 门店 AI 设置写入（店长）：门店开关与主题开关，写审计留痕（D-25） */
+  async updateSettings(
+    user: AuthUser,
+    input: {
+      shopId: string;
+      shopEnabled?: boolean;
+      themes?: Array<{ themeId: string; enabled: boolean }>;
+    },
+  ) {
+    const shopIdNum = Number(input.shopId);
+    assertShopAccess(user, shopIdNum);
+    const before = await this.getSettings(user, input.shopId);
+
+    if (input.shopEnabled !== undefined) {
+      const flag = input.shopEnabled ? 'true' : 'false';
+      await this.db.execute(
+        `INSERT INTO shop_app_config (shop_id, app_code, config, version, status, published_at, updated_by)
+         VALUES (?, 'STORE', JSON_OBJECT('aiEnabled', CAST(? AS JSON)), 1, 'PUBLISHED', NOW(), ?)
+         ON DUPLICATE KEY UPDATE config = JSON_SET(config, '$.aiEnabled', CAST(? AS JSON)),
+                                 version = version + 1, updated_by = VALUES(updated_by),
+                                 published_at = NOW()`,
+        [shopIdNum, flag, Number(user.userId), flag],
+      );
+    }
+
+    for (const item of input.themes ?? []) {
+      await this.db.execute(`UPDATE theme SET ai_enabled = ? WHERE id = ? AND shop_id = ?`, [
+        item.enabled ? 1 : 0,
+        Number(item.themeId),
+        shopIdNum,
+      ]);
+    }
+
+    const after = await this.getSettings(user, input.shopId);
+    await this.audit.write({
+      shopId: shopIdNum,
+      actor: user,
+      action: 'AI_SETTINGS_UPDATE',
+      objectType: 'shop',
+      objectId: shopIdNum,
+      before,
+      after,
+    });
+    return after;
   }
 
   async run<T>(
@@ -165,6 +299,20 @@ export class AiService {
     factory: () => Promise<{ result: T; moderation?: AiModeration; images?: number }>,
     context: AiContext = {},
   ): Promise<AiResult<T>> {
+    // 门店/主题级开关拦截（D-25）：关闭后服务端一律 422，不只依赖入口隐藏
+    const scope = await this.loadScope(context.shopId, context.themeId);
+    if (!scope.shopEnabled) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '门店已关闭 AI 能力，暂时无法使用，请联系门店开启后重试',
+      });
+    }
+    if (!scope.themeEnabled) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该主题未开启 AI 能力，暂时无法使用',
+      });
+    }
     if (!this.flags()[capability]) {
       throw new ServiceUnavailableException({
         code: 50100,
@@ -320,18 +468,35 @@ export class AiService {
 
     const period = nowLocal().slice(0, 7);
     const kind = IMAGE_CAPABILITIES.has(capability) ? 'IMAGE' : 'TEXT';
-    const quota = await this.db.queryOne<{
-      id: number;
-      quotaLimit: number;
-      usedCount: number;
-      extraCount: number;
-      status: string;
-    }>(
-      `SELECT id, quota_limit AS quotaLimit, used_count AS usedCount,
-              extra_count AS extraCount, status
-         FROM ai_quota WHERE shop_id <=> ? AND period = ? AND asset_kind = ?`,
-      [context.shopId ?? null, period, kind],
-    );
+    const loadQuota = () =>
+      this.db.queryOne<{
+        id: number;
+        quotaLimit: number;
+        usedCount: number;
+        extraCount: number;
+        status: string;
+      }>(
+        `SELECT id, quota_limit AS quotaLimit, used_count AS usedCount,
+                extra_count AS extraCount, status
+           FROM ai_quota WHERE shop_id <=> ? AND period = ? AND asset_kind = ?`,
+        [context.shopId ?? null, period, kind],
+      );
+
+    let quota = await loadQuota();
+    // 配额缺失时自动开户，避免建店顺序或手工清表导致配额静默失效（D-26）
+    if (!quota && context.shopId) {
+      const defaultLimit =
+        kind === 'IMAGE'
+          ? Number(process.env.AI_QUOTA_IMAGE_LIMIT ?? 60)
+          : Number(process.env.AI_QUOTA_TEXT_LIMIT ?? 200);
+      await this.db.execute(
+        `INSERT IGNORE INTO ai_quota
+           (shop_id, period, asset_kind, quota_limit, used_count, extra_count, status)
+         VALUES (?, ?, ?, ?, 0, 0, 'ACTIVE')`,
+        [Number(context.shopId), period, kind, defaultLimit],
+      );
+      quota = await loadQuota();
+    }
     if (!quota) {
       return null;
     }
@@ -666,9 +831,10 @@ export class AiService {
         message: '请先勾选“同意使用我的照片生成本次图像”，未授权不影响正常下单',
       });
     }
-    const theme = await this.db.queryOne<{ name: string }>('SELECT name FROM theme WHERE id = ?', [
-      Number(input.themeId),
-    ]);
+    const theme = await this.db.queryOne<{ name: string; shopId: number }>(
+      'SELECT name, shop_id AS shopId FROM theme WHERE id = ?',
+      [Number(input.themeId)],
+    );
     const themeName = theme?.name ?? '本场主题';
     const role = input.role?.trim() || '主角';
     const style = input.style?.trim() || '电影感';
@@ -696,7 +862,13 @@ export class AiService {
         },
         images: 2,
       }),
-      { themeId: Number(input.themeId), actorType: 'PLAYER', appSource: 'MINI', input: [themeName, role, style].join(' ') },
+      {
+        shopId: theme ? Number(theme.shopId) : null,
+        themeId: Number(input.themeId),
+        actorType: 'PLAYER',
+        appSource: 'MINI',
+        input: [themeName, role, style].join(' '),
+      },
     );
   }
 

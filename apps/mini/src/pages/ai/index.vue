@@ -6,6 +6,7 @@ import { api } from '@/utils/api';
 import { money } from '@/utils/format';
 
 const themeId = ref('1');
+const shopId = ref('');
 const slotId = ref('');
 const roles = ['主角', '侦探', '记者', '神秘客'];
 const styles = ['电影感', '民国胶片', '冷调悬疑'];
@@ -61,10 +62,25 @@ onLoad(async (options) => {
   if (options?.themeId) themeId.value = String(options.themeId);
   if (options?.slotId) slotId.value = String(options.slotId);
   try {
-    const flags = await api.aiFeatureFlags();
+    const themeRes = await api.getTheme(themeId.value);
+    shopId.value = themeRes.data.shopId;
+  } catch {
+    shopId.value = '';
+  }
+  try {
+    // 门店/主题级开关：必须携带 shopId，否则服务端按缺省开启处理（D-25）
+    const flags = await api.aiFeatureFlags({
+      shopId: shopId.value || undefined,
+      themeId: themeId.value,
+    });
     enabled.value = Boolean(flags.data.entries?.tryon);
   } catch {
     enabled.value = true;
+  }
+  if (!enabled.value) {
+    // 关闭后直接返回，不展示“暂未开放”空态
+    uni.showToast({ title: '该门店暂未开放 AI 能力', icon: 'none' });
+    setTimeout(() => goBack(), 400);
   }
 });
 </script>
@@ -83,8 +99,7 @@ onLoad(async (options) => {
       <view class="intro__sub">选择角色与风格，生成 2 张专属定妆照。AI 服务失败不影响正常下单。</view>
     </view>
 
-    <view v-if="!enabled" class="off">AI 定妆照暂未开放，先去看看场次吧。</view>
-    <template v-else>
+    <template v-if="enabled">
       <view class="section">
         <view class="section__title">角色</view>
         <view class="chips">
@@ -381,15 +396,6 @@ onLoad(async (options) => {
 .placeholder__text {
   color: $m-faint;
   font-size: 22rpx;
-}
-
-.off {
-  margin-top: 40rpx;
-  padding: 32rpx;
-  border: 1rpx solid $m-line;
-  border-radius: 22rpx;
-  color: $m-muted;
-  font-size: 23rpx;
 }
 
 .error {

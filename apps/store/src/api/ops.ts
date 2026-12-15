@@ -49,16 +49,31 @@ export const reportsApi = {
     http.get('/reports/channels', { shopId, from, to }),
 };
 
+export interface AiSettings {
+  shopId: string;
+  shopEnabled: boolean;
+  themes: Array<{ themeId: string; name: string; themeEnabled: boolean }>;
+}
+
 export const aiApi = {
   flags: (shopId?: string) =>
     http.get<{
       provider: string;
       mock: boolean;
+      enabled: boolean;
+      shopEnabled: boolean;
+      themeEnabled: boolean;
       model: string;
       imageModel: string;
       capabilities: Record<string, boolean>;
       entries: { tryon: boolean; shareCard: boolean; materials: boolean; compliance: boolean };
     }>('/ai/feature-flags', shopId ? { shopId } : undefined),
+  settings: (shopId: string) => http.get<AiSettings>('/ai/settings', { shopId }),
+  updateSettings: (payload: {
+    shopId: string;
+    shopEnabled?: boolean;
+    themes?: Array<{ themeId: string; enabled: boolean }>;
+  }) => http.post<AiSettings>('/ai/settings', payload),
   createTryonTask: (themeId: string) =>
     http.post<{ taskId: string }>('/ai/tryon-tasks', { themeId }),
   materials: (payload: { themeId: string; players: number; durationMin: number }) =>

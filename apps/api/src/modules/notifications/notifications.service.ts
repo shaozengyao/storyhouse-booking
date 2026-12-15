@@ -10,7 +10,27 @@ export type NotificationTemplate =
   | 'GROUP_CANCELLED_REFUND'
   | 'PAY_TIMEOUT'
   | 'CLASS_REMINDER'
+  | 'REFUND_RESULT'
   | 'TASK_ASSIGNED';
+
+/** PRD §7.5 通知场景码：落 notification_record.scene_code（D-27） */
+export const SCENE_CODES: Record<NotificationTemplate, string> = {
+  GROUP_ALMOST_READY: 'N-02',
+  PAY_TIMEOUT: 'N-03',
+  GROUP_SUCCESS: 'N-04',
+  CLASS_REMINDER: 'N-05',
+  GROUP_CANCELLED_REFUND: 'N-06',
+  REFUND_RESULT: 'N-07',
+  TASK_ASSIGNED: 'N-11',
+};
+
+/** 关键节点（成局/流局/开场提醒/退款结果）订阅消息失败时补站内 + 短信兜底（D-11） */
+const FALLBACK_CHANNELS: Partial<Record<NotificationTemplate, NotificationChannel[]>> = {
+  GROUP_SUCCESS: ['IN_APP', 'SMS'],
+  GROUP_CANCELLED_REFUND: ['IN_APP', 'SMS'],
+  CLASS_REMINDER: ['IN_APP', 'SMS'],
+  REFUND_RESULT: ['IN_APP', 'SMS'],
+};
 
 export interface NotificationPayload {
   template: NotificationTemplate;
@@ -82,7 +102,7 @@ export class NotificationsService {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SENT', NOW(), ?)
            ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`,
           [
-            payload.template.slice(0, 16),
+            SCENE_CODES[payload.template] ?? payload.template.slice(0, 16),
             CHANNEL_MAP[channel],
             audience,
             receiverType,
@@ -117,13 +137,40 @@ export class NotificationsService {
     return { queued: true, template: payload.template, notificationId };
   }
 
+  /**
+   * 关键节点发送：订阅消息为主，站内 + 短信兜底（D-11）。
+   * V2.0 仍为 mock 落库，但通道与场景码按正式口径记录，便于对账与后续替换 provider。
+   */
+  async sendWithFallback(payload: NotificationPayload): Promise<{
+    queued: boolean;
+    template: NotificationTemplate;
+    channels: NotificationChannel[];
+    notificationIds: Array<number | null>;
+  }> {
+    const channels: NotificationChannel[] = [
+      payload.channel ?? 'WECHAT_SUBSCRIBE',
+      ...(FALLBACK_CHANNELS[payload.template] ?? []),
+    ];
+    const notificationIds: Array<number | null> = [];
+    for (const channel of channels) {
+      const result = await this.send({
+        ...payload,
+        channel,
+        bizKey: payload.bizKey ? `${payload.bizKey}:${channel.toLowerCase()}` : undefined,
+      });
+      notificationIds.push(result.notificationId);
+    }
+    return { queued: true, template: payload.template, channels, notificationIds };
+  }
+
   listTemplates(): Array<{ key: NotificationTemplate; channels: NotificationChannel[] }> {
     return [
       { key: 'GROUP_ALMOST_READY', channels: ['WECHAT_SUBSCRIBE', 'IN_APP'] },
-      { key: 'GROUP_SUCCESS', channels: ['WECHAT_SUBSCRIBE', 'SMS', 'IN_APP'] },
-      { key: 'GROUP_CANCELLED_REFUND', channels: ['WECHAT_SUBSCRIBE', 'SMS', 'IN_APP'] },
+      { key: 'GROUP_SUCCESS', channels: ['WECHAT_SUBSCRIBE', 'IN_APP', 'SMS'] },
+      { key: 'GROUP_CANCELLED_REFUND', channels: ['WECHAT_SUBSCRIBE', 'IN_APP', 'SMS'] },
       { key: 'PAY_TIMEOUT', channels: ['WECHAT_SUBSCRIBE', 'IN_APP'] },
-      { key: 'CLASS_REMINDER', channels: ['WECHAT_SUBSCRIBE', 'SMS'] },
+      { key: 'CLASS_REMINDER', channels: ['WECHAT_SUBSCRIBE', 'IN_APP', 'SMS'] },
+      { key: 'REFUND_RESULT', channels: ['WECHAT_SUBSCRIBE', 'IN_APP', 'SMS'] },
       { key: 'TASK_ASSIGNED', channels: ['WECHAT_SUBSCRIBE', 'SMS', 'WECOM'] },
     ];
   }

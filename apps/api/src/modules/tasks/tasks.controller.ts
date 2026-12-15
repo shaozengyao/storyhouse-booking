@@ -4,7 +4,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { DeclineTaskDto } from './dto/task.dto';
 import { TasksService } from './tasks.service';
 
-@Controller(['tasks', 'store/tasks', 'staff/tasks'])
+@Controller(['tasks', 'store/tasks'])
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 

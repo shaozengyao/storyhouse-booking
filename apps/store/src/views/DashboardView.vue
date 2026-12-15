@@ -7,6 +7,7 @@ import { aiApi, eventsApi, reportsApi } from '@/api/ops';
 import { useShopStore } from '@/stores/shop';
 import type { ReportOverview } from '@/types/domain';
 import { money, statusOf, SLOT_STATUS, timeOf, todayStr } from '@/utils/format';
+import { FEATURES } from '@/utils/features';
 
 const router = useRouter();
 const shopStore = useShopStore();
@@ -14,6 +15,9 @@ const overview = ref<ReportOverview | null>(null);
 const aiFlags = ref<{
   provider: string;
   mock: boolean;
+  enabled: boolean;
+  shopEnabled: boolean;
+  themeEnabled: boolean;
   entries: { tryon: boolean; shareCard: boolean; materials: boolean; compliance: boolean };
 } | null>(null);
 const loading = ref(false);
@@ -91,7 +95,7 @@ onMounted(async () => {
           <el-icon><Refresh /></el-icon>
           刷新
         </el-button>
-        <el-button type="primary" plain @click="openDailyOffers">今日可约池</el-button>
+        <el-button v-if="FEATURES.dailyOffers" type="primary" plain @click="openDailyOffers">今日可约池</el-button>
         <el-button type="primary" @click="gotoTab('schedule')">排期看板</el-button>
       </div>
     </div>
@@ -166,7 +170,7 @@ onMounted(async () => {
       </div>
 
       <div class="side">
-        <div class="card ai-card">
+        <div v-if="aiFlags?.enabled !== false" class="card ai-card">
           <div class="card-head">
             <h2>AI 能力</h2>
             <span class="badge-soon">V2 · {{ aiFlags?.provider ?? 'mock' }}</span>
@@ -178,6 +182,13 @@ onMounted(async () => {
           <el-button class="ai-button" @click="openTryon">
             查看 AI 能力（{{ aiFlags?.provider ?? 'mock' }}）
           </el-button>
+        </div>
+        <div v-else class="card">
+          <div class="card-head">
+            <h2>AI 能力</h2>
+            <span class="badge-soon">已关闭</span>
+          </div>
+          <p class="ai-text">门店 AI 能力已关闭，可在「设置 · 主题」中重新开启。</p>
         </div>
 
         <div class="card">

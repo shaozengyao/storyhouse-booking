@@ -105,7 +105,7 @@ export class PublicService {
               t.min_players AS minPlayers, t.max_players AS maxPlayers, t.age_min AS ageMin,
               t.price_seat AS priceSeat, t.price_package AS pricePackage, t.description,
               t.age_notice AS ageNotice, t.filing_status AS filingStatus, t.status,
-              s.name AS shopName
+              t.ai_enabled AS aiEnabled, s.name AS shopName
          FROM theme t JOIN shop s ON s.id = t.shop_id
         WHERE t.id = ? AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'
           AND s.status = 'ACTIVE'`,
@@ -144,6 +144,8 @@ export class PublicService {
       description: row.description,
       ageNotice: row.ageNotice,
       filingStatus: row.filingStatus,
+      // 主题级 AI 开关下发给玩家端，用于隐藏入口（D-25）
+      aiEnabled: Number(row.aiEnabled ?? 0) === 1,
       tags: tags.map((item) => item.tag),
       roles: roles.map((item) => ({
         roleType: item.roleType,
