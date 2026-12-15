@@ -8,6 +8,7 @@ import { money, timeOf, dateLabel } from '@/utils/format';
 const slotId = ref('');
 const themeId = ref('1');
 const date = ref('');
+const shareNo = ref('');
 const theme = ref<Theme | null>(null);
 const slot = ref<PublicSlot | null>(null);
 const seats = ref(2);
@@ -52,12 +53,13 @@ async function submit(): Promise<void> {
       contactPhone: contactPhone.value,
       rulesAccepted: true,
       idempotencyKey: `mini-${slot.value.id}-${Date.now()}`,
+      shareNo: shareNo.value || undefined,
     });
     const prepay = await api.prepay(created.data.orderId);
     await api.mockPayCallback(prepay.data.outTradeNo);
     uni.showToast({ title: '支付成功，已锁定名额', icon: 'success' });
     setTimeout(() => {
-      uni.switchTab({ url: '/pages/orders/index' });
+      uni.redirectTo({ url: `/pages/success/index?orderId=${created.data.orderId}` });
     }, 800);
   } catch (err) {
     uni.showToast({ title: (err as Error).message, icon: 'none' });
@@ -70,13 +72,21 @@ onLoad(async (options) => {
   slotId.value = String(options?.slotId ?? '');
   themeId.value = String(options?.themeId ?? '1');
   date.value = String(options?.date ?? '');
+  shareNo.value = String(options?.shareNo ?? '');
   try {
-    const [themeRes, slotRes] = await Promise.all([
-      api.getTheme(themeId.value),
-      api.listSlots('1', themeId.value, date.value),
-    ]);
+    if (slotId.value) {
+      const slotRes = await api.getPublicSlot(slotId.value);
+      slot.value = slotRes.data;
+      themeId.value = slotRes.data.themeId;
+    } else {
+      const listRes = await api.listSlots('1', themeId.value, date.value);
+      slot.value = listRes.data[0] ?? null;
+      if (slot.value) {
+        themeId.value = slot.value.themeId;
+      }
+    }
+    const themeRes = await api.getTheme(themeId.value);
     theme.value = themeRes.data;
-    slot.value = slotRes.data.find((item) => item.id === slotId.value) ?? slotRes.data[0] ?? null;
     if (slot.value) {
       seats.value = Math.min(2, Math.max(1, slot.value.remainingSeats));
     }

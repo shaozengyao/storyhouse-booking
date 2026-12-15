@@ -92,25 +92,26 @@ storyhouse-booking/
 - 开发期 `WECHAT_MOCK_ENABLED=true`：不调用微信，返回 `openid=mock_openid_<userId>` 与演示玩家 JWT。
 - 接入真实微信时只替换 `MiniService.login` 中的 code2session 分支，返回结构不变。
 
-## 4. 数据迁移需求（待 DBA，不在本次自行改库）
+## 4. 数据迁移（DBA V2 迁移包已落地）
 
-现有 `schema.sql` 可支撑 V1/MVP。V2 以下字段/表需要 DBA 评估，本文只列需求，不执行 DDL：
+DBA 的 `db-v2/`（`design.md` / `migration.sql` / `seed.sql` / `rollback.sql`）已在本地 MySQL 验证：
+连续执行 2 次 `migration.sql` 幂等（75 表 / 7 视图不变），`rollback.sql` 可回到 V1 的 33 表且数据完整，
+再次迁移 + `seed.sql` 成功。V2.0 只接入下列实际用到的对象：
 
-| 优先级 | 对象 | 建议新增 | 用途 | 临时兜底 |
-| --- | --- | --- | --- | --- |
-| P0 | `user_account` | `wechat_openid`、`wechat_unionid`、`avatar_url` | 小程序身份 | mock openid 仅存在 JWT |
-| P0 | 新表 `ai_task` | capability/status/input_json/output_json/provider/model/cost/moderation_json | AI 调用审计与成本 | 当前同步 mock，不落库 |
-| P0 | 新表 `share_card` | slot_id/user_id/image_url/copy/channel/clicks/conversions | 分享卡与归因 | 返回内存对象 |
-| P1 | 新表 `notification_record` | template/channel/user_id/payload/status/sent_at/error | 订阅消息/短信回执 | 结构化日志 |
-| P1 | `theme` | `cover_url`、`banner_url`、`tags_json`、`ai_disclosure` | 暗夜视觉与 AI 标识 | 前端渐变占位 |
-| P1 | `slot` | `share_text`、`group_progress_snapshot` | 分享与拼场进度 | 实时聚合 |
-| P2 | `booking_order` | `player_state`、`cancel_reason_code` | 7 态玩家视图与客服 | 后端映射 10→7 态 |
-| P2 | `token_blacklist` / `wechat_session` | openid/session_key 过期 | 登出与换发 | JWT 2h 自然过期 |
+| 状态 | 对象 | 用途 |
+| --- | --- | --- |
+| 已接入 | `wx_user` + `booking_order.wx_user_id` | 小程序登录身份，openid/mock 与手机号绑定 |
+| 已接入 | `booking_order.channel=MINI`、`source_channel`、`share_link_id` | 渠道与分享归因 |
+| 已接入 | `slot.mini_visible` | 小程序只展示可上架场次 |
+| 已接入 | `checkin_code` / `checkin_record` | 成局生成 6 位核销码，门店核销留痕 |
+| 已接入 | `share_link` | AI-03 分享卡实例与归因载体 |
+| 已接入 | `ai_request_log` / `ai_asset` | AI mock 请求日志与生成物元数据 |
+| 仅建表 | 租户/平台/巡检/导入/对账等其余表 | 不开放 V2.0 功能，不写业务数据 |
 
 约束：
-- 字段契约仍以 DBA schema 为准；应用侧 `synchronize=false`。
-- 新表落地前，AI/分享/通知均保持无状态 mock，禁止在业务表塞 JSON 临时字段。
-- 迁移需提供回滚脚本与索引评估（`ai_task(shop_id,created_at)`、`share_card(slot_id)`）。
+- 字段契约以 DBA `db-v2/migration.sql` 为准；应用侧 `synchronize=false`，未自行改 DDL。
+- 迁移和回滚均在开发库执行，未接触生产库；`rollback.sql` 在存在 `channel=MINI` 订单时会主动中止。
+- 其余增量字段（主题审核、通知记录、工单等）等对应页面/流程立项后再接，不做“为 42 张表而做功能”。
 
 ## 5. 分阶段拆解
 
@@ -118,13 +119,13 @@ storyhouse-booking/
 | --- | --- | --- | --- |
 | P0 保护基线 | 提交并推送 V1 | 分支、commit | 远端可检出、main 不变 |
 | P1 多应用骨架 | workspaces、apps/api/store/mini、packages | 三端可启动 | typecheck/build 通过 |
-| P2 门店暗夜 | tokens、布局导航、今日/排期/订单 | 可操作 PC 端 | 浏览器实测 + 对比度 |
-| P3 小程序 MVP | 首页/主题/选场/订单/AI 入口 | H5 预览 + mp-weixin 构建 | 真实接口 + 微信开发者工具 |
+| P2 门店暗夜 | tokens、布局导航、七页 + 抽屉/弹窗/状态 | 可操作 PC 端 | 浏览器实测 + 对比度 |
+| P3 小程序 MVP | 首页/主题/选场/下单支付 mock/订单详情/核销/分享卡/AI/我的 | H5 预览 + mp-weixin 构建 | 真实接口 + 微信开发者工具 |
 | P4 AI 真实化 | provider 适配器、预算、限流、审核 | 灰度开关 | mock/真实同契约 |
 | P5 微信/支付/通知 | code2session、订阅消息、微信支付 | 正式链路 | 端到端验收 |
-| P6 数据迁移 | 上表 DDL、回滚、索引 | DBA 迁移包 | 双写/回滚演练 |
+| P6 数据迁移 | DBA `db-v2` 迁移/回滚/种子 | 已本地验证并接入实际字段 | 幂等/回滚/兼容通过 |
 
-本次完成 P0–P3 的骨架与代表页面，P4 之后保留边界与开关。
+本次完成 P2 门店暗夜补齐、P3 小程序 MVP 全流程与 P6 实际字段接入；P4/P5 保持边界与开关。
 
 ## 6. 验收口径
 

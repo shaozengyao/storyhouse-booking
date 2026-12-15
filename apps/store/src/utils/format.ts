@@ -117,6 +117,7 @@ export const SALE_MODE_LABELS: Record<string, string> = {
 
 export const CHANNEL_LABELS: Record<string, string> = {
   SELF: '自营线上',
+  MINI: '小程序',
   MEITUAN: '美团',
   DOUYIN: '抖音',
   OFFLINE: '线下',

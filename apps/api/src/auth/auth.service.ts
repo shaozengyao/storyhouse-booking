@@ -62,18 +62,25 @@ export class AuthService {
       user.userId,
     ]);
 
+    const expiresIn = this.configService.get('jwt.expiresIn', { infer: true });
+    const accessToken = await this.signToken(user, expiresIn);
+
+    return { accessToken, tokenType: 'Bearer', expiresIn, user };
+  }
+
+  /** 统一签发 Token；小程序登录补 wxUserId 后复用它，避免两套 Token 形状。 */
+  async signToken(user: AuthUser, expiresIn?: number): Promise<string> {
     const payload: JwtPayload = {
       sub: user.userId,
       name: user.name,
       phone: user.phone,
       roles: user.roles,
       shopIds: user.shopIds,
+      ...(user.wxUserId ? { wxUserId: user.wxUserId } : {}),
     };
-
-    const expiresIn = this.configService.get('jwt.expiresIn', { infer: true });
-    const accessToken = await this.jwtService.signAsync(payload, { expiresIn });
-
-    return { accessToken, tokenType: 'Bearer', expiresIn, user };
+    return this.jwtService.signAsync(payload, {
+      expiresIn: expiresIn ?? this.configService.get('jwt.expiresIn', { infer: true }),
+    });
   }
 
   async getProfile(user: AuthUser): Promise<AuthUser & { shops: unknown[] }> {

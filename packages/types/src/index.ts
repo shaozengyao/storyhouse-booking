@@ -205,6 +205,8 @@ export interface ShareCardResult {
   height: number;
   slotId: string;
   shareId: string;
+  shareNo?: string;
+  shareUrl?: string;
 }
 
 export interface MaterialDraft {

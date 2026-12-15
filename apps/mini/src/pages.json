@@ -21,6 +21,22 @@
       "style": { "navigationBarTitleText": "我的订单" }
     },
     {
+      "path": "pages/order-detail/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "订单详情" }
+    },
+    {
+      "path": "pages/success/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "支付结果" }
+    },
+    {
+      "path": "pages/share/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "邀请同场" }
+    },
+    {
+      "path": "pages/checkin/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "到店验券" }
+    },
+    {
       "path": "pages/ai/index",
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "AI 定妆照" }
     },

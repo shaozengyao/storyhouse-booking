@@ -15,6 +15,8 @@ const loading = ref(true);
 const error = ref('');
 const selected = ref<PublicSlot | null>(null);
 const sheetOpen = ref(false);
+const shareNo = ref('');
+const targetSlotId = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
@@ -24,6 +26,13 @@ async function loadSlots(): Promise<void> {
   try {
     const res = await api.listSlots('1', themeId.value, activeDate.value);
     slots.value = res.data;
+    if (targetSlotId.value) {
+      const target = slots.value.find((item) => item.id === targetSlotId.value);
+      targetSlotId.value = '';
+      if (target) {
+        openSheet(target);
+      }
+    }
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -54,7 +63,7 @@ function closeSheet(): void {
 function confirm(): void {
   if (!selected.value) return;
   uni.navigateTo({
-    url: `/pages/order/index?slotId=${selected.value.id}&themeId=${themeId.value}&date=${activeDate.value}&mode=GROUP`,
+    url: `/pages/order/index?slotId=${selected.value.id}&themeId=${themeId.value}&date=${activeDate.value}&mode=GROUP&shareNo=${shareNo.value}`,
   });
 }
 
@@ -64,6 +73,8 @@ function goBack(): void {
 
 onLoad(async (options) => {
   if (options?.themeId) themeId.value = String(options.themeId);
+  if (options?.shareNo) shareNo.value = String(options.shareNo);
+  if (options?.slotId) targetSlotId.value = String(options.slotId);
   try {
     const res = await api.getTheme(themeId.value);
     theme.value = res.data;

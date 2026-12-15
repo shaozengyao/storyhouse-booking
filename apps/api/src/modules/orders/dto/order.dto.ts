@@ -46,8 +46,14 @@ export class CreateOrderDto {
   contactPhone!: string;
 
   @IsOptional()
-  @IsIn(['SELF', 'MEITUAN', 'DOUYIN', 'OFFLINE'])
+  @IsIn(['SELF', 'MEITUAN', 'DOUYIN', 'OFFLINE', 'MINI'])
   channel?: string;
+
+  /** 分享归因：分享卡 shareNo（PL-13），非分享下单留空 */
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  shareNo?: string;
 
   @IsOptional()
   @IsArray()

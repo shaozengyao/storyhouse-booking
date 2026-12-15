@@ -30,6 +30,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       phone: payload.phone,
       roles: payload.roles ?? [],
       shopIds: payload.shopIds ?? [],
+      ...(payload.wxUserId ? { wxUserId: payload.wxUserId } : {}),
     };
   }
 }

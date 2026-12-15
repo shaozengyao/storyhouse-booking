@@ -66,6 +66,7 @@ interface OrderRow {
   minPlayers: number;
   maxPlayers: number;
   soldSeats: number;
+  checkinCode: string | null;
 }
 
 @Injectable()
@@ -181,6 +182,10 @@ export class OrdersService {
     if (this.isOrderDue(order)) {
       await this.expireDueOrders({ shopIds: [order.shopId] });
       order = await this.loadOrder(Number(orderId), user);
+    }
+
+    if (!order.checkinCode && this.needsCheckinCode(order.status)) {
+      order.checkinCode = await this.ensureCheckinCode(order);
     }
 
     const showAmounts = !isRestrictedStaff(user);
@@ -311,6 +316,20 @@ export class OrdersService {
     );
     const payExpireAt = addMinutes(nowLocal(), rules.payTimeoutMinutes);
 
+    // V2 归因：小程序身份 + 分享链接（PL-13）；门店代下单保持 V1 语义
+    const wxUserId = user.wxUserId ? Number(user.wxUserId) : null;
+    const shareLink = dto.shareNo
+      ? await this.db.queryOne<{ id: number }>(
+          `SELECT id FROM share_link WHERE share_no = ? AND status = 'ACTIVE'`,
+          [dto.shareNo],
+        )
+      : null;
+    const channel = wxUserId
+      ? 'MINI'
+      : (dto.channel ??
+        (user.roles.includes(Role.PLAYER) && user.roles.length === 1 ? 'SELF' : 'OFFLINE'));
+    const sourceChannel = shareLink ? 'SHARE' : 'NATURAL';
+
     const orderId = await this.db.transaction(async (runner) => {
       const reserved = await runner.query(
         `UPDATE slot SET sold_seats = sold_seats + ?
@@ -341,22 +360,25 @@ export class OrdersService {
       const tempNo = `TMP${Date.now()}${Math.floor(Math.random() * 1000)}`;
       const result = await runner.query(
         `INSERT INTO booking_order
-           (order_no, shop_id, slot_id, user_id, mode, seats, contact_name, contact_phone,
-            total_amount, deposit_amount, status, channel, group_deadline, pay_expire_at,
-            idempotency_key, remark)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_PAY', ?, ?, ?, ?, ?)`,
+           (order_no, shop_id, slot_id, user_id, wx_user_id, mode, seats, contact_name, contact_phone,
+            total_amount, deposit_amount, status, channel, source_channel, share_link_id,
+            group_deadline, pay_expire_at, idempotency_key, remark)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_PAY', ?, ?, ?, ?, ?, ?, ?)`,
         [
           tempNo.slice(0, 24),
           slot.shopId,
           slot.slotId,
           Number(user.userId),
+          wxUserId,
           dto.mode,
           seats,
           dto.contactName,
           dto.contactPhone,
           totalAmount,
           depositAmount,
-          dto.channel ?? (user.roles.includes(Role.PLAYER) && user.roles.length === 1 ? 'SELF' : 'OFFLINE'),
+          channel,
+          sourceChannel,
+          shareLink ? Number(shareLink.id) : null,
           slot.groupDeadline,
           payExpireAt,
           key,
@@ -584,6 +606,34 @@ export class OrdersService {
 
   // ---------------------------------------------------------------- 核销 / 退款
 
+  private needsCheckinCode(status: string): boolean {
+    return ['CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS', 'COMPLETED'].includes(status);
+  }
+
+  /** 成局后按需生成 6 位核销码（checkin_code 一单一码，码可回收复用）。 */
+  private async ensureCheckinCode(order: OrderRow): Promise<string | null> {
+    const existing = await this.db.queryOne<{ code6: string }>(
+      `SELECT code6 FROM checkin_code WHERE order_id = ? ORDER BY id DESC LIMIT 1`,
+      [order.orderId],
+    );
+    if (existing) {
+      return existing.code6;
+    }
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const code6 = String(Math.floor(100000 + Math.random() * 900000));
+      try {
+        await this.db.execute(
+          `INSERT INTO checkin_code (order_id, shop_id, code6, expire_at) VALUES (?, ?, ?, ?)`,
+          [order.orderId, order.shopId, code6, order.slotEndAt],
+        );
+        return code6;
+      } catch {
+        // 同店 6 位码唯一，冲突后重试
+      }
+    }
+    return null;
+  }
+
   async checkin(user: AuthUser, orderId: string, dto: CheckinOrderDto) {
     const order = await this.loadOrder(Number(orderId), user);
     if (user.roles.length === 1 && user.roles.includes(Role.PLAYER)) {
@@ -611,6 +661,8 @@ export class OrdersService {
       });
     }
 
+    const checkinCode = order.checkinCode ?? (await this.ensureCheckinCode(order));
+
     await this.db.transaction(async (runner) => {
       await runner.query(
         `UPDATE booking_order SET status = 'CHECKED_IN', checked_in_at = ?, checked_in_by = ?
@@ -620,6 +672,27 @@ export class OrdersService {
       await runner.query(
         'UPDATE order_participant SET checked_in_at = ? WHERE order_id = ? AND is_lead = 1',
         [now, order.orderId],
+      );
+      if (checkinCode) {
+        await runner.query(
+          `UPDATE checkin_code SET status = 'USED', used_at = ?, used_by = ?
+            WHERE order_id = ? AND status = 'ACTIVE'`,
+          [now, Number(user.userId), order.orderId],
+        );
+      }
+      await runner.query(
+        `INSERT INTO checkin_record
+           (order_id, slot_id, shop_id, channel, code_type, code_value, result, operator_id, operator_role)
+         VALUES (?, ?, ?, 'MANUAL_ORDER', ?, ?, 'SUCCESS', ?, ?)`,
+        [
+          order.orderId,
+          order.slotId,
+          order.shopId,
+          checkinCode ? 'CODE6' : 'ORDER_NO',
+          checkinCode ?? order.orderNo,
+          Number(user.userId),
+          user.roles.join(',').slice(0, 32),
+        ],
       );
     });
 
@@ -947,11 +1020,13 @@ export class OrdersService {
               o.created_at AS createdAt,
               s.start_at AS slotStartAt, s.end_at AS slotEndAt, s.status AS slotStatus,
               s.theme_id AS themeId, t.name AS themeName, r.name AS roomName,
-              s.min_players AS minPlayers, s.max_players AS maxPlayers, s.sold_seats AS soldSeats
+              s.min_players AS minPlayers, s.max_players AS maxPlayers, s.sold_seats AS soldSeats,
+              cc.code6 AS checkinCode
          FROM booking_order o
          JOIN slot s ON s.id = o.slot_id
          JOIN theme t ON t.id = s.theme_id
-         JOIN room r ON r.id = s.room_id`;
+         JOIN room r ON r.id = s.room_id
+         LEFT JOIN checkin_code cc ON cc.order_id = o.id AND cc.status IN ('ACTIVE','USED')`;
   }
 
   private normalizeOrder(row: Record<string, unknown>): OrderRow {
@@ -996,6 +1071,7 @@ export class OrdersService {
       status: order.status,
       refundStatus: order.refundStatus,
       channel: order.channel,
+      checkinCode: order.checkinCode ?? null,
       groupDeadline: toIso(order.groupDeadline),
       payExpireAt: toIso(order.payExpireAt),
       paidAt: toIso(order.paidAt),

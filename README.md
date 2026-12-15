@@ -2,7 +2,8 @@
 
 让每一场戏都排得明白 —— 沉浸式场馆的档期预约与协作平台。
 
-当前为 **多应用 V2 骨架**：门店协作端（PC Web · 暗夜主题）+ 玩家端（微信小程序 · uni-app）+ API 业务中台。
+当前为 **多应用 V2 MVP**：门店协作端（PC Web · 暗夜主题）+ 玩家端（微信小程序 · uni-app）+ API 业务中台。
+门店七页（今日/排期/订单/派单/现场/数据/设置）与小程序全流程（主题/选场/下单支付 mock/订单详情/核销/分享卡/AI 定妆照/我的）已可走通。
 V1 MVP 基线保留在 `feature/v1-baseline`（commit `98d6bd4`）。
 
 ## 应用与共享包
@@ -26,8 +27,13 @@ V1 MVP 基线保留在 `feature/v1-baseline`（commit `98d6bd4`）。
 # 1. 安装依赖
 npm install
 
-# 2. 初始化数据库（schema.sql 由 DBA 维护）
+# 2. 初始化数据库（V1 schema 由 DBA 维护）
 mysql -uroot -p < /path/to/schema.sql
+
+# 2.1 应用 DBA V2.0 增量迁移（可重复执行，含回滚脚本）
+mysql -uroot -p < /path/to/db-v2/migration.sql
+mysql -uroot -p < /path/to/db-v2/seed.sql
+# 需要回滚时：mysql -uroot -p < /path/to/db-v2/rollback.sql
 
 # 3. 创建应用账号
 mysql -uroot -p -e "
@@ -130,10 +136,10 @@ storyhouse-booking/
 
 ## 数据库约定
 
-- 表结构、索引、视图与字段约束以 DBA 的 `schema.sql` 为准，应用 `synchronize=false`。
+- 表结构、索引、视图与字段约束以 DBA 的 `schema.sql` 与 `db-v2/migration.sql` 为准，应用 `synchronize=false`。
 - 数据访问通过 `DatabaseService` 参数化 SQL；金额整数分；时间 `Asia/Shanghai`。
-- 幂等：创建订单支持 `Idempotency-Key`；支付回调按 `out_trade_no` 幂等。
-- V2 新增 AI/分享/通知/微信字段与表的需求已列在方案文档，**未自行改库**，等 DBA 迁移。
+- 幂等：创建订单支持 `Idempotency-Key`；支付回调按 `out_trade_no` 幂等；迁移脚本重复执行与回滚已本地验证。
+- V2.0 已接入的增量表/字段：`wx_user`、`booking_order.wx_user_id/channel=MINI/source_channel/share_link_id`、`slot.mini_visible`、`checkin_code`/`checkin_record`、`share_link`、`ai_request_log`/`ai_asset`。其余租户、平台、巡检、导入等表只建表不开放功能。
 
 ## 测试
 
@@ -150,7 +156,8 @@ e2e 覆盖：登录 / 越权 / 账号冲突 / 非法 ID → 建场发布 → 派
 ## 已知边界
 
 - 微信登录、微信支付、订阅消息、短信、真实 AI 均未接入；密钥与开关只走 env。
-- 门店端暗夜迁移先覆盖设计令牌、布局导航与今日/排期/订单代表页，其余页面复用全局暗色补丁，仍需逐页走查。
+- 门店端暗夜已覆盖今日/排期/订单/派单/现场/数据/设置七页与抽屉、弹窗、状态标签；`/m` 旧玩家页为 V1 兜底，未纳入暗夜走查。
 - 玩家 `/m` 为 V1 迁移期兜底，V2 以小程序为准。
+- 小程序「保存海报 / 分享到微信 / 真实核销扫码」均为演示占位；核销码为真实落库的 6 位码。
 - 小程序发布需在微信开发者工具导入 `apps/mini/dist/build/mp-weixin` 并配置真实 appid 与合法域名。
 - 调度为单实例进程内 30 秒兜底，扩容前需外置任务队列。

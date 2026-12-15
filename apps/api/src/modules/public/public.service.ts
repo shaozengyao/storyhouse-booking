@@ -142,7 +142,7 @@ export class PublicService {
 
   async listSlots(shopId: string, themeId?: string, date?: string) {
     const params: unknown[] = [Number(shopId)];
-    const filters = ["s.status IN ('PUBLISHED','LOCKED','CONFIRMED')", 's.start_at > ?'];
+    const filters = ["s.status IN ('PUBLISHED','LOCKED','CONFIRMED')", 's.start_at > ?', 's.mini_visible = 1'];
     params.push(nowLocal());
 
     if (themeId) {
@@ -170,32 +170,53 @@ export class PublicService {
       params,
     );
 
-    return rows.map((row) => {
-      const soldSeats = Number(row.soldSeats);
-      const maxPlayers = Number(row.maxPlayers);
-      const minPlayers = Number(row.minPlayers);
-      return {
-        id: String(row.id),
-        themeId: String(row.themeId),
-        themeName: row.themeName,
-        themeType: row.themeType,
-        roomName: row.roomName,
-        startAt: toIso(row.startAt as string),
-        endAt: toIso(row.endAt as string),
-        saleMode: row.saleMode,
-        minPlayers,
-        maxPlayers,
-        soldSeats,
-        remainingSeats: Math.max(0, maxPlayers - soldSeats),
-        packagePrice: Number(row.packagePrice),
-        seatPrice: Number(row.seatPrice),
-        depositType: row.depositType,
-        depositValue: Number(row.depositValue),
-        groupDeadline: toIso(row.groupDeadline as string),
-        status: row.status,
-        groupState: soldSeats >= minPlayers ? 'READY' : soldSeats === 0 ? 'EMPTY' : 'WAITING',
-      };
-    });
+    return rows.map((row) => this.mapSlot(row));
+  }
+
+  /** 单个场次（小程序确认订单页直达 / 分享链接进入时使用） */
+  async getSlot(slotId: string) {
+    const row = await this.db.queryOne<Record<string, unknown>>(
+      `SELECT s.id, s.theme_id AS themeId, t.name AS themeName, t.type AS themeType,
+              r.name AS roomName, s.start_at AS startAt, s.end_at AS endAt,
+              s.sale_mode AS saleMode, s.min_players AS minPlayers, s.max_players AS maxPlayers,
+              s.package_price AS packagePrice, s.seat_price AS seatPrice,
+              s.deposit_type AS depositType, s.deposit_value AS depositValue,
+              s.group_deadline AS groupDeadline, s.sold_seats AS soldSeats, s.status
+         FROM slot s JOIN theme t ON t.id = s.theme_id JOIN room r ON r.id = s.room_id
+        WHERE s.id = ? AND s.mini_visible = 1`,
+      [Number(slotId)],
+    );
+    if (!row) {
+      throw new NotFoundException({ code: 40400, message: '场次不存在或已下架' });
+    }
+    return this.mapSlot(row);
+  }
+
+  private mapSlot(row: Record<string, unknown>) {
+    const soldSeats = Number(row.soldSeats);
+    const maxPlayers = Number(row.maxPlayers);
+    const minPlayers = Number(row.minPlayers);
+    return {
+      id: String(row.id),
+      themeId: String(row.themeId),
+      themeName: row.themeName,
+      themeType: row.themeType,
+      roomName: row.roomName,
+      startAt: toIso(row.startAt as string),
+      endAt: toIso(row.endAt as string),
+      saleMode: row.saleMode,
+      minPlayers,
+      maxPlayers,
+      soldSeats,
+      remainingSeats: Math.max(0, maxPlayers - soldSeats),
+      packagePrice: Number(row.packagePrice),
+      seatPrice: Number(row.seatPrice),
+      depositType: row.depositType,
+      depositValue: Number(row.depositValue),
+      groupDeadline: toIso(row.groupDeadline as string),
+      status: row.status,
+      groupState: soldSeats >= minPlayers ? 'READY' : soldSeats === 0 ? 'EMPTY' : 'WAITING',
+    };
   }
 
   async getOrder(user: AuthUser, orderId: string) {

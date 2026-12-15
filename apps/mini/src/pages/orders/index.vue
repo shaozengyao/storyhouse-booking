@@ -56,12 +56,7 @@ function goHome(): void {
 }
 
 function openDetail(order: Order): void {
-  uni.showModal({
-    title: order.themeName ?? '订单详情',
-    content: `${dateLabel(order.slotStartAt)} ${String(order.slotStartAt ?? '').slice(11, 16)}\n核销码：${order.checkinCode ?? '支付后生成'}\n状态：${PLAYER_ORDER_LABELS[order.status] ?? order.status}`,
-    showCancel: false,
-    confirmText: '知道了',
-  });
+  uni.navigateTo({ url: `/pages/order-detail/index?orderId=${order.id}` });
 }
 
 onShow(() => {

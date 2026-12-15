@@ -59,11 +59,18 @@ describe('App (e2e)', () => {
       const orderIds = orders.map((item) => Number(item.id));
       if (orderIds.length) {
         const placeholders = orderIds.map(() => '?').join(',');
+        await db.execute(`DELETE FROM checkin_record WHERE order_id IN (${placeholders})`, orderIds);
+        await db.execute(`DELETE FROM checkin_code WHERE order_id IN (${placeholders})`, orderIds);
         await db.execute(`DELETE FROM refund_record WHERE order_id IN (${placeholders})`, orderIds);
         await db.execute(`DELETE FROM payment_record WHERE order_id IN (${placeholders})`, orderIds);
         await db.execute(`DELETE FROM order_participant WHERE order_id IN (${placeholders})`, orderIds);
         await db.execute(`DELETE FROM booking_order WHERE id IN (${placeholders})`, orderIds);
       }
+      await db.execute(
+        `DELETE FROM share_visit WHERE share_link_id IN (SELECT id FROM share_link WHERE slot_id = ?)`,
+        [Number(id)],
+      );
+      await db.execute('DELETE FROM share_link WHERE slot_id = ?', [Number(id)]);
       await db.execute('DELETE FROM task WHERE slot_id = ?', [Number(id)]);
       await db.execute(
         `DELETE FROM checklist_record_item WHERE record_id IN (SELECT id FROM checklist_record WHERE slot_id = ?)`,
@@ -511,5 +518,40 @@ describe('App (e2e)', () => {
       .set('Authorization', `Bearer ${player()}`)
       .send({ roleType: 'NPC', staffId: '3' })
       .expect(403);
+  });
+
+  it('小程序登录写入 wx_user，分享卡与核销流水落库', async () => {
+    const login = await request(app.getHttpServer())
+      .post('/api/mini/auth/login')
+      .send({})
+      .expect(201);
+    expect(login.body.data.wxUserId).toBeDefined();
+    expect(login.body.data.openid).toContain('mock_openid_');
+    expect(String(login.body.data.token).split('.')).toHaveLength(3);
+
+    const share = await request(app.getHttpServer())
+      .post('/api/ai/share-cards')
+      .send({ slotId })
+      .expect(201);
+    expect(share.body.data.result.shareNo).toBeTruthy();
+    expect(String(share.body.data.result.shareUrl)).toContain('shareNo=');
+
+    const db = app.get(DatabaseService);
+    const link = await db.queryOne<{ id: number }>('SELECT id FROM share_link WHERE share_no = ?', [
+      String(share.body.data.result.shareNo),
+    ]);
+    expect(link).toBeTruthy();
+
+    const aiLog = await db.queryOne<{ id: number }>(
+      'SELECT id FROM ai_request_log WHERE request_id = ?',
+      [String(share.body.data.requestId)],
+    );
+    expect(aiLog).toBeTruthy();
+
+    const record = await db.queryOne<{ id: number }>(
+      'SELECT id FROM checkin_record WHERE order_id = ? ORDER BY id DESC LIMIT 1',
+      [Number(orderId)],
+    );
+    expect(record).toBeTruthy();
   });
 });

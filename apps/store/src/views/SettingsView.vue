@@ -137,7 +137,7 @@ onMounted(async () => {
             </el-table-column>
           </el-table>
           <div class="hint-bar mt">
-            V1 主题编辑为只读展示：新增 / 修改主题请通过 DBA 脚本或 V1.5 配置页维护，避免与备案信息不一致。
+            V2.0 演示环境为主题、场地与人员的只读视图；写入需先完成权限校验与主题审核流程，避免绕过 DBA 迁移直接改库。
           </div>
         </el-tab-pane>
 

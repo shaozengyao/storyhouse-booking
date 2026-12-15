@@ -36,6 +36,12 @@ export class PublicController {
     return this.publicService.listSlots(shopId, themeId, date);
   }
 
+  @Public()
+  @Get('slots/:slotId')
+  slot(@Param('slotId') slotId: string) {
+    return this.publicService.getSlot(slotId);
+  }
+
   /** 订单查询：需登录，且只能查看自己的订单 */
   @Get('orders/:orderId')
   order(@CurrentUser() user: AuthUser, @Param('orderId') orderId: string) {

@@ -36,6 +36,7 @@ export interface CreateOrderInput {
   contactPhone: string;
   rulesAccepted: boolean;
   idempotencyKey?: string;
+  shareNo?: string;
 }
 
 export function createApiClient(options: ApiClientOptions) {
@@ -61,6 +62,7 @@ export function createApiClient(options: ApiClientOptions) {
     getTheme: (themeId: string) => call<Theme>({ path: `/public/themes/${themeId}` }),
     listSlots: (shopId: string, themeId: string, date: string) =>
       call<PublicSlot[]>({ path: '/public/slots', query: { shopId, themeId, date } }),
+    getPublicSlot: (slotId: string) => call<PublicSlot>({ path: `/public/slots/${slotId}` }),
     listMyOrders: (query?: { status?: string; page?: number; pageSize?: number }) =>
       call<Paged<Order>>({ path: '/orders', query }),
     getOrder: (orderId: string) => call<OrderDetail>({ path: `/orders/${orderId}` }),
@@ -82,6 +84,7 @@ export function createApiClient(options: ApiClientOptions) {
           contactPhone: input.contactPhone,
           rulesAccepted: input.rulesAccepted,
           idempotencyKey: input.idempotencyKey,
+          shareNo: input.shareNo,
         },
         headers: input.idempotencyKey ? { 'Idempotency-Key': input.idempotencyKey } : undefined,
       }),
