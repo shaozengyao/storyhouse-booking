@@ -43,7 +43,10 @@ mysql -uroot -p storyhouse < db-v2/migration-b0-notification.sql
 # 说明：完成 2 → 2.1 → 2.2 → 5（npm run seed）即为完整初始化顺序。
 #       seed 会把演示主题直接写为 主题 1/2 = APPROVED、主题 3 = PENDING（未审核拦截用）。
 
-# 3. 创建应用账号（最小权限；替换 __APP_DB_PASSWORD__ 后执行）
+# 3. 创建应用账号（最小权限；替换 __APP_DB_PASSWORD__ 为强口令后执行）
+#    ├─ 生产网段：脚本内 host 为 '10.20.%'，按实际网段调整后再执行
+#    ├─ 仅为 SELECT/INSERT/UPDATE，无 DELETE/DDL；登录需要 user_account 的 UPDATE（last_login_at）
+#    └─ 执行后把 apps/api/.env 配成 DB_USERNAME=sh_app / DB_PASSWORD=<同一强口令>
 mysql -uroot -p < deploy/sql/least-privilege-grants.sql
 
 # 4. 环境变量
@@ -52,7 +55,8 @@ cp apps/store/.env.example apps/store/.env
 cp apps/mini/.env.example apps/mini/.env
 
 # 5. 种子数据（双门禁：非生产 + 显式 ALLOW_DEMO_SEED=1；存量真实库拒绝执行）
-ALLOW_DEMO_SEED=1 npm run seed
+#    必须用 DBA/owner 账号执行：seed 会 DELETE 旧演示行，sh_app 无 DELETE 权限
+ALLOW_DEMO_SEED=1 DB_USERNAME=storyhouse DB_PASSWORD=storyhouse npm run seed
 
 # 6. 启动（API + 门店端 + 小程序 H5）
 npm run dev:all
@@ -133,7 +137,18 @@ AI_API_KEY=
 | `npm run typecheck` | 三端类型检查 |
 | `npm test` | API 单测 + 门店端单测 |
 | `npm run test:e2e` | API e2e（需 MySQL + seed） |
-| `ALLOW_DEMO_SEED=1 npm run seed` | 写入 / 重置演示数据（存量真实库会拒绝） |
+| `ALLOW_DEMO_SEED=1 npm run seed` | 写入 / 重置演示数据（必须 owner 账号，存量真实库会拒绝） |
+
+e2e 建议直接用最小权限账号验证运行时，清理数据走 owner 连接：
+
+```bash
+DB_USERNAME=sh_app DB_PASSWORD='<强口令>' \
+DB_ADMIN_USERNAME=storyhouse DB_ADMIN_PASSWORD=storyhouse \
+npm run test:e2e
+```
+
+- 运行时账号缺任一权限会直接报 1142，勿用 owner 账号跑 e2e 掩盖。
+- `DB_ADMIN_*` 仅供测试清理/造数，不写入应用运行配置。
 
 ## 目录
 

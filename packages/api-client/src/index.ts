@@ -102,7 +102,7 @@ export function createApiClient(options: ApiClientOptions) {
         body: { orderId },
       }),
     /** 演示环境：登录玩家对本人订单发起服务端模拟支付（生产禁用） */
-    mockSettle: (orderId: string) =>
+    settleDemoOrder: (orderId: string) =>
       call<{ ok: boolean; orderId: string; orderStatus?: string; duplicate?: boolean }>({
         method: 'POST',
         path: '/payments/mock/settle',

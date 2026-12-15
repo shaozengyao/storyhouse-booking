@@ -1023,14 +1023,39 @@ export class OrdersService {
         [order.orderId],
       );
 
-      // 只作废最近一条成功记录，保留完整尝试轨迹
-      await runner.query(
-        `UPDATE checkin_record
-            SET result = 'REVERTED', reason = ?, revert_by = ?, reverted_at = NOW()
+      // 只追加：保留原 SUCCESS 作为证据，新增一条 REVERTED 记录
+      const lastSuccess = (await runner.query(
+        `SELECT slot_id AS slotId, shop_id AS shopId, channel, code_type AS codeType, code_value AS codeValue
+           FROM checkin_record
           WHERE order_id = ? AND result = 'SUCCESS'
           ORDER BY id DESC
           LIMIT 1`,
-        [`撤销核销：${dto.reason}`, user.userId, order.orderId],
+        [order.orderId],
+      )) as Array<{
+        slotId: number;
+        shopId: number;
+        channel: string;
+        codeType: string;
+        codeValue: string | null;
+      }>;
+      const source = lastSuccess[0];
+      await runner.query(
+        `INSERT INTO checkin_record
+           (order_id, slot_id, shop_id, channel, code_type, code_value, result,
+            operator_id, operator_role, reason, revert_by, reverted_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'REVERTED', ?, ?, ?, ?, NOW())`,
+        [
+          order.orderId,
+          source?.slotId ?? order.slotId,
+          source?.shopId ?? order.shopId,
+          source?.channel ?? 'MANUAL_ORDER',
+          source?.codeType ?? 'ORDER_NO',
+          source?.codeValue ?? null,
+          Number(user.userId),
+          user.roles.join(',').slice(0, 32),
+          dto.reason,
+          Number(user.userId),
+        ],
       );
 
       // 无活跃码时恢复最近一张已用码；若已重发新码则保留新码

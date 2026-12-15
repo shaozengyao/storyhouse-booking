@@ -8,6 +8,7 @@ import { addMinutes, nowLocal } from '../src/common/utils/datetime';
 import { DatabaseService } from '../src/database/database.service';
 import { OrdersService } from '../src/modules/orders/orders.service';
 import { signPaymentPayload } from '../src/modules/payments/payment-signature';
+import { adminExecute } from './support/admin-db';
 
 function signCallback(http: request.Test, outTradeNo: string, amount: number): request.Test {
   const timestamp = String(Math.floor(Date.now() / 1000));
@@ -146,8 +147,8 @@ describe('Batch 0-B 数据与并发一致性 (e2e)', () => {
     await db.execute(`UPDATE ai_quota SET quota_limit = 60, used_count = 0, extra_count = 0, status = 'ACTIVE'
                        WHERE shop_id = 1 AND asset_kind = 'IMAGE'`);
     if (player2WxUserId) {
-      await db.execute('DELETE FROM user_consent WHERE wx_user_id = ?', [player2WxUserId]);
-      await db.execute('DELETE FROM subscribe_grant WHERE wx_user_id = ?', [player2WxUserId]);
+      await adminExecute('DELETE FROM user_consent WHERE wx_user_id = ?', [player2WxUserId]);
+      await adminExecute('DELETE FROM subscribe_grant WHERE wx_user_id = ?', [player2WxUserId]);
     }
 
     for (const slotId of createdSlotIds) {
@@ -157,20 +158,20 @@ describe('Batch 0-B 数据与并发一致性 (e2e)', () => {
       const orderIds = orders.map((item) => Number(item.id));
       if (orderIds.length) {
         const marks = orderIds.map(() => '?').join(',');
-        await db.execute(`DELETE FROM notification_record WHERE order_id IN (${marks})`, orderIds);
-        await db.execute(`DELETE FROM checkin_record WHERE order_id IN (${marks})`, orderIds);
-        await db.execute(`DELETE FROM checkin_code WHERE order_id IN (${marks})`, orderIds);
-        await db.execute(`DELETE FROM order_change_log WHERE order_id IN (${marks})`, orderIds);
-        await db.execute(`DELETE FROM refund_record WHERE order_id IN (${marks})`, orderIds);
-        await db.execute(`DELETE FROM payment_record WHERE order_id IN (${marks})`, orderIds);
-        await db.execute(`DELETE FROM order_participant WHERE order_id IN (${marks})`, orderIds);
-        await db.execute(`DELETE FROM booking_order WHERE id IN (${marks})`, orderIds);
+        await adminExecute(`DELETE FROM notification_record WHERE order_id IN (${marks})`, orderIds);
+        await adminExecute(`DELETE FROM checkin_record WHERE order_id IN (${marks})`, orderIds);
+        await adminExecute(`DELETE FROM checkin_code WHERE order_id IN (${marks})`, orderIds);
+        await adminExecute(`DELETE FROM order_change_log WHERE order_id IN (${marks})`, orderIds);
+        await adminExecute(`DELETE FROM refund_record WHERE order_id IN (${marks})`, orderIds);
+        await adminExecute(`DELETE FROM payment_record WHERE order_id IN (${marks})`, orderIds);
+        await adminExecute(`DELETE FROM order_participant WHERE order_id IN (${marks})`, orderIds);
+        await adminExecute(`DELETE FROM booking_order WHERE id IN (${marks})`, orderIds);
       }
-      await db.execute(`DELETE FROM share_visit WHERE share_link_id IN (SELECT id FROM share_link WHERE slot_id = ?)`, [slotId]);
-      await db.execute('DELETE FROM share_link WHERE slot_id = ?', [slotId]);
-      await db.execute('DELETE FROM task WHERE slot_id = ?', [slotId]);
-      await db.execute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [slotId]);
-      await db.execute('DELETE FROM slot WHERE id = ?', [slotId]);
+      await adminExecute(`DELETE FROM share_visit WHERE share_link_id IN (SELECT id FROM share_link WHERE slot_id = ?)`, [slotId]);
+      await adminExecute('DELETE FROM share_link WHERE slot_id = ?', [slotId]);
+      await adminExecute('DELETE FROM task WHERE slot_id = ?', [slotId]);
+      await adminExecute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [slotId]);
+      await adminExecute('DELETE FROM slot WHERE id = ?', [slotId]);
     }
     await app.close();
   });

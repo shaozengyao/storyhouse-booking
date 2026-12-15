@@ -117,7 +117,7 @@ function applyError(err: unknown): void {
   if (info.code === 40900) {
     result.value = {
       kind: 'duplicate',
-      title: '已核销',
+      title: '重复核销',
       detail: payload.usedAt
         ? `已于 ${timeOf(String(payload.usedAt))} 由${payload.usedByName || '前台'}核销`
         : info.message,
@@ -180,7 +180,7 @@ async function confirmCheckin(orderId: string, force = false): Promise<void> {
     const current = result.value;
     result.value = {
       kind: 'success',
-      title: '已核销',
+      title: '核销成功',
       detail: `${nowLabel()} · ${order?.contactName ?? ''} · ${order?.seats ?? 0} 人 · 尾款 ${
         order && order.paidAmount < order.totalAmount ? '未结清' : '已结清'
       }`,

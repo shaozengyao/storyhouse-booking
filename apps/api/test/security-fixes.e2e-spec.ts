@@ -5,6 +5,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { DatabaseService } from '../src/database/database.service';
 import { signPaymentPayload } from '../src/modules/payments/payment-signature';
+import { adminExecute } from './support/admin-db';
 
 /**
  * Batch 0 安全修复回归：
@@ -85,23 +86,23 @@ describe('Batch 0 安全修复 (e2e)', () => {
       const orderIds = orders.map((item) => Number(item.id));
       if (orderIds.length) {
         const placeholders = orderIds.map(() => '?').join(',');
-        await db.execute(`DELETE FROM checkin_record WHERE order_id IN (${placeholders})`, orderIds);
-        await db.execute(`DELETE FROM checkin_code WHERE order_id IN (${placeholders})`, orderIds);
-        await db.execute(`DELETE FROM refund_record WHERE order_id IN (${placeholders})`, orderIds);
-        await db.execute(`DELETE FROM payment_record WHERE order_id IN (${placeholders})`, orderIds);
-        await db.execute(`DELETE FROM order_participant WHERE order_id IN (${placeholders})`, orderIds);
-        await db.execute(`DELETE FROM booking_order WHERE id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM checkin_record WHERE order_id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM checkin_code WHERE order_id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM refund_record WHERE order_id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM payment_record WHERE order_id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM order_participant WHERE order_id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM booking_order WHERE id IN (${placeholders})`, orderIds);
       }
-      await db.execute('DELETE FROM share_link WHERE slot_id = ?', [Number(slotId)]);
-      await db.execute('DELETE FROM slot_daily_offer WHERE slot_id = ?', [Number(slotId)]);
-      await db.execute('DELETE FROM task WHERE slot_id = ?', [Number(slotId)]);
-      await db.execute(
+      await adminExecute('DELETE FROM share_link WHERE slot_id = ?', [Number(slotId)]);
+      await adminExecute('DELETE FROM slot_daily_offer WHERE slot_id = ?', [Number(slotId)]);
+      await adminExecute('DELETE FROM task WHERE slot_id = ?', [Number(slotId)]);
+      await adminExecute(
         `DELETE FROM checklist_record_item WHERE record_id IN (SELECT id FROM checklist_record WHERE slot_id = ?)`,
         [Number(slotId)],
       );
-      await db.execute('DELETE FROM checklist_record WHERE slot_id = ?', [Number(slotId)]);
-      await db.execute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [Number(slotId)]);
-      await db.execute('DELETE FROM slot WHERE id = ?', [Number(slotId)]);
+      await adminExecute('DELETE FROM checklist_record WHERE slot_id = ?', [Number(slotId)]);
+      await adminExecute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [Number(slotId)]);
+      await adminExecute('DELETE FROM slot WHERE id = ?', [Number(slotId)]);
     }
     await app.close();
   });

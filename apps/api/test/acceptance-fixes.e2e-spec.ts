@@ -5,6 +5,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { addMinutes, nowLocal } from '../src/common/utils/datetime';
 import { DatabaseService } from '../src/database/database.service';
+import { adminExecute } from './support/admin-db';
 
 /**
  * 验收修复回归 e2e：覆盖最近两轮的修复口径。
@@ -209,7 +210,7 @@ describe('验收修复回归 (e2e)', () => {
 
   it('D-26 配额缺失时自动开户并在成功后计数', async () => {
     const period = nowLocal().slice(0, 7);
-    await db.execute(`DELETE FROM ai_quota WHERE shop_id = 1 AND asset_kind = 'IMAGE'`);
+    await adminExecute(`DELETE FROM ai_quota WHERE shop_id = 1 AND asset_kind = 'IMAGE'`);
 
     const result = await http()
       .post('/api/ai/tryon-tasks')
@@ -269,9 +270,9 @@ describe('验收修复回归 (e2e)', () => {
         expect(item.sceneCode).toMatch(/^N-\d{2}$/);
       }
     } finally {
-      await db.execute('DELETE FROM notification_record WHERE order_id = ?', [orderId]);
-      await db.execute('DELETE FROM order_participant WHERE order_id = ?', [orderId]);
-      await db.execute('DELETE FROM booking_order WHERE id = ?', [orderId]);
+      await adminExecute('DELETE FROM notification_record WHERE order_id = ?', [orderId]);
+      await adminExecute('DELETE FROM order_participant WHERE order_id = ?', [orderId]);
+      await adminExecute('DELETE FROM booking_order WHERE id = ?', [orderId]);
     }
   });
 

@@ -5,6 +5,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { DatabaseService } from '../src/database/database.service';
 import { signPaymentPayload } from '../src/modules/payments/payment-signature';
+import { adminExecute } from './support/admin-db';
 
 describe('B0-8 核销台按码检索 (e2e)', () => {
   let app: INestApplication;
@@ -17,7 +18,13 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
   let code6 = '';
 
   function todayStart(minutesAhead: number): string {
-    const date = new Date(Date.now() + minutesAhead * 60_000);
+    const now = new Date();
+    const date = new Date(now.getTime() + minutesAhead * 60_000);
+    // 跨天时压到当天 23:50，保证核销码场次日期仍是“今天”
+    if (date.getDate() !== now.getDate()) {
+      date.setTime(now.getTime());
+      date.setHours(23, 50, 0, 0);
+    }
     const yyyy = date.getFullYear();
     const mm = String(date.getMonth() + 1).padStart(2, '0');
     const dd = String(date.getDate()).padStart(2, '0');
@@ -62,18 +69,18 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
       return;
     }
     if (orderId) {
-      await db.execute('DELETE FROM checkin_record WHERE order_id = ?', [orderId]);
-      await db.execute('DELETE FROM checkin_code WHERE order_id = ?', [orderId]);
-      await db.execute('DELETE FROM notification_record WHERE order_id = ?', [orderId]);
-      await db.execute('DELETE FROM order_change_log WHERE order_id = ?', [orderId]);
-      await db.execute('DELETE FROM order_participant WHERE order_id = ?', [orderId]);
-      await db.execute('DELETE FROM payment_record WHERE order_id = ?', [orderId]);
-      await db.execute('DELETE FROM booking_order WHERE id = ?', [orderId]);
+      await adminExecute('DELETE FROM checkin_record WHERE order_id = ?', [orderId]);
+      await adminExecute('DELETE FROM checkin_code WHERE order_id = ?', [orderId]);
+      await adminExecute('DELETE FROM notification_record WHERE order_id = ?', [orderId]);
+      await adminExecute('DELETE FROM order_change_log WHERE order_id = ?', [orderId]);
+      await adminExecute('DELETE FROM order_participant WHERE order_id = ?', [orderId]);
+      await adminExecute('DELETE FROM payment_record WHERE order_id = ?', [orderId]);
+      await adminExecute('DELETE FROM booking_order WHERE id = ?', [orderId]);
     }
     if (slotId) {
-      await db.execute('DELETE FROM task WHERE slot_id = ?', [slotId]);
-      await db.execute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [slotId]);
-      await db.execute('DELETE FROM slot WHERE id = ?', [slotId]);
+      await adminExecute('DELETE FROM task WHERE slot_id = ?', [slotId]);
+      await adminExecute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [slotId]);
+      await adminExecute('DELETE FROM slot WHERE id = ?', [slotId]);
     }
     await db.execute(`UPDATE shop_rule_config SET checkin_early_minutes = 30 WHERE shop_id = 1`);
     await app.close();
@@ -176,11 +183,12 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
     expect(duplicate.body.data.usedAt).toBeTruthy();
 
     // AC-S08 撤销核销：原因必填、前台 403、限时间窗、店长成功并恢复
-    await request(app.getHttpServer())
+    const emptyReason = await request(app.getHttpServer())
       .post(`/api/orders/${orderId}/checkin/revert`)
       .set('Authorization', `Bearer ${staffToken}`)
       .send({})
       .expect(400);
+    expect(emptyReason.body.message).toContain('请填写撤销原因');
 
     await request(app.getHttpServer())
       .post(`/api/orders/${orderId}/checkin/revert`)
@@ -208,12 +216,13 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
     expect(reverted.body.data.order.status).toBe('CONFIRMED');
     expect(reverted.body.data.order.checkedInAt).toBeNull();
 
-    const records = await db.query<{ result: string }>(
-      'SELECT result FROM checkin_record WHERE order_id = ? ORDER BY id ASC',
+    const records = await db.query<{ result: string; reason: string | null }>(
+      'SELECT result, reason FROM checkin_record WHERE order_id = ? ORDER BY id ASC',
       [orderId],
     );
-    expect(records).toHaveLength(1);
-    expect(records[0]?.result).toBe('REVERTED');
+    expect(records.filter((item) => item.result === 'SUCCESS')).toHaveLength(1);
+    expect(records.filter((item) => item.result === 'REVERTED')).toHaveLength(1);
+    expect(records.find((item) => item.result === 'REVERTED')?.reason).toContain('误核销');
 
     const codes = await db.query<{ status: string }>(
       'SELECT status FROM checkin_code WHERE order_id = ? ORDER BY id DESC LIMIT 1',

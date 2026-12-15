@@ -180,7 +180,7 @@ async function payNow(): Promise<void> {
       return;
     }
     await api.prepay(order.value.id);
-    await api.mockSettle(order.value.id);
+    await api.settleDemoOrder(order.value.id);
     uni.redirectTo({ url: `/pages/success/index?orderId=${order.value.id}` });
   } catch (err) {
     uni.showToast({ title: (err as Error).message, icon: 'none' });

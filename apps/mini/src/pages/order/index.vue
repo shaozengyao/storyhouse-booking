@@ -16,8 +16,11 @@ const theme = ref<Theme | null>(null);
 const aiEnabled = ref(false);
 const slot = ref<PublicSlot | null>(null);
 const seats = ref(2);
-const contactName = ref('小满');
-const contactPhone = ref('13900000001');
+const savedContact = uni.getStorageSync('sh_contact') as
+  | { name?: string; phone?: string }
+  | '';
+const contactName = ref(savedContact ? savedContact.name ?? '' : '');
+const contactPhone = ref(savedContact ? savedContact.phone ?? '' : '');
 const rulesAccepted = ref(false);
 const submitting = ref(false);
 const loading = ref(true);
@@ -92,11 +95,15 @@ async function submit(): Promise<void> {
       shareNo: shareNo.value || undefined,
       qrCodeId: qrCodeId.value || undefined,
     });
+    uni.setStorageSync('sh_contact', {
+      name: contactName.value.trim(),
+      phone: contactPhone.value.trim(),
+    });
 
     // 演示模式：由服务端模拟支付并回写订单状态；客户端不直接调用回调、不自行宣布成功
     if (DEMO_MODE) {
       await api.prepay(created.data.orderId);
-      await api.mockSettle(created.data.orderId);
+      await api.settleDemoOrder(created.data.orderId);
       uni.redirectTo({ url: `/pages/success/index?orderId=${created.data.orderId}` });
       return;
     }
@@ -360,7 +367,7 @@ onLoad(async (options) => {
   padding: 0 28rpx;
   border: 1rpx solid $m-line;
   border-radius: 20rpx;
-  background: $m-input-bg;
+  background-color: #0D1416;
   color: $m-ink;
   font-size: 28rpx;
   line-height: 96rpx;

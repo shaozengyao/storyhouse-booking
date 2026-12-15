@@ -6,6 +6,7 @@ import { configureApp } from '../src/app.setup';
 import { addMinutes, nowLocal } from '../src/common/utils/datetime';
 import { DatabaseService } from '../src/database/database.service';
 import { signPaymentPayload } from '../src/modules/payments/payment-signature';
+import { adminExecute } from './support/admin-db';
 
 /**
  * 构造带合法签名的支付回调请求（服务端到服务端）。
@@ -84,31 +85,31 @@ describe('App (e2e)', () => {
       const orderIds = orders.map((item) => Number(item.id));
       if (orderIds.length) {
         const placeholders = orderIds.map(() => '?').join(',');
-        await db.execute(`DELETE FROM checkin_record WHERE order_id IN (${placeholders})`, orderIds);
-        await db.execute(`DELETE FROM checkin_code WHERE order_id IN (${placeholders})`, orderIds);
-        await db.execute(`DELETE FROM refund_record WHERE order_id IN (${placeholders})`, orderIds);
-        await db.execute(`DELETE FROM payment_record WHERE order_id IN (${placeholders})`, orderIds);
-        await db.execute(`DELETE FROM order_participant WHERE order_id IN (${placeholders})`, orderIds);
-        await db.execute(`DELETE FROM booking_order WHERE id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM checkin_record WHERE order_id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM checkin_code WHERE order_id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM refund_record WHERE order_id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM payment_record WHERE order_id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM order_participant WHERE order_id IN (${placeholders})`, orderIds);
+        await adminExecute(`DELETE FROM booking_order WHERE id IN (${placeholders})`, orderIds);
       }
-      await db.execute('DELETE FROM slot_daily_offer WHERE slot_id = ?', [Number(id)]);
-      await db.execute('DELETE FROM track_event WHERE object_type = ? AND object_id = ?', [
+      await adminExecute('DELETE FROM slot_daily_offer WHERE slot_id = ?', [Number(id)]);
+      await adminExecute('DELETE FROM track_event WHERE object_type = ? AND object_id = ?', [
         'slot',
         Number(id),
       ]);
-      await db.execute(
+      await adminExecute(
         `DELETE FROM share_visit WHERE share_link_id IN (SELECT id FROM share_link WHERE slot_id = ?)`,
         [Number(id)],
       );
-      await db.execute('DELETE FROM share_link WHERE slot_id = ?', [Number(id)]);
-      await db.execute('DELETE FROM task WHERE slot_id = ?', [Number(id)]);
-      await db.execute(
+      await adminExecute('DELETE FROM share_link WHERE slot_id = ?', [Number(id)]);
+      await adminExecute('DELETE FROM task WHERE slot_id = ?', [Number(id)]);
+      await adminExecute(
         `DELETE FROM checklist_record_item WHERE record_id IN (SELECT id FROM checklist_record WHERE slot_id = ?)`,
         [Number(id)],
       );
-      await db.execute('DELETE FROM checklist_record WHERE slot_id = ?', [Number(id)]);
-      await db.execute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [Number(id)]);
-      await db.execute('DELETE FROM slot WHERE id = ?', [Number(id)]);
+      await adminExecute('DELETE FROM checklist_record WHERE slot_id = ?', [Number(id)]);
+      await adminExecute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [Number(id)]);
+      await adminExecute('DELETE FROM slot WHERE id = ?', [Number(id)]);
     }
     await app.close();
   });
@@ -670,9 +671,9 @@ describe('App (e2e)', () => {
     const asset = await db.queryOne<{ id: number }>('SELECT id FROM ai_asset WHERE asset_no = ?', [
       draft.assetNo,
     ]);
-    await db.execute('DELETE FROM ai_material_item WHERE asset_id = ?', [Number(asset?.id)]);
-    await db.execute('DELETE FROM ai_asset WHERE id = ?', [Number(asset?.id)]);
-    await db.execute('DELETE FROM ai_request_log WHERE request_id = ?', [
+    await adminExecute('DELETE FROM ai_material_item WHERE asset_id = ?', [Number(asset?.id)]);
+    await adminExecute('DELETE FROM ai_asset WHERE id = ?', [Number(asset?.id)]);
+    await adminExecute('DELETE FROM ai_request_log WHERE request_id = ?', [
       String(generated.body.data.requestId),
     ]);
   });
@@ -711,8 +712,8 @@ describe('App (e2e)', () => {
     const asset = await db.queryOne<{ id: number }>('SELECT id FROM ai_asset WHERE asset_no = ?', [
       result.assetNo,
     ]);
-    await db.execute('DELETE FROM ai_asset WHERE id = ?', [Number(asset?.id)]);
-    await db.execute('DELETE FROM ai_request_log WHERE request_id = ?', [
+    await adminExecute('DELETE FROM ai_asset WHERE id = ?', [Number(asset?.id)]);
+    await adminExecute('DELETE FROM ai_request_log WHERE request_id = ?', [
       String(checked.body.data.requestId),
     ]);
   });
@@ -876,11 +877,11 @@ describe('App (e2e)', () => {
     );
     expect(Number(link?.order_count)).toBeGreaterThan(0);
 
-    await db.execute('DELETE FROM order_participant WHERE order_id = ?', [
+    await adminExecute('DELETE FROM order_participant WHERE order_id = ?', [
       Number(created.body.data.orderId),
     ]);
-    await db.execute('DELETE FROM booking_order WHERE id = ?', [Number(created.body.data.orderId)]);
-    await db.execute('DELETE FROM qr_code WHERE scene = ?', [qrScene]);
+    await adminExecute('DELETE FROM booking_order WHERE id = ?', [Number(created.body.data.orderId)]);
+    await adminExecute('DELETE FROM qr_code WHERE scene = ?', [qrScene]);
   });
 
 });
