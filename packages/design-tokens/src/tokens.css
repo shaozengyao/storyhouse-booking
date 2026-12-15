@@ -1,0 +1,75 @@
+/**
+ * 暗夜主题设计令牌（来源：design/design-system.md v2.2）
+ * 组件只引用变量，不写死 hex；Web 用 tokens.css，小程序用 tokens.scss。
+ */
+:root,
+page {
+  --sh-bg: #0a0e10;
+  --sh-panel: #111819;
+  --sh-panel-2: #0e1416;
+  --sh-float: #0e1416;
+
+  --sh-ink: #e8f0ed;
+  --sh-ink-2: #c4d1cc;
+  --sh-muted: #94a29d;
+  --sh-faint: #7a8883;
+
+  --sh-line: #202a2c;
+  --sh-line-2: #192224;
+
+  --sh-brand: #3fd1b4;
+  --sh-brand-hover: #6be3c9;
+  --sh-brand-ink: #061512;
+  --sh-brand-tint: #0e2a26;
+  --sh-brand-line: #1e4a43;
+
+  --sh-pending: #f0b45f;
+  --sh-pending-bg: #241c12;
+  --sh-pending-line: #44341e;
+
+  --sh-confirmed: #8faeff;
+  --sh-confirmed-bg: #131b2c;
+  --sh-confirmed-line: #283758;
+
+  --sh-live: #5bd69b;
+  --sh-live-bg: #0e2418;
+  --sh-live-line: #1f5338;
+
+  --sh-danger: #f2796f;
+  --sh-danger-bg: #261414;
+  --sh-danger-line: #4e2727;
+
+  --sh-neutral: #9ca9a5;
+  --sh-neutral-bg: #161f21;
+  --sh-neutral-line: #2a3638;
+
+  --sh-ai: #d9b678;
+  --sh-ai-bg: #241e12;
+  --sh-ai-line: #463a22;
+
+  --sh-r-xs: 4px;
+  --sh-r-sm: 6px;
+  --sh-r-btn: 8px;
+  --sh-r-md: 10px;
+  --sh-r-card: 12px;
+  --sh-r-lg: 16px;
+  --sh-r-pill: 999px;
+
+  --sh-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --sh-shadow-2: 0 24px 60px rgba(0, 0, 0, 0.55);
+
+  --sh-d-1: 0.12s;
+  --sh-d-2: 0.22s;
+  --sh-d-3: 0.36s;
+  --sh-d-4: 0.56s;
+  --sh-d-5: 0.9s;
+  --sh-stagger: 42ms;
+  --sh-e-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --sh-e-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --sh-e-spring: cubic-bezier(0.34, 1.3, 0.44, 1);
+
+  --sh-font-sans: "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --sh-font-serif: "Noto Serif CJK SC", "Songti SC", "Source Han Serif SC", serif;
+  --sh-font-mono: "SF Mono", "JetBrains Mono", "Roboto Mono", ui-monospace, Menlo, monospace;
+}

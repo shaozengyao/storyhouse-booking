@@ -1,0 +1,19 @@
+:root {
+  /* V2 暗夜主题：真实令牌来自 @storyhouse/design-tokens，本文件只做门店端别名 */
+  --sh-text: var(--sh-ink);
+  --sh-primary: var(--sh-brand);
+  --sh-primary-2: var(--sh-brand-hover);
+  --sh-soft: var(--sh-brand-tint);
+  --sh-soft-2: rgba(63, 209, 180, 0.08);
+  --sh-amber: var(--sh-pending);
+  --sh-amber-bg: var(--sh-pending-bg);
+  --sh-red: var(--sh-danger);
+  --sh-red-bg: var(--sh-danger-bg);
+  --sh-blue: var(--sh-confirmed);
+  --sh-blue-bg: var(--sh-confirmed-bg);
+  --sh-green: var(--sh-live);
+  --sh-green-bg: var(--sh-live-bg);
+  --sh-gray-bg: var(--sh-neutral-bg);
+  --sh-shadow: var(--sh-shadow-2);
+  --sh-radius: 8px;
+}

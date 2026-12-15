@@ -40,6 +40,11 @@ services:
       DB_PASSWORD: storyhouse
       DB_DATABASE: storyhouse
       DB_TIMEZONE: '+08:00'
+      AI_PROVIDER: mock
+      AI_FEATURE_FLAGS: AI-01,AI-03,AI-07,AI-08
+      AI_MOCK_DELAY_MS: '120'
+      AI_MOCK_FAIL_RATE: '0'
+      WECHAT_MOCK_ENABLED: 'true'
     depends_on:
       mysql:
         condition: service_healthy

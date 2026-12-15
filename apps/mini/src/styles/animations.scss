@@ -1,0 +1,76 @@
+// 动效实现点：对应 design-spec §7.4.1 / §7.4.2
+// 只使用 transform / opacity；关闭动效时由 .reduce-motion 立即终止。
+
+@keyframes sh-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24rpx, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sh-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes sh-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes sh-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.enter {
+  animation: sh-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.fade-in {
+  animation: sh-fade-in 550ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #0f1719;
+  border-radius: 20rpx;
+}
+
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 60%;
+  background: linear-gradient(90deg, transparent, rgba(232, 240, 237, 0.06), transparent);
+  animation: sh-sheen 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+.progress-grow {
+  transform-origin: left center;
+  animation: sh-grow 350ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.reduce-motion .enter,
+.reduce-motion .fade-in,
+.reduce-motion .progress-grow,
+.reduce-motion .skeleton::after {
+  animation: none !important;
+}
