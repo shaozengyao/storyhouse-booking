@@ -1,0 +1,408 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { onLoad } from '@dcloudio/uni-app';
+import type { PublicSlot, Theme } from '@storyhouse/types';
+import { api, ensureLogin } from '@/utils/api';
+import { money, timeOf, dateLabel } from '@/utils/format';
+
+const slotId = ref('');
+const themeId = ref('1');
+const date = ref('');
+const shareNo = ref('');
+const qrScene = ref('');
+const qrCodeId = ref('');
+const theme = ref<Theme | null>(null);
+const slot = ref<PublicSlot | null>(null);
+const seats = ref(2);
+const contactName = ref('小满');
+const contactPhone = ref('13900000001');
+const rulesAccepted = ref(false);
+const submitting = ref(false);
+const loading = ref(true);
+const error = ref('');
+const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
+const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
+const total = computed(() => (slot.value ? (slot.value.seatPrice ?? 0) * seats.value : 0));
+
+function goBack(): void {
+  uni.navigateBack();
+}
+
+function step(delta: number): void {
+  const min = 1;
+  const max = slot.value ? Math.min(slot.value.remainingSeats, 8) : 8;
+  seats.value = Math.min(max, Math.max(min, seats.value + delta));
+}
+
+function openAi(): void {
+  uni.navigateTo({ url: `/pages/ai/index?themeId=${themeId.value}&slotId=${slotId.value}` });
+}
+
+async function submit(): Promise<void> {
+  if (!rulesAccepted.value) {
+    uni.showToast({ title: '请先勾选规则与适龄提示', icon: 'none' });
+    return;
+  }
+  if (!slot.value) return;
+  submitting.value = true;
+  try {
+    await ensureLogin();
+    const created = await api.createOrder({
+      slotId: slot.value.id,
+      mode: 'GROUP',
+      seats: seats.value,
+      contactName: contactName.value,
+      contactPhone: contactPhone.value,
+      rulesAccepted: true,
+      idempotencyKey: `mini-${slot.value.id}-${Date.now()}`,
+      shareNo: shareNo.value || undefined,
+      qrCodeId: qrCodeId.value || undefined,
+    });
+    const prepay = await api.prepay(created.data.orderId);
+    await api.mockPayCallback(prepay.data.outTradeNo);
+    uni.showToast({ title: '支付成功，已锁定名额', icon: 'success' });
+    setTimeout(() => {
+      uni.redirectTo({ url: `/pages/success/index?orderId=${created.data.orderId}` });
+    }, 800);
+  } catch (err) {
+    uni.showToast({ title: (err as Error).message, icon: 'none' });
+  } finally {
+    submitting.value = false;
+  }
+}
+
+onLoad(async (options) => {
+  slotId.value = String(options?.slotId ?? '');
+  themeId.value = String(options?.themeId ?? '1');
+  date.value = String(options?.date ?? '');
+  shareNo.value = String(options?.shareNo ?? '');
+  qrScene.value = String(options?.qr ?? '');
+  if (qrScene.value) {
+    // 物料码归因：解析 scene 后随订单提交 qrCodeId，失败不阻断下单
+    try {
+      const qr = await api.resolveQr(qrScene.value);
+      qrCodeId.value = qr.data.qrCodeId;
+    } catch {
+      qrCodeId.value = '';
+    }
+  }
+  try {
+    if (slotId.value) {
+      const slotRes = await api.getPublicSlot(slotId.value);
+      slot.value = slotRes.data;
+      themeId.value = slotRes.data.themeId;
+    } else {
+      const listRes = await api.listSlots('1', themeId.value, date.value);
+      slot.value = listRes.data[0] ?? null;
+      if (slot.value) {
+        themeId.value = slot.value.themeId;
+      }
+    }
+    const themeRes = await api.getTheme(themeId.value);
+    theme.value = themeRes.data;
+    if (slot.value) {
+      seats.value = Math.min(2, Math.max(1, slot.value.remainingSeats));
+    }
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    loading.value = false;
+  }
+});
+</script>
+
+<template>
+  <view :class="rootClass">
+    <view class="sh-nav">
+      <view class="sh-nav__back" @tap="goBack">‹</view>
+      <view class="sh-nav__title">确认订单</view>
+      <view class="nav-space" />
+    </view>
+
+    <view v-if="loading" class="skeleton card" />
+    <view v-else-if="error" class="error">{{ error }}</view>
+    <template v-else-if="theme && slot">
+      <view class="card enter">
+        <view class="card__title">{{ theme.name }}</view>
+        <view class="card__meta">{{ dateLabel(slot.startAt) }} · {{ timeOf(slot.startAt) }} · {{ slot.roomName }}</view>
+        <view class="card__tags">
+          <text class="sh-chip sh-chip--on">拼场</text>
+          <text class="sh-chip">{{ slot.minPlayers }} 人成局</text>
+          <text class="sh-chip">还差 {{ Math.max(0, slot.minPlayers - slot.soldSeats) }} 人</text>
+        </view>
+      </view>
+
+      <view class="section">
+        <view class="section__title">选择人数</view>
+        <view class="stepper">
+          <view class="stepper__btn" @tap="step(-1)">−</view>
+          <view class="stepper__value sh-mono">{{ seats }}</view>
+          <view class="stepper__btn" @tap="step(1)">+</view>
+          <view class="stepper__hint">上限 {{ Math.min(slot.remainingSeats, 8) }} 人</view>
+        </view>
+      </view>
+
+      <view class="section">
+        <view class="section__title">联系人</view>
+        <view class="field">
+          <text class="field__label">姓名</text>
+          <input v-model="contactName" class="field__input" placeholder="用于现场核对" />
+        </view>
+        <view class="field">
+          <text class="field__label">手机号</text>
+          <input v-model="contactPhone" class="field__input sh-mono" type="number" maxlength="11" placeholder="接收成局通知" />
+        </view>
+      </view>
+
+      <view class="section fee">
+        <view class="fee__row">
+          <text>拼场费用</text>
+          <text class="sh-mono">{{ money(total) }}</text>
+        </view>
+        <view class="fee__row">
+          <text>线上定金</text>
+          <text class="sh-mono">{{ money(total) }}（演示按全款）</text>
+        </view>
+        <view class="fee__tip">未成局自动原路退款；到店尾款以门店规则为准。</view>
+      </view>
+
+      <view class="ai-entry" @tap="openAi">
+        <view>
+          <view class="ai-entry__title">先看看你在这部戏里的样子</view>
+          <view class="ai-entry__sub">AI 定妆照 · 可选，不影响下单</view>
+        </view>
+        <view class="ai-entry__tag">AI</view>
+      </view>
+
+      <view class="rules" :class="{ 'rules--on': rulesAccepted }" @tap="rulesAccepted = !rulesAccepted">
+        <view class="rules__box">{{ rulesAccepted ? '✓' : '' }}</view>
+        <view class="rules__text">
+          我已阅读并同意适龄提示、开场前 4 小时退改规则与拼场未成局自动退款说明
+        </view>
+      </view>
+
+      <view class="sh-bottom-bar">
+        <view>
+          <view class="price__label">合计</view>
+          <view class="price__value sh-mono">{{ money(total) }}</view>
+        </view>
+        <view class="sh-btn flex1" :class="{ 'sh-btn--disabled': !rulesAccepted || submitting }" @tap="submit">
+          {{ submitting ? '支付中…' : '确认支付' }}
+        </view>
+      </view>
+    </template>
+  </view>
+</template>
+
+<style lang="scss" scoped>
+.nav-space {
+  width: 64rpx;
+}
+
+.card {
+  margin-top: 20rpx;
+  padding: 26rpx;
+}
+
+.card__title {
+  color: $m-ink;
+  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
+  font-size: 40rpx;
+  letter-spacing: 0.04em;
+}
+
+.card__meta {
+  margin-top: 6rpx;
+  color: $m-muted;
+  font-size: 22rpx;
+}
+
+.card__tags {
+  margin-top: 16rpx;
+  display: flex;
+  gap: 12rpx;
+}
+
+.section {
+  margin-top: 32rpx;
+}
+
+.section__title {
+  color: $m-ink;
+  font-size: 28rpx;
+  font-weight: 650;
+  margin-bottom: 14rpx;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.stepper__btn {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 20rpx;
+  border: 1rpx solid $m-line;
+  background: $m-card;
+  color: $m-ink;
+  font-size: 34rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stepper__value {
+  width: 84rpx;
+  text-align: center;
+  color: $m-ink;
+  font-size: 36rpx;
+  font-weight: 650;
+}
+
+.stepper__hint {
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  height: 92rpx;
+  padding: 0 20rpx;
+  margin-bottom: 14rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 20rpx;
+  background: $m-card;
+}
+
+.field__label {
+  width: 96rpx;
+  color: $m-muted;
+  font-size: 23rpx;
+}
+
+.field__input {
+  flex: 1;
+  color: $m-ink;
+  font-size: 26rpx;
+}
+
+.fee {
+  padding: 22rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 24rpx;
+  background: $m-card;
+}
+
+.fee__row {
+  display: flex;
+  justify-content: space-between;
+  color: $m-ink2;
+  font-size: 24rpx;
+  padding: 6rpx 0;
+}
+
+.fee__tip {
+  margin-top: 10rpx;
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.ai-entry {
+  margin-top: 28rpx;
+  padding: 22rpx 24rpx;
+  border: 1rpx solid $m-goldline;
+  border-radius: 24rpx;
+  background: linear-gradient(120deg, rgba(217, 182, 120, 0.12), rgba(17, 26, 28, 0.9));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ai-entry__title {
+  color: $m-gold;
+  font-size: 25rpx;
+  font-weight: 650;
+}
+
+.ai-entry__sub {
+  margin-top: 2rpx;
+  color: $m-muted;
+  font-size: 20rpx;
+}
+
+.ai-entry__tag {
+  padding: 4rpx 12rpx;
+  border: 1rpx solid $m-goldline;
+  border-radius: 999rpx;
+  color: $m-gold;
+  font-size: 18rpx;
+}
+
+.rules {
+  margin-top: 26rpx;
+  display: flex;
+  gap: 14rpx;
+  padding: 18rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 20rpx;
+  background: $m-card-2;
+}
+
+.rules--on {
+  border-color: $m-brandline;
+  background: $m-tint;
+}
+
+.rules__box {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 10rpx;
+  border: 1rpx solid $m-line;
+  color: $m-on-brand;
+  background: $m-card;
+  font-size: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rules--on .rules__box {
+  background: $m-brand;
+  border-color: $m-brand;
+}
+
+.rules__text {
+  flex: 1;
+  color: $m-muted;
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.sh-bottom-bar {
+  justify-content: space-between;
+}
+
+.price__label {
+  color: $m-muted;
+  font-size: 20rpx;
+}
+
+.price__value {
+  color: $m-amber;
+  font-size: 34rpx;
+  font-weight: 650;
+}
+
+.flex1 {
+  flex: 1;
+}
+
+.error {
+  margin-top: 30rpx;
+  color: $m-red;
+}
+</style>

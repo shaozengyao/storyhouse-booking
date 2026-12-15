@@ -1,0 +1,29 @@
+{
+  "name": "storyhouse-booking",
+  "version": "0.2.0",
+  "private": true,
+  "description": "StoryHouse 沉浸式场馆档期预约与协作平台（多应用 V2）",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,store -c cyan,green \"npm:dev:api\" \"npm:dev:store\"",
+    "dev:api": "npm run start:dev -w @storyhouse/api",
+    "dev:store": "npm run dev -w @storyhouse/store",
+    "dev:mini": "npm run dev:h5 -w @storyhouse/mini",
+    "dev:all": "concurrently -n api,store,mini -c cyan,green,magenta \"npm:dev:api\" \"npm:dev:store\" \"npm:dev:mini\"",
+    "build": "npm run build -w @storyhouse/api && npm run build -w @storyhouse/store",
+    "build:mini": "npm run build:mp-weixin -w @storyhouse/mini",
+    "typecheck": "npm run typecheck -w @storyhouse/api && npm run typecheck -w @storyhouse/store && npm run typecheck -w @storyhouse/mini",
+    "test": "npm run test -w @storyhouse/api && npm run test -w @storyhouse/store",
+    "test:e2e": "npm run test:e2e -w @storyhouse/api",
+    "seed": "npm run seed -w @storyhouse/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

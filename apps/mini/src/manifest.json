@@ -1,0 +1,22 @@
+{
+  "name": "戏舍 StoryHouse",
+  "appid": "__UNI__STORYHOUSE",
+  "description": "沉浸式场馆档期预约与拼场（玩家端微信小程序）",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "h5": {
+    "title": "戏舍 StoryHouse",
+    "router": { "mode": "hash" },
+    "devServer": { "port": 5174 }
+  },
+  "mp-weixin": {
+    "appid": "",
+    "setting": {
+      "urlCheck": false,
+      "es6": true,
+      "minified": true
+    },
+    "usingComponents": true
+  }
+}

@@ -1,0 +1,137 @@
+// 玩家端暗夜基础：单列、16px 留白、触控热区 ≥44px
+$page-pad: 32rpx;
+
+.sh-page {
+  min-height: 100vh;
+  padding: 0 $page-pad 180rpx;
+  background:
+    radial-gradient(420rpx 320rpx at 78% -8%, rgba(63, 209, 180, 0.14), transparent 65%),
+    radial-gradient(520rpx 360rpx at 15% 105%, rgba(217, 182, 120, 0.07), transparent 70%),
+    $m-bg;
+}
+
+.sh-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 88rpx;
+  padding-top: 44rpx;
+  color: $m-ink;
+}
+
+.sh-nav__back {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  border: 1rpx solid $m-line;
+  background: rgba(17, 26, 28, 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34rpx;
+  color: $m-ink;
+}
+
+.sh-nav__title {
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.sh-section {
+  margin-top: 40rpx;
+}
+
+.sh-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 20rpx;
+}
+
+.sh-section__title {
+  font-size: 30rpx;
+  font-weight: 650;
+  color: $m-ink;
+}
+
+.sh-section__more {
+  font-size: 22rpx;
+  color: $m-muted;
+}
+
+.sh-card {
+  border: 1rpx solid $m-line;
+  border-radius: 28rpx;
+  background: $m-card;
+  overflow: hidden;
+}
+
+.sh-btn {
+  height: 96rpx;
+  border-radius: 24rpx;
+  background: $m-brand;
+  color: $m-on-brand;
+  font-size: 30rpx;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0.02em;
+}
+
+.sh-btn--ghost {
+  background: $m-tint;
+  border: 1rpx solid $m-brandline;
+  color: $m-brand;
+}
+
+.sh-btn--disabled {
+  background: #16211f;
+  color: #6e7c76;
+}
+
+.sh-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 48rpx;
+  padding: 0 18rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid $m-line;
+  background: $m-card-2;
+  color: $m-muted;
+  font-size: 22rpx;
+}
+
+.sh-chip--on {
+  border-color: $m-brandline;
+  background: $m-tint;
+  color: $m-brand;
+}
+
+.sh-mono {
+  font-family: 'SF Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.sh-muted {
+  color: $m-muted;
+}
+
+.sh-faint {
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.sh-bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: 18rpx $page-pad calc(18rpx + env(safe-area-inset-bottom));
+  background: rgba(12, 18, 20, 0.94);
+  border-top: 1rpx solid $m-line;
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}

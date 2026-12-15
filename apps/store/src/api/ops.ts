@@ -1,0 +1,109 @@
+import { http } from './http';
+import type { ChecklistDetail, TaskItem } from '@/types/domain';
+import type {
+  ComplianceRecord,
+  ComplianceResult,
+  DailyOffer,
+  MaterialDraftResult,
+  MaterialReviewResult,
+} from '@storyhouse/types';
+
+export interface TaskListResult {
+  list: TaskItem[];
+  summary: { pending: number; confirmed: number; declined: number };
+}
+
+export const tasksApi = {
+  list: (params: Record<string, unknown>): Promise<TaskListResult> =>
+    http.get<TaskListResult>('/tasks', params),
+  accept: (taskId: string): Promise<{ taskId: string; status: string }> =>
+    http.post(`/tasks/${taskId}/accept`),
+  decline: (taskId: string, reason: string): Promise<{ taskId: string; status: string }> =>
+    http.post(`/tasks/${taskId}/decline`, { reason }),
+  checkin: (taskId: string): Promise<{ taskId: string; status: string }> =>
+    http.post(`/tasks/${taskId}/checkin`),
+};
+
+export const checklistsApi = {
+  get: (slotId: string, type = 'OPEN'): Promise<ChecklistDetail> =>
+    http.get<ChecklistDetail>(`/checklists/${slotId}`, { type }),
+  save: (
+    slotId: string,
+    type: string,
+    items: Array<{ itemKey: string; checked: boolean; note?: string; photoUrl?: string }>,
+  ): Promise<ChecklistDetail> => http.post<ChecklistDetail>(`/checklists/${slotId}/save`, { type, items }),
+  complete: (slotId: string, type: string): Promise<ChecklistDetail> =>
+    http.post<ChecklistDetail>(`/checklists/${slotId}/complete`, { type }),
+};
+
+export const reportsApi = {
+  overview: (shopId: string, date?: string) =>
+    http.get('/reports/overview', { shopId, date }),
+  occupancy: (shopId: string, from?: string, to?: string) =>
+    http.get('/reports/occupancy', { shopId, from, to }),
+  groups: (shopId: string, from?: string, to?: string) =>
+    http.get('/reports/groups', { shopId, from, to }),
+  themes: (shopId: string, from?: string, to?: string) =>
+    http.get('/reports/themes', { shopId, from, to }),
+  channels: (shopId: string, from?: string, to?: string) =>
+    http.get('/reports/channels', { shopId, from, to }),
+};
+
+export const aiApi = {
+  flags: (shopId?: string) =>
+    http.get<{
+      provider: string;
+      mock: boolean;
+      model: string;
+      imageModel: string;
+      capabilities: Record<string, boolean>;
+      entries: { tryon: boolean; shareCard: boolean; materials: boolean; compliance: boolean };
+    }>('/ai/feature-flags', shopId ? { shopId } : undefined),
+  createTryonTask: (themeId: string) =>
+    http.post<{ taskId: string }>('/ai/tryon-tasks', { themeId }),
+  materials: (payload: { themeId: string; players: number; durationMin: number }) =>
+    http.post<{ requestId: string; result: MaterialDraftResult; assetNo?: string }>('/ai/materials', payload),
+  latestMaterials: (themeId: string) =>
+    http.get<MaterialDraftResult | null>('/ai/materials/latest', { themeId }),
+  reviewMaterials: (
+    assetNo: string,
+    payload: {
+      action: 'ADOPT' | 'DISCARD';
+      itemIds?: number[];
+      revised?: Array<{ id: number; content: string }>;
+      note?: string;
+    },
+  ) => http.post<MaterialReviewResult>(`/ai/materials/${assetNo}/review`, payload),
+  compliance: (payload: { themeId: string; text: string }) =>
+    http.post<{ requestId: string; result: ComplianceResult }>('/ai/compliance-check', payload),
+  complianceRecords: (query: { shopId?: string; themeId?: string; limit?: number }) =>
+    http.get<ComplianceRecord[]>('/ai/compliance-records', query),
+};
+
+export interface DailyOfferCandidate extends DailyOffer {
+  offerNote: string | null;
+  notifiedAt: string | null;
+  canJoin: boolean;
+  joinReason: string;
+}
+
+export const offersApi = {
+  candidates: (shopId: string, date: string) =>
+    http.get<DailyOfferCandidate[]>(`/shops/${shopId}/daily-offers/candidates`, { date }),
+  publish: (shopId: string, payload: { slotId: string; offerDate?: string; promoPriceFen?: number; note?: string }) =>
+    http.post<{ slotId: string; offerDate: string; originalPriceFen: number; promoPriceFen: number; status: string }>(
+      `/shops/${shopId}/daily-offers`,
+      payload,
+    ),
+  offline: (shopId: string, offerId: string) =>
+    http.post<{ offerId: string; status: string }>(`/shops/${shopId}/daily-offers/${offerId}/offline`),
+  notify: (shopId: string, offerId: string) =>
+    http.post<{ offerId: string; notifiedAt: string; mock: boolean; notice: string }>(
+      `/shops/${shopId}/daily-offers/${offerId}/notify`,
+    ),
+};
+
+export const eventsApi = {
+  track: (event: string, props: Record<string, unknown> = {}) =>
+    http.post('/public/events', { event, ...props }).catch(() => undefined),
+};

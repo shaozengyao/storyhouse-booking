@@ -1,0 +1,89 @@
+import { http } from './http';
+import type { Order } from '@/types/domain';
+
+export interface OrderListResult {
+  list: Order[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface OrderDetailResult {
+  order: Order;
+  participants: Array<{
+    id: number;
+    name: string;
+    phoneMasked: string | null;
+    isLead: number;
+    checkedInAt: string | null;
+  }>;
+  payments: Array<Record<string, unknown>>;
+  refunds: Array<Record<string, unknown>>;
+  slot: Record<string, unknown> | null;
+}
+
+export interface CreateOrderPayload {
+  slotId: string;
+  mode: 'PACKAGE' | 'GROUP';
+  seats: number;
+  contactName: string;
+  contactPhone: string;
+  channel?: string;
+  participants?: Array<{ name: string; phone?: string }>;
+  rulesAccepted?: boolean;
+  idempotencyKey?: string;
+  remark?: string;
+}
+
+export interface OrderSummary {
+  orderId: string;
+  orderNo: string;
+  slotId: string;
+  status: string;
+  totalAmount: number;
+  depositAmount: number;
+  payExpireAt: string | null;
+  groupDeadline: string | null;
+}
+
+export const ordersApi = {
+  list: (params: Record<string, unknown>): Promise<OrderListResult> =>
+    http.get<OrderListResult>('/orders', params),
+  detail: (orderId: string): Promise<OrderDetailResult> =>
+    http.get<OrderDetailResult>(`/orders/${orderId}`),
+  create: (payload: CreateOrderPayload, idempotencyKey?: string): Promise<OrderSummary> =>
+    http.post<OrderSummary>(
+      '/orders',
+      payload,
+      idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    ),
+  cancel: (orderId: string, reason?: string): Promise<OrderDetailResult> =>
+    http.post<OrderDetailResult>(`/orders/${orderId}/cancel`, { reason }),
+  reschedule: (
+    orderId: string,
+    targetSlotId: string,
+    reason?: string,
+  ): Promise<OrderSummary> =>
+    http.post<OrderSummary>(`/orders/${orderId}/reschedule`, { targetSlotId, reason }),
+  checkin: (orderId: string, force = false): Promise<OrderDetailResult> =>
+    http.post<OrderDetailResult>(`/orders/${orderId}/checkin`, { force }),
+  revealPhone: (
+    orderId: string,
+    reason: string,
+  ): Promise<{ orderId: string; contactPhone: string; expiresInSeconds: number; audited: boolean }> =>
+    http.post(`/orders/${orderId}/reveal-phone`, { reason }),
+  refund: (orderId: string, amount?: number, reason?: string): Promise<OrderDetailResult> =>
+    http.post<OrderDetailResult>(`/orders/${orderId}/refund`, { amount, reason }),
+};
+
+export const paymentsApi = {
+  prepay: (orderId: string): Promise<{ outTradeNo: string; amount: number; mock: boolean }> =>
+    http.post<{ outTradeNo: string; amount: number; mock: boolean }>('/payments/prepay', {
+      orderId,
+    }),
+  callback: (
+    outTradeNo: string,
+    success = true,
+  ): Promise<{ ok: boolean; orderId: string; orderStatus?: string; slotStatus?: string }> =>
+    http.post('/payments/callback', { outTradeNo, success }),
+};

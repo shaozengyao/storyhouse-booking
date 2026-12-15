@@ -1,0 +1,65 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: storyhouse-mysql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: storyhouse
+      MYSQL_USER: storyhouse
+      MYSQL_PASSWORD: storyhouse
+      TZ: Asia/Shanghai
+    ports:
+      - '3306:3306'
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-ustoryhouse', '-pstoryhouse']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    container_name: storyhouse-api
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      API_PREFIX: api
+      CORS_ORIGINS: http://localhost:8080
+      LOG_LEVEL: log
+      JWT_SECRET: ${JWT_SECRET:-please-change-this-production-secret}
+      JWT_EXPIRES_IN: 7200
+      AUTH_MOCK_CODE: '123456'
+      DB_ENABLED: 'true'
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: storyhouse
+      DB_PASSWORD: storyhouse
+      DB_DATABASE: storyhouse
+      DB_TIMEZONE: '+08:00'
+      AI_PROVIDER: mock
+      AI_FEATURE_FLAGS: AI-01,AI-03,AI-07,AI-08
+      AI_MOCK_DELAY_MS: '120'
+      AI_MOCK_FAIL_RATE: '0'
+      WECHAT_MOCK_ENABLED: 'true'
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - '3000:3000'
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: storyhouse-web
+    depends_on:
+      - api
+    ports:
+      - '8080:80'
+
+volumes:
+  mysql-data:
