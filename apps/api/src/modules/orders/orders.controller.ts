@@ -30,10 +30,20 @@ export class OrdersController {
     @Query('channel') channel?: string,
     @Query('themeId') themeId?: string,
     @Query('shopId') shopId?: string,
+    @Query('refund') refund?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
   ) {
-    return this.ordersService.list(user, { status, date, channel, themeId, shopId, page, pageSize });
+    return this.ordersService.list(user, {
+      status,
+      date,
+      channel,
+      themeId,
+      shopId,
+      refund,
+      page,
+      pageSize,
+    });
   }
 
   @Get('checkin/lookup')

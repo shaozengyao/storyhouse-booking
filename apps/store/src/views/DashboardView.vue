@@ -10,7 +10,6 @@ import { useShopStore } from '@/stores/shop';
 import type { ReportOverview } from '@/types/domain';
 import { money, timeOf, todayStr } from '@/utils/format';
 import { FEATURES } from '@/utils/features';
-import { resolveTodo } from '@/utils/todo';
 
 const route = useRoute();
 const router = useRouter();
@@ -31,19 +30,26 @@ const today = todayStr();
 const kpis = computed(() => overview.value?.kpis);
 const pending = computed(() => overview.value?.pending ?? {});
 
+/** PS-37 五个待办 chip（§7.0.1：数字 = 落页默认筛选行数，无 pendingReset） */
 const pendingItems = computed(() => [
-  { key: 'pendingGroup', label: '待成局', value: pending.value.pendingGroup ?? 0, to: 'orders' },
-  { key: 'pendingDispatch', label: '待派单', value: pending.value.pendingDispatch ?? 0, to: 'dispatch' },
-  { key: 'pendingConfirm', label: '待确认', value: pending.value.pendingConfirm ?? 0, to: 'dispatch' },
-  { key: 'pendingOpen', label: '待开场检查', value: pending.value.pendingOpen ?? 0, to: 'checklist' },
-  { key: 'pendingReset', label: '待复位', value: pending.value.pendingReset ?? 0, to: 'checklist' },
-  { key: 'refundFailed', label: '退款失败', value: pending.value.refundFailed ?? 0, to: 'orders' },
+  { key: 'grouping', label: '拼场', unit: '场次', value: pending.value.grouping ?? 0 },
+  { key: 'diff1', label: '放行', unit: '场次', value: pending.value.diff1 ?? 0 },
+  { key: 'missingDm', label: '缺DM', unit: '任务', value: pending.value.missingDm ?? 0 },
+  { key: 'pendingStart', label: '待开', unit: '场次', value: pending.value.pendingStart ?? 0 },
+  { key: 'refundPending', label: '退款', unit: '退款单', value: pending.value.refundPending ?? 0 },
 ]);
 
-/** PS-37 chip 带来的 ?todo=，PS-02 必须消费并落到对应筛选 */
-const activeTodo = computed(() => resolveTodo(route.query.todo));
-const activeTodoValue = computed(
-  () => pendingItems.value.find((item) => item.key === activeTodo.value?.key)?.value ?? 0,
+/** C-04：待开 chip → PS-02 `?filter=pending-start`，列表行数 = chip 数 */
+const pendingStartMode = computed(() => route.query.filter === 'pending-start');
+const pendingStartSlots = computed(() =>
+  (overview.value?.timeline ?? []).filter(
+    (slot) =>
+      slot.status === 'CONFIRMED' &&
+      new Date(slot.startAt).getTime() <= Date.now() + 30 * 60 * 1000,
+  ),
+);
+const timelineSlots = computed(() =>
+  pendingStartMode.value ? pendingStartSlots.value : overview.value?.timeline ?? [],
 );
 
 async function load(): Promise<void> {
@@ -92,18 +98,29 @@ function gotoTab(to: string, todo?: string): void {
   void router.push({ name: to, query: todo ? { todo } : {} });
 }
 
-function openActiveTodo(): void {
-  const todo = activeTodo.value;
-  if (!todo) {
+function openPendingItem(key: string): void {
+  if (key === 'grouping' || key === 'diff1') {
+    void router.push({ name: 'orders', query: { view: 'group', filter: key } });
     return;
   }
-  gotoTab(todo.route, todo.key);
+  if (key === 'missingDm') {
+    void router.push({ name: 'dispatch', query: { filter: 'pending', role: 'DM' } });
+    return;
+  }
+  if (key === 'refundPending') {
+    void router.push({ name: 'orders', query: { refund: 'pending' } });
+    return;
+  }
+  void router.replace({ name: 'dashboard', query: { filter: 'pending-start' } });
 }
 
-function clearTodo(): void {
-  const query = { ...route.query };
-  delete query.todo;
-  void router.replace({ name: 'dashboard', query });
+function clearPendingStart(): void {
+  void router.replace({ name: 'dashboard' });
+}
+
+/** C-04：待开列表行主操作进 PS-16，必带 slotId 并默认选中 */
+function openChecklist(slotId: string): void {
+  void router.push({ name: 'checklist', query: { slotId } });
 }
 
 function openDailyOffers(): void {
@@ -174,21 +191,21 @@ onMounted(async () => {
         <h2>待处理</h2>
         <span class="small muted">点击进入对应页面</span>
       </div>
-      <div v-if="activeTodo" class="todo-banner">
-        <span>已定位待办：{{ activeTodo.label }} · {{ activeTodoValue }} 条</span>
-        <el-button size="small" type="primary" plain @click="openActiveTodo">去处理</el-button>
-        <el-button size="small" text @click="clearTodo">清除筛选</el-button>
+      <div v-if="pendingStartMode" class="todo-banner">
+        <span>已按「待开」筛选：{{ pendingStartSlots.length }} 场（今日 CONFIRMED 且距开场 ≤30 分钟）</span>
+        <el-button size="small" text @click="clearPendingStart">清除筛选</el-button>
       </div>
       <div class="pending-row">
         <button
           v-for="item in pendingItems"
           :key="item.key"
           class="pending"
-          :class="{ zero: item.value === 0, active: activeTodo?.key === item.key }"
-          @click="gotoTab(item.to, item.key)"
+          :class="{ zero: item.value === 0, active: pendingStartMode && item.key === 'pendingStart' }"
+          :aria-label="`${item.label} ${item.value} ${item.unit}`"
+          @click="openPendingItem(item.key)"
         >
           <span class="pending-value">{{ item.value }}</span>
-          <span class="pending-label">{{ item.label }}</span>
+          <span class="pending-label">{{ item.label }} · {{ item.unit }}</span>
         </button>
       </div>
     </div>
@@ -196,11 +213,11 @@ onMounted(async () => {
     <div class="columns">
       <div class="card">
         <div class="card-head">
-          <h2>今日场次</h2>
-          <span class="small muted">共 {{ overview?.timeline.length ?? 0 }} 场</span>
+          <h2>{{ pendingStartMode ? '待开场次' : '今日场次' }}</h2>
+          <span class="small muted">共 {{ timelineSlots.length }} 场</span>
         </div>
-        <div v-if="overview?.timeline.length" class="timeline">
-          <div v-for="slot in overview.timeline" :key="slot.id" class="timeline-row">
+        <div v-if="timelineSlots.length" class="timeline">
+          <div v-for="slot in timelineSlots" :key="slot.id" class="timeline-row">
             <div class="time">{{ timeOf(slot.startAt) }}</div>
             <div class="info">
               <div class="name">
@@ -213,7 +230,20 @@ onMounted(async () => {
               </div>
             </div>
             <StatusPill kind="slot" :status="slot.status" size="sm" />
+            <el-button
+              v-if="pendingStartMode"
+              size="small"
+              type="primary"
+              plain
+              @click="openChecklist(slot.id)"
+            >
+              进检查
+            </el-button>
           </div>
+        </div>
+        <div v-else-if="pendingStartMode" class="empty">
+          今日暂无待开场次，可回看全部场次或去排期看板调整
+          <el-button size="small" text type="primary" @click="clearPendingStart">查看全部场次</el-button>
         </div>
         <div v-else class="empty">今日暂无场次，去排期看板创建第一场</div>
       </div>
@@ -248,7 +278,7 @@ onMounted(async () => {
             <el-button plain @click="gotoTab('schedule')">新建场次</el-button>
             <el-button plain @click="gotoTab('orders')">订单池</el-button>
             <el-button plain @click="openOrdersTab('group')">
-              拼场作战（待放行 {{ pending.pendingGroup ?? 0 }}）
+              拼场作战（拼场 {{ pending.grouping ?? 0 }} / 放行 {{ pending.diff1 ?? 0 }}）
             </el-button>
             <el-button plain @click="openOrdersTab('checkin')">
               核销（待核销 {{ checkinCount }}）
@@ -276,7 +306,7 @@ onMounted(async () => {
 <style scoped>
 .pending-row {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
 }
 

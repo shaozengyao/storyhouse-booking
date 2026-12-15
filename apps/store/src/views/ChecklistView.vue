@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { Refresh } from '@element-plus/icons-vue';
 import ChecklistPanel from '@/components/ChecklistPanel.vue';
@@ -10,18 +10,16 @@ import { slotsApi } from '@/api/slots';
 import { useShopStore } from '@/stores/shop';
 import type { ChecklistDetail, Slot, SlotDetail } from '@/types/domain';
 import { dateTime, timeOf, todayStr } from '@/utils/format';
-import { resolveTodo } from '@/utils/todo';
+import { pickPendingStartSlot } from '@/utils/slot';
 
 const route = useRoute();
+const router = useRouter();
 const shopStore = useShopStore();
 
 const date = ref(todayStr());
 const slots = ref<Slot[]>([]);
 const slotId = ref('');
-const initialTodo = resolveTodo(route.query.todo);
-const type = ref<'OPEN' | 'RESET'>(
-  initialTodo?.route === 'checklist' && initialTodo.filter === 'RESET' ? 'RESET' : 'OPEN',
-);
+const type = ref<'OPEN' | 'RESET'>('OPEN');
 const checklist = ref<ChecklistDetail | null>(null);
 const slotDetail = ref<SlotDetail | null>(null);
 const checked = ref<Record<string, boolean>>({});
@@ -85,8 +83,9 @@ async function loadSlots(): Promise<void> {
   const querySlotId = typeof route.query.slotId === 'string' ? route.query.slotId : '';
   if (querySlotId && slots.value.some((slot) => slot.id === querySlotId)) {
     slotId.value = querySlotId;
-  } else if (!slots.value.some((slot) => slot.id === slotId.value) && slots.value.length) {
-    slotId.value = slots.value[0].id;
+  } else if (!slots.value.some((slot) => slot.id === slotId.value)) {
+    // C-04：无 slotId 时选当前时间最近的待开场场次，无则空态
+    slotId.value = pickPendingStartSlot(slots.value);
   }
 }
 
@@ -205,7 +204,6 @@ onMounted(async () => {
         <el-radio-button value="OPEN">开场检查</el-radio-button>
         <el-radio-button value="RESET">复位检查</el-radio-button>
       </el-radio-group>
-      <span v-if="initialTodo" class="small muted">已按「{{ initialTodo.label }}」定位</span>
       <StatusPill kind="slot" :status="selectedSlot.status" />
     </div>
 
@@ -233,7 +231,12 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div v-else class="card empty">当日暂无可检查场次，请先在排期看板成局或选择其他日期</div>
+    <div v-else class="card empty">
+      当日暂无待开场次，请先在排期看板成局或选择其他日期
+      <el-button size="small" type="primary" plain @click="router.push({ name: 'dashboard' })">
+        返回今日
+      </el-button>
+    </div>
   </div>
 </template>
 

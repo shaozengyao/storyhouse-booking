@@ -1,6 +1,6 @@
 # B1 验收清单（v1.1-b1）
 
-> 依据 `product-review.md` v2.3 §7.0：B1 共 52 条 AC，本批计入 31 条，21 条冻结（PS-38 / PS-08 / PL-08/09 整页 / PS-21 / PS-30 / Excel）。
+> 依据 `product-review.md` v2.4 §7.0/§7.0.1：B1 共 52 条 AC，本批计入 31 条，21 条冻结（PS-38 / PS-08 / PL-08/09 整页 / PS-21 / PS-30 / Excel）；另有 §7.0.1 收口 AC-C01～C04。
 > 本文件只列**本批实现与可举证项**，冻结项不计。
 
 ## 1. B1-1 多店总览（PS-37，10 条 AC）
@@ -72,16 +72,25 @@
 | 6e | 消息中心邀请热区 <44px | 操作 chip `min-height:44px` | `pages/messages/index.vue` |
 | 6f | `todayStart(180)` 时间敏感 | helper 显式生成未来截止；临近午夜回退包场模式，核销链路不变 | `b0-ui.e2e-spec.ts` |
 | 7 | 生产包支付文案 | 改为「请在订单详情查看支付状态」；演示支付移入 `api/demo.ts`，由 `__DEMO_MODE__` 构建常量守卫 | 生产包扫描 `mock/settle`、`暂未开放`、`演示` 均为 0；`VITE_DEMO_MODE=true` 时才产出 demo chunk |
-| 8 | PS-37 待办 chip 不落筛选 | `?todo=` 经 `utils/todo.ts` 映射；PS-02 显示定位条并高亮 chip，订单/派单/检查页按 todo 设置筛选 | `todo.spec.ts` 6 key → 目标页/筛选值 |
+| 8 | PS-37 待办 chip 与落页两套口径 | chip 数统一由 `pendingCountsByShop` 提供（新增 `GET /api/store/overview/pending-counts`）；落页参数：`?view=group&filter=grouping\|diff1`、`?filter=pending&role=DM`、`?filter=pending-start`、`?refund=pending`；删除 `pendingReset` 与 `utils/todo.ts` | e2e AC-C01～C04；`battle.spec.ts` / `slot.spec.ts` |
 | 9 | tokens.json 未同步 | 新增 `sizesB1`（11 个尺寸）与 `tokens.css` 逐项一致，版本 2.3.0 | 11/11 key 匹配 |
 | 10 | 可售矩阵章节误写 | 改为 §9.2 页面清单 / §9.3 关键页面规格 | 文档 diff |
 | 11 | 上座取整不一致 | PS-37 行内改为后端一位小数（37.5%），与 PS-02 一致 | `MultiShopView.vue` |
 | 12 | DM 重复打印 | dry-run 结果 `Set` 去重 | `import-onboarding.mjs` |
 
-## 6. 测试与未验证项
+## 6. v2.4 §7.0.1 收口（AC-C01～C04）
+
+| AC | 验收标准 | 实现 / 举证 |
+|---|---|---|
+| C-01 | 1 号店缺DM chip = 今日 PENDING DM 任务数，落页逐条相等 | `pendingCountsByShop`（`task.status='PENDING' AND role_type='DM'`）；PS-08 `?filter=pending&role=DM` 走 `tasks.list` 的 `role` 过滤；e2e `AC-C01` 比对 chip 与列表行数 |
+| C-02 | 9107 有缺岗、无待派任务时 chip=0，落页空态，异常列仍提示缺岗 | chip 只计任务；`gapSlots` 转 `DISPATCH_GAP` 异常标记；e2e `AC-C02` 断言 `missingDm=0`、列表 0 条、`anomalyFlags` 含 `DISPATCH_GAP` |
+| C-03 | 9106 退款失败 chip=1，退款筛选默认 1 条，切「已退款」不重复计 | 退款筛选 `refund=pending`（PENDING/PROCESSING/FAILED）/`refund=refunded`（SUCCESS）；`CONFIRMED + refundStatus=FAILED` 挂副徽标；e2e `AC-C03` |
+| C-04 | 5 个 chip 名称与 PRD 一致、无 `pendingReset`；待开 → 列表 → 进检查默认选中 | `PENDING_UNITS`/`PENDING_CONDITIONS`；PS-02 `?filter=pending-start` 行主操作带 `slotId`；PS-16 无参选最近待开场，无则空态（`utils/slot.ts`）；e2e `AC-C04` + `slot.spec.ts` |
+
+## 7. 测试与未验证项
 
 - typecheck：`npm run typecheck`（api/store/mini）通过。
-- 单测：`npm test` → api 71/71、store 11/11。
-- e2e：`DB_USERNAME=sh_app … npm run test:e2e` → **51/51 通过**（含 B1-1 权限/日期、B1-2、B1-3）。
-- build：`npm run build` 通过（API + Store）；Store 生产产物演示文案扫描为 0。
+- 单测：`npm test` → api 72/72、store 14/14（含 `battle.spec.ts`、`slot.spec.ts`）。
+- e2e：`DB_USERNAME=sh_app … npm run test:e2e` → **55/55 通过**（含 B1-1 权限/日期、B1-2、B1-3、AC-C01～C04）。
+- build：`npm run build` 通过（API + Store）；Store 生产产物演示文案与旧待办 key 扫描为 0。
 - 未验证：8 店 P95 压测、真实订阅消息下发（B2-5 外部依赖）、UI 截图复核（S-B1U1/2/4 系列）。

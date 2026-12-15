@@ -29,6 +29,40 @@ const SOURCE_CHANNEL_ORDER = [
 /** 样本阈值：支付订单 < 30 不展示转化率（UI AC-B1U2-03） */
 const ATTRIBUTION_SAMPLE_THRESHOLD = 30;
 
+/** PS-37 五个待办 chip（§7.0.1 R6：保持 5 个，无 pendingReset） */
+interface PendingCounts {
+  grouping: number;
+  diff1: number;
+  missingDm: number;
+  pendingStart: number;
+  refundPending: number;
+}
+
+const EMPTY_PENDING_COUNTS: PendingCounts = {
+  grouping: 0,
+  diff1: 0,
+  missingDm: 0,
+  pendingStart: 0,
+  refundPending: 0,
+};
+
+const PENDING_UNITS = {
+  grouping: '场次',
+  diff1: '场次',
+  missingDm: '任务',
+  pendingStart: '场次',
+  refundPending: '退款单',
+} as const;
+
+/** 计数条件标识：前端 tooltip 与落页参数直接引用，避免两套文案 */
+const PENDING_CONDITIONS = {
+  grouping: 'today LOCKED, deadline>now, diff>=2',
+  diff1: 'today LOCKED, deadline>now, diff=1',
+  missingDm: "today task PENDING, role=DM",
+  pendingStart: 'today CONFIRMED, start<=now+30min',
+  refundPending: "refund status in (PENDING,PROCESSING,FAILED)",
+} as const;
+
 interface AttributionCell {
   key: string;
   label: string;
@@ -159,45 +193,9 @@ export class ReportsService {
       [numericShopId, day],
     );
 
-    const pendingGroup = await this.db.queryOne<{ total: number }>(
-      `SELECT COUNT(DISTINCT o.slot_id) AS total FROM booking_order o
-        WHERE o.shop_id = ? AND o.status = 'PENDING_GROUP'`,
-      [numericShopId],
-    );
-
-    const pendingDispatch = await this.db.queryOne<{ total: number }>(
-      `SELECT COUNT(DISTINCT c.slot_id) AS total
-         FROM v_slot_role_coverage c JOIN slot s ON s.id = c.slot_id
-        WHERE s.shop_id = ? AND s.status IN ('PUBLISHED','LOCKED','CONFIRMED') AND c.gap_count > 0
-          AND DATE(s.start_at) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)`,
-      [numericShopId],
-    );
-
-    const pendingConfirm = await this.db.queryOne<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM task k JOIN slot s ON s.id = k.slot_id
-        WHERE s.shop_id = ? AND k.status = 'PENDING'`,
-      [numericShopId],
-    );
-
-    const pendingOpen = await this.db.queryOne<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM slot s
-        WHERE s.shop_id = ? AND s.status = 'CONFIRMED' AND DATE(s.start_at) = ?
-          AND NOT EXISTS (SELECT 1 FROM checklist_record c
-                           WHERE c.slot_id = s.id AND c.type = 'OPEN' AND c.status = 'COMPLETED')`,
-      [numericShopId, day],
-    );
-
-    const pendingReset = await this.db.queryOne<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM slot WHERE shop_id = ? AND status = 'RESETTING'`,
-      [numericShopId],
-    );
-
-    const refundFailed = await this.db.queryOne<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM refund_record r
-        JOIN booking_order o ON o.id = r.order_id
-       WHERE o.shop_id = ? AND r.status = 'FAILED'`,
-      [numericShopId],
-    );
+    // PS-37 唯一待办口径（§7.0.1 R1）：chip 数与落页筛选共用 pendingCountsByShop
+    const pendingMap = await this.pendingCountsByShop([numericShopId], day);
+    const pendingCounts = pendingMap.get(numericShopId) ?? EMPTY_PENDING_COUNTS;
 
     const todaySlots = slots.length;
     const publishedSlots = slots.filter((slot) => slot.status !== 'DRAFT').length;
@@ -223,14 +221,7 @@ export class ReportsService {
         // 客单价分母为已完成订单，不是全部订单（D-07）
         avgTicket: completedOrders ? Math.round(netRevenue / completedOrders) : 0,
       },
-      pending: {
-        pendingGroup: Number(pendingGroup?.total ?? 0),
-        pendingDispatch: Number(pendingDispatch?.total ?? 0),
-        pendingConfirm: Number(pendingConfirm?.total ?? 0),
-        pendingOpen: Number(pendingOpen?.total ?? 0),
-        pendingReset: Number(pendingReset?.total ?? 0),
-        refundFailed: Number(refundFailed?.total ?? 0),
-      },
+      pending: { ...pendingCounts },
       timeline: slots.map((slot) => ({
         id: String(slot.id),
         themeName: slot.themeName,
@@ -407,7 +398,7 @@ export class ReportsService {
     }
 
     const placeholders = shopIds.map(() => '?').join(',');
-    const [shopRows, slotRows, attendanceRows, orderRows, refundRows, pendingRows] =
+    const [shopRows, slotRows, attendanceRows, orderRows, refundRows, gapRows] =
       await Promise.all([
         this.db.query<Record<string, unknown>>(
           `SELECT id, name, city FROM shop WHERE id IN (${placeholders}) AND status = 'ACTIVE' ORDER BY id`,
@@ -447,27 +438,17 @@ export class ReportsService {
           [...shopIds, day],
         ),
         this.db.query<Record<string, unknown>>(
-          `SELECT s.id AS shopId,
-                  (SELECT COUNT(DISTINCT o.slot_id) FROM booking_order o
-                    WHERE o.shop_id = s.id AND o.status = 'PENDING_GROUP') AS pendingGroup,
-                  (SELECT COUNT(DISTINCT c.slot_id) FROM v_slot_role_coverage c
-                     JOIN slot sl ON sl.id = c.slot_id
-                    WHERE sl.shop_id = s.id AND sl.status IN ('PUBLISHED','LOCKED','CONFIRMED')
-                      AND c.gap_count > 0
-                      AND DATE(sl.start_at) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)) AS pendingDispatch,
-                  (SELECT COUNT(*) FROM task k JOIN slot sl ON sl.id = k.slot_id
-                    WHERE sl.shop_id = s.id AND k.status = 'PENDING') AS pendingConfirm,
-                  (SELECT COUNT(*) FROM slot sl
-                    WHERE sl.shop_id = s.id AND sl.status = 'CONFIRMED' AND DATE(sl.start_at) = ?
-                      AND NOT EXISTS (SELECT 1 FROM checklist_record c
-                                       WHERE c.slot_id = sl.id AND c.type = 'OPEN' AND c.status = 'COMPLETED')) AS pendingOpen,
-                  (SELECT COUNT(*) FROM slot sl WHERE sl.shop_id = s.id AND sl.status = 'RESETTING') AS pendingReset,
-                  (SELECT COUNT(*) FROM refund_record r JOIN booking_order o ON o.id = r.order_id
-                    WHERE o.shop_id = s.id AND r.status = 'FAILED') AS refundFailed
-             FROM shop s WHERE s.id IN (${placeholders}) ORDER BY s.id`,
-          [day, ...shopIds],
+          `SELECT sl.shop_id AS shopId, COUNT(DISTINCT sl.id) AS gapSlots
+             FROM v_slot_role_coverage c JOIN slot sl ON sl.id = c.slot_id
+            WHERE sl.shop_id IN (${placeholders})
+              AND sl.status IN ('PUBLISHED','LOCKED','CONFIRMED') AND c.gap_count > 0
+              AND DATE(sl.start_at) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)
+            GROUP BY sl.shop_id`,
+          shopIds,
         ),
       ]);
+
+    const pendingMap = await this.pendingCountsByShop(shopIds, day);
 
     const find = (rows: Array<Record<string, unknown>>, shopId: number) =>
       rows.find((row) => Number(row.shopId) === shopId);
@@ -478,25 +459,18 @@ export class ReportsService {
       const attendance = Number(find(attendanceRows, shopId)?.attendance ?? 0);
       const order = find(orderRows, shopId) ?? {};
       const refund = Number(find(refundRows, shopId)?.refundAmount ?? 0);
-      const pendingRow = find(pendingRows, shopId) ?? {};
+      const gapSlots = Number(find(gapRows, shopId)?.gapSlots ?? 0);
+      const pending = pendingMap.get(shopId) ?? EMPTY_PENDING_COUNTS;
 
       const todaySlots = Number(slot.todaySlots ?? 0);
       const emptySlots = Number(slot.emptySlots ?? 0);
       const capacity = Number(slot.capacity ?? 0);
       const todayOrders = Number(order.todayOrders ?? 0);
       const grossRevenue = Number(order.grossRevenue ?? 0);
-      const pending = {
-        pendingGroup: Number(pendingRow.pendingGroup ?? 0),
-        pendingDispatch: Number(pendingRow.pendingDispatch ?? 0),
-        pendingConfirm: Number(pendingRow.pendingConfirm ?? 0),
-        pendingOpen: Number(pendingRow.pendingOpen ?? 0),
-        pendingReset: Number(pendingRow.pendingReset ?? 0),
-        refundFailed: Number(pendingRow.refundFailed ?? 0),
-      };
+      // 缺岗（gap_count）不进 chip，由异常列承载（R4）
       const anomalyFlags: string[] = [];
-      if (pending.refundFailed > 0) anomalyFlags.push('REFUND_FAILED');
-      if (pending.pendingDispatch > 0) anomalyFlags.push('DISPATCH_GAP');
-      if (pending.pendingOpen > 0) anomalyFlags.push('OPEN_NOT_CHECKED');
+      if (pending.refundPending > 0) anomalyFlags.push('REFUND_FAILED');
+      if (gapSlots > 0) anomalyFlags.push('DISPATCH_GAP');
       if (emptySlots > 0) anomalyFlags.push('EMPTY_SLOT');
 
       return {
@@ -515,11 +489,11 @@ export class ReportsService {
         pending,
         // PS-37 待办五项：拼场 / 放行 / 缺 DM / 待开 / 退款（复位不进本页 chip）
         pendingTotal:
-          pending.pendingGroup +
-          pending.pendingDispatch +
-          pending.pendingConfirm +
-          pending.pendingOpen +
-          pending.refundFailed,
+          pending.grouping +
+          pending.diff1 +
+          pending.missingDm +
+          pending.pendingStart +
+          pending.refundPending,
         anomalyFlags,
       };
     });
@@ -554,6 +528,94 @@ export class ReportsService {
       },
       shops,
     };
+  }
+
+  /**
+   * C-01/R1：chip 数与落页筛选唯一口径。
+   * 返回 5 个 chip 数 + 单位 + 条件标识；页面用同一条件筛选后行数必须逐条相等。
+   */
+  async pendingCounts(user: AuthUser, shopId: string, date?: string) {
+    assertShopAccess(user, shopId);
+    assertIsoDate(date, 'date');
+    const day = date ?? todayLocal();
+    const numericShopId = Number(shopId);
+    const map = await this.pendingCountsByShop([numericShopId], day);
+    return {
+      shopId: String(shopId),
+      date: day,
+      pending: map.get(numericShopId) ?? { ...EMPTY_PENDING_COUNTS },
+      units: PENDING_UNITS,
+      conditions: PENDING_CONDITIONS,
+    };
+  }
+
+  /** 同一组 WHERE 同时服务 PS-37 chip、PS-02 待办与落页行数（禁止页面各自 array.length） */
+  private async pendingCountsByShop(
+    shopIds: number[],
+    day: string,
+  ): Promise<Map<number, PendingCounts>> {
+    const map = new Map<number, PendingCounts>(
+      shopIds.map((shopId) => [shopId, { ...EMPTY_PENDING_COUNTS }]),
+    );
+    if (!shopIds.length) {
+      return map;
+    }
+    const placeholders = shopIds.map(() => '?').join(',');
+
+    const [groupRows, dmRows, startRows, refundRows] = await Promise.all([
+      this.db.query<Record<string, unknown>>(
+        `SELECT shop_id AS shopId,
+                SUM(CASE WHEN diff >= 2 THEN 1 ELSE 0 END) AS grouping,
+                SUM(CASE WHEN diff = 1 THEN 1 ELSE 0 END) AS diff1
+           FROM (SELECT shop_id, GREATEST(min_players - sold_seats, 0) AS diff
+                   FROM slot
+                  WHERE shop_id IN (${placeholders}) AND DATE(start_at) = ?
+                    AND status = 'LOCKED' AND group_deadline IS NOT NULL
+                    AND group_deadline > NOW()) pending
+          GROUP BY shop_id`,
+        [...shopIds, day],
+      ),
+      this.db.query<Record<string, unknown>>(
+        `SELECT s.shop_id AS shopId, COUNT(*) AS missingDm
+           FROM task k JOIN slot s ON s.id = k.slot_id
+          WHERE s.shop_id IN (${placeholders}) AND DATE(s.start_at) = ?
+            AND k.status = 'PENDING' AND k.role_type = 'DM'
+          GROUP BY s.shop_id`,
+        [...shopIds, day],
+      ),
+      this.db.query<Record<string, unknown>>(
+        `SELECT shop_id AS shopId, COUNT(*) AS pendingStart
+           FROM slot
+          WHERE shop_id IN (${placeholders}) AND DATE(start_at) = ?
+            AND status = 'CONFIRMED'
+            AND start_at <= DATE_ADD(NOW(), INTERVAL 30 MINUTE)
+          GROUP BY shop_id`,
+        [...shopIds, day],
+      ),
+      this.db.query<Record<string, unknown>>(
+        `SELECT o.shop_id AS shopId, COUNT(DISTINCT o.id) AS refundPending
+           FROM refund_record r JOIN booking_order o ON o.id = r.order_id
+          WHERE o.shop_id IN (${placeholders})
+            AND r.status IN ('PENDING','PROCESSING','FAILED')
+          GROUP BY o.shop_id`,
+        shopIds,
+      ),
+    ]);
+
+    const assign = (rows: Array<Record<string, unknown>>, key: keyof PendingCounts) => {
+      for (const row of rows) {
+        const item = map.get(Number(row.shopId));
+        if (item) {
+          item[key] = Number(row[key] ?? 0);
+        }
+      }
+    };
+    assign(groupRows, 'grouping');
+    assign(groupRows, 'diff1');
+    assign(dmRows, 'missingDm');
+    assign(startRows, 'pendingStart');
+    assign(refundRows, 'refundPending');
+    return map;
   }
 
   /** B1-3 渠道 × 物料 × 分享卡归因，数据源 v_order_attribution（零 DDL）。 */

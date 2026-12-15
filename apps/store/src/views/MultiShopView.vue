@@ -16,19 +16,30 @@ const loading = ref(false);
 const error = ref('');
 const errorAt = ref('');
 
-/** PS-37 待办五项（唯一口径，与 PS-02/PRD §7.0 同源） */
-const pendingChips: Array<{ key: keyof MultiShopPending; label: string; tone: string }> = [
-  { key: 'pendingGroup', label: '拼场', tone: 'amber' },
-  { key: 'pendingConfirm', label: '放行', tone: 'amber' },
-  { key: 'pendingDispatch', label: '缺DM', tone: 'red' },
-  { key: 'pendingOpen', label: '待开', tone: 'blue' },
-  { key: 'refundFailed', label: '退款', tone: 'red' },
+/** PS-37 待办五项（§7.0.1：唯一口径，计数 = 落页默认筛选行数） */
+const pendingChips: Array<{ key: keyof MultiShopPending; label: string; unit: string; tone: string }> = [
+  { key: 'grouping', label: '拼场', unit: '场次', tone: 'amber' },
+  { key: 'diff1', label: '放行', unit: '场次', tone: 'amber' },
+  { key: 'missingDm', label: '缺DM', unit: '任务', tone: 'red' },
+  { key: 'pendingStart', label: '待开', unit: '场次', tone: 'blue' },
+  { key: 'refundPending', label: '退款', unit: '退款单', tone: 'red' },
 ];
+
+/** chip → 落页参数（与 pendingCounts 同一 WHERE，R1） */
+const chipTargets: Record<
+  keyof MultiShopPending,
+  { name: string; query: Record<string, string> }
+> = {
+  grouping: { name: 'orders', query: { view: 'group', filter: 'grouping' } },
+  diff1: { name: 'orders', query: { view: 'group', filter: 'diff1' } },
+  missingDm: { name: 'dispatch', query: { filter: 'pending', role: 'DM' } },
+  pendingStart: { name: 'dashboard', query: { filter: 'pending-start' } },
+  refundPending: { name: 'orders', query: { refund: 'pending' } },
+};
 
 const anomalyLabels: Record<string, string> = {
   REFUND_FAILED: '退款失败',
   DISPATCH_GAP: '缺岗',
-  OPEN_NOT_CHECKED: '待开场',
   EMPTY_SLOT: '空场',
 };
 
@@ -55,7 +66,7 @@ const updateLabel = computed(() => {
 
 function pendingDetail(row: MultiShopRow, key: keyof MultiShopPending): string {
   const item = pendingChips.find((chip) => chip.key === key);
-  return `${item?.label ?? key} ${row.pending[key]}`;
+  return `${item?.label ?? key} ${row.pending[key]} ${item?.unit ?? ''}`.trim();
 }
 
 function rowAria(row: MultiShopRow): string {
@@ -85,11 +96,10 @@ function openShop(row: MultiShopRow): void {
 }
 
 function openChip(row: MultiShopRow, key: keyof MultiShopPending): void {
-  if (Number(row.pending[key] ?? 0) <= 0) {
-    return;
-  }
+  // R4：chip = 0 仍渲染、置灰、可点进空态
   shopStore.setActive(row.shopId);
-  void router.push({ name: 'dashboard', query: { todo: key } });
+  const target = chipTargets[key];
+  void router.push({ name: target.name, query: target.query });
 }
 
 function onRowClick(row: Record<string, unknown>): void {
@@ -381,7 +391,7 @@ onMounted(load);
 
 .chip--zero {
   color: var(--faint);
-  cursor: default;
+  cursor: pointer;
 }
 
 .chip--amber:not(.chip--zero) .chip-value {

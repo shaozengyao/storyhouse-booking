@@ -14,9 +14,10 @@ export class TasksController {
     @Query('date') date?: string,
     @Query('staffId') staffId?: string,
     @Query('status') status?: string,
+    @Query('role') role?: string,
     @Query('shopId') shopId?: string,
   ) {
-    return this.tasksService.list(user, { date, staffId, status, shopId });
+    return this.tasksService.list(user, { date, staffId, status, role, shopId });
   }
 
   @Post(':taskId/accept')

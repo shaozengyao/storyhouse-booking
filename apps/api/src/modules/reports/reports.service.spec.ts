@@ -50,26 +50,23 @@ describe('ReportsService', () => {
         if (sql.includes('refundAmount')) {
           return [{ shopId: 1, refundAmount: 5000 }];
         }
-        return [
-          {
-            shopId: 1,
-            pendingGroup: 1,
-            pendingDispatch: 0,
-            pendingConfirm: 2,
-            pendingOpen: 1,
-            pendingReset: 0,
-            refundFailed: 1,
-          },
-          {
-            shopId: 2,
-            pendingGroup: 0,
-            pendingDispatch: 0,
-            pendingConfirm: 0,
-            pendingOpen: 0,
-            pendingReset: 0,
-            refundFailed: 0,
-          },
-        ];
+        if (sql.includes('gapSlots')) {
+          return [{ shopId: 1, gapSlots: 1 }];
+        }
+        // pendingCountsByShop：5 个 chip 各一条查询
+        if (sql.includes('AS grouping')) {
+          return [{ shopId: 1, grouping: 1, diff1: 0 }];
+        }
+        if (sql.includes('AS missingDm')) {
+          return [{ shopId: 1, missingDm: 2 }];
+        }
+        if (sql.includes('AS pendingStart')) {
+          return [{ shopId: 1, pendingStart: 1 }];
+        }
+        if (sql.includes('AS refundPending')) {
+          return [{ shopId: 1, refundPending: 1 }];
+        }
+        return [];
       }),
       queryOne: jest.fn(),
     };
@@ -85,18 +82,56 @@ describe('ReportsService', () => {
     expect(first.todaySlots).toBe(3);
     expect(first.occupancyRate).toBe(50);
     expect(first.netRevenue).toBe(25000);
+    expect(first.pending).toEqual({
+      grouping: 1,
+      diff1: 0,
+      missingDm: 2,
+      pendingStart: 1,
+      refundPending: 1,
+    });
+    expect(first.pending).not.toHaveProperty('pendingReset');
     expect(first.pendingTotal).toBe(5);
-    expect(first.anomalyFlags).toEqual(['REFUND_FAILED', 'OPEN_NOT_CHECKED', 'EMPTY_SLOT']);
+    expect(first.anomalyFlags).toEqual(['REFUND_FAILED', 'DISPATCH_GAP', 'EMPTY_SLOT']);
 
     const empty = result.shops[1];
     expect(empty.state).toBe('EMPTY');
     // 与 PS-02 统一：无已开场容量按 0%，空店由 state 表达，不再返回 null
     expect(empty.occupancyRate).toBe(0);
     expect(empty.todaySlots).toBe(0);
+    // 9107 场景：缺岗但无待派 DM 任务时 chip = 0
+    expect(empty.pending.missingDm).toBe(0);
+    expect(empty.pendingTotal).toBe(0);
     expect(result.summary.shopCount).toBe(2);
     expect(result.summary.todaySlots).toBe(3);
     expect(result.summary.pendingTotal).toBe(5);
     expect(result.summary.anomalyShops).toBe(1);
+  });
+
+  it('pendingCounts 返回 5 个 chip + 单位/条件，且白名单无 pendingReset', async () => {
+    const db = {
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes('AS grouping')) return [{ shopId: 1, grouping: 2, diff1: 1 }];
+        if (sql.includes('AS missingDm')) return [{ shopId: 1, missingDm: 1 }];
+        if (sql.includes('AS pendingStart')) return [{ shopId: 1, pendingStart: 1 }];
+        if (sql.includes('AS refundPending')) return [{ shopId: 1, refundPending: 0 }];
+        return [];
+      }),
+      queryOne: jest.fn(),
+    };
+    const service = serviceWith(db);
+
+    const result = await service.pendingCounts(userWith([Role.SHOP_MANAGER], ['1']), '1');
+
+    expect(Object.keys(result.pending).sort()).toEqual([
+      'diff1',
+      'grouping',
+      'missingDm',
+      'pendingStart',
+      'refundPending',
+    ]);
+    expect(result.pending).not.toHaveProperty('pendingReset');
+    expect(result.units.missingDm).toBe('任务');
+    expect(result.conditions.missingDm).toContain('role=DM');
   });
 
   it('归因接口对前台隐藏金额，并标记样本不足', async () => {

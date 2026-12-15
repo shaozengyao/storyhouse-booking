@@ -8,7 +8,6 @@ import { shopsApi } from '@/api/shops';
 import { tasksApi } from '@/api/ops';
 import { useShopStore } from '@/stores/shop';
 import type { Slot, Staff, TaskItem } from '@/types/domain';
-import { resolveTodo } from '@/utils/todo';
 import {
   dateTime,
   money,
@@ -22,13 +21,15 @@ import {
 
 const shopStore = useShopStore();
 const route = useRoute();
-const activeTodo = computed(() => {
-  const todo = resolveTodo(route.query.todo);
-  return todo?.route === 'dispatch' ? todo : null;
+/** PS-37 缺DM chip 的落页参数：`?filter=pending&role=DM`，与计数同一 WHERE */
+const filterPending = computed(() => route.query.filter === 'pending');
+const roleFilter = computed(() => (typeof route.query.role === 'string' ? route.query.role : ''));
+const filterLabel = computed(() => {
+  if (!filterPending.value) {
+    return '';
+  }
+  return roleFilter.value === 'DM' ? '缺DM' : '待派单';
 });
-const visibleTasks = computed(() =>
-  activeTodo.value ? tasks.value.filter((task) => task.status === 'PENDING') : tasks.value,
-);
 const date = ref(todayStr());
 const slots = ref<Slot[]>([]);
 const tasks = ref<TaskItem[]>([]);
@@ -57,7 +58,12 @@ async function load(): Promise<void> {
   try {
     const [slotResult, taskResult, staffList] = await Promise.all([
       slotsApi.list(shopId, { from: date.value, to: date.value }),
-      tasksApi.list({ shopId, date: date.value }),
+      tasksApi.list({
+        shopId,
+        date: date.value,
+        status: filterPending.value ? 'PENDING' : undefined,
+        role: roleFilter.value || undefined,
+      }),
       shopsApi.staff(shopId),
     ]);
     slots.value = slotResult.list.filter((slot) => slot.status !== 'DRAFT');
@@ -188,12 +194,16 @@ onMounted(async () => {
       <div class="card">
         <div class="card-head">
           <h2>任务列表</h2>
-          <span v-if="activeTodo" class="small muted">
-            已按「{{ activeTodo.label }}」筛选 · {{ visibleTasks.length }} 条
+          <span v-if="filterLabel" class="small muted">
+            已按「{{ filterLabel }}」筛选 · {{ tasks.length }} 条
           </span>
           <span v-else class="small muted">共 {{ tasks.length }} 条</span>
         </div>
-        <el-table :data="visibleTasks" size="small" empty-text="今日暂无派单任务">
+        <el-table
+          :data="tasks"
+          size="small"
+          :empty-text="roleFilter === 'DM' ? '今日无待派 DM 任务' : '今日暂无派单任务'"
+        >
           <el-table-column label="场次" min-width="150">
             <template #default="{ row }">
               <div class="strong">{{ row.themeName }}</div>

@@ -24,6 +24,98 @@ describe('Batch 1 能签单 (e2e)', () => {
   const extraShopIds = [9001, 9002];
   const createdQrIds: number[] = [];
   const createdShareIds: number[] = [];
+  const acShopIds = [9106, 9107];
+
+  function formatLocal(date: Date): string {
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+      date.getHours(),
+    )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+
+  function localDateTime(offsetMinutes: number): string {
+    return formatLocal(new Date(Date.now() + offsetMinutes * 60 * 1000));
+  }
+
+  async function ensureAcShop(shopId: number, name: string): Promise<void> {
+    await adminExecute(
+      `INSERT IGNORE INTO shop (id, name, city, address, phone, status)
+       VALUES (?, ?, '测试城', 'e2e 地址', '021-00000000', 'ACTIVE')`,
+      [shopId, name],
+    );
+    await adminExecute(
+      `INSERT IGNORE INTO shop_member (shop_id, user_id, role_code, status)
+       VALUES (?, 1, 'SHOP_MANAGER', 'ACTIVE')`,
+      [shopId],
+    );
+  }
+
+  /** 造数：绕过校验直接写 slot，用于构造缺岗/退款失败/待开等 AC 场景 */
+  async function createDirectSlot(options: {
+    shopId: number;
+    roomId: number;
+    startAt: string;
+    status: string;
+    minPlayers: number;
+    maxPlayers: number;
+  }): Promise<number> {
+    const start = new Date(options.startAt.replace(' ', 'T'));
+    const endAt = formatLocal(new Date(start.getTime() + 90 * 60 * 1000));
+    const result = await adminExecute(
+      `INSERT INTO slot (shop_id, theme_id, room_id, start_at, end_at, duration_min, buffer_min,
+                         sale_mode, min_players, max_players, package_price, seat_price, status)
+       VALUES (?, 1, ?, ?, ?, 90, 30, 'GROUP', ?, ?, 128800, 16800, ?)`,
+      [
+        options.shopId,
+        options.roomId,
+        options.startAt,
+        endAt,
+        options.minPlayers,
+        options.maxPlayers,
+        options.status,
+      ],
+    );
+    return Number((result as { insertId: number }).insertId);
+  }
+
+  async function cleanupAcShop(shopId: number): Promise<void> {
+    const slots = await db.query<{ id: number }>('SELECT id FROM slot WHERE shop_id = ?', [shopId]);
+    const slotIds = slots.map((item) => Number(item.id));
+    if (slotIds.length) {
+      const marks = slotIds.map(() => '?').join(',');
+      const orders = await db.query<{ id: number }>(
+        `SELECT id FROM booking_order WHERE slot_id IN (${marks})`,
+        slotIds,
+      );
+      const orderIds = orders.map((item) => Number(item.id));
+      if (orderIds.length) {
+        const orderMarks = orderIds.map(() => '?').join(',');
+        for (const table of [
+          'refund_record',
+          'payment_record',
+          'order_participant',
+          'notification_record',
+          'checkin_record',
+          'checkin_code',
+          'order_change_log',
+        ]) {
+          await adminExecute(`DELETE FROM ${table} WHERE order_id IN (${orderMarks})`, orderIds);
+        }
+        await adminExecute(`DELETE FROM booking_order WHERE id IN (${orderMarks})`, orderIds);
+      }
+      await adminExecute(
+        `DELETE FROM checklist_record_item WHERE record_id IN
+           (SELECT id FROM checklist_record WHERE slot_id IN (${marks}))`,
+        slotIds,
+      );
+      await adminExecute(`DELETE FROM checklist_record WHERE slot_id IN (${marks})`, slotIds);
+      await adminExecute(`DELETE FROM task WHERE slot_id IN (${marks})`, slotIds);
+      await adminExecute(`DELETE FROM slot_role_requirement WHERE slot_id IN (${marks})`, slotIds);
+      await adminExecute('DELETE FROM slot WHERE shop_id = ?', [shopId]);
+    }
+    await adminExecute('DELETE FROM shop_member WHERE shop_id = ?', [shopId]);
+    await adminExecute('DELETE FROM shop WHERE id = ?', [shopId]);
+  }
 
   async function login(phone: string): Promise<string> {
     const response = await request(app.getHttpServer())
@@ -115,6 +207,9 @@ describe('Batch 1 能签单 (e2e)', () => {
     for (const shopId of extraShopIds) {
       await adminExecute('DELETE FROM shop_member WHERE shop_id = ?', [shopId]);
       await adminExecute('DELETE FROM shop WHERE id = ?', [shopId]);
+    }
+    for (const shopId of acShopIds) {
+      await cleanupAcShop(shopId);
     }
     if (app) {
       await app.close();
@@ -434,5 +529,200 @@ describe('Batch 1 能签单 (e2e)', () => {
       .query({ shopId: '1', groupBy: 'material' })
       .set('Authorization', `Bearer ${frontToken}`)
       .expect(403);
+  });
+
+  it('AC-C01 1 号店缺DM chip = PS-08 落页 PENDING DM 任务行数', async () => {
+    const today = nowLocal().slice(0, 10);
+    const created = await adminExecute(
+      `INSERT INTO task (shop_id, slot_id, staff_id, role_type, status)
+       VALUES (1, 4, 2, 'DM', 'PENDING')`,
+    );
+    const taskId = Number((created as { insertId: number }).insertId);
+    try {
+      const counts = await request(app.getHttpServer())
+        .get('/api/store/overview/pending-counts')
+        .query({ shopId: '1', date: today })
+        .set('Authorization', `Bearer ${staffToken}`)
+        .expect(200);
+      expect(counts.body.data.pending.missingDm).toBeGreaterThan(0);
+
+      const landing = await request(app.getHttpServer())
+        .get('/api/tasks')
+        .query({ shopId: '1', date: today, status: 'PENDING', role: 'DM' })
+        .set('Authorization', `Bearer ${staffToken}`)
+        .expect(200);
+      expect(counts.body.data.pending.missingDm).toBe(landing.body.data.list.length);
+      for (const row of landing.body.data.list) {
+        expect(row.roleType).toBe('DM');
+        expect(row.status).toBe('PENDING');
+      }
+    } finally {
+      await adminExecute('DELETE FROM task WHERE id = ?', [taskId]);
+    }
+  });
+
+  it('AC-C02 9107 缺岗但无待派任务：chip=0、落页空态、异常列提示缺岗', async () => {
+    await ensureAcShop(9107, 'e2e 缺岗店');
+    // 新店成员关系写入后需重新登录，令牌才带上门店授权
+    const token = await login('13800000000');
+    const tomorrow = localDateTime(24 * 60).slice(0, 10);
+    const slotId = await createDirectSlot({
+      shopId: 9107,
+      roomId: 1,
+      startAt: `${tomorrow} 03:15:00`,
+      status: 'PUBLISHED',
+      minPlayers: 4,
+      maxPlayers: 8,
+    });
+    await adminExecute(
+      `INSERT INTO slot_role_requirement (slot_id, role_type, role_count, difficulty)
+       VALUES (?, 'DM', 1, 'B')`,
+      [slotId],
+    );
+
+    const today = nowLocal().slice(0, 10);
+    const counts = await request(app.getHttpServer())
+      .get('/api/store/overview/pending-counts')
+      .query({ shopId: '9107', date: today })
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(counts.body.data.pending.missingDm).toBe(0);
+
+    const landing = await request(app.getHttpServer())
+      .get('/api/tasks')
+      .query({ shopId: '9107', date: today, status: 'PENDING', role: 'DM' })
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(landing.body.data.list).toHaveLength(0);
+
+    const overview = await request(app.getHttpServer())
+      .get('/api/store/overview/shops')
+      .query({ date: today })
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    const row = overview.body.data.shops.find(
+      (item: { shopId: string }) => item.shopId === '9107',
+    );
+    expect(row.pending.missingDm).toBe(0);
+    expect(row.anomalyFlags).toContain('DISPATCH_GAP');
+  });
+
+  it('AC-C03 9106 退款失败：chip=1、退款筛选默认 1 条、已退款不重复计', async () => {
+    await ensureAcShop(9106, 'e2e 退款店');
+    const token = await login('13800000000');
+    const tomorrow = localDateTime(24 * 60).slice(0, 10);
+    const slotId = await createDirectSlot({
+      shopId: 9106,
+      roomId: 2,
+      startAt: `${tomorrow} 03:45:00`,
+      status: 'CONFIRMED',
+      minPlayers: 2,
+      maxPlayers: 8,
+    });
+    const order = await adminExecute(
+      `INSERT INTO booking_order (order_no, shop_id, slot_id, mode, seats, contact_name, contact_phone,
+                                  total_amount, deposit_amount, paid_amount, status, refund_status, channel)
+       VALUES (?, 9106, ?, 'GROUP', 2, 'e2e 退款', '13900009106', 33600, 10000, 33600,
+               'CONFIRMED', 'FAILED', 'OFFLINE')`,
+      [`SHAC${Date.now()}`.slice(0, 24), slotId],
+    );
+    const orderId = Number((order as { insertId: number }).insertId);
+    await adminExecute(
+      `INSERT INTO refund_record (order_id, refund_no, amount, status, fail_reason)
+       VALUES (?, ?, 10000, 'FAILED', 'e2e 模拟退款失败')`,
+      [orderId, `RFAC${Date.now()}`.slice(0, 32)],
+    );
+
+    const today = nowLocal().slice(0, 10);
+    const counts = await request(app.getHttpServer())
+      .get('/api/store/overview/pending-counts')
+      .query({ shopId: '9106', date: today })
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(counts.body.data.pending.refundPending).toBe(1);
+
+    const pending = await request(app.getHttpServer())
+      .get('/api/orders')
+      .query({ shopId: '9106', refund: 'pending', pageSize: '50' })
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(pending.body.data.total).toBe(1);
+    expect(pending.body.data.list[0]).toMatchObject({
+      status: 'CONFIRMED',
+      refundStatus: 'FAILED',
+    });
+
+    const refunded = await request(app.getHttpServer())
+      .get('/api/orders')
+      .query({ shopId: '9106', refund: 'refunded', pageSize: '50' })
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(refunded.body.data.total).toBe(0);
+  });
+
+  it('AC-C04 5 个 chip 无 pendingReset；待开 chip = 列表行数且带 slotId 可进检查', async () => {
+    const today = nowLocal().slice(0, 10);
+    const before = await request(app.getHttpServer())
+      .get('/api/store/overview/pending-counts')
+      .query({ shopId: '1', date: today })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(Object.keys(before.body.data.pending).sort()).toEqual([
+      'diff1',
+      'grouping',
+      'missingDm',
+      'pendingStart',
+      'refundPending',
+    ]);
+    expect(before.body.data.pending).not.toHaveProperty('pendingReset');
+
+    const slotId = await createDirectSlot({
+      shopId: 1,
+      roomId: 2,
+      startAt: localDateTime(0),
+      status: 'CONFIRMED',
+      minPlayers: 4,
+      maxPlayers: 8,
+    });
+    try {
+      const after = await request(app.getHttpServer())
+        .get('/api/store/overview/pending-counts')
+        .query({ shopId: '1', date: today })
+        .set('Authorization', `Bearer ${staffToken}`)
+        .expect(200);
+      expect(after.body.data.pending.pendingStart).toBe(
+        before.body.data.pending.pendingStart + 1,
+      );
+
+      // PS-02 落页用同一条件渲染列表，行数必须与 chip 相等
+      const overview = await request(app.getHttpServer())
+        .get('/api/store/reports/overview')
+        .query({ shopId: '1', date: today })
+        .set('Authorization', `Bearer ${staffToken}`)
+        .expect(200);
+      const rows = overview.body.data.timeline.filter(
+        (slot: { status: string; startAt: string }) =>
+          slot.status === 'CONFIRMED' &&
+          new Date(slot.startAt).getTime() <= Date.now() + 30 * 60 * 1000,
+      );
+      expect(after.body.data.pending.pendingStart).toBe(rows.length);
+
+      const checklist = await request(app.getHttpServer())
+        .get(`/api/checklists/${slotId}`)
+        .query({ type: 'OPEN' })
+        .set('Authorization', `Bearer ${staffToken}`)
+        .expect(200);
+      expect(checklist.body.data.slotId).toBe(String(slotId));
+    } finally {
+      await adminExecute(
+        `DELETE FROM checklist_record_item WHERE record_id IN
+           (SELECT id FROM checklist_record WHERE slot_id = ?)`,
+        [slotId],
+      );
+      await adminExecute('DELETE FROM checklist_record WHERE slot_id = ?', [slotId]);
+      await adminExecute('DELETE FROM task WHERE slot_id = ?', [slotId]);
+      await adminExecute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [slotId]);
+      await adminExecute('DELETE FROM slot WHERE id = ?', [slotId]);
+    }
   });
 });

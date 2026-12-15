@@ -36,7 +36,7 @@ export class TasksService {
 
   async list(
     user: AuthUser,
-    query: { date?: string; staffId?: string; status?: string; shopId?: string },
+    query: { date?: string; staffId?: string; status?: string; role?: string; shopId?: string },
   ) {
     const isSelfScope = user.roles.includes(Role.DM) || user.roles.includes(Role.NPC);
     const filters: string[] = [];
@@ -70,6 +70,12 @@ export class TasksService {
       const statuses = query.status.split(',').filter(Boolean);
       filters.push(`k.status IN (${statuses.map(() => '?').join(',')})`);
       params.push(...statuses);
+    }
+    // 缺 DM 落页（PS-08）：与 PS-37 chip 同一 WHERE（today + PENDING + role=DM）
+    if (query.role) {
+      const roles = query.role.split(',').filter(Boolean);
+      filters.push(`k.role_type IN (${roles.map(() => '?').join(',')})`);
+      params.push(...roles);
     }
 
     const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';

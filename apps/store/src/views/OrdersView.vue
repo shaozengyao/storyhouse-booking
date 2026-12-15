@@ -22,7 +22,6 @@ import {
   timeOf,
   todayStr,
 } from '@/utils/format';
-import { resolveTodo } from '@/utils/todo';
 
 const shopStore = useShopStore();
 const route = useRoute();
@@ -30,7 +29,9 @@ const router = useRouter();
 
 type ViewTab = 'pool' | 'group' | 'checkin';
 
-const viewTab = ref<ViewTab>(normalizeTab(route.query.tab));
+const viewTab = ref<ViewTab>(
+  route.query.view === 'group' ? 'group' : normalizeTab(route.query.tab),
+);
 const search = ref('');
 const searchRef = ref<HTMLInputElement | null>(null);
 const badges = reactive({ pool: 0, group: 0, checkin: 0 });
@@ -58,12 +59,14 @@ const tabs = [
   { key: 'REFUND', label: '退款', status: 'REFUNDING,REFUNDED,CANCELLED' },
 ];
 
-const activeTab = ref('ALL');
-const initialTodo = resolveTodo(route.query.todo);
-if (initialTodo?.route === 'orders') {
-  activeTab.value = initialTodo.filter;
-}
-const filters = reactive({ date: todayStr(), channel: '', themeId: '' });
+const activeTab = ref(route.query.refund === 'pending' ? 'REFUND' : 'ALL');
+/** 退款筛选（R5）：默认待处理 = 退款中 + 退款失败；已退款单独切换，不重复计 */
+const refundMode = ref<'pending' | 'refunded'>('pending');
+const filters = reactive({
+  date: route.query.refund === 'pending' ? '' : todayStr(),
+  channel: '',
+  themeId: '',
+});
 const orders = ref<Order[]>([]);
 const themes = ref<Theme[]>([]);
 const loading = ref(false);
@@ -80,9 +83,13 @@ const rescheduleTarget = ref('');
 const targetSlots = ref<Slot[]>([]);
 const rescheduleDate = ref(todayStr());
 
-const currentStatus = computed(
-  () => tabs.find((tab) => tab.key === activeTab.value)?.status ?? '',
-);
+const currentStatus = computed(() => {
+  // 退款 tab 用 refund 参数筛选（主状态仍可能是 CONFIRMED），不叠加主状态
+  if (activeTab.value === 'REFUND') {
+    return '';
+  }
+  return tabs.find((tab) => tab.key === activeTab.value)?.status ?? '';
+});
 
 const visibleOrders = computed(() => {
   const keyword = search.value.trim().toLowerCase();
@@ -172,6 +179,7 @@ async function load(): Promise<void> {
       date: filters.date || undefined,
       channel: filters.channel || undefined,
       themeId: filters.themeId || undefined,
+      refund: activeTab.value === 'REFUND' ? refundMode.value : undefined,
       page: page.value,
       pageSize: pageSize.value,
     });
@@ -466,6 +474,20 @@ watch(
   },
 );
 
+watch(
+  () => route.query.view,
+  (value) => {
+    if (value === 'group') {
+      viewTab.value = 'group';
+    }
+  },
+);
+
+watch(refundMode, () => {
+  page.value = 1;
+  void load();
+});
+
 watch([activeTab, () => filters.date, () => filters.channel, () => filters.themeId], () => {
   page.value = 1;
   void load();
@@ -543,6 +565,14 @@ watch(page, load);
         <el-tab-pane v-for="tab in tabs" :key="tab.key" :label="tab.label" :name="tab.key" />
       </el-tabs>
 
+      <div v-if="activeTab === 'REFUND'" class="refund-bar">
+        <el-radio-group v-model="refundMode" size="small">
+          <el-radio-button value="pending">待处理</el-radio-button>
+          <el-radio-button value="refunded">已退款</el-radio-button>
+        </el-radio-group>
+        <span class="small muted">待处理 = 退款中 + 退款失败；已退款不重复计</span>
+      </div>
+
       <el-table :data="visibleOrders" v-loading="loading" size="small" empty-text="当前筛选下暂无订单">
         <el-table-column label="订单 / 联系人" min-width="170">
           <template #default="{ row }">
@@ -568,9 +598,18 @@ watch(page, load);
             <div class="small muted">已付 {{ money(row.paidAmount) }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="94">
+        <el-table-column label="状态" width="118">
           <template #default="{ row }">
             <StatusPill kind="order" :status="row.status" size="sm" />
+            <el-tag
+              v-if="row.status === 'CONFIRMED' && row.refundStatus === 'FAILED'"
+              size="small"
+              type="danger"
+              effect="plain"
+              class="refund-fail"
+            >
+              退款失败
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="216" fixed="right">
@@ -641,6 +680,14 @@ watch(page, load);
             </div>
           </div>
           <StatusPill kind="order" :status="detail.order.status" />
+          <el-tag
+            v-if="detail.order.status === 'CONFIRMED' && detail.order.refundStatus === 'FAILED'"
+            size="small"
+            type="danger"
+            effect="plain"
+          >
+            退款失败
+          </el-tag>
         </div>
         <div class="grid">
           <div><span class="muted">模式</span>{{ detail.order.mode === 'PACKAGE' ? '包场' : '拼场' }}</div>
@@ -862,6 +909,17 @@ watch(page, load);
 <style scoped>
 .tabs {
   margin-bottom: 2px;
+}
+
+.refund-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.refund-fail {
+  margin-left: 4px;
 }
 
 .subnav {

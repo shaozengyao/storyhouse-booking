@@ -104,6 +104,7 @@ export class OrdersService {
       channel?: string;
       themeId?: string;
       shopId?: string;
+      refund?: string;
       page?: string;
       pageSize?: string;
     },
@@ -157,6 +158,18 @@ export class OrdersService {
       const statuses = query.status.split(',').filter(Boolean);
       filters.push(`o.status IN (${statuses.map(() => '?').join(',')})`);
       params.push(...statuses);
+    }
+    // 退款筛选（C-02/R5）：默认「待处理」= 退款中(PENDING/PROCESSING) + 退款失败(FAILED)；SUCCESS 为已退款
+    if (query.refund === 'pending') {
+      filters.push(
+        `EXISTS (SELECT 1 FROM refund_record rf
+                  WHERE rf.order_id = o.id AND rf.status IN ('PENDING','PROCESSING','FAILED'))`,
+      );
+    } else if (query.refund === 'refunded') {
+      filters.push(
+        `EXISTS (SELECT 1 FROM refund_record rf
+                  WHERE rf.order_id = o.id AND rf.status = 'SUCCESS')`,
+      );
     }
     if (query.channel) {
       filters.push('o.channel = ?');

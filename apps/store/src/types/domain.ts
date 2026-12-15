@@ -278,13 +278,13 @@ export interface PublicSlot {
   groupState: 'READY' | 'EMPTY' | 'WAITING';
 }
 
+/** PS-37 五个待办 chip（§7.0.1 R6：保持 5 个，无 pendingReset） */
 export interface MultiShopPending {
-  pendingGroup: number;
-  pendingDispatch: number;
-  pendingConfirm: number;
-  pendingOpen: number;
-  pendingReset: number;
-  refundFailed: number;
+  grouping: number;
+  diff1: number;
+  missingDm: number;
+  pendingStart: number;
+  refundPending: number;
 }
 
 export interface MultiShopRow {

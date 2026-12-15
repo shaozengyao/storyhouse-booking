@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import StatusPill from '@/components/StatusPill.vue';
 import { remindersApi } from '@/api/ops';
@@ -7,14 +8,20 @@ import { slotsApi } from '@/api/slots';
 import { useShopStore } from '@/stores/shop';
 import type { Slot, SlotDetail, SlotReminderLog, SlotReminderState } from '@/types/domain';
 import { money, timeOf, todayStr } from '@/utils/format';
+import { matchesBattleChip, type BattleChip } from '@/utils/battle';
 
 const emit = defineEmits<{ changed: [] }>();
 
+const route = useRoute();
 const shopStore = useShopStore();
 const loading = ref(false);
 const slots = ref<Slot[]>([]);
 const now = ref(Date.now());
-const filter = ref<'all' | 'soon' | 'diff1' | 'noDm'>('all');
+type Filter = 'all' | 'soon' | BattleChip | 'noDm';
+const routeFilter = route.query.filter;
+const filter = ref<Filter>(
+  routeFilter === 'grouping' || routeFilter === 'diff1' ? routeFilter : 'all',
+);
 
 const drawerOpen = ref(false);
 const detail = ref<SlotDetail | null>(null);
@@ -43,6 +50,8 @@ interface BattleRow {
   deadlineAt: number | null;
   overdue: boolean;
   diff1: boolean;
+  grouping: boolean;
+  lockDiff1: boolean;
   noDm: boolean;
   urgency: 'red' | 'amber' | 'none';
   remainText: string;
@@ -84,6 +93,9 @@ const rows = computed<BattleRow[]>(() => {
         deadlineAt,
         overdue,
         diff1: diff === 1 && !overdue,
+        // 与 PS-37 拼场/放行 chip 同一口径（§7.0.1 R1/R3）
+        grouping: matchesBattleChip(slot, 'grouping', current),
+        lockDiff1: matchesBattleChip(slot, 'diff1', current),
         noDm: !slot.staffNames,
         urgency,
         remainText,
@@ -104,12 +116,13 @@ const filtered = computed(() => {
         row.deadlineAt !== null && row.deadlineAt - now.value <= 30 * 60 * 1000,
     );
   }
-  if (filter.value === 'diff1') return rows.value.filter((row) => row.diff1);
+  if (filter.value === 'grouping') return rows.value.filter((row) => row.grouping);
+  if (filter.value === 'diff1') return rows.value.filter((row) => row.lockDiff1);
   return rows.value.filter((row) => row.noDm);
 });
 
 const summary = computed(() => ({
-  release: rows.value.filter((row) => row.diff1).length,
+  release: rows.value.filter((row) => row.lockDiff1).length,
   soon: rows.value.filter(
     (row) => !row.overdue && row.deadlineAt !== null && row.deadlineAt - now.value <= 30 * 60 * 1000,
   ).length,
@@ -356,7 +369,8 @@ onBeforeUnmount(() => {
     <div class="chips">
       <button type="button" class="chip" :class="{ on: filter === 'all' }" @click="filter = 'all'">全部</button>
       <button type="button" class="chip" :class="{ on: filter === 'soon' }" @click="filter = 'soon'">30分钟内</button>
-      <button type="button" class="chip" :class="{ on: filter === 'diff1' }" @click="filter = 'diff1'">差1人</button>
+      <button type="button" class="chip" :class="{ on: filter === 'grouping' }" @click="filter = 'grouping'">拼场</button>
+      <button type="button" class="chip" :class="{ on: filter === 'diff1' }" @click="filter = 'diff1'">放行</button>
       <button type="button" class="chip" :class="{ on: filter === 'noDm' }" @click="filter = 'noDm'">缺DM</button>
     </div>
 
@@ -419,7 +433,6 @@ onBeforeUnmount(() => {
       {{ filter === 'all' ? '今天没有需要盯的拼场' : '没有符合条件的拼场' }}
       <button v-if="filter !== 'all'" class="link" type="button" @click="filter = 'all'">清除筛选</button>
     </div>
-
     <el-drawer v-model="logOpen" size="480px" :title="`提醒记录 · ${logSlot?.themeName ?? ''}`">
       <el-table v-loading="logLoading" :data="reminderLogs" size="small" empty-text="暂无提醒记录">
         <el-table-column label="时间" width="140">
