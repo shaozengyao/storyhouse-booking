@@ -94,8 +94,8 @@ function openOrdersTab(tab: 'group' | 'checkin'): void {
   void router.push({ name: 'orders', query: { tab } });
 }
 
-function gotoTab(to: string, todo?: string): void {
-  void router.push({ name: to, query: todo ? { todo } : {} });
+function gotoTab(to: string): void {
+  void router.push({ name: to });
 }
 
 function openPendingItem(key: string): void {
