@@ -110,12 +110,4 @@ export const paymentsApi = {
     http.post<{ outTradeNo: string; amount: number; mock: boolean }>('/payments/prepay', {
       orderId,
     }),
-  /** 演示环境专用：服务端模拟支付；生产禁用，客户端不再直接调用支付回调 */
-  mockSettle: (
-    orderId: string,
-  ): Promise<{ ok: boolean; orderId: string; orderStatus?: string; duplicate?: boolean }> =>
-    http.post<{ ok: boolean; orderId: string; orderStatus?: string; duplicate?: boolean }>(
-      '/payments/mock/settle',
-      { orderId },
-    ),
 };

@@ -5,7 +5,6 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { ordersApi, paymentsApi, type OrderDetailResult } from '@/api/orders';
 import { publicApi } from '@/api/public';
 import type { PublicSlot } from '@/types/domain';
-import { DEMO_MODE } from '@/utils/features';
 import { dateTime, money, ORDER_STATUS, statusOf, timeOf } from '@/utils/format';
 
 const route = useRoute();
@@ -44,15 +43,15 @@ async function pay(): Promise<void> {
   }
   paying.value = true;
   try {
-    if (!DEMO_MODE) {
-      // 真实支付通道接入后在此发起支付；结果以服务端订单状态为准
-      ElMessage.info('在线支付暂未开放，请以订单状态为准');
-      return;
+    if (__DEMO_MODE__) {
+      await paymentsApi.prepay(order.value.id);
+      const { settleDemoOrder } = await import('@/api/demo');
+      await settleDemoOrder(order.value.id);
+      ElMessage.success('模拟支付已完成');
+      await load();
+    } else {
+      ElMessage.info('请在订单详情查看支付状态');
     }
-    await paymentsApi.prepay(order.value.id);
-    await paymentsApi.mockSettle(order.value.id);
-    ElMessage.success('模拟支付已完成');
-    await load();
   } finally {
     paying.value = false;
   }
@@ -63,7 +62,7 @@ async function cancel(): Promise<void> {
     return;
   }
   await ElMessageBox.confirm(
-    DEMO_MODE
+    __DEMO_MODE__
       ? '取消后名额立即释放；已支付定金将原路退回（模拟）。'
       : '取消后名额立即释放；已支付定金将原路退回。',
     '取消订单',

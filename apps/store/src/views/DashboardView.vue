@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { Refresh } from '@element-plus/icons-vue';
 import { aiApi, eventsApi, reportsApi } from '@/api/ops';
@@ -10,7 +10,9 @@ import { useShopStore } from '@/stores/shop';
 import type { ReportOverview } from '@/types/domain';
 import { money, timeOf, todayStr } from '@/utils/format';
 import { FEATURES } from '@/utils/features';
+import { resolveTodo } from '@/utils/todo';
 
+const route = useRoute();
 const router = useRouter();
 const shopStore = useShopStore();
 const overview = ref<ReportOverview | null>(null);
@@ -37,6 +39,12 @@ const pendingItems = computed(() => [
   { key: 'pendingReset', label: '待复位', value: pending.value.pendingReset ?? 0, to: 'checklist' },
   { key: 'refundFailed', label: '退款失败', value: pending.value.refundFailed ?? 0, to: 'orders' },
 ]);
+
+/** PS-37 chip 带来的 ?todo=，PS-02 必须消费并落到对应筛选 */
+const activeTodo = computed(() => resolveTodo(route.query.todo));
+const activeTodoValue = computed(
+  () => pendingItems.value.find((item) => item.key === activeTodo.value?.key)?.value ?? 0,
+);
 
 async function load(): Promise<void> {
   const shopId = shopStore.activeShopId || shopStore.activeShop?.id;
@@ -80,8 +88,22 @@ function openOrdersTab(tab: 'group' | 'checkin'): void {
   void router.push({ name: 'orders', query: { tab } });
 }
 
-function gotoTab(to: string): void {
-  void router.push({ name: to });
+function gotoTab(to: string, todo?: string): void {
+  void router.push({ name: to, query: todo ? { todo } : {} });
+}
+
+function openActiveTodo(): void {
+  const todo = activeTodo.value;
+  if (!todo) {
+    return;
+  }
+  gotoTab(todo.route, todo.key);
+}
+
+function clearTodo(): void {
+  const query = { ...route.query };
+  delete query.todo;
+  void router.replace({ name: 'dashboard', query });
 }
 
 function openDailyOffers(): void {
@@ -152,13 +174,18 @@ onMounted(async () => {
         <h2>待处理</h2>
         <span class="small muted">点击进入对应页面</span>
       </div>
+      <div v-if="activeTodo" class="todo-banner">
+        <span>已定位待办：{{ activeTodo.label }} · {{ activeTodoValue }} 条</span>
+        <el-button size="small" type="primary" plain @click="openActiveTodo">去处理</el-button>
+        <el-button size="small" text @click="clearTodo">清除筛选</el-button>
+      </div>
       <div class="pending-row">
         <button
           v-for="item in pendingItems"
           :key="item.key"
           class="pending"
-          :class="{ zero: item.value === 0 }"
-          @click="gotoTab(item.to)"
+          :class="{ zero: item.value === 0, active: activeTodo?.key === item.key }"
+          @click="gotoTab(item.to, item.key)"
         >
           <span class="pending-value">{{ item.value }}</span>
           <span class="pending-label">{{ item.label }}</span>
@@ -273,6 +300,28 @@ onMounted(async () => {
 
 .pending.zero {
   opacity: 0.55;
+}
+
+.pending.active {
+  border-color: var(--brand-line);
+  background: var(--brand-tint);
+  box-shadow: inset 0 0 0 1px var(--brand-line);
+}
+
+.todo-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--brand-line);
+  border-radius: 6px;
+  background: var(--brand-tint);
+  font-size: 11.5px;
+}
+
+.todo-banner span {
+  margin-right: auto;
 }
 
 .pending-value {

@@ -10,6 +10,7 @@ import { slotsApi } from '@/api/slots';
 import { useShopStore } from '@/stores/shop';
 import type { ChecklistDetail, Slot, SlotDetail } from '@/types/domain';
 import { dateTime, timeOf, todayStr } from '@/utils/format';
+import { resolveTodo } from '@/utils/todo';
 
 const route = useRoute();
 const shopStore = useShopStore();
@@ -17,7 +18,10 @@ const shopStore = useShopStore();
 const date = ref(todayStr());
 const slots = ref<Slot[]>([]);
 const slotId = ref('');
-const type = ref<'OPEN' | 'RESET'>('OPEN');
+const initialTodo = resolveTodo(route.query.todo);
+const type = ref<'OPEN' | 'RESET'>(
+  initialTodo?.route === 'checklist' && initialTodo.filter === 'RESET' ? 'RESET' : 'OPEN',
+);
 const checklist = ref<ChecklistDetail | null>(null);
 const slotDetail = ref<SlotDetail | null>(null);
 const checked = ref<Record<string, boolean>>({});
@@ -201,6 +205,7 @@ onMounted(async () => {
         <el-radio-button value="OPEN">开场检查</el-radio-button>
         <el-radio-button value="RESET">复位检查</el-radio-button>
       </el-radio-group>
+      <span v-if="initialTodo" class="small muted">已按「{{ initialTodo.label }}」定位</span>
       <StatusPill kind="slot" :status="selectedSlot.status" />
     </div>
 

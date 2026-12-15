@@ -71,11 +71,17 @@
 | 6d | PS-37 缺 chip/平均上座/sticky/键盘/失败清空 | 5 个待办 chip、加权平均上座、门店列 sticky、按钮可 Tab/Enter、失败保留旧数据 | `MultiShopView.vue` |
 | 6e | 消息中心邀请热区 <44px | 操作 chip `min-height:44px` | `pages/messages/index.vue` |
 | 6f | `todayStart(180)` 时间敏感 | helper 显式生成未来截止；临近午夜回退包场模式，核销链路不变 | `b0-ui.e2e-spec.ts` |
+| 7 | 生产包支付文案 | 改为「请在订单详情查看支付状态」；演示支付移入 `api/demo.ts`，由 `__DEMO_MODE__` 构建常量守卫 | 生产包扫描 `mock/settle`、`暂未开放`、`演示` 均为 0；`VITE_DEMO_MODE=true` 时才产出 demo chunk |
+| 8 | PS-37 待办 chip 不落筛选 | `?todo=` 经 `utils/todo.ts` 映射；PS-02 显示定位条并高亮 chip，订单/派单/检查页按 todo 设置筛选 | `todo.spec.ts` 6 key → 目标页/筛选值 |
+| 9 | tokens.json 未同步 | 新增 `sizesB1`（11 个尺寸）与 `tokens.css` 逐项一致，版本 2.3.0 | 11/11 key 匹配 |
+| 10 | 可售矩阵章节误写 | 改为 §9.2 页面清单 / §9.3 关键页面规格 | 文档 diff |
+| 11 | 上座取整不一致 | PS-37 行内改为后端一位小数（37.5%），与 PS-02 一致 | `MultiShopView.vue` |
+| 12 | DM 重复打印 | dry-run 结果 `Set` 去重 | `import-onboarding.mjs` |
 
 ## 6. 测试与未验证项
 
 - typecheck：`npm run typecheck`（api/store/mini）通过。
-- 单测：`npm test` → api 71/71、store 9/9。
+- 单测：`npm test` → api 71/71、store 11/11。
 - e2e：`DB_USERNAME=sh_app … npm run test:e2e` → **51/51 通过**（含 B1-1 权限/日期、B1-2、B1-3）。
 - build：`npm run build` 通过（API + Store）；Store 生产产物演示文案扫描为 0。
 - 未验证：8 店 P95 压测、真实订阅消息下发（B2-5 外部依赖）、UI 截图复核（S-B1U1/2/4 系列）。

@@ -14,6 +14,9 @@ interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
 
+/** 构建期常量：true 时打包演示支付模块，生产固定 false（可被 tree-shaking 移除） */
+declare const __DEMO_MODE__: boolean;
+
 declare module '*.vue' {
   import type { DefineComponent } from 'vue';
   const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>;

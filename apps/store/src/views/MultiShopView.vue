@@ -207,7 +207,7 @@ onMounted(load);
         <el-table-column label="上座率" width="96" align="right">
           <template #default="{ row }">
             <span v-if="row.state === 'EMPTY'" class="small muted">—</span>
-            <span v-else class="strong mono">{{ Math.round(row.occupancyRate) }}%</span>
+            <span v-else class="strong mono">{{ row.occupancyRate }}%</span>
           </template>
         </el-table-column>
         <el-table-column label="空场" width="80" align="right">

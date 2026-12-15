@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh } from '@element-plus/icons-vue';
 import { slotsApi, type SlotConflictResult } from '@/api/slots';
@@ -7,6 +8,7 @@ import { shopsApi } from '@/api/shops';
 import { tasksApi } from '@/api/ops';
 import { useShopStore } from '@/stores/shop';
 import type { Slot, Staff, TaskItem } from '@/types/domain';
+import { resolveTodo } from '@/utils/todo';
 import {
   dateTime,
   money,
@@ -19,6 +21,14 @@ import {
 } from '@/utils/format';
 
 const shopStore = useShopStore();
+const route = useRoute();
+const activeTodo = computed(() => {
+  const todo = resolveTodo(route.query.todo);
+  return todo?.route === 'dispatch' ? todo : null;
+});
+const visibleTasks = computed(() =>
+  activeTodo.value ? tasks.value.filter((task) => task.status === 'PENDING') : tasks.value,
+);
 const date = ref(todayStr());
 const slots = ref<Slot[]>([]);
 const tasks = ref<TaskItem[]>([]);
@@ -178,9 +188,12 @@ onMounted(async () => {
       <div class="card">
         <div class="card-head">
           <h2>任务列表</h2>
-          <span class="small muted">共 {{ tasks.length }} 条</span>
+          <span v-if="activeTodo" class="small muted">
+            已按「{{ activeTodo.label }}」筛选 · {{ visibleTasks.length }} 条
+          </span>
+          <span v-else class="small muted">共 {{ tasks.length }} 条</span>
         </div>
-        <el-table :data="tasks" size="small" empty-text="今日暂无派单任务">
+        <el-table :data="visibleTasks" size="small" empty-text="今日暂无派单任务">
           <el-table-column label="场次" min-width="150">
             <template #default="{ row }">
               <div class="strong">{{ row.themeName }}</div>

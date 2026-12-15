@@ -295,7 +295,7 @@ function validate(sheets, state, shops) {
     }
   }
 
-  return { errors, warnings, shop };
+  return { errors: [...new Set(errors)], warnings: [...new Set(warnings)], shop };
 }
 
 async function writeAll(connection, shopId, sheets, context) {

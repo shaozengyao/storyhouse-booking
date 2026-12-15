@@ -22,6 +22,7 @@ import {
   timeOf,
   todayStr,
 } from '@/utils/format';
+import { resolveTodo } from '@/utils/todo';
 
 const shopStore = useShopStore();
 const route = useRoute();
@@ -58,6 +59,10 @@ const tabs = [
 ];
 
 const activeTab = ref('ALL');
+const initialTodo = resolveTodo(route.query.todo);
+if (initialTodo?.route === 'orders') {
+  activeTab.value = initialTodo.filter;
+}
 const filters = reactive({ date: todayStr(), channel: '', themeId: '' });
 const orders = ref<Order[]>([]);
 const themes = ref<Theme[]>([]);
