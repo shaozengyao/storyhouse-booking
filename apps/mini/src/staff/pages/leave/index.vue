@@ -72,13 +72,16 @@ async function submit(): Promise<void> {
     return;
   }
   try {
-    await createLeave({
+    const created = await createLeave({
       type: form.value.type,
       startAt: `${form.value.startDate} ${form.value.startTime}`,
       endAt: `${form.value.endDate} ${form.value.endTime}`,
       reason: form.value.reason.trim(),
     });
-    uni.showToast({ title: '已提交，等待店长审批', icon: 'none' });
+    uni.showToast({
+      title: created.platformTicketNo ? '已提交，等待平台确认' : '已提交，等待店长审批',
+      icon: 'none',
+    });
     form.value.reason = '';
     tab.value = 'list';
     await loadList();
@@ -222,10 +225,17 @@ onShow(() => {
               <view v-if="item.status === 'REJECTED'" class="st-muted">驳回理由：{{ item.reviewNote }}</view>
             </view>
             <view class="leave-row__side">
-              <text class="st-tag" :class="item.status === 'APPROVED' ? 'st-tag--accepted' : item.status === 'REJECTED' ? 'st-tag--reassign' : ''">
+              <text
+                v-if="item.platformTicketNo && item.status === 'PENDING'"
+                class="st-tag st-tag--pending"
+              >
+                待平台确认
+              </text>
+              <text v-else class="st-tag" :class="item.status === 'APPROVED' ? 'st-tag--accepted' : item.status === 'REJECTED' ? 'st-tag--reassign' : ''">
                 {{ STATUS_LABEL[item.status] || item.status }}
               </text>
-              <text v-if="item.status === 'PENDING'" class="st-link" @tap="onCancel(item)">撤销</text>
+              <text v-if="item.platformTicketNo" class="st-muted">{{ item.platformTicketNo }}</text>
+              <text v-if="item.status === 'PENDING' && !item.platformTicketNo" class="st-link" @tap="onCancel(item)">撤销</text>
             </view>
           </view>
         </view>

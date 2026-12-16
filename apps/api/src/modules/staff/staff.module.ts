@@ -11,6 +11,7 @@ import { StaffLeaveController } from './staff-leave.controller';
 import { StaffLeaveService } from './staff-leave.service';
 import { StaffTasksController } from './staff-tasks.controller';
 import { StaffTasksService } from './staff-tasks.service';
+import { StoreStaffController } from './store-staff.controller';
 
 /**
  * B2-1 员工自助：/api/staff/* 命名空间（默认关闭，由 StaffFeatureGuard 返回 404）。
@@ -25,6 +26,7 @@ import { StaffTasksService } from './staff-tasks.service';
     StaffAttendanceController,
     StaffLeaveController,
     StaffIncomeController,
+    StoreStaffController,
   ],
   providers: [
     StaffContextService,
@@ -34,5 +36,6 @@ import { StaffTasksService } from './staff-tasks.service';
     StaffLeaveService,
     StaffIncomeService,
   ],
+  exports: [StaffTasksService, StaffAttendanceService, StaffLeaveService],
 })
 export class StaffModule {}

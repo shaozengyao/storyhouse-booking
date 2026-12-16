@@ -34,7 +34,7 @@ const date = ref(todayStr());
 const slots = ref<Slot[]>([]);
 const tasks = ref<TaskItem[]>([]);
 const staff = ref<Staff[]>([]);
-const summary = reactive({ pending: 0, confirmed: 0, declined: 0 });
+const summary = reactive({ pending: 0, confirmed: 0, declined: 0, held: 0 });
 const loading = ref(false);
 
 const selectedSlotId = ref('');
@@ -71,6 +71,7 @@ async function load(): Promise<void> {
     summary.pending = taskResult.summary.pending;
     summary.confirmed = taskResult.summary.confirmed;
     summary.declined = taskResult.summary.declined;
+    summary.held = taskResult.summary.held ?? 0;
     staff.value = staffList;
     if (!selectedSlotId.value && slots.value.length) {
       selectedSlotId.value = slots.value[0].id;
@@ -128,6 +129,25 @@ async function checkinTask(task: TaskItem): Promise<void> {
   await load();
 }
 
+/** PS-08 冲突挂起：店长确认接单 */
+async function confirmHold(task: TaskItem): Promise<void> {
+  await tasksApi.confirmHold(task.id);
+  ElMessage.success(`已确认 ${task.holdByStaffName ?? task.staffName} 接单`);
+  await load();
+}
+
+/** PS-08 冲突挂起：改派他人（原任务转待改派，生成新的待接任务） */
+async function reassignHold(task: TaskItem): Promise<void> {
+  await ElMessageBox.confirm(
+    `改派后将通知 ${task.holdByStaffName ?? task.staffName} 未获确认，并生成新的待接任务，是否继续？`,
+    '改派他人',
+    { confirmButtonText: '确认改派', cancelButtonText: '返回', type: 'warning' },
+  );
+  await tasksApi.reassignHold(task.id);
+  ElMessage.success('已改派，原任务转待改派');
+  await load();
+}
+
 watch(selectedSlotId, loadCoverage);
 
 watch(
@@ -172,6 +192,11 @@ onMounted(async () => {
         <div class="metric-label">待确认</div>
         <div class="metric-value">{{ summary.pending }}</div>
         <div class="metric-foot">需人员接单</div>
+      </div>
+      <div v-if="summary.held > 0" class="metric">
+        <div class="metric-label">确认中</div>
+        <div class="metric-value">{{ summary.held }}</div>
+        <div class="metric-foot">冲突挂起待处理</div>
       </div>
       <div class="metric">
         <div class="metric-label">已确认</div>
@@ -224,29 +249,38 @@ onMounted(async () => {
           </el-table-column>
           <el-table-column label="状态" width="88">
             <template #default="{ row }">
-              <el-tag size="small" :type="statusOf(TASK_STATUS, row.status).type">
+              <el-tag v-if="row.conflictHold === 'PENDING'" size="small" type="warning">确认中</el-tag>
+              <el-tag v-else size="small" :type="statusOf(TASK_STATUS, row.status).type">
                 {{ statusOf(TASK_STATUS, row.status).label }}
               </el-tag>
             </template>
           </el-table-column>
           <el-table-column label="操作" width="150">
             <template #default="{ row }">
-              <el-button v-if="row.status === 'PENDING'" size="small" text type="primary" @click="accept(row as TaskItem)">
-                接单
-              </el-button>
-              <el-button v-if="row.status === 'PENDING'" size="small" text @click="decline(row as TaskItem)">
-                拒单
-              </el-button>
-              <el-button
-                v-if="row.status === 'CONFIRMED'"
-                size="small"
-                text
-                type="success"
-                @click="checkinTask(row as TaskItem)"
-              >
-                签到
-              </el-button>
-              <span v-if="['CHECKED_IN', 'DONE'].includes(row.status)" class="small muted">已完成</span>
+              <template v-if="row.conflictHold === 'PENDING'">
+                <el-button size="small" text type="primary" @click="confirmHold(row as TaskItem)">
+                  确认接单
+                </el-button>
+                <el-button size="small" text @click="reassignHold(row as TaskItem)">改派他人</el-button>
+              </template>
+              <template v-else>
+                <el-button v-if="row.status === 'PENDING'" size="small" text type="primary" @click="accept(row as TaskItem)">
+                  接单
+                </el-button>
+                <el-button v-if="row.status === 'PENDING'" size="small" text @click="decline(row as TaskItem)">
+                  拒单
+                </el-button>
+                <el-button
+                  v-if="row.status === 'CONFIRMED'"
+                  size="small"
+                  text
+                  type="success"
+                  @click="checkinTask(row as TaskItem)"
+                >
+                  签到
+                </el-button>
+                <span v-if="['CHECKED_IN', 'DONE'].includes(row.status)" class="small muted">已完成</span>
+              </template>
             </template>
           </el-table-column>
         </el-table>

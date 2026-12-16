@@ -16,6 +16,20 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
   let slotId = '';
   let orderId = '';
   let code6 = '';
+  let roomId = '';
+
+  /**
+   * 专用场地：b0-ui 用 now+180min 建场，若落在 1 号场地会与种子场次（14:00–16:00 等）
+   * 撞「该场地已有场次」，导致 11:00–16:00 运行必红。改为每次建独立房间，彻底与种子时段解耦。
+   */
+  async function ensureRoom(): Promise<void> {
+    const inserted = (await adminExecute(
+      `INSERT INTO room (shop_id, name, capacity, buffer_min, status, note)
+       VALUES (1, 'b0-ui-核销房', 8, 30, 'IDLE', 'b0-ui e2e 专用场地')`,
+    )) as { insertId: number };
+    roomId = String(inserted.insertId);
+    await adminExecute(`INSERT INTO room_theme (room_id, theme_id) VALUES (?, 1)`, [roomId]);
+  }
 
   function todayStart(minutesAhead: number): string {
     const now = new Date();
@@ -74,6 +88,9 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
     await db.execute(
       `UPDATE shop_rule_config SET checkin_early_minutes = 240 WHERE shop_id = 1`,
     );
+    await adminExecute(`DELETE FROM room_theme WHERE room_id IN (SELECT id FROM room WHERE name = 'b0-ui-核销房')`);
+    await adminExecute(`DELETE FROM room WHERE name = 'b0-ui-核销房'`);
+    await ensureRoom();
   }, 60000);
 
   afterAll(async () => {
@@ -94,6 +111,10 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
       await adminExecute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [slotId]);
       await adminExecute('DELETE FROM slot WHERE id = ?', [slotId]);
     }
+    if (roomId) {
+      await adminExecute('DELETE FROM room_theme WHERE room_id = ?', [roomId]);
+      await adminExecute('DELETE FROM room WHERE id = ?', [roomId]);
+    }
     await db.execute(`UPDATE shop_rule_config SET checkin_early_minutes = 30 WHERE shop_id = 1`);
     await app.close();
   });
@@ -109,7 +130,7 @@ describe('B0-8 核销台按码检索 (e2e)', () => {
       .send({
         shopId: '1',
         themeId: '1',
-        roomId: '1',
+        roomId,
         startAt,
         groupDeadline: groupViable ? deadline : undefined,
         saleMode: groupViable ? 'GROUP' : 'PACKAGE',

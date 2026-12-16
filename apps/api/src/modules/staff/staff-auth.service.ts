@@ -92,7 +92,8 @@ export class StaffAuthService {
         LIMIT 1`,
       [openid],
     );
-    if (activeByOpenid && activeByOpenid.staffId !== staff.id) {
+    // BIGINT 由驱动返回字符串（supportBigNumbers/bigNumberStrings），必须数值比较
+    if (activeByOpenid && Number(activeByOpenid.staffId) !== staff.id) {
       const otherShop = activeByOpenid.shopName ?? '其他门店';
       throw new ConflictException({
         code: 40900,
@@ -114,6 +115,22 @@ export class StaffAuthService {
         objectType: 'staff',
         objectId: staff.id,
         after: { staffId: staff.id, shopId, bindSource: 'QR' },
+      });
+    } else {
+      // 同一微信重复绑定同一档案：幂等成功并顺延 7 天免登（令牌过期后唯一的重新登录入口）
+      await this.db.execute(
+        `UPDATE staff_wechat_bind SET bound_at = ?, expire_at = ?, shop_id = ?
+          WHERE id = ? AND status = 'ACTIVE'`,
+        [nowLocal(), addDays(nowLocal(), 7), shopId, activeByStaff.id],
+      );
+      await this.audit.write({
+        shopId,
+        actor: user,
+        action: 'STAFF_BIND',
+        objectType: 'staff',
+        objectId: staff.id,
+        reason: '重复绑定，令牌顺延',
+        after: { staffId: staff.id, shopId, bindSource: 'QR', rebind: true },
       });
     }
 

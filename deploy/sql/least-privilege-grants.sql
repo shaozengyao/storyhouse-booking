@@ -72,6 +72,10 @@ GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_makeup_request TO 'sh_app'@'10.
 GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_leave TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_wechat_bind TO 'sh_app'@'10.20.%';
 
+-- B2-1 修复：唯一店长本人请假的平台确认工单（创建/关闭 + 处理留痕），仍无 DELETE
+GRANT SELECT, INSERT, UPDATE ON storyhouse.ops_ticket TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT ON storyhouse.ops_ticket_action TO 'sh_app'@'10.20.%';
+
 -- 统计视图：只读（B1-3 归因矩阵 / 看板实收同源）
 GRANT SELECT ON storyhouse.v_slot_role_coverage TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.v_order_attribution TO 'sh_app'@'10.20.%';

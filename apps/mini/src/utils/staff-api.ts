@@ -99,6 +99,10 @@ export interface StaffTask {
   endAt: string;
   status: 'OPEN' | 'ACCEPTED' | 'CHECKED_IN' | 'DONE' | 'PENDING_REASSIGN' | 'ABSENT' | 'CANCELLED';
   rawStatus: string;
+  /** 冲突挂起子态：PENDING 时任务仍是 OPEN，等待店长确认 */
+  conflictHold?: 'NONE' | 'PENDING' | 'RELEASED';
+  holdExpiresAt?: string | null;
+  statusLabel?: string;
   feeAmount: number;
   declineReason: string | null;
   note: string | null;
@@ -129,10 +133,21 @@ export function fetchTaskDetail(id: string) {
 }
 
 export function acceptTask(id: string, confirmConflict = false) {
-  return staffRequest<{ taskId: string; status: string }>(`/staff/tasks/${id}/accept`, {
-    method: 'POST',
-    body: { confirmConflict },
-  });
+  return staffRequest<{ taskId: string; status: string; holdExpiresAt?: string; idempotent?: boolean }>(
+    `/staff/tasks/${id}/accept`,
+    {
+      method: 'POST',
+      body: { confirmConflict },
+    },
+  );
+}
+
+/** 撤销冲突挂起：任务回 OPEN，可重新发起 */
+export function cancelTaskHold(id: string) {
+  return staffRequest<{ taskId: string; status: string; conflictHold: string }>(
+    `/staff/tasks/${id}/hold/cancel`,
+    { method: 'POST', body: {} },
+  );
 }
 
 export function rejectTask(id: string, reason: string, remark?: string) {
@@ -164,6 +179,13 @@ export interface AttendanceMonth {
     distance: number | null;
   }>;
   missingDays: string[];
+  missingOuts: Array<{
+    date: string;
+    checkInAt: string | null;
+    dueAt: string | null;
+    taskId: string | null;
+    settled: boolean;
+  }>;
   appeals: Array<{
     id: string;
     date: string;
@@ -214,6 +236,8 @@ export interface LeaveItem {
   reviewedAt: string | null;
   reviewNote: string | null;
   conflictTaskIds: string[];
+  /** 唯一店长本人请假生成的平台确认工单号（OPS-xxxx） */
+  platformTicketNo?: string | null;
   createdAt: string;
 }
 
@@ -233,6 +257,7 @@ export function createLeave(body: {
     leaveId: string;
     status: string;
     conflicts: Array<{ taskId: string; themeName: string; startAt: string }>;
+    platformTicketNo?: string | null;
   }>('/staff/leaves', { method: 'POST', body });
 }
 
@@ -254,6 +279,7 @@ export interface PendingResult {
     type: string;
     reason: string | null;
     conflictCount: number;
+    platformTicketNo?: string | null;
     createdAt: string;
   }>;
   appeals: Array<{

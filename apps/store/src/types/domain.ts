@@ -169,6 +169,11 @@ export interface TaskItem {
   feeType: string;
   feeAmount: number;
   status: string;
+  /** 冲突挂起子态（OPEN 上）：NONE/PENDING/RELEASED */
+  conflictHold?: 'NONE' | 'PENDING' | 'RELEASED';
+  holdByStaffId?: string | null;
+  holdByStaffName?: string | null;
+  holdExpiresAt?: string | null;
   confirmAt?: string | null;
   checkinAt?: string | null;
   declineReason?: string | null;

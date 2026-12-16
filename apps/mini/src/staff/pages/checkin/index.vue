@@ -212,6 +212,9 @@ onShow(() => {
         <view v-if="data?.missingDays.length" class="st-error">
           本月有 {{ data.missingDays.length }} 天缺卡：{{ data.missingDays.join('、') }}
         </view>
+        <view v-if="data?.missingOuts?.length" class="st-error">
+          有 {{ data.missingOuts.length }} 次下班未打卡（{{ data.missingOuts.map((item) => item.date).join('、') }}），请在 7 天内提交补卡
+        </view>
 
         <view class="section-title">本月记录</view>
         <view v-if="!data?.items.length" class="st-empty">本月还没有打卡记录</view>

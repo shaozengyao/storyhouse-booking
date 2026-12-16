@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import {
   acceptTask,
+  cancelTaskHold,
   completeTask,
   ensureStaffSession,
   fetchTaskDetail,
@@ -39,6 +40,23 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const canReject = computed(() => reason.value !== 'OTHER' || remark.value.trim().length >= 5);
+const isHeld = computed(() => task.value?.conflictHold === 'PENDING');
+const statusLabel = computed(() =>
+  isHeld.value ? '待店长确认' : task.value ? STATUS_LABEL[task.value.status] : '',
+);
+
+async function onCancelHold(): Promise<void> {
+  if (!task.value) {
+    return;
+  }
+  try {
+    await cancelTaskHold(task.value.id);
+    uni.showToast({ title: '已撤销待确认', icon: 'none' });
+    await load(task.value.id);
+  } catch (err) {
+    uni.showToast({ title: (err as Error).message, icon: 'none' });
+  }
+}
 
 async function load(id: string): Promise<void> {
   loading.value = true;
@@ -82,13 +100,15 @@ async function onAccept(): Promise<void> {
     if (message.includes('冲突')) {
       uni.showModal({
         title: '时间冲突',
-        content: `${message}。仍要接单将记录确认。`,
+        content: `${message}。仍要接单将提交店长确认。`,
+        confirmText: '提交确认',
         success: async (result) => {
           if (!result.confirm || !task.value) {
             return;
           }
           try {
             await acceptTask(task.value.id, true);
+            uni.showToast({ title: '已提交，等待店长确认', icon: 'none' });
             await load(task.value.id);
           } catch (inner) {
             uni.showToast({ title: (inner as Error).message, icon: 'none' });
@@ -153,10 +173,14 @@ onLoad((options) => {
       <view v-else-if="loading" class="st-empty">正在加载…</view>
 
       <template v-else-if="task">
-        <view class="status-head" :class="`status-head--${task.status.toLowerCase()}`">
-          <view class="status-head__label">{{ STATUS_LABEL[task.status] }}</view>
+        <view class="status-head" :class="isHeld ? 'status-head--pending' : `status-head--${task.status.toLowerCase()}`">
+          <view class="status-head__label">{{ statusLabel }}</view>
           <view class="status-head__time">{{ formatTime(task.startAt) }} - {{ formatTime(task.endAt).slice(6) }}</view>
           <view class="status-head__theme">{{ task.themeName }}</view>
+        </view>
+
+        <view v-if="isHeld" class="st-empty">
+          已提交店长确认，确认前任务不会被派给他人；开场前 60 分钟未处理将自动释放。
         </view>
 
         <view class="st-card">
@@ -172,7 +196,10 @@ onLoad((options) => {
         </view>
 
         <view class="actions">
-          <template v-if="task.status === 'OPEN'">
+          <template v-if="isHeld">
+            <view class="st-btn st-btn--ghost" @tap="onCancelHold">撤销待确认</view>
+          </template>
+          <template v-else-if="task.status === 'OPEN'">
             <view class="st-btn" @tap="onAccept">接单</view>
             <view class="st-btn st-btn--ghost" @tap="sheetOpen = true">拒单</view>
           </template>
@@ -239,6 +266,10 @@ onLoad((options) => {
 
 .status-head--pending_reassign .status-head__label {
   color: #ff8a80;
+}
+
+.status-head--pending .status-head__label {
+  color: #ffcf6b;
 }
 
 .status-head__time {

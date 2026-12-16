@@ -7,8 +7,10 @@ import {
 } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { AuditService } from '../../common/audit/audit.service';
-import { addDays, diffMinutes, nowLocal, parseLocal, toIso, todayLocal } from '../../common/utils/datetime';import { DatabaseService } from '../../database/database.service';
+import { addDays, diffMinutes, nowLocal, parseLocal, toIso, todayLocal } from '../../common/utils/datetime';
+import { DatabaseService } from '../../database/database.service';
 import { StaffContextService } from './staff-context.service';
+import { isManagerRole } from './staff.types';
 import type { CreateLeaveDto } from './dto/staff-leave.dto';
 
 interface LeaveRow {
@@ -25,6 +27,7 @@ interface LeaveRow {
   reviewNote: string | null;
   conflictTaskIds: number[] | null;
   attachmentUrl: string | null;
+  platformTicketNo: string | null;
   createdAt: string;
 }
 
@@ -96,11 +99,93 @@ export class StaffLeaveService {
       after: { startAt, endAt, type: dto.type, conflicts: conflicts.map((item) => item.taskId) },
     });
 
+    // 唯一店长本人请假：店内没有第二个可审批的店长 → 生成平台确认工单（AC-27）
+    const platformTicketNo = await this.ensurePlatformTicket(context, inserted.insertId, startAt, endAt);
+
     return {
       leaveId: String(inserted.insertId),
       status: 'PENDING',
       conflicts,
+      platformTicketNo,
     };
+  }
+
+  /**
+   * 唯一店长本人请假：本人不能审批本人，必须有平台出口。
+   * 生成 ops_ticket(LEAVE_PLATFORM_CONFIRM, PENDING_CONFIRM) 并回写 staff_leave.platform_ticket_no。
+   */
+  private async ensurePlatformTicket(
+    context: { staffId: number; shopId: number; userId: string | null; role: string; name: string },
+    leaveId: number,
+    startAt: string,
+    endAt: string,
+  ): Promise<string | null> {
+    if (!isManagerRole(context.role)) {
+      return null;
+    }
+    const accountId = context.userId && /^\d+$/.test(context.userId) ? Number(context.userId) : null;
+    const others = await this.db.queryOne<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM shop_member
+        WHERE shop_id = ? AND status = 'ACTIVE'
+          AND role_code IN ('SHOP_MANAGER','SHOP_OWNER')
+          AND (? IS NULL OR user_id <> ?)`,
+      [context.shopId, accountId, accountId],
+    );
+    if (Number(others?.total ?? 0) > 0) {
+      return null;
+    }
+
+    const ticketNo = await this.generateTicketNo();
+    const inserted = await this.db.execute(
+      `INSERT INTO ops_ticket
+         (ticket_no, type, shop_id, subject, description, priority, status, source)
+       VALUES (?, 'LEAVE_PLATFORM_CONFIRM', ?, ?, ?, 'P1', 'PENDING_CONFIRM', 'SHOP')`,
+      [
+        ticketNo,
+        context.shopId,
+        `唯一店长请假待平台确认 · ${context.name}`.slice(0, 100),
+        `员工档案 ${context.staffId} 提交请假 ${startAt} ~ ${endAt}；店内无其他店长可审批，需平台确认。`.slice(
+          0,
+          1000,
+        ),
+      ],
+    );
+    await this.db.execute(`UPDATE staff_leave SET platform_ticket_no = ? WHERE id = ?`, [
+      ticketNo,
+      leaveId,
+    ]);
+    await this.db.execute(
+      `INSERT INTO ops_ticket_action
+         (ticket_id, action, operator_type, operator_id, content, after_status)
+       VALUES (?, 'NOTE', 'SYSTEM', NULL, '员工提交请假，系统自动生成平台确认工单', 'PENDING_CONFIRM')`,
+      [inserted.insertId],
+    );
+    await this.audit.write({
+      shopId: context.shopId,
+      actor: null,
+      appSource: 'SYSTEM',
+      action: 'STAFF_LEAVE_PLATFORM_TICKET',
+      objectType: 'staff_leave',
+      objectId: leaveId,
+      after: { platformTicketNo: ticketNo, ticketId: inserted.insertId, status: 'PENDING_CONFIRM' },
+    });
+    return ticketNo;
+  }
+
+  private async generateTicketNo(): Promise<string> {
+    const stamp = nowLocal().replace(/[-: ]/g, '').slice(0, 14);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const suffix = String(Math.floor(Math.random() * 900) + 100);
+      const ticketNo = `OPS-${stamp}-${suffix}`;
+      const exists = await this.db.queryOne<{ id: number }>(
+        `SELECT id FROM ops_ticket WHERE ticket_no = ? LIMIT 1`,
+        [ticketNo],
+      );
+      if (!exists) {
+        return ticketNo;
+      }
+    }
+    return `OPS-${stamp}-${String(Date.now() % 1000).padStart(3, '0')}`;
   }
 
   async list(user: AuthUser, month?: string) {
@@ -117,7 +202,8 @@ export class StaffLeaveService {
       `SELECT l.id, l.shop_id AS shopId, l.start_at AS startAt, l.end_at AS endAt,
               l.reason_type AS reasonType, l.reason, l.status, l.reviewed_at AS reviewedAt,
               l.review_note AS reviewNote, l.conflict_task_ids AS conflictTaskIds,
-              l.attachment_url AS attachmentUrl, l.created_at AS createdAt,
+              l.attachment_url AS attachmentUrl, l.platform_ticket_no AS platformTicketNo,
+              l.created_at AS createdAt,
               s.name AS approverName
          FROM staff_leave l
          LEFT JOIN staff s ON s.id = l.reviewed_by
@@ -177,7 +263,8 @@ export class StaffLeaveService {
               `SELECT l.id, l.shop_id AS shopId, l.staff_id AS staffId, st.name AS staffName,
                       st.phone, l.start_at AS startAt, l.end_at AS endAt,
                       l.reason_type AS reasonType, l.reason, l.attachment_url AS attachmentUrl,
-                      l.conflict_task_ids AS conflictTaskIds, l.created_at AS createdAt
+                      l.conflict_task_ids AS conflictTaskIds, l.platform_ticket_no AS platformTicketNo,
+                      l.created_at AS createdAt
                  FROM staff_leave l JOIN staff st ON st.id = l.staff_id
                 WHERE l.shop_id IN (${placeholders}) AND l.status = 'PENDING'
                 ORDER BY l.start_at`,
@@ -194,6 +281,7 @@ export class StaffLeaveService {
             reason: row.reason,
             attachmentUrl: row.attachmentUrl,
             conflictCount: this.parseJsonIds(row.conflictTaskIds).length,
+            platformTicketNo: row.platformTicketNo ?? null,
             createdAt: toIso(row.createdAt as string),
           }));
 
@@ -323,6 +411,106 @@ export class StaffLeaveService {
     return { leaveId: String(leave.id), status: 'REJECTED' };
   }
 
+  /**
+   * 平台确认唯一店长请假（AC-27）：供受控脚本调用，ticket→CLOSED、请假→APPROVED，
+   * 冲突任务转待改派（DECLINED + 新 OPEN），ops_ticket_action 与 audit 双留痕。
+   */
+  async confirmPlatformTicket(ticketNo: string, note?: string) {
+    const ticket = await this.db.queryOne<Record<string, unknown>>(
+      `SELECT id, ticket_no AS ticketNo, shop_id AS shopId, status
+         FROM ops_ticket WHERE ticket_no = ? AND type = 'LEAVE_PLATFORM_CONFIRM' LIMIT 1`,
+      [ticketNo],
+    );
+    if (!ticket) {
+      throw new NotFoundException({ code: 40400, message: '平台确认工单不存在' });
+    }
+    if (String(ticket.status) !== 'PENDING_CONFIRM') {
+      throw new ConflictException({ code: 40900, message: '该工单已处理，请刷新' });
+    }
+    const leave = await this.db.queryOne<Record<string, unknown>>(
+      `SELECT id, shop_id AS shopId, staff_id AS staffId, start_at AS startAt, end_at AS endAt, status
+         FROM staff_leave WHERE platform_ticket_no = ? LIMIT 1`,
+      [ticketNo],
+    );
+    if (!leave) {
+      throw new NotFoundException({ code: 40400, message: '工单对应的请假申请不存在' });
+    }
+
+    const ticketId = Number(ticket.id);
+    const leaveId = Number(leave.id);
+    const affected = await this.db.transaction(async (runner) => {
+      const taskRows = (await runner.query(
+        `SELECT k.id FROM task k JOIN slot s ON s.id = k.slot_id
+          WHERE k.staff_id = ? AND k.status IN ('PENDING','CONFIRMED')
+            AND s.start_at < ? AND s.end_at > ?`,
+        [leave.staffId, leave.endAt, leave.startAt],
+      )) as Array<{ id: number }>;
+      const taskIds = taskRows.map((row) => Number(row.id));
+
+      const updated = await runner.query(
+        `UPDATE staff_leave
+            SET status = 'APPROVED', reviewed_at = ?, review_note = ?, conflict_task_ids = ?
+          WHERE id = ? AND status = 'PENDING'`,
+        [nowLocal(), (note ?? '平台确认通过').slice(0, 200), JSON.stringify(taskIds), leaveId],
+      );
+      if (Number((updated as { affectedRows?: number }).affectedRows ?? 0) === 0) {
+        throw new ConflictException({ code: 40900, message: '该请假已处理，请刷新' });
+      }
+
+      for (const taskId of taskIds) {
+        await runner.query(
+          `UPDATE task SET status = 'DECLINED', decline_reason = '请假获批，待店长改派'
+            WHERE id = ? AND status IN ('PENDING','CONFIRMED')`,
+          [taskId],
+        );
+        await runner.query(
+          `INSERT INTO task
+             (shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount,
+              status, substitute_for_task_id, note)
+           SELECT shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount,
+                  'OPEN', id, '请假获批，待店长改派'
+             FROM task WHERE id = ?`,
+          [taskId],
+        );
+      }
+
+      await runner.query(
+        `UPDATE ops_ticket SET status = 'CLOSED', closed_at = ?, close_note = ?
+          WHERE id = ? AND status = 'PENDING_CONFIRM'`,
+        [nowLocal(), (note ?? '平台确认通过').slice(0, 300), ticketId],
+      );
+      await runner.query(
+        `INSERT INTO ops_ticket_action
+           (ticket_id, action, operator_type, operator_id, content, before_status, after_status)
+         VALUES (?, 'CLOSE', 'OPS_USER', NULL, ?, 'PENDING_CONFIRM', 'CLOSED')`,
+        [ticketId, (note ?? '平台确认店长请假').slice(0, 500)],
+      );
+      return taskIds;
+    });
+
+    await this.audit.write({
+      shopId: Number(leave.shopId),
+      actor: null,
+      appSource: 'OPS',
+      action: 'STAFF_LEAVE_PLATFORM_CONFIRM',
+      objectType: 'staff_leave',
+      objectId: leaveId,
+      reason: note ?? null,
+      after: {
+        platformTicketNo: ticketNo,
+        status: 'APPROVED',
+        conflictTaskIds: affected,
+      },
+    });
+
+    return {
+      ticketNo,
+      leaveId: String(leaveId),
+      status: 'APPROVED',
+      affectedTaskIds: affected.map((id) => String(id)),
+    };
+  }
+
   private async findConflicts(staffId: number, startAt: string, endAt: string) {
     const rows = await this.db.query<Record<string, unknown>>(
       `SELECT k.id, k.status, k.role_type AS roleType, t.name AS themeName,
@@ -357,6 +545,7 @@ export class StaffLeaveService {
       reviewedAt: toIso(row.reviewedAt as string),
       reviewNote: row.reviewNote,
       attachmentUrl: row.attachmentUrl,
+      platformTicketNo: row.platformTicketNo ?? null,
       conflictTaskIds: this.parseJsonIds(row.conflictTaskIds),
       createdAt: toIso(row.createdAt as string),
     };
@@ -386,7 +575,7 @@ export class StaffLeaveService {
               reason_type AS reasonType, reason, status, reviewed_by AS reviewedBy,
               reviewed_at AS reviewedAt, review_note AS reviewNote,
               conflict_task_ids AS conflictTaskIds, attachment_url AS attachmentUrl,
-              created_at AS createdAt
+              platform_ticket_no AS platformTicketNo, created_at AS createdAt
          FROM staff_leave WHERE id = ?`,
       [leaveId],
     );
@@ -407,6 +596,10 @@ export class StaffLeaveService {
       reviewNote: row.reviewNote === null ? null : String(row.reviewNote),
       conflictTaskIds: this.parseJsonIds(row.conflictTaskIds).map(Number),
       attachmentUrl: row.attachmentUrl === null ? null : String(row.attachmentUrl),
+      platformTicketNo:
+        row.platformTicketNo === null || row.platformTicketNo === undefined
+          ? null
+          : String(row.platformTicketNo),
       createdAt: String(row.createdAt),
     };
   }

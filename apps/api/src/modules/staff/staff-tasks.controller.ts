@@ -50,6 +50,13 @@ export class StaffTasksController {
     return this.tasks.reject(user, Number(id), dto);
   }
 
+  /** 撤销冲突挂起（同一员工同时只允许 1 条挂起） */
+  @Post(':id/hold/cancel')
+  @HttpCode(HttpStatus.OK)
+  cancelHold(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.tasks.cancelHold(user, Number(id));
+  }
+
   @Post(':id/complete')
   @HttpCode(HttpStatus.OK)
   complete(@CurrentUser() user: AuthUser, @Param('id') id: string) {

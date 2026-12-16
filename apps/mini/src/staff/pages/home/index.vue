@@ -4,6 +4,7 @@ import { onShow } from '@dcloudio/uni-app';
 import StaffTabbar from '../../components/staff-tabbar.vue';
 import {
   acceptTask,
+  cancelTaskHold,
   completeTask,
   ensureStaffSession,
   fetchStaffMe,
@@ -35,6 +36,30 @@ const STATUS_LABEL: Record<string, string> = {
   ABSENT: '缺岗',
   CANCELLED: '已取消',
 };
+
+function labelOf(task: StaffTask): string {
+  return task.conflictHold === 'PENDING' ? '待店长确认' : STATUS_LABEL[task.status];
+}
+
+function tagOf(task: StaffTask): string {
+  if (task.conflictHold === 'PENDING') {
+    return 'pending';
+  }
+  return task.status.toLowerCase().replace('pending_reassign', 'reassign');
+}
+
+async function onCancelHold(task: StaffTask): Promise<void> {
+  acting.value = task.id;
+  try {
+    await cancelTaskHold(task.id);
+    uni.showToast({ title: '已撤销，可重新接单', icon: 'none' });
+    await load();
+  } catch (err) {
+    uni.showToast({ title: (err as Error).message, icon: 'none' });
+  } finally {
+    acting.value = '';
+  }
+}
 
 async function load(): Promise<void> {
   if (!ensureStaffSession()) {
@@ -80,15 +105,15 @@ async function onAccept(task: StaffTask): Promise<void> {
     if (message.includes('冲突') || message.includes('已有其他任务')) {
       uni.showModal({
         title: '时间冲突',
-        content: `${message}。仍要接单将记录确认，店长可看到。`,
-        confirmText: '仍要接单',
+        content: `${message}。仍要接单将提交店长确认，确认前任务不会被派给他人。`,
+        confirmText: '提交确认',
         success: async (result) => {
           if (!result.confirm) {
             return;
           }
           try {
             await acceptTask(task.id, true);
-            uni.showToast({ title: '已接单（含冲突确认）', icon: 'none' });
+            uni.showToast({ title: '已提交，等待店长确认', icon: 'none' });
             await load();
           } catch (inner) {
             uni.showToast({ title: (inner as Error).message, icon: 'none' });
@@ -180,24 +205,33 @@ onShow(() => {
           v-for="task in activeTasks"
           :key="task.id"
           class="task-card"
-          :class="`task-card--${task.status.toLowerCase()}`"
+          :class="task.conflictHold === 'PENDING' ? 'task-card--hold' : `task-card--${task.status.toLowerCase()}`"
           @tap="openTask(task)"
         >
           <view class="task-card__bar" />
           <view class="task-card__main">
             <view class="task-card__head">
               <text class="task-card__time">{{ formatTime(task.startAt).slice(6) }}</text>
-              <text class="st-tag" :class="`st-tag--${task.status.toLowerCase().replace('pending_reassign', 'reassign')}`">
-                {{ STATUS_LABEL[task.status] }}
+              <text class="st-tag" :class="`st-tag--${tagOf(task)}`">
+                {{ labelOf(task) }}
               </text>
             </view>
             <view class="task-card__theme">{{ task.themeName }}</view>
             <view class="task-card__meta">{{ task.roleType }} · {{ task.roomName }}</view>
-            <view v-if="task.status === 'PENDING_REASSIGN'" class="st-muted">已提交店长重新安排</view>
+            <view v-if="task.conflictHold === 'PENDING'" class="st-muted">已提交店长确认，确认前不会被抢</view>
+            <view v-else-if="task.status === 'PENDING_REASSIGN'" class="st-muted">已提交店长重新安排</view>
           </view>
           <view class="task-card__action" @tap.stop>
             <view
-              v-if="task.status === 'OPEN'"
+              v-if="task.conflictHold === 'PENDING'"
+              class="st-btn st-btn--sm st-btn--ghost"
+              :class="{ 'is-busy': acting === task.id }"
+              @tap="onCancelHold(task)"
+            >
+              撤销
+            </view>
+            <view
+              v-else-if="task.status === 'OPEN'"
               class="st-btn st-btn--sm"
               :class="{ 'is-busy': acting === task.id }"
               @tap="onAccept(task)"
@@ -279,6 +313,10 @@ onShow(() => {
 
 .task-card--pending_reassign .task-card__bar {
   background: repeating-linear-gradient(180deg, #ff8a80 0 8rpx, transparent 8rpx 14rpx);
+}
+
+.task-card--hold .task-card__bar {
+  background: repeating-linear-gradient(180deg, #ffcf6b 0 8rpx, transparent 8rpx 14rpx);
 }
 
 .task-card__main {

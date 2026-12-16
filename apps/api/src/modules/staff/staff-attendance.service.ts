@@ -40,6 +40,19 @@ interface ProofResult {
   lng: number | null;
 }
 
+interface MissingOutCandidate {
+  attendanceId: number;
+  shopId: number;
+  staffId: number;
+  bizDate: string;
+  punchAt: string;
+  taskId: number | null;
+  slotId: number | null;
+  dueAt: string;
+  /** 该班次已有的下班卡状态：null=没有，VALID=已打卡，MISSING_OUT=已日结缺卡 */
+  outStatus: string | null;
+}
+
 @Injectable()
 export class StaffAttendanceService {
   constructor(
@@ -180,8 +193,34 @@ export class StaffAttendanceService {
     }
   }
 
-  async month(user: AuthUser, month?: string) {
-    const context = await this.context.resolve(user);
+  /**
+   * 门店端出码（PS/AC-13）：仅店长可看本店当日码，按日轮换，扫码 scene=att:<shopId>:<YYYYMMDD>:<code>。
+   * 码由服务端按「门店 + 日期」派生，不落库；跨天自动失效。
+   */
+  async attendanceCode(user: AuthUser, shopId: number) {
+    const manager = await this.requireManager(user);
+    if (!manager.shopIds.includes(shopId)) {
+      throw new ForbiddenException({ code: 40300, message: '只能查看本店打卡码' });
+    }
+    const shop = await this.db.queryOne<{ name: string }>(`SELECT name FROM shop WHERE id = ?`, [shopId]);
+    if (!shop) {
+      throw new NotFoundException({ code: 40400, message: '门店不存在' });
+    }
+    const today = todayLocal();
+    const secret = this.configService.get('jwt.secret', { infer: true });
+    const code = dailyAttendanceCode(shopId, today, secret);
+    const expiresAt = addDays(`${today} 00:00:00`, 1);
+    return {
+      shopId: String(shopId),
+      shopName: shop.name,
+      date: today,
+      code,
+      scene: `att:${shopId}:${today.replace(/-/g, '')}:${code}`,
+      expiresAt: toIso(expiresAt),
+    };
+  }
+
+  async month(user: AuthUser, month?: string) {    const context = await this.context.resolve(user);
     const period = /^\d{4}-\d{2}$/.test(month ?? '') ? String(month) : todayLocal().slice(0, 7);
     const start = `${period}-01`;
     const [year, monthNo] = period.split('-').map(Number);
@@ -236,10 +275,13 @@ export class StaffAttendanceService {
       .map((row) => String(row.bizDate))
       .filter((day) => !inDays.has(day));
 
+    const missingOuts = await this.missingOutList(context.staffId, start, end);
+
     return {
       month: period,
       items,
       missingDays,
+      missingOuts,
       appeals: appeals.map((row) => ({
         id: String(row.id),
         date: row.bizDate,
@@ -251,6 +293,136 @@ export class StaffAttendanceService {
         createdAt: toIso(row.createdAt as string),
       })),
     };
+  }
+
+  /**
+   * 缺下班卡（AC-28）：有上班卡、无有效下班卡，且已过应下班时刻。
+   * 应下班 = 场次结束 + 120 分钟；无关联任务时按上班 + 12 小时；跨天场次按开场日归属、不切割。
+   */
+  private async missingOutCandidates(
+    staffId: number | null,
+    fromDate: string,
+    toDate: string,
+  ): Promise<MissingOutCandidate[]> {
+    const inWhere = [
+      `a.attendance_type = 'IN'`,
+      `a.status = 'VALID'`,
+      'a.biz_date >= ?',
+      'a.biz_date <= ?',
+    ];
+    const inParams: unknown[] = [fromDate, toDate];
+    if (staffId !== null) {
+      inWhere.push('a.staff_id = ?');
+      inParams.push(staffId);
+    }
+    const rows = await this.db.query<Record<string, unknown>>(
+      `SELECT a.id, a.shop_id AS shopId, a.staff_id AS staffId, a.biz_date AS bizDate,
+              a.punch_at AS punchAt, a.task_id AS taskId, a.slot_id AS slotId, s.end_at AS slotEndAt
+         FROM staff_attendance a
+         LEFT JOIN task k ON k.id = a.task_id
+         LEFT JOIN slot s ON s.id = k.slot_id
+        WHERE ${inWhere.join(' AND ')}
+        ORDER BY a.biz_date, a.id`,
+      inParams,
+    );
+
+    const outWhere = [`attendance_type = 'OUT'`, 'biz_date >= ?', 'biz_date <= ?'];
+    const outParams: unknown[] = [fromDate, toDate];
+    if (staffId !== null) {
+      outWhere.push('staff_id = ?');
+      outParams.push(staffId);
+    }
+    const outs = await this.db.query<Record<string, unknown>>(
+      `SELECT staff_id AS staffId, biz_date AS bizDate, task_key AS taskKey, status
+         FROM staff_attendance WHERE ${outWhere.join(' AND ')}`,
+      outParams,
+    );
+    const outMap = new Map<string, string>();
+    for (const out of outs) {
+      const key = `${Number(out.staffId)}|${String(out.bizDate)}|${Number(out.taskKey ?? 0)}`;
+      if (String(out.status) === 'VALID' || !outMap.has(key)) {
+        outMap.set(key, String(out.status));
+      }
+    }
+
+    return rows.map((row) => {
+      const punchAt = String(row.punchAt);
+      const dueAt = row.slotEndAt
+        ? addMinutes(String(row.slotEndAt), 120)
+        : addMinutes(punchAt, 12 * 60);
+      return {
+        attendanceId: Number(row.id),
+        shopId: Number(row.shopId),
+        staffId: Number(row.staffId),
+        bizDate: String(row.bizDate),
+        punchAt,
+        taskId: row.taskId === null ? null : Number(row.taskId),
+        slotId: row.slotId === null ? null : Number(row.slotId),
+        dueAt,
+        outStatus:
+          outMap.get(`${Number(row.staffId)}|${String(row.bizDate)}|${Number(row.taskId ?? 0)}`) ?? null,
+      };
+    });
+  }
+
+  private async missingOutList(staffId: number, fromDate: string, toDate: string) {
+    const now = nowLocal();
+    const today = todayLocal();
+    const candidates = await this.missingOutCandidates(staffId, fromDate, toDate);
+    return candidates
+      .filter((item) => item.bizDate <= today && now > item.dueAt && item.outStatus !== 'VALID')
+      .map((item) => ({
+        date: item.bizDate,
+        checkInAt: toIso(item.punchAt),
+        dueAt: toIso(item.dueAt),
+        taskId: item.taskId === null ? null : String(item.taskId),
+        settled: item.outStatus === 'MISSING_OUT',
+      }));
+  }
+
+  /**
+   * 缺卡日结：把已过应下班时刻、仍无下班卡的记录补一条 status=MISSING_OUT 的下班卡。
+   * 唯一键 (staff,biz_date,type,task_key) 保证幂等；调度器每日 00:10 后触发，e2e 可直接调用。
+   */
+  async settleMissingOuts(now = nowLocal()): Promise<number> {
+    const fromDate = addDays(`${todayLocal()} 00:00:00`, -30).slice(0, 10);
+    const candidates = await this.missingOutCandidates(null, fromDate, todayLocal());
+    let settled = 0;
+    for (const item of candidates) {
+      if (now <= item.dueAt || item.outStatus !== null) {
+        continue;
+      }
+      try {
+        const inserted = await this.db.execute(
+          `INSERT INTO staff_attendance
+             (shop_id, staff_id, biz_date, attendance_type, punch_at, source, task_id, slot_id,
+              status, remark)
+           VALUES (?, ?, ?, 'OUT', ?, 'SYSTEM', ?, ?, 'MISSING_OUT', '缺下班卡，日结自动记录')`,
+          [item.shopId, item.staffId, item.bizDate, item.dueAt, item.taskId, item.slotId],
+        );
+        settled += 1;
+        await this.audit.write({
+          shopId: item.shopId,
+          actor: null,
+          appSource: 'SYSTEM',
+          action: 'STAFF_ATTENDANCE_MISSING_OUT',
+          objectType: 'staff_attendance',
+          objectId: inserted.insertId,
+          after: {
+            staffId: item.staffId,
+            taskId: item.taskId,
+            bizDate: item.bizDate,
+            dueAt: item.dueAt,
+            status: 'MISSING_OUT',
+          },
+        });
+      } catch (error) {
+        if (!this.isDuplicate(error)) {
+          throw error;
+        }
+      }
+    }
+    return settled;
   }
 
   async createAppeal(user: AuthUser, dto: MakeupAppealDto) {
@@ -305,32 +477,53 @@ export class StaffAttendanceService {
       if (Number((updated as { affectedRows?: number }).affectedRows ?? 0) === 0) {
         throw new ConflictException({ code: 40900, message: '该申请已处理' });
       }
-      let inserted;
-      try {
-        inserted = await runner.query(
-          `INSERT INTO staff_attendance
-             (shop_id, staff_id, biz_date, attendance_type, punch_at, source, task_id, slot_id,
-              status, approved_by, approved_at, remark)
-           VALUES (?, ?, ?, ?, ?, 'MAKEUP', ?, ?, 'VALID', ?, ?, '补卡审批通过')`,
-          [
-            appeal.shopId,
-            appeal.staffId,
-            appeal.bizDate,
-            appeal.attendanceType,
-            appeal.targetAt,
-            appeal.taskId,
-            appeal.slotId,
-            manager.userAccountId,
-            nowLocal(),
-          ],
+      let attendanceId = 0;
+      const existing = (await runner.query(
+        `SELECT id, status FROM staff_attendance
+          WHERE staff_id = ? AND biz_date = ? AND attendance_type = ?
+            AND (task_key = ? OR status = 'MISSING_OUT')
+          ORDER BY status = 'MISSING_OUT' DESC, id LIMIT 1`,
+        [appeal.staffId, appeal.bizDate, appeal.attendanceType, appeal.taskId ?? 0],
+      )) as Array<{ id: number; status: string }>;
+
+      if (existing.length && String(existing[0].status) === 'MISSING_OUT') {
+        // 日结已写入缺卡记录：补卡审批直接回填为有效，不新增第二条
+        await runner.query(
+          `UPDATE staff_attendance
+              SET punch_at = ?, source = 'MAKEUP', status = 'VALID', approved_by = ?,
+                  approved_at = ?, remark = '补卡审批通过（原缺卡）'
+            WHERE id = ?`,
+          [appeal.targetAt, manager.userAccountId, nowLocal(), existing[0].id],
         );
-      } catch (error) {
-        if (this.isDuplicate(error)) {
-          throw new ConflictException({ code: 40900, message: '该时段已有有效打卡，无需补卡' });
+        attendanceId = Number(existing[0].id);
+      } else {
+        let inserted;
+        try {
+          inserted = await runner.query(
+            `INSERT INTO staff_attendance
+               (shop_id, staff_id, biz_date, attendance_type, punch_at, source, task_id, slot_id,
+                status, approved_by, approved_at, remark)
+             VALUES (?, ?, ?, ?, ?, 'MAKEUP', ?, ?, 'VALID', ?, ?, '补卡审批通过')`,
+            [
+              appeal.shopId,
+              appeal.staffId,
+              appeal.bizDate,
+              appeal.attendanceType,
+              appeal.targetAt,
+              appeal.taskId,
+              appeal.slotId,
+              manager.userAccountId,
+              nowLocal(),
+            ],
+          );
+        } catch (error) {
+          if (this.isDuplicate(error)) {
+            throw new ConflictException({ code: 40900, message: '该时段已有有效打卡，无需补卡' });
+          }
+          throw error;
         }
-        throw error;
+        attendanceId = Number((inserted as { insertId?: number }).insertId ?? 0);
       }
-      const attendanceId = Number((inserted as { insertId?: number }).insertId ?? 0);
       await runner.query(`UPDATE staff_makeup_request SET attendance_id = ? WHERE id = ?`, [
         attendanceId || null,
         appeal.id,

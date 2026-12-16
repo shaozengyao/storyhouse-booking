@@ -115,11 +115,14 @@ onShow(() => {
             <view class="st-muted">{{ formatTime(item.startAt) }} - {{ formatTime(item.endAt).slice(6) }}</view>
             <view class="pending__reason">{{ item.reason }}</view>
             <view v-if="item.conflictCount" class="st-muted">冲突任务 {{ item.conflictCount }} 个，通过后自动转待改派</view>
-            <view class="pending__actions">
+            <view v-if="item.platformTicketNo" class="st-muted">
+              唯一店长本人请假 · 待平台确认 {{ item.platformTicketNo }}
+            </view>
+            <view v-else class="pending__actions">
               <view class="st-btn st-btn--sm" @tap="onApprove(item.id, 'leave')">通过</view>
               <view class="st-btn st-btn--sm st-btn--danger" @tap="rejecting = rejecting === item.id ? '' : item.id">驳回</view>
             </view>
-            <view v-if="rejecting === item.id" class="pending__reject">
+            <view v-if="!item.platformTicketNo && rejecting === item.id" class="pending__reject">
               <textarea v-model="reason" class="st-textarea" :maxlength="200" placeholder="驳回理由（至少 5 个字）" />
               <view class="st-btn st-btn--sm" @tap="onReject(item.id, 'leave')">确认驳回</view>
             </view>

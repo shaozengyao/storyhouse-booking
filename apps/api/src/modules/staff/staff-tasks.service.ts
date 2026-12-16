@@ -8,7 +8,7 @@ import {
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
-import { addDays, nowLocal, parseLocal, toIso, todayLocal } from '../../common/utils/datetime';
+import { addDays, addMinutes, nowLocal, parseLocal, toIso, todayLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import { StaffContextService } from './staff-context.service';
 import { ACCEPTABLE_TASK_STATUS, toStaffTaskStatus, type StaffTaskStatus } from './staff.types';
@@ -29,11 +29,17 @@ interface TaskRow {
   themeName: string;
   roomName: string;
   note: string | null;
+  conflictHold: string;
+  holdByStaffId: number | null;
+  conflictWithTaskId: number | null;
+  holdExpiresAt: string | null;
 }
 
 const TASK_SELECT = `k.id, k.shop_id AS shopId, k.slot_id AS slotId, k.staff_id AS staffId, k.status,
                      k.role_type AS roleType, k.character_name AS characterName, k.fee_amount AS feeAmount,
                      k.decline_reason AS declineReason, k.note,
+                     k.conflict_hold AS conflictHold, k.hold_by_staff_id AS holdByStaffId,
+                     k.conflict_with_task_id AS conflictWithTaskId, k.hold_expires_at AS holdExpiresAt,
                      s.start_at AS slotStartAt, s.end_at AS slotEndAt,
                      t.name AS themeName, r.name AS roomName`;
 
@@ -46,6 +52,7 @@ export class StaffTasksService {
   ) {}
 
   async list(user: AuthUser, query: { date?: string; scope?: string }) {
+    await this.releaseExpiredHolds();
     const scope = await this.resolveScope(user);
     const date = query.date || (query.scope === 'tomorrow' ? addDays(todayLocal(), 1) : todayLocal());
     const dayStart = `${date} 00:00:00`;
@@ -100,6 +107,7 @@ export class StaffTasksService {
   }
 
   async detail(user: AuthUser, taskId: number) {
+    await this.releaseExpiredHolds();
     const task = await this.loadTask(taskId);
     const scope = await this.resolveScope(user);
     if (scope.staffId && scope.staffId !== task.staffId) {
@@ -128,13 +136,34 @@ export class StaffTasksService {
       slotEndAt: task.slotEndAt,
       themeName: task.themeName,
       roomName: task.roomName,
+      conflictHold: task.conflictHold,
+      holdExpiresAt: task.holdExpiresAt,
     });
     return { ...item, playerCount: Number(playerCount?.total ?? 0) };
   }
 
   async accept(user: AuthUser, taskId: number, confirmConflict: boolean) {
     const context = await this.context.resolve(user);
+    await this.releaseExpiredHolds();
     const task = await this.loadTask(taskId);
+
+    // 冲突挂起中：任务仍算未分配，他人不可抢（409 TASK_HELD），本人重复提交幂等
+    if (task.conflictHold === 'PENDING') {
+      if (task.holdByStaffId === context.staffId) {
+        return {
+          taskId: String(task.id),
+          status: 'PENDING_CONFIRM',
+          holdExpiresAt: toIso(task.holdExpiresAt),
+          idempotent: true,
+        };
+      }
+      throw new ConflictException({
+        code: 40900,
+        message: '该任务已有人发起冲突确认，等待店长处理',
+        data: { errorCode: 'TASK_HELD' },
+      });
+    }
+
     this.assertOwnTask(context.staffId, task);
 
     if (task.status === 'CONFIRMED') {
@@ -151,6 +180,9 @@ export class StaffTasksService {
         message: '该时段你已有其他任务，请确认后再接单',
         data: { conflicts },
       });
+    }
+    if (conflicts.length) {
+      return this.createHold(user, context.staffId, task, conflicts);
     }
 
     const updated = await this.db.execute(
@@ -177,6 +209,142 @@ export class StaffTasksService {
       acceptedAt: toIso(nowLocal()),
       idempotent: false,
     };
+  }
+
+  /**
+   * 冲突挂起（产品 §4.2）：任务保持 OPEN，写 conflict_hold=PENDING 子态，
+   * 到期时间 = 开场前 60 分钟；同一员工最多 1 条挂起。
+   */
+  private async createHold(
+    user: AuthUser,
+    staffId: number,
+    task: TaskRow,
+    conflicts: Array<{ taskId: string }>,
+  ) {
+    const holdExpiresAt = addMinutes(task.slotStartAt, -60);
+    if (holdExpiresAt <= nowLocal()) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '已进入开场前 1 小时，无法发起待确认，请直接联系店长改派',
+      });
+    }
+    const existing = await this.db.queryOne<{ id: number }>(
+      `SELECT id FROM task
+        WHERE hold_by_staff_id = ? AND conflict_hold = 'PENDING' AND id <> ? LIMIT 1`,
+      [staffId, task.id],
+    );
+    if (existing) {
+      throw new ConflictException({
+        code: 40900,
+        message: '你已有一条待店长确认的任务，请先撤销后再发起',
+        data: { errorCode: 'TASK_HELD_EXISTS', heldTaskId: String(existing.id) },
+      });
+    }
+
+    const updated = await this.db.execute(
+      `UPDATE task
+          SET conflict_hold = 'PENDING', hold_by_staff_id = ?, conflict_with_task_id = ?,
+              hold_at = ?, hold_expires_at = ?
+        WHERE id = ? AND status IN ('PENDING','OPEN') AND conflict_hold <> 'PENDING'`,
+      [staffId, Number(conflicts[0].taskId), nowLocal(), holdExpiresAt, task.id],
+    );
+    if (updated.affectedRows === 0) {
+      throw new ConflictException({ code: 40900, message: '任务已被他人接走，请刷新列表' });
+    }
+
+    await this.audit.write({
+      shopId: task.shopId,
+      actor: user,
+      action: 'STAFF_TASK_HOLD_CREATE',
+      objectType: 'task',
+      objectId: task.id,
+      after: {
+        conflictHold: 'PENDING',
+        status: 'OPEN',
+        holdByStaffId: staffId,
+        conflictWithTaskId: Number(conflicts[0].taskId),
+        holdExpiresAt,
+      },
+    });
+
+    return {
+      taskId: String(task.id),
+      status: 'PENDING_CONFIRM',
+      conflictHold: 'PENDING',
+      holdExpiresAt: toIso(holdExpiresAt),
+      conflicts,
+      idempotent: false,
+    };
+  }
+
+  /** 撤销挂起：任务回 OPEN，可重新发起冲突接单（同一员工只允许 1 条挂起） */
+  async cancelHold(user: AuthUser, taskId: number) {
+    const context = await this.context.resolve(user);
+    const task = await this.loadTask(taskId);
+    if (task.conflictHold !== 'PENDING' || task.holdByStaffId !== context.staffId) {
+      throw new UnprocessableEntityException({ code: 42200, message: '没有可撤销的待确认任务' });
+    }
+    const updated = await this.db.execute(
+      `UPDATE task
+          SET conflict_hold = 'RELEASED', hold_by_staff_id = NULL, conflict_with_task_id = NULL,
+              hold_expires_at = NULL
+        WHERE id = ? AND conflict_hold = 'PENDING'`,
+      [task.id],
+    );
+    if (updated.affectedRows === 0) {
+      throw new ConflictException({ code: 40900, message: '任务状态已变化，请刷新' });
+    }
+    await this.audit.write({
+      shopId: task.shopId,
+      actor: user,
+      action: 'STAFF_TASK_HOLD_CANCEL',
+      objectType: 'task',
+      objectId: task.id,
+      after: { conflictHold: 'RELEASED', status: 'OPEN', holdByStaffId: context.staffId },
+    });
+    return { taskId: String(task.id), status: 'OPEN', conflictHold: 'RELEASED' };
+  }
+
+  /**
+   * 超时释放：到 hold_expires_at 未处理 → RELEASED + 任务回 OPEN + 审计 actor=SYSTEM。
+   * 惰性调用（列表/详情/接单入口）与调度器兜底都可触发，天然幂等。
+   */
+  async releaseExpiredHolds(now = nowLocal()): Promise<number> {
+    const rows = await this.db.query<Record<string, unknown>>(
+      `SELECT id, shop_id AS shopId, hold_by_staff_id AS holdByStaffId
+         FROM task
+        WHERE conflict_hold = 'PENDING' AND hold_expires_at IS NOT NULL AND hold_expires_at <= ?`,
+      [now],
+    );
+    let released = 0;
+    for (const row of rows) {
+      const updated = await this.db.execute(
+        `UPDATE task
+            SET conflict_hold = 'RELEASED', hold_by_staff_id = NULL, conflict_with_task_id = NULL,
+                hold_expires_at = NULL
+          WHERE id = ? AND conflict_hold = 'PENDING'`,
+        [row.id],
+      );
+      if (updated.affectedRows === 0) {
+        continue;
+      }
+      released += 1;
+      await this.audit.write({
+        shopId: Number(row.shopId),
+        actor: null,
+        appSource: 'SYSTEM',
+        action: 'STAFF_TASK_HOLD_EXPIRED',
+        objectType: 'task',
+        objectId: Number(row.id),
+        reason: '挂起到期自动释放',
+        after: {
+          conflictHold: 'RELEASED',
+          status: 'OPEN',
+          holdByStaffId: row.holdByStaffId === null ? null : Number(row.holdByStaffId),
+        },
+      });
+    }
+    return released;
   }
 
   async reject(user: AuthUser, taskId: number, dto: RejectTaskDto) {
@@ -308,6 +476,7 @@ export class StaffTasksService {
   private toItem(row: Record<string, unknown>) {
     const status = toStaffTaskStatus(String(row.status));
     const startAt = toIso(row.slotStartAt as string) ?? '';
+    const conflictHold = String(row.conflictHold ?? 'NONE');
     return {
       id: String(row.id),
       shopId: String(row.shopId),
@@ -320,6 +489,9 @@ export class StaffTasksService {
       endAt: toIso(row.slotEndAt as string),
       status,
       rawStatus: row.status,
+      conflictHold,
+      holdExpiresAt: toIso(row.holdExpiresAt as string | null),
+      statusLabel: conflictHold === 'PENDING' ? '待店长确认' : undefined,
       feeAmount: Number(row.feeAmount ?? 0),
       declineReason: row.declineReason ?? null,
       note: row.note ?? null,
@@ -372,6 +544,10 @@ export class StaffTasksService {
       themeName: String(row.themeName),
       roomName: String(row.roomName),
       note: row.note === null ? null : String(row.note),
+      conflictHold: String(row.conflictHold ?? 'NONE'),
+      holdByStaffId: row.holdByStaffId === null ? null : Number(row.holdByStaffId),
+      conflictWithTaskId: row.conflictWithTaskId === null ? null : Number(row.conflictWithTaskId),
+      holdExpiresAt: row.holdExpiresAt === null ? null : String(row.holdExpiresAt),
     };
   }
 
