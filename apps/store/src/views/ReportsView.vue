@@ -286,6 +286,7 @@ onMounted(async () => {
         <span class="muted">至</span>
         <el-date-picker v-model="to" type="date" value-format="YYYY-MM-DD" style="width: 130px" />
         <el-button :loading="loading" @click="load"><el-icon><Refresh /></el-icon></el-button>
+        <el-button plain @click="router.push({ name: 'reconciliation' })">对账</el-button>
       </div>
     </div>
 

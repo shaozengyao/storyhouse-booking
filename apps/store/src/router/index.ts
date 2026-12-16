@@ -86,6 +86,17 @@ const router = createRouter({
           meta: { title: '数据看板', summary: '上座率、空场率与拼场成功率', prd: 'S-07' },
         },
         {
+          path: 'reconciliation',
+          name: 'reconciliation',
+          component: () => import('@/views/ReconciliationView.vue'),
+          meta: {
+            title: '对账',
+            summary: '实收口径、日终对账与支付/退款流水',
+            prd: 'PS-02b',
+            roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'],
+          },
+        },
+        {
           path: 'weekly',
           name: 'weekly',
           component: () => import('@/views/WeeklyReportView.vue'),

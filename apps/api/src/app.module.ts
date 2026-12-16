@@ -5,6 +5,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module';
 import { CashierModule } from './modules/cashier/cashier.module';
+import { FinanceModule } from './modules/finance/finance.module';
 import { CommonModule } from './common/common.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -51,6 +52,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     SlotsModule,
     OrdersModule,
     CashierModule,
+    FinanceModule,
     PaymentsModule,
     TasksModule,
     ChecklistsModule,
