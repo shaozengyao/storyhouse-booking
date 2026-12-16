@@ -26,7 +26,8 @@
     "contracts:verify": "npm run verify -w @storyhouse/contracts",
     "contracts:test": "npm run test -w @storyhouse/contracts",
     "contracts:coverage": "npm run coverage -w @storyhouse/contracts",
-    "contracts:check": "npm run verify -w @storyhouse/contracts && node --test packages/contracts/test/*.test.mjs",
+    "contracts:lint": "npm run lint:openapi -w @storyhouse/contracts",
+    "contracts:check": "npm run verify -w @storyhouse/contracts && npm run lint:openapi -w @storyhouse/contracts && node --test packages/contracts/test/*.test.mjs",
     "onboarding:dry-run": "node deploy/onboarding/import-onboarding.mjs --dry-run",
     "onboarding:import": "node deploy/onboarding/import-onboarding.mjs"
   },

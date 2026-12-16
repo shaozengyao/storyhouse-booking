@@ -8,7 +8,7 @@
 | --- | --- |
 | 登记端点（处理函数） | 260 |
 | 展开路由（方法 + 路径） | 356 |
-| 请求体已登记 | 107 |
+| 请求体已登记 | 108 |
 | 请求体 DTO schema 覆盖 | 98 / 98（见 packages/contracts/src/schemas/bodies.ts） |
 | 响应已结构化（非 JSON 对象占位） | 20 / 260 |
 | 响应仍为 JSON 对象占位 | 240 / 260 |
@@ -53,7 +53,7 @@
 | 11 | GET | /api/reports/share-funnel<br>/api/store/reports/share-funnel | shareFunnel | store | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
 | 12 | GET | /api/reports/themes<br>/api/store/reports/themes | themes | store | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
 | 13 | GET | /api/reports/weekly<br>/api/store/reports/weekly | get | store | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
-| 14 | POST | /api/reports/weekly/push<br>/api/store/reports/weekly/push | push | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 14 | POST | /api/reports/weekly/push<br>/api/store/reports/weekly/push | push | store | 有 | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 
 ### 财务对账（8）
 
@@ -442,6 +442,7 @@
 | --- | --- |
 | `npm run contracts:generate` | 由 zod 登记生成 `packages/contracts/generated/openapi.json` 与 `types.ts` |
 | `npm run contracts:verify` | 校验：未登记端点、过期登记、请求体/查询参数不一致、生成物漂移，均失败并列出差异 |
+| `npm run contracts:lint` | Redocly 校验 OpenAPI 结构（路径参数模板、`$ref`、`nullable` 等） |
 | `npm run contracts:test` | 契约包单测（登记完整性 + 生成物一致 + 校验器负向能力） |
 | `npm run contracts:coverage` | 重新生成本文件 |
 | `npm run contracts:check` | verify + test，一键门禁 |

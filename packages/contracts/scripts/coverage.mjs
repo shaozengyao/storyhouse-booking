@@ -109,6 +109,7 @@ lines.push('| 命令（仓库根目录） | 作用 |');
 lines.push('| --- | --- |');
 lines.push('| `npm run contracts:generate` | 由 zod 登记生成 `packages/contracts/generated/openapi.json` 与 `types.ts` |');
 lines.push('| `npm run contracts:verify` | 校验：未登记端点、过期登记、请求体/查询参数不一致、生成物漂移，均失败并列出差异 |');
+lines.push('| `npm run contracts:lint` | Redocly 校验 OpenAPI 结构（路径参数模板、`$ref`、`nullable` 等） |');
 lines.push('| `npm run contracts:test` | 契约包单测（登记完整性 + 生成物一致 + 校验器负向能力） |');
 lines.push('| `npm run contracts:coverage` | 重新生成本文件 |');
 lines.push('| `npm run contracts:check` | verify + test，一键门禁 |');

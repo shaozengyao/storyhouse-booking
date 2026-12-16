@@ -29,11 +29,22 @@ function normalize(value) {
     for (const [key, raw] of Object.entries(value)) {
       if (key === '$schema') continue;
       if ((key === 'minimum' && raw === -MAX_SAFE) || (key === 'maximum' && raw === MAX_SAFE)) continue;
+      // OpenAPI 3.0 的 nullable 必须与 type 同时出现；无 type（如 unknown）直接省略
+      if (key === 'nullable' && raw === true) {
+        out[key] = true;
+        continue;
+      }
       out[key] = normalize(raw);
     }
+    if (out.nullable === true && !out.type && !out.$ref) delete out.nullable;
     return out;
   }
   return value;
+}
+
+/** Nest 路径参数 `:id` → OpenAPI 模板 `{id}` */
+export function toOpenApiPath(path) {
+  return path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
 }
 
 const pascal = (value) =>
@@ -169,7 +180,8 @@ export function buildOpenApi(operations) {
   };
 
   for (const op of operations) {
-    if (!doc.paths[op.path]) doc.paths[op.path] = {};
+    const openapiPath = toOpenApiPath(op.path);
+    if (!doc.paths[openapiPath]) doc.paths[openapiPath] = {};
     const endpoint = op.endpoint;
     const parameters = [];
     for (const [name, schema] of Object.entries(endpoint.request.query?.shape ?? {})) {
@@ -213,13 +225,38 @@ export function buildOpenApi(operations) {
         : {}),
       responses,
     };
-    doc.paths[op.path][op.method.toLowerCase()] = operation;
+    doc.paths[openapiPath][op.method.toLowerCase()] = operation;
   }
 
   doc.components.schemas = Object.fromEntries(
     Object.keys(components)
       .sort()
       .map((name) => [name, components[name]]),
+  );
+
+  // 只保留真正被引用的组件（含组件间传递引用），避免 Redocly no-unused-components 警告
+  const used = new Set();
+  const collectRefs = (value) => {
+    if (Array.isArray(value)) return value.forEach(collectRefs);
+    if (value && typeof value === 'object') {
+      if (typeof value.$ref === 'string') used.add(value.$ref.split('/').pop());
+      Object.values(value).forEach(collectRefs);
+    }
+  };
+  collectRefs(doc.paths);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const name of [...used]) {
+      const schema = doc.components.schemas[name];
+      if (!schema) continue;
+      const before = used.size;
+      collectRefs(schema);
+      if (used.size > before) changed = true;
+    }
+  }
+  doc.components.schemas = Object.fromEntries(
+    Object.entries(doc.components.schemas).filter(([name]) => used.has(name)),
   );
 
   // 路径与操作按键排序，保证生成物稳定

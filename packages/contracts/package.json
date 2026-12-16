@@ -21,10 +21,14 @@
     "generate": "npm run build && node scripts/generate.mjs",
     "verify": "npm run build && node scripts/verify.mjs",
     "coverage": "npm run build && node scripts/coverage.mjs",
+    "lint:openapi": "redocly lint generated/openapi.json --config redocly.yaml",
     "test": "npm run build && node --test test/*.test.mjs",
-    "check": "npm run verify && node --test test/*.test.mjs"
+    "check": "npm run verify && npm run lint:openapi && node --test test/*.test.mjs"
   },
   "dependencies": {
     "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^2.94.0"
   }
 }

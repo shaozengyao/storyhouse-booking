@@ -1,0 +1,11 @@
+# OpenAPI 结构校验（Redocly）。
+# 只关心「文档是否合法、路径参数/响应/引用是否自洽」，不强制写说明文案。
+extends:
+  - recommended
+rules:
+  operation-4xx-response: off
+  tag-description: off
+  info-license: off
+  no-server-example.com: off
+  operation-description: off
+  security-defined: off

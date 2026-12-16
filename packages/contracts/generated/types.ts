@@ -765,6 +765,11 @@ export interface WechatLoginDto {
   code?: string;
 }
 
+export interface WeeklyPushBody {
+  shopId?: string;
+  weekStart?: string;
+}
+
 // ---------------------------------------------------------------- 响应实体
 export interface CastingBoard {
   slot: unknown;
@@ -842,7 +847,7 @@ export interface OrderDetail {
   participants: Array<{ id: number; name: string; phoneMasked?: string | null; isLead: boolean | number; checkedInAt?: string | null; [key: string]: unknown; }>;
   payments: unknown[];
   refunds: unknown[];
-  slot: unknown | null;
+  slot: unknown;
   [key: string]: unknown;
 }
 
@@ -1759,6 +1764,12 @@ export interface ReportsWeeklyGetQuery {
 
 export type ReportsWeeklyGetResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
 
+export interface ReportsWeeklyPushPushPostQuery {
+  shopId?: string;
+}
+
+export type ReportsWeeklyPushPushPostBody = WeeklyPushBody;
+
 export type ReportsWeeklyPushPushPostResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
 
 export type ShopsListResponse = { code: 0; message: "ok"; data: Shop; traceId?: string; [key: string]: unknown; };
@@ -2406,6 +2417,12 @@ export interface StoreReportsWeeklyGetQuery {
 }
 
 export type StoreReportsWeeklyGetResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
+
+export interface StoreReportsWeeklyPushPushPostQuery {
+  shopId?: string;
+}
+
+export type StoreReportsWeeklyPushPushPostBody = WeeklyPushBody;
 
 export type StoreReportsWeeklyPushPushPostResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
 

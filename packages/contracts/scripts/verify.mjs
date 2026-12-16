@@ -52,7 +52,9 @@ fail('端点细节与实现不一致', diffEndpointDetails(scanned, operations))
 
 // 4. 请求体 schema 覆盖
 const schemaExports = new Set(Object.keys(bodies));
-const bodyTypes = [...new Set(scanned.map((route) => route.bodyType).filter(Boolean))];
+const bodyTypes = [
+  ...new Set(scanned.map((route) => route.bodyType).filter(Boolean).filter((type) => type !== '<inline>')),
+];
 const bodyMissing = bodyTypes
   .map((type) => type.replace(/\[\]$/, ''))
   .filter((type) => !schemaExports.has(`${type}Schema`));

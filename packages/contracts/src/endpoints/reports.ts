@@ -6,6 +6,7 @@
  */
 import { envelope, jsonObject, paged } from '../common/envelope.js';
 import { errorsOf, paramsOf, queryOf, type ContractEndpoint } from '../registry.js';
+import { WeeklyPushBodySchema } from '../schemas/bodies.js';
 
 export const reportsEndpoints: ContractEndpoint[] = [
   {
@@ -239,9 +240,9 @@ export const reportsEndpoints: ContractEndpoint[] = [
     source: 'apps/api/src/modules/reports/weekly-report.controller.ts',
     auth: { kind: 'store', roles: ['SHOP_MANAGER'] },
     request: {
-      query: queryOf([]),
+      query: queryOf(['shopId']),
       params: paramsOf([]),
-      body: null,
+      body: WeeklyPushBodySchema,
     },
     success: { status: 200, schema: envelope(jsonObject()) },
     errors: errorsOf([401, 403, 422, 500]),

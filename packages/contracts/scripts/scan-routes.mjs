@@ -169,8 +169,12 @@ function parseHandlers(body, controllerPaths, meta, routes) {
     }
     const handler = nameMatch[1];
     const sigStart = end + nameMatch[0].length;
-    const braceAt = body.indexOf('{', sigStart);
-    const signature = body.slice(sigStart, braceAt > 0 ? braceAt : sigStart + 800);
+    // 先取参数括号内容：内联对象类型 `@Body() body: { ... }` 里的花括号不能当成方法体起点
+    const openParen = body.indexOf('(', sigStart);
+    const closeParen = openParen >= 0 ? skipParens(body, openParen) : -1;
+    const signature =
+      openParen >= 0 && closeParen > 0 ? body.slice(openParen + 1, closeParen - 1) : '';
+    const braceAt = closeParen > 0 ? body.indexOf('{', closeParen) : -1;
 
     if (routeDecorator) {
       const routePath = parsePathList(routeDecorator.args).length
@@ -179,6 +183,18 @@ function parseHandlers(body, controllerPaths, meta, routes) {
       const queries = [...signature.matchAll(/@Query\(\s*['"]([^'"]+)['"]/g)].map((x) => x[1]);
       const params = [...signature.matchAll(/@Param\(\s*['"]([^'"]+)['"]/g)].map((x) => x[1]);
       const bodyMatch = /@Body\(\s*\)\s*\w+\s*:\s*([\w<>[\]| ]+)/.exec(signature);
+      // 匿名内联对象请求体：@Body() body: { shopId?: string; weekStart?: string }
+      const inlineBodyMatch = /@Body\(\s*\)\s*\w+\s*:\s*\{([^}]*)\}/.exec(signature);
+      const inlineBodyShape = inlineBodyMatch
+        ? [...inlineBodyMatch[1].matchAll(/([A-Za-z_]\w*)\s*(\?)?\s*:\s*([^;]+);?/g)].map((m) => ({
+            name: m[1],
+            optional: Boolean(m[2]),
+            type: m[3].trim(),
+          }))
+        : null;
+      const bodyType =
+        (bodyMatch && bodyMatch[1].trim() ? bodyMatch[1].trim() : null) ??
+        (inlineBodyShape ? '<inline>' : null);
       const httpCode = decoratorArg(decorators, 'HttpCode');
       const roles = decoratorArg(decorators, 'Roles') ?? meta.classRoles;
       const permissions =
@@ -200,7 +216,8 @@ function parseHandlers(body, controllerPaths, meta, routes) {
           pathParams: [...new Set(pathParams)],
           queryParams: [...new Set(queries)],
           hasQueryObject: /@Query\(\s*\)/.test(signature),
-          bodyType: bodyMatch ? bodyMatch[1].trim() : null,
+          bodyType,
+          bodyShape: inlineBodyShape,
           httpCode: parseHttpCode(httpCode) ?? (routeDecorator.name === 'Post' ? 201 : 200),
           isPublic,
           roles,

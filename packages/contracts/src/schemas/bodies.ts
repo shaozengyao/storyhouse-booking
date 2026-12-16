@@ -912,3 +912,14 @@ export const WechatLoginDtoSchema = z.object({
   code: z.string().max(64).optional(),
 });
 export type WechatLoginDto = z.infer<typeof WechatLoginDtoSchema>;
+
+/**
+ * 报表周报推送的匿名内联请求体。
+ * 来源：apps/api/src/modules/reports/weekly-report.controller.ts#push
+ * 控制器写的是 `@Body() body: { shopId?: string; weekStart?: string }`，没有 DTO 类。
+ */
+export const WeeklyPushBodySchema = z.object({
+  shopId: z.string().optional(),
+  weekStart: z.string().optional(),
+});
+export type WeeklyPushBody = z.infer<typeof WeeklyPushBodySchema>;

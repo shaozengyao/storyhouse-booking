@@ -13,6 +13,7 @@ import {
   ERROR_CODES,
   diffJson,
   diffRoutes,
+  diffEndpointDetails,
   diffText,
   endpoints,
   envelope,
@@ -136,6 +137,75 @@ test('负向：手工改类型生成物会按行给出差异', () => {
   const diffs = diffText(artifacts.types, tampered, artifactPaths.types);
   assert.ok(diffs.length > 0);
   assert.ok(diffs[0].includes('types.ts:'));
+});
+
+test('OpenAPI 路径使用 {param} 模板，且路径参数均已声明', () => {
+  const doc = JSON.parse(artifacts.openapi);
+  const paths = Object.keys(doc.paths);
+  assert.equal(paths.filter((path) => path.includes(':')).length, 0, '仍存在 :param 写法');
+  assert.ok(paths.some((path) => path.includes('{orderId}')));
+  for (const [path, methods] of Object.entries(doc.paths)) {
+    const params = [...path.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map((m) => m[1]);
+    for (const [method, operation] of Object.entries(methods)) {
+      const declared = (operation.parameters ?? [])
+        .filter((param) => param.in === 'path')
+        .map((param) => param.name);
+      for (const name of params) {
+        assert.ok(
+          declared.includes(name),
+          `${method.toUpperCase()} ${path} 缺少路径参数 ${name} 的声明`,
+        );
+      }
+      for (const name of declared) {
+        assert.ok(params.includes(name), `${method.toUpperCase()} ${path} 声明了多余的路径参数 ${name}`);
+      }
+    }
+  }
+});
+
+test('OpenAPI 里不存在没有 type 的 nullable', () => {
+  const doc = JSON.parse(artifacts.openapi);
+  const bad = [];
+  const walk = (value, path) => {
+    if (Array.isArray(value)) return value.forEach((item, index) => walk(item, `${path}[${index}]`));
+    if (value && typeof value === 'object') {
+      if (value.nullable === true && !value.type && !value.$ref) bad.push(path);
+      for (const [key, child] of Object.entries(value)) walk(child, `${path}.${key}`);
+    }
+  };
+  walk(doc, 'openapi');
+  assert.deepEqual(bad, []);
+});
+
+test('匿名内联请求体已扫描并登记（周报推送）', () => {
+  const routes = scanned.filter((route) => route.path === '/api/reports/weekly/push');
+  assert.ok(routes.length > 0);
+  for (const route of routes) {
+    assert.equal(route.bodyType, '<inline>');
+    assert.deepEqual(
+      (route.bodyShape ?? []).map((field) => field.name).sort(),
+      ['shopId', 'weekStart'],
+    );
+  }
+  const doc = JSON.parse(artifacts.openapi);
+  const requestBody = doc.paths['/api/reports/weekly/push'].post.requestBody;
+  assert.ok(requestBody, '未登记周报推送请求体');
+  let schema = requestBody.content['application/json'].schema;
+  if (schema.$ref) {
+    schema = doc.components.schemas[schema.$ref.replace('#/components/schemas/', '')];
+  }
+  assert.deepEqual(Object.keys(schema.properties).sort(), ['shopId', 'weekStart']);
+});
+
+test('负向：匿名内联请求体漏登记会被识别', () => {
+  const target = operations.find((op) => op.path === '/api/reports/weekly/push');
+  const tampered = operations.map((op) =>
+    op === target
+      ? { ...op, endpoint: { ...op.endpoint, request: { ...op.endpoint.request, body: null } } }
+      : op,
+  );
+  const problems = diffEndpointDetails(scanned, tampered);
+  assert.ok(problems.some((line) => line.includes('请求体登记缺失') && line.includes('weekly/push')));
 });
 
 test('请求体 schema 可执行（手机号正则生效）', () => {

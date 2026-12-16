@@ -20,6 +20,8 @@ export interface ScannedRoute {
   pathParams: string[];
   hasQueryObject: boolean;
   bodyType: string | null;
+  /** 匿名内联请求体的字段（如 @Body() body: { shopId?: string }） */
+  bodyShape?: Array<{ name: string; optional: boolean; type: string }> | null;
 }
 
 const key = (method: string, path: string) => `${method} ${path}`;
@@ -82,6 +84,15 @@ export function diffEndpointDetails(
       problems.push(
         `${label}：请求体登记${registeredBody ? '存在' : '缺失'}，源码${sourceBody ? `为 ${route.bodyType}` : '无 @Body'}`,
       );
+    }
+    // 匿名内联请求体：字段级比对，防止把内联 Body 登记成空对象
+    if (route.bodyType === '<inline>' && op.endpoint.request.body && route.bodyShape) {
+      const registered = Object.keys(op.endpoint.request.body.shape ?? {}).sort();
+      const source = route.bodyShape.map((field) => field.name).sort();
+      const missingFields = source.filter((name) => !registered.includes(name));
+      const extraFields = registered.filter((name) => !source.includes(name));
+      if (missingFields.length) problems.push(`${label}：内联请求体字段未登记 ${missingFields.join(', ')}`);
+      if (extraFields.length) problems.push(`${label}：登记了内联请求体没有的字段 ${extraFields.join(', ')}`);
     }
   }
   return problems;
