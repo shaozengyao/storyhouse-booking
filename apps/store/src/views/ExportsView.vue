@@ -358,7 +358,7 @@ onBeforeUnmount(() => {
             <template #default="{ row }">{{ stamp(row.finishedAt ?? row.createdAt) }}</template>
           </el-table-column>
           <el-table-column v-if="!compact" label="操作人" width="92">
-            <template #default="{ row }">{{ row.requestedBy ? `#${row.requestedBy}` : '系统' }}</template>
+            <template #default="{ row }">{{ row.requestedByName ?? '系统' }}</template>
           </el-table-column>
           <el-table-column label="操作" width="168" fixed="right">
             <template #default="{ row }">

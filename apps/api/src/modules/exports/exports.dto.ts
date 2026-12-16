@@ -20,11 +20,16 @@ export class CreateExportDto {
   @Matches(/^\d+$/, { message: '门店 ID 不合法' })
   shopId?: string;
 
+  /**
+   * 开始日期，可省略：省略时默认「昨天」（Asia/Shanghai）；
+   * to 也省略时导出区间即昨天单日。
+   */
   @IsOptional()
   @IsString()
   @Matches(DATE_PATTERN, { message: '开始日期格式应为 YYYY-MM-DD' })
   from?: string;
 
+  /** 结束日期，可省略：省略时默认与 from 相同（单日） */
   @IsOptional()
   @IsString()
   @Matches(DATE_PATTERN, { message: '结束日期格式应为 YYYY-MM-DD' })

@@ -117,6 +117,8 @@ export interface ExportTask {
   fileUrl: string | null;
   fileSize: number;
   requestedBy: string | null;
+  /** 操作人姓名（与导出 CSV 头部「操作人」一致） */
+  requestedByName: string | null;
   errorMessage: string | null;
   filter: ExportFilter | null;
   columns: string[];

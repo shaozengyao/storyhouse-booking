@@ -12,7 +12,15 @@ import * as path from 'node:path';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { assertShopAccess } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
-import { addDays, maskPhone, nowLocal, parseLocal, toIso, todayLocal } from '../../common/utils/datetime';
+import {
+  addDays,
+  dateOnly,
+  maskPhone,
+  nowLocal,
+  parseLocal,
+  toIso,
+  todayLocal,
+} from '../../common/utils/datetime';
 import type { AppConfiguration } from '../../config/configuration';
 import { DatabaseService } from '../../database/database.service';
 import type { CreateExportDto } from './exports.dto';
@@ -47,6 +55,8 @@ interface ExportTaskRow {
   fileUrl: string | null;
   fileSize: number;
   requestedBy: number | null;
+  /** 操作人姓名（与 CSV 头部「操作人」一致；账号已删时为空） */
+  requestedByName: string | null;
   idempotencyKey: string | null;
   errorMessage: string | null;
   startedAt: string | Date | null;
@@ -87,6 +97,8 @@ const TASK_SELECT = `SELECT id, task_no AS taskNo, shop_id AS shopId, export_typ
        status, masked, filter_json AS filterJson, row_count AS rowCount,
        file_name AS fileName, file_url AS fileUrl, file_size AS fileSize,
        requested_by AS requestedBy, idempotency_key AS idempotencyKey,
+       (SELECT COALESCE(u.nickname, u.phone) FROM user_account u WHERE u.id = export_task.requested_by)
+         AS requestedByName,
        error_message AS errorMessage, started_at AS startedAt, finished_at AS finishedAt,
        expires_at AS expiresAt, created_at AS createdAt, updated_at AS updatedAt
   FROM export_task`;
@@ -968,7 +980,9 @@ export class ExportsService implements OnModuleInit {
     status?: string,
     keyword?: string,
   ): ExportFilter {
-    const yesterday = addDays(todayLocal(), -1);
+    // from/to 均可省略：缺省范围固定为「昨天」单日（Asia/Shanghai），与页面默认一致。
+    // 注意日期必须是 YYYY-MM-DD，addDays 返回的是本地时间串，需要先截日期。
+    const yesterday = dateOnly(addDays(todayLocal(), -1));
     const from = this.normalizeDate(fromValue || yesterday, '开始日期');
     const to = this.normalizeDate(toValue || from, '结束日期');
     if (from > to) {
@@ -1168,6 +1182,11 @@ export class ExportsService implements OnModuleInit {
       fileUrl: status === 'SUCCESS' || status === 'PARTIAL' ? task.fileUrl : null,
       fileSize: Number(task.fileSize ?? 0),
       requestedBy: task.requestedBy === null ? null : String(task.requestedBy),
+      // 与 CSV「操作人」一致：优先姓名，取不到姓名时回退手机号，再回退“用户{id}”
+      requestedByName:
+        task.requestedBy === null
+          ? null
+          : task.requestedByName || `用户${task.requestedBy}`,
       errorMessage: task.errorMessage,
       filter: task.filterJson ?? null,
       columns: EXPORT_COLUMNS[task.exportType] ?? [],

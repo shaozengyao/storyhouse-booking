@@ -90,7 +90,7 @@ export class StoreAuditService {
   async list(user: AuthUser, query: AuditQuery): Promise<Record<string, unknown>> {
     const page = Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1);
     const pageSize = Math.min(100, Math.max(1, Number.parseInt(query.pageSize ?? '20', 10) || 20));
-    const { where, params } = this.buildWhere(user, query);
+    const { where, params } = await this.buildWhere(user, query);
 
     const totalRow = await this.db.queryOne<{ total: number }>(
       `SELECT COUNT(*) AS total FROM audit_log a ${this.actorJoins()} ${where}`,
@@ -137,7 +137,7 @@ export class StoreAuditService {
     query: AuditQuery,
     ip?: string | null,
   ): Promise<{ fileName: string; content: string; rowCount: number }> {
-    const { where, params } = this.buildWhere(user, query);
+    const { where, params } = await this.buildWhere(user, query);
     const maxRows = this.config.get('exportTask.auditMaxRows', { infer: true });
     const totalRow = await this.db.queryOne<{ total: number }>(
       `SELECT COUNT(*) AS total FROM audit_log a ${this.actorJoins()} ${where}`,
@@ -221,7 +221,10 @@ export class StoreAuditService {
             LEFT JOIN ops_user o ON o.id = a.actor_id AND a.app_source = 'OPS'`;
   }
 
-  private buildWhere(user: AuthUser, query: AuditQuery): { where: string; params: unknown[] } {
+  private async buildWhere(
+    user: AuthUser,
+    query: AuditQuery,
+  ): Promise<{ where: string; params: unknown[] }> {
     const conditions: string[] = [];
     const params: unknown[] = [];
 
@@ -249,7 +252,9 @@ export class StoreAuditService {
     }
     if (query.actor?.trim()) {
       const actor = query.actor.trim();
-      if (/^\d+$/.test(actor)) {
+      // 手机号也是纯数字：先按 actor_id 命中，未命中再回退手机号/姓名模糊匹配，
+      // 避免把「查 13800000000」当成 actor_id=13800000000 而查不到记录。
+      if (/^\d+$/.test(actor) && (await this.existsActorId(actor, conditions, params))) {
         conditions.push('a.actor_id = ?');
         params.push(Number(actor));
       } else {
@@ -282,6 +287,23 @@ export class StoreAuditService {
       where: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '',
       params,
     };
+  }
+
+  /**
+   * 判断数字输入能否按 actor_id 命中（门店/时间等前置条件一并生效），
+   * 命中走精确 ID，未命中再回退手机号/姓名，保证 total 与列表口径一致。
+   */
+  private async existsActorId(
+    actor: string,
+    conditions: string[],
+    params: unknown[],
+  ): Promise<boolean> {
+    const scoped = conditions.length ? `WHERE ${conditions.join(' AND ')} AND` : 'WHERE';
+    const row = await this.db.queryOne<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM audit_log a ${scoped} a.actor_id = ?`,
+      [...params, Number(actor)],
+    );
+    return Number(row?.total ?? 0) > 0;
   }
 
   private snapshot(query: AuditQuery): Record<string, unknown> {

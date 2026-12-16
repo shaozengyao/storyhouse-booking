@@ -15,6 +15,9 @@ export async function adminExecute(
     password: process.env.DB_ADMIN_PASSWORD ?? 'storyhouse',
     database: process.env.DB_DATABASE ?? 'storyhouse',
     multipleStatements: false,
+    // MySQL 8.4 默认 caching_sha2_password：首连需取服务端公钥，否则报
+    // PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED；与运行时连接（database.module.ts）保持一致
+    allowPublicKeyRetrieval: true,
   });
   try {
     const [result] = await connection.execute(sql, params as never[]);

@@ -28,6 +28,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useShopStore } from '@/stores/shop';
 import { ROLE_LABELS } from '@/types/api';
 import { openCashier } from '@/utils/cashier';
+import { isDesktopOnlyRoute, narrowNoticeText } from '@/utils/desktop-only';
 import { DEMO_MODE } from '@/utils/features';
 
 const route = useRoute();
@@ -47,7 +48,7 @@ function syncNarrow(event: MediaQueryListEvent | MediaQueryList): void {
   }
   if (event.matches) {
     // B3-2：导出中心/审计查询在手机宽度停留并由页面提示“请用桌面端”，不跳现场模式
-    if (route.name === 'exports' || route.name === 'audit-logs') {
+    if (isDesktopOnlyRoute(route.name)) {
       return;
     }
     narrowTimer = window.setTimeout(() => {
@@ -131,6 +132,8 @@ const canCashier = computed(() =>
 );
 
 const activeName = computed(() => route.name);
+/** B3-2：窄屏提示文案随页面变化（桌面端专页不提示“正在切换”） */
+const narrowNotice = computed(() => narrowNoticeText(route.name));
 const roleLabel = computed(
   () => auth.user?.roles.map((role) => ROLE_LABELS[role]).join(' / ') ?? '未登录',
 );
@@ -186,7 +189,7 @@ function handleLogout(): void {
     </header>
 
     <div v-if="narrow" class="narrow-notice">
-      手机宽度仅支持现场模式，正在为你切换…
+      {{ narrowNotice }}
     </div>
 
     <div class="body">

@@ -11,7 +11,9 @@
 --   3. 幂等：对象不存在则跳过；可重复执行。
 --
 -- 执行：
---   mysql -h <host> -P <port> -u <dba> -p storyhouse < db-v2/rollback-b3-finance.sql
+--   mysql -h <host> -P <port> -u <dba> -p --database=<目标库> < db-v2/rollback-b3-finance.sql
+--   目标库由连接默认库（--database / 客户端选库）决定，脚本不再写死 USE `storyhouse`；
+--   未选择默认库时首条语句会以 "No database selected" 失败退出，不会误改其他库。
 -- 回滚后重新升级：
 --   db-v2/bootstrap.sh（第 2~21 步幂等，会重新建表/加列/加索引/授权）
 --
@@ -27,7 +29,7 @@ SET NAMES utf8mb4;
 SET time_zone = '+08:00';
 SET SESSION lock_wait_timeout = 30;
 
-USE `storyhouse`;
+-- 库名不写死：由连接默认库指定；下方所有 DDL/校验均用 DATABASE() 定位当前库。
 
 -- -----------------------------------------------------------------------------
 -- 0. 数据留存守卫：有业务数据即中止，避免回滚丢证据
