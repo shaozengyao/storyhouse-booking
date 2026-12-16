@@ -1,0 +1,104 @@
+[
+  {
+    "page": "theme",
+    "width": 320,
+    "viewport": 320,
+    "scrollWidth": 320,
+    "cardWidth": 95,
+    "rootFontSize": "13.6533px",
+    "sheet": {
+      "right": 320,
+      "docScrollWidth": 320
+    },
+    "errors": []
+  },
+  {
+    "page": "theme",
+    "width": 375,
+    "viewport": 375,
+    "scrollWidth": 375,
+    "cardWidth": 132,
+    "rootFontSize": "16px",
+    "sheet": {
+      "right": 375,
+      "docScrollWidth": 375
+    },
+    "errors": []
+  },
+  {
+    "page": "tryon",
+    "width": 320,
+    "viewport": 320,
+    "scrollWidth": 320,
+    "chips": [
+      152,
+      152,
+      152
+    ],
+    "errors": []
+  },
+  {
+    "page": "tryon",
+    "width": 375,
+    "viewport": 375,
+    "scrollWidth": 375,
+    "chips": [
+      178,
+      178,
+      178
+    ],
+    "errors": []
+  },
+  {
+    "page": "settlement",
+    "width": 320,
+    "hasPendingLabel": true,
+    "hasWrongLabel": false,
+    "snippet": [
+      "按场结算单",
+      "场费 + 妆造 + 交通计入合计，等戏仅展示",
+      "2 场 · 已结算 ¥320.00 · 待结算 ¥320.00",
+      "待结算"
+    ],
+    "errors": []
+  },
+  {
+    "page": "settlement",
+    "width": 375,
+    "hasPendingLabel": true,
+    "hasWrongLabel": false,
+    "snippet": [
+      "按场结算单",
+      "场费 + 妆造 + 交通计入合计，等戏仅展示",
+      "2 场 · 已结算 ¥320.00 · 待结算 ¥320.00",
+      "待结算"
+    ],
+    "errors": []
+  },
+  {
+    "page": "schedule",
+    "width": 320,
+    "hasHint": true,
+    "scrollWidth": 320,
+    "errors": []
+  },
+  {
+    "page": "schedule",
+    "width": 375,
+    "hasHint": true,
+    "scrollWidth": 375,
+    "errors": []
+  },
+  {
+    "page": "task",
+    "width": 320,
+    "hasHint": true,
+    "errors": []
+  },
+  {
+    "page": "task",
+    "width": 375,
+    "hasHint": true,
+    "errors": []
+  }
+]

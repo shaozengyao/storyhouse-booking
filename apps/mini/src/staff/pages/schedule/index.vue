@@ -139,6 +139,7 @@ onShow(() => {
               <text class="steps__label">{{ step.label }}</text>
             </view>
           </view>
+          <view class="steps__hint">计划时间，仅作到场引导 · 实际以打卡为准</view>
 
           <view class="scene__role">
             <text>{{ item.roleLabel }} · {{ item.characterName || '按标准流程' }}</text>
@@ -324,6 +325,12 @@ onShow(() => {
 
 .steps__label {
   color: $m-muted;
+  font-size: 19rpx;
+}
+
+.steps__hint {
+  margin-top: 8rpx;
+  color: $m-faint;
   font-size: 19rpx;
 }
 

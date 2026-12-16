@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SETTLEMENT_STATUS_LABEL } from './staff-api';
 import {
   clockOf,
   durationText,
@@ -34,6 +35,27 @@ describe('NPC 场次展示', () => {
     expect(steps[3].time).toBe('21:30');
   });
 
+  it('时间轴只做引导：缺时间的节点不标记为已完成', () => {
+    const steps = timelineOf({
+      callTime: '2026-12-20T19:00:00+08:00',
+      makeupEndAt: '',
+      showAt: '',
+      releaseAt: '',
+    });
+    expect(steps.map((step) => step.done)).toEqual([true, false, false, false]);
+    expect(steps[1].time).toBe('--:--');
+  });
+
+  it('时间轴不做顺序校验：排期时间乱序也按固定四段展示', () => {
+    const steps = timelineOf({
+      callTime: '2026-12-20T19:30:00+08:00',
+      makeupEndAt: '2026-12-20T19:00:00+08:00',
+      showAt: '2026-12-20T18:30:00+08:00',
+      releaseAt: '2026-12-20T21:30:00+08:00',
+    });
+    expect(steps.map((step) => step.time)).toEqual(['19:30', '19:00', '18:30', '21:30']);
+  });
+
   it('等戏进行中与已结束文案区分', () => {
     expect(standbyText({ standbyMinutes: 0, standbyOngoing: true, standbySince: '2026-12-20T19:40:00+08:00' })).toContain('等戏中');
     expect(standbyText({ standbyMinutes: 25, standbyOngoing: false, standbySince: null })).toBe('等戏 25 分钟');
@@ -45,6 +67,12 @@ describe('NPC 场次展示', () => {
     expect(taskTone('CHECKED_IN')).toBe('checked');
     expect(taskTone('PENDING_REASSIGN')).toBe('reassign');
     expect(taskTone('UNKNOWN')).toBe('done');
+  });
+
+  it('结算标签：DONE 是待结算，不是待门店确认', () => {
+    expect(SETTLEMENT_STATUS_LABEL.DONE).toBe('待结算');
+    expect(SETTLEMENT_STATUS_LABEL.SETTLING).toBe('结算中');
+    expect(SETTLEMENT_STATUS_LABEL.SETTLED).toBe('已结算');
   });
 });
 

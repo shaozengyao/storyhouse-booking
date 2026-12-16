@@ -246,6 +246,7 @@ onLoad((options) => {
               <text class="steps__label">{{ step.label }}</text>
             </view>
           </view>
+          <view class="steps__hint">计划时间，仅作引导 · 实际时序以下方时间记录为准</view>
           <view class="st-row">
             <text class="st-label">等戏</text>
             <text>{{ scene.standbyOngoing ? '进行中' : scene.standbyMinutes ? `${scene.standbyMinutes} 分钟` : '无' }}</text>
@@ -443,6 +444,12 @@ onLoad((options) => {
 
 .steps__label {
   color: $m-muted;
+  font-size: 19rpx;
+}
+
+.steps__hint {
+  padding: 0 22rpx 16rpx;
+  color: $m-faint;
   font-size: 19rpx;
 }
 

@@ -178,6 +178,7 @@ export class StaffSettlementService {
     if (status === 'SETTLED') {
       return '已结算';
     }
-    return '待门店确认';
+    // DONE 表示“本场已完成、结算单未开始”，不是等门店确认某件事，口径与我的收入一致
+    return '待结算';
   }
 }
