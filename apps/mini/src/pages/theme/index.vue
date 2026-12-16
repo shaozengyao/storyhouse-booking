@@ -67,6 +67,14 @@ const businessHours = computed(() => {
   const close = shop.value?.businessCloseTime ? String(shop.value.businessCloseTime).slice(0, 5) : '';
   return open && close ? `${open} – ${close}` : open || close;
 });
+/**
+ * 角色横滑卡宽度：320 窄屏按 UI 稿收窄到 220rpx，375 保持 260rpx。
+ * 用 upx2px 落成 px 绑定，避免预览容器里 `@media screen` 不生效时回落到 260rpx。
+ */
+const castCardWidth = (() => {
+  const narrow = uni.getSystemInfoSync().windowWidth <= 350;
+  return `${uni.upx2px(narrow ? 220 : 260)}px`;
+})();
 
 function track(event: string, props?: Record<string, unknown>): void {
   void api
@@ -305,6 +313,7 @@ onLoad((options) => {
             v-for="character in characters"
             :key="character.id"
             class="cast-card"
+            :style="{ width: castCardWidth }"
             @tap="openCharacter(character)"
           >
             <view class="cast-card__visual">

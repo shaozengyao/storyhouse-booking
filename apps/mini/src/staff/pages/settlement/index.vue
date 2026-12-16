@@ -104,7 +104,7 @@ onShow(() => {
           <template v-if="consistent">
             <view class="total__value">¥{{ yuan(data.totalAmount) }}</view>
             <view class="st-muted">
-              {{ data.totalCount }} 场 · 已结算 ¥{{ yuan(data.settledAmount) }} · 待门店确认 ¥{{ yuan(pendingAmount) }}
+              {{ data.totalCount }} 场 · 已结算 ¥{{ yuan(data.settledAmount) }} · 待结算 ¥{{ yuan(pendingAmount) }}
             </view>
           </template>
           <template v-else>
@@ -115,7 +115,7 @@ onShow(() => {
 
         <view v-if="!data.items.length" class="st-empty">
           本月还没有可结算的场次
-          <view class="st-muted">收工后自动进入待门店确认</view>
+          <view class="st-muted">收工后自动进入待结算</view>
         </view>
 
         <view v-else class="st-card">
