@@ -8,6 +8,7 @@ import { slotsApi, type SlotConflictResult } from '@/api/slots';
 import { shopsApi } from '@/api/shops';
 import { checklistsApi } from '@/api/ops';
 import { useShopStore } from '@/stores/shop';
+import { cashierState, openCashier } from '@/utils/cashier';
 import type { Room, Slot, SlotDetail, Staff, Theme } from '@/types/domain';
 import {
   addDaysStr,
@@ -426,6 +427,17 @@ onBeforeUnmount(() => {
 });
 
 watch(date, load);
+
+// C-01：收银台开单成功后刷新排期与当前抽屉，避免名额/订单数滞后
+watch(
+  () => cashierState.version,
+  async () => {
+    await load();
+    if (drawerOpen.value && detail.value) {
+      await openDetail(detail.value.slot.id);
+    }
+  },
+);
 </script>
 
 <template>
@@ -628,6 +640,15 @@ watch(date, load);
         </div>
 
         <div class="drawer-actions">
+          <el-button
+            v-if="['PUBLISHED', 'LOCKED', 'CONFIRMED'].includes(detail.slot.status)"
+            size="small"
+            type="primary"
+            plain
+            @click="openCashier(detail.slot.id)"
+          >
+            代客开单
+          </el-button>
           <el-button v-if="detail.slot.status === 'DRAFT'" type="primary" size="small" @click="publishSlot">
             发布场次
           </el-button>

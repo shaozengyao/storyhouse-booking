@@ -291,6 +291,8 @@ export class OrdersService {
     assertShopAccessForPlayerOrShop(user, slot.shopId);
 
     const isPlayer = user.roles.length === 1 && user.roles.includes(Role.PLAYER);
+    // C-01：代客开单 user_id 为空（订单归属门店而非操作员），玩家下单仍写本人
+    const buyerUserId = isPlayer ? Number(user.userId) : null;
     if (isPlayer && dto.rulesAccepted !== true) {
       throw new UnprocessableEntityException({
         code: 42200,
@@ -436,7 +438,7 @@ export class OrdersService {
           tempNo.slice(0, 24),
           slot.shopId,
           slot.slotId,
-          Number(user.userId),
+          buyerUserId,
           wxUserId,
           dto.mode,
           seats,
