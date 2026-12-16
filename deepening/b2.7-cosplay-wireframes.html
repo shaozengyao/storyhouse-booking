@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>StoryHouse · B2.7 妆造/跟拍/服装租赁加购 · 线框 v1.0</title>
+<style>
+  :root{
+    --bg:#05090a; --page:#080c0e; --card:#111a1c; --card2:#0d1416;
+    --ink:#edf4f1; --ink2:#c4d1cc; --muted:#96a49f; --faint:#7b8984;
+    --line:#1f2a2c; --line2:#182224;
+    --brand:#3fd1b4; --tint:#0e2a26; --brandline:#1e4a43; --onbrand:#061512;
+    --amber:#f0b45f; --amberbg:#241c12; --amberline:#44341e;
+    --gold:#d9b678; --goldbg:#241e12; --goldline:#463a22;
+    --red:#f2796f; --redbg:#261414; --redline:#4e2727;
+    --blue:#8faeff; --bluebg:#131b2c; --blueline:#283758;
+    --green:#5bd69b; --greenbg:#0e2418; --greenline:#1f5338;
+    --r-card:14px; --r-btn:10px;
+    --sans:'PingFang SC','Noto Sans CJK SC','Source Han Sans SC',-apple-system,sans-serif;
+    --serif:'Noto Serif CJK SC','Songti SC','Source Han Serif SC',serif;
+    --mono:'SF Mono','JetBrains Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;background:
+      radial-gradient(900px 500px at 82% -10%,rgba(63,209,180,.10),transparent 70%),
+      radial-gradient(700px 500px at 8% 105%,rgba(217,182,120,.05),transparent 70%),
+      var(--bg);
+    color:var(--ink);font-family:var(--sans);line-height:1.5;padding:40px 32px 80px;
+  }
+  .doc-head{max-width:1500px;margin:0 auto 30px}
+  .doc-tag{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border:1px solid var(--goldline);
+    border-radius:999px;color:var(--gold);font-size:11px;letter-spacing:.12em;font-family:var(--mono)}
+  h1{font-family:var(--serif);font-weight:600;font-size:32px;letter-spacing:.04em;margin:14px 0 8px}
+  .doc-sub{color:var(--muted);font-size:13px;max-width:980px;line-height:1.8}
+  .doc-sub b{color:var(--ink2);font-weight:600}
+  .doc-sub .warn{color:var(--amber)}
+  .legend{display:flex;gap:22px;flex-wrap:wrap;margin-top:18px;padding-top:16px;border-top:1px solid var(--line);
+    color:var(--faint);font-size:12px}
+  .legend b{color:var(--ink2);font-weight:600}
+  .section-title{max-width:1500px;margin:54px auto 6px;font-family:var(--serif);font-size:22px;
+    letter-spacing:.05em;display:flex;align-items:baseline;gap:14px}
+  .section-title em{font-style:normal;font-family:var(--mono);font-size:11px;color:var(--brand);letter-spacing:.16em}
+  .section-desc{max-width:1100px;margin:0 auto 24px;color:var(--muted);font-size:12.5px;line-height:1.8}
+  .row{max-width:1500px;margin:0 auto;display:flex;gap:30px;flex-wrap:wrap;align-items:flex-start}
+  .item{display:flex;flex-direction:column;gap:9px}
+  .cap{font-size:11.5px;color:var(--faint);letter-spacing:.03em;max-width:375px;line-height:1.65}
+  .cap b{color:var(--ink2);font-size:12.5px;font-weight:600;display:block;margin-bottom:2px}
+  /* 手机框 */
+  .phone{position:relative;width:375px;height:812px;border-radius:38px;border:1px solid #243033;
+    background:var(--page);box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 6px #0b1012;overflow:hidden;flex:0 0 auto}
+  .phone.sm{width:320px;height:640px;border-radius:32px}
+  .statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;
+    font-family:var(--mono);font-size:10px;color:var(--muted);position:relative;z-index:5}
+  .screen{position:absolute;inset:30px 0 0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;
+    display:flex;flex-direction:column;
+    background:radial-gradient(420px 300px at 78% -6%,rgba(63,209,180,.12),transparent 65%),
+    radial-gradient(520px 340px at 12% 105%,rgba(217,182,120,.06),transparent 70%),var(--page)}
+  .screen::-webkit-scrollbar{display:none}
+  .screen>*{flex-shrink:0}
+  .homebar{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);width:118px;height:4px;
+    border-radius:4px;background:#2a3638;z-index:60}
+  /* 通用 */
+  .nav{display:flex;align-items:center;justify-content:space-between;padding:8px 16px 2px;min-height:40px}
+  .nav .t{font-size:14px;font-weight:650}
+  .icon-btn{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:rgba(8,12,14,.6);
+    display:flex;align-items:center;justify-content:center;color:var(--ink);font-size:15px}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;border:1px solid var(--line);
+    background:var(--card2);color:var(--muted);font-size:10.5px;white-space:nowrap}
+  .chip.on{border-color:var(--brandline);background:var(--tint);color:var(--brand)}
+  .chip.gold{border-color:var(--goldline);background:var(--goldbg);color:var(--gold)}
+  .chip.amber{border-color:var(--amberline);background:var(--amberbg);color:var(--amber)}
+  .chip.red{border-color:var(--redline);background:var(--redbg);color:var(--red)}
+  .chip.blue{border-color:var(--blueline);background:var(--bluebg);color:var(--blue)}
+  .chip.gray{border-color:var(--line);background:var(--card2);color:var(--faint)}
+  .btn{height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+    background:var(--brand);color:var(--onbrand);font-size:14px;font-weight:650}
+  .btn.ghost{background:var(--tint);border:1px solid var(--brandline);color:var(--brand)}
+  .btn.gold{background:linear-gradient(120deg,rgba(217,182,120,.22),rgba(217,182,120,.07));
+    border:1px solid var(--goldline);color:var(--gold);font-weight:600}
+  .btn.off{background:var(--card2);border:1px solid var(--line);color:var(--faint)}
+  .btn.sm{height:32px;border-radius:16px;font-size:11px;font-weight:600;padding:0 14px}
+  .btn.line{background:transparent;border:1px solid var(--line);color:var(--ink2)}
+  .sec{padding:0 16px;margin-top:18px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:9px}
+  .sec-title{font-size:14.5px;font-weight:650}
+  .sec-more{font-size:10.5px;color:var(--muted)}
+  .card{border:1px solid var(--line);border-radius:var(--r-card);background:var(--card)}
+  .muted{color:var(--muted)}
+  .faint{color:var(--faint);font-size:10.5px}
+  .note{border:1px solid var(--amberline);background:var(--amberbg);color:var(--amber);
+    border-radius:9px;padding:8px 10px;font-size:11px;line-height:1.6}
+  .note.red{border-color:var(--redline);background:var(--redbg);color:var(--red)}
+  .note.gray{border-color:var(--line);background:var(--card2);color:var(--muted)}
+  .bottom{position:sticky;bottom:0;z-index:30;display:flex;align-items:center;gap:9px;padding:9px 16px 16px;
+    margin-top:auto;background:rgba(12,18,20,.96);border-top:1px solid var(--line);backdrop-filter:blur(10px)}
+  .price .lab{font-size:10px;color:var(--muted)}
+  .price .val{font-family:var(--mono);color:var(--amber);font-size:17px;font-weight:650}
+  .price .val small{font-size:10px;color:var(--muted);font-weight:400}
+  .flex1{flex:1}
+  .anno{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;
+    border-radius:4px;background:rgba(63,209,180,.14);border:1px solid var(--brandline);color:var(--brand);
+    font-family:var(--mono);font-size:9px;vertical-align:middle;margin-right:5px}
+  .anno.gold{background:rgba(217,182,120,.12);border-color:var(--goldline);color:var(--gold)}
+  .anno.red{background:rgba(242,121,111,.1);border-color:var(--redline);color:var(--red)}
+  /* 主题页背景（P1 用） */
+  .cover{height:180px;margin:0 16px;border-radius:14px;position:relative;overflow:hidden;
+    border:1px solid var(--brandline);background:
+    radial-gradient(200px 160px at 80% 10%,rgba(63,209,180,.3),transparent 66%),
+    radial-gradient(160px 160px at 15% 85%,rgba(217,182,120,.18),transparent 70%),
+    linear-gradient(150deg,#1b2b28,#0d1416 58%,#1a1712)}
+  .cover:after{content:'';position:absolute;inset:0;background:
+    repeating-linear-gradient(115deg,rgba(255,255,255,.025) 0 1px,transparent 1px 7px)}
+  .cover .kind{position:absolute;left:12px;top:11px;font-family:var(--mono);font-size:9px;color:var(--gold);letter-spacing:.14em;z-index:2}
+  .cover h2{position:absolute;left:13px;bottom:26px;margin:0;font-family:var(--serif);font-size:26px;letter-spacing:.05em;z-index:2}
+  .cover .hook{position:absolute;left:13px;bottom:10px;font-size:10.5px;color:var(--ink2);z-index:2}
+  .facts{display:grid;grid-template-columns:repeat(4,1fr);margin:10px 16px 0;border:1px solid var(--line);
+    border-radius:12px;background:var(--card);padding:9px 0}
+  .fact{text-align:center;border-right:1px solid var(--line2)}
+  .fact:last-child{border-right:0}
+  .fact .v{font-family:var(--mono);font-size:13px;font-weight:650}
+  .fact .l{font-size:9.5px;color:var(--muted)}
+  /* 角色卡 */
+  .cast-row{display:flex;gap:9px;overflow:hidden;padding-bottom:2px}
+  .cast{width:118px;flex:0 0 118px;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+  .cast .viz{height:96px;background:linear-gradient(150deg,#1b2b28,#0d1416 62%,#1a1712);position:relative;
+    display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:34px;color:var(--brand);opacity:.9}
+  .cast .viz .bd{position:absolute;left:5px;top:5px;font-size:8px;color:var(--gold);border:1px solid var(--goldline);
+    background:var(--goldbg);border-radius:999px;padding:0 5px;font-family:var(--sans);opacity:1}
+  .cast .bd2{padding:6px 8px 2px}
+  .cast .nm{font-size:13px;font-weight:600}
+  .cast .rl{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cast .mt{font-size:9.5px;color:var(--faint)}
+  .cast .try{margin:4px 8px 7px;height:28px;border-radius:999px;border:1px solid var(--goldline);
+    background:var(--goldbg);color:var(--gold);font-size:11px;display:flex;align-items:center;justify-content:center}
+  /* 服务条 */
+  .rail{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .rail .svc{border:1px solid var(--goldline);background:var(--goldbg);border-radius:12px;padding:8px 7px;height:66px;
+    display:flex;flex-direction:column;justify-content:space-between}
+  .rail .svc .n{font-size:12px;color:var(--ink);font-weight:600}
+  .rail .svc .p{font-family:var(--mono);font-size:13px;color:var(--gold);font-weight:650}
+  .rail .svc .s{font-size:9.5px;color:var(--muted)}
+  .rail .svc.out{border-color:var(--line);background:var(--card2)}
+  .rail .svc.out .p{color:var(--faint)}
+  /* 半屏 */
+  .mask{position:absolute;inset:30px 0 0;background:rgba(3,6,7,.62);z-index:40}
+  .sheet{position:absolute;left:0;right:0;bottom:0;z-index:50;background:var(--page);
+    border-radius:20px 20px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;
+    box-shadow:0 -18px 40px rgba(0,0,0,.55);height:88%}
+  .sheet.sm{height:74%}
+  .grab{width:36px;height:4px;border-radius:4px;background:#2a3638;margin:8px auto 2px}
+  .sheet-h{display:flex;align-items:center;justify-content:space-between;padding:6px 16px 8px}
+  .sheet-h .t{font-size:16px;font-weight:650}
+  .sheet-h .x{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);display:flex;
+    align-items:center;justify-content:center;color:var(--ink2);font-size:15px}
+  .sheet-b{flex:1;overflow-y:auto;padding:0 16px;scrollbar-width:none}
+  .sheet-b::-webkit-scrollbar{display:none}
+  .sheet-f{border-top:1px solid var(--line);padding:9px 16px 20px;display:flex;align-items:center;gap:10px;
+    background:rgba(12,18,20,.98)}
+  .session{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 10px;
+    border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:11px;color:var(--ink2);margin-bottom:10px}
+  .session .seed{color:var(--muted)}
+  /* 服务 tab */
+  .stabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin-bottom:10px}
+  .stabs .st{padding:8px 0 9px;font-size:12.5px;color:var(--muted);position:relative}
+  .stabs .st.on{color:var(--gold);font-weight:650}
+  .stabs .st.on:after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--gold)}
+  /* SKU */
+  .sku{border:1px solid var(--line);border-radius:11px;background:var(--card);padding:9px 11px;
+    display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;min-height:56px}
+  .sku.on{border-color:var(--goldline);background:linear-gradient(120deg,rgba(217,182,120,.12),rgba(217,182,120,.03));
+    box-shadow:inset 0 0 0 1px rgba(217,182,120,.25)}
+  .sku .l{min-width:0}
+  .sku .n{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px}
+  .sku .d{font-size:10px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+  .sku .r{text-align:right;flex:0 0 auto;margin-left:10px}
+  .sku .p{font-family:var(--mono);font-size:14px;color:var(--gold);font-weight:650}
+  .sku .tag{font-size:8.5px;color:var(--gold);border:1px solid var(--goldline);border-radius:4px;padding:0 4px;font-weight:400}
+  .stepper{display:flex;align-items:center;justify-content:space-between;height:44px;border:1px solid var(--line);
+    border-radius:11px;background:var(--card);padding:0 12px;margin-top:4px}
+  .stepper .k{font-size:12px}
+  .stepper .g{display:flex;align-items:center;gap:16px}
+  .stepper .b{width:26px;height:26px;border-radius:50%;border:1px solid var(--line);display:flex;
+    align-items:center;justify-content:center;color:var(--brand);font-size:14px}
+  .stepper .b.off{color:var(--faint)}
+  .stepper .v{font-family:var(--mono);font-size:14px;min-width:14px;text-align:center}
+  /* 时间片 */
+  .slots{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .slot{border:1px solid var(--line);border-radius:10px;background:var(--card);height:44px;display:flex;
+    flex-direction:column;align-items:center;justify-content:center}
+  .slot .tm{font-family:var(--mono);font-size:13px;font-weight:650}
+  .slot .sub{font-size:9px;color:var(--muted);margin-top:1px}
+  .slot.on{border-color:var(--goldline);background:var(--goldbg)}
+  .slot.on .tm{color:var(--gold)}
+  .slot.full{background:var(--card2);opacity:.55}
+  .slot.full .tm{color:var(--faint);text-decoration:line-through}
+  .rowline{display:flex;align-items:center;justify-content:space-between;height:26px;font-size:11px}
+  .rowline .k{color:var(--muted)}
+  .rowline .v{font-family:var(--mono);font-size:12px}
+  /* 订单卡 */
+  .ocard{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 11px}
+  .ocard .hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  .ocard .hd .n{font-size:12.5px;font-weight:650}
+  .ocard .ln{font-size:10.5px;color:var(--muted);margin-top:2px}
+  .ocard .amt{margin-top:7px;font-family:var(--mono);font-size:13px;color:var(--amber)}
+  .ocard .acts{display:flex;gap:8px;margin-top:9px}
+  .ocard .acts .btn{flex:1;height:36px;font-size:12px;border-radius:9px}
+  /* 核销码 */
+  .qr{width:180px;height:180px;margin:14px auto 8px;background:#e8efec;border-radius:10px;
+    display:flex;align-items:center;justify-content:center;color:#0b1210;font-family:var(--mono);font-size:11px;
+    background-image:linear-gradient(90deg,#0b1210 2px,transparent 2px),linear-gradient(#0b1210 2px,transparent 2px);
+    background-size:12px 12px;opacity:.92}
+  /* 勾选行 */
+  .check{display:flex;gap:8px;padding:9px 0;border-top:1px solid var(--line2);font-size:10.5px;color:var(--ink2);line-height:1.6}
+  .check .box{width:15px;height:15px;border-radius:4px;border:1px solid var(--brandline);background:var(--tint);
+    color:var(--brand);font-size:10px;display:flex;align-items:center;justify-content:center;flex:0 0 15px;margin-top:1px}
+  .check .box.off{border-color:var(--redline);background:var(--redbg);color:var(--red)}
+  .check .box.empty{border-color:var(--line);background:var(--card2);color:transparent}
+  /* 空态 */
+  .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+    padding:34px 24px;gap:6px}
+  .empty .ic{width:44px;height:44px;border-radius:50%;border:1px dashed var(--line);display:flex;
+    align-items:center;justify-content:center;color:var(--faint);font-size:18px;margin-bottom:4px}
+  .empty .t{font-size:13.5px;font-weight:600}
+  .empty .d{font-size:11px;color:var(--muted);line-height:1.7;max-width:230px}
+  /* 桌面端 */
+  .desk{width:1280px;max-width:100%;border-radius:14px;border:1px solid #243033;background:var(--page);
+    overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 6px #0b1012;position:relative}
+  .desk-bar{height:34px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#0b1113;border-bottom:1px solid var(--line)}
+  .desk-bar .dots{display:flex;gap:5px}
+  .desk-bar .dots i{width:8px;height:8px;border-radius:50%;background:#2b3739}
+  .desk-bar .url{flex:1;height:20px;border-radius:5px;background:#0f1719;border:1px solid var(--line2);
+    display:flex;align-items:center;padding:0 9px;font-family:var(--mono);font-size:9.5px;color:var(--faint)}
+  .desk-body{display:flex;min-height:540px}
+  .side{width:196px;flex:0 0 196px;border-right:1px solid var(--line);padding:14px 10px;background:#070b0d}
+  .side .brand{font-family:var(--serif);font-size:14px;letter-spacing:.08em;padding:0 8px 14px;color:var(--ink)}
+  .side .brand em{font-style:normal;font-family:var(--mono);font-size:8.5px;color:var(--gold);display:block;letter-spacing:.16em}
+  .side .it{height:34px;border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 9px;
+    font-size:12px;color:var(--muted);margin-bottom:2px}
+  .side .it.on{background:var(--tint);color:var(--brand);border:1px solid var(--brandline)}
+  .side .it .d{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.7}
+  .main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+  .main-h{height:52px;border-bottom:1px solid var(--line);display:flex;align-items:center;
+    justify-content:space-between;padding:0 20px}
+  .main-h .t{font-size:15px;font-weight:650}
+  .main-h .r{display:flex;gap:8px;align-items:center}
+  .main-b{flex:1;overflow:auto;padding:18px 20px;scrollbar-width:thin;min-height:0}
+  .main-b::-webkit-scrollbar{width:6px}
+  .main-b::-webkit-scrollbar-thumb{background:#1d282a;border-radius:3px}
+  .dbtn{height:30px;padding:0 12px;border-radius:7px;font-size:11.5px;display:inline-flex;align-items:center;
+    gap:5px;border:1px solid var(--line);color:var(--ink2);background:var(--card2)}
+  .dbtn.on{background:var(--tint);border-color:var(--brandline);color:var(--brand)}
+  .dbtn.gold{background:var(--goldbg);border-color:var(--goldline);color:var(--gold)}
+  .dbtn.solid{background:var(--brand);border-color:var(--brand);color:var(--onbrand);font-weight:650}
+  .cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .svc-card{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:12px 13px;height:150px;
+    display:flex;flex-direction:column;justify-content:space-between}
+  .svc-card .top{display:flex;align-items:center;justify-content:space-between}
+  .svc-card .nm{font-size:13.5px;font-weight:650}
+  .svc-card .sw{width:34px;height:18px;border-radius:9px;background:var(--brand);position:relative}
+  .svc-card .sw:after{content:'';position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#06120f}
+  .svc-card .sw.off{background:#27332f}
+  .svc-card .sw.off:after{left:2px;right:auto;background:#5b6a66}
+  .svc-card .meta{font-size:10.5px;color:var(--muted);line-height:1.7}
+  .svc-card .meta b{color:var(--ink2);font-family:var(--mono);font-weight:600}
+  table.dt{width:100%;border-collapse:collapse;font-size:11.5px}
+  table.dt th{text-align:left;font-weight:500;color:var(--faint);font-size:10.5px;padding:7px 8px;
+    border-bottom:1px solid var(--line);white-space:nowrap}
+  table.dt td{padding:8px;border-bottom:1px solid var(--line2);color:var(--ink2)}
+  table.dt td.money{font-family:var(--mono);text-align:right;color:var(--gold)}
+  table.dt .inp{height:24px;border:1px solid var(--line);border-radius:5px;background:var(--card2);
+    display:inline-flex;align-items:center;padding:0 7px;font-family:var(--mono);font-size:11px;color:var(--ink);min-width:56px}
+  /* 排期 */
+  .sched{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card2)}
+  .sched-h{display:flex;border-bottom:1px solid var(--line);background:#0b1214;height:30px;align-items:center}
+  .sched-h .res{width:150px;flex:0 0 150px;padding-left:12px;font-size:10px;color:var(--faint);font-family:var(--mono)}
+  .sched-h .axis{flex:1;display:grid;grid-template-columns:repeat(10,1fr);position:relative;height:100%}
+  .sched-h .axis span{font-family:var(--mono);font-size:9.5px;color:var(--faint);
+    border-left:1px solid var(--line2);display:flex;align-items:center;padding-left:4px}
+  .sched-row{display:flex;border-bottom:1px solid var(--line2);height:56px}
+  .sched-row:last-child{border-bottom:0}
+  .sched-row .res{width:150px;flex:0 0 150px;border-right:1px solid var(--line);
+    display:flex;flex-direction:column;justify-content:center;padding-left:12px}
+  .sched-row .res .n{font-size:11.5px;color:var(--ink2)}
+  .sched-row .res .t{font-size:9.5px;color:var(--faint);font-family:var(--mono)}
+  .track{flex:1;position:relative;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--line2) calc(10% - 1px) 10%)}
+  .showbg{position:absolute;top:0;bottom:0;background:rgba(63,209,180,.06);border-left:1px dashed rgba(63,209,184,.22);
+    border-right:1px dashed rgba(63,209,184,.22);display:flex;align-items:flex-end;justify-content:center;
+    font-size:9px;color:rgba(63,209,184,.55);padding-bottom:2px;font-family:var(--mono)}
+  .blk{position:absolute;top:9px;height:38px;border-radius:7px;border:1px solid var(--goldline);
+    background:linear-gradient(120deg,rgba(217,182,120,.24),rgba(217,182,120,.1));
+    font-size:10px;color:var(--gold);display:flex;flex-direction:column;justify-content:center;padding:0 7px;
+    overflow:hidden;white-space:nowrap}
+  .blk .m{font-size:9px;color:rgba(217,182,120,.7);font-family:var(--mono)}
+  .blk.conflict{border-color:var(--redline);background:var(--redbg);color:var(--red);border-left-width:4px}
+  .blk.conflict .m{color:rgba(242,121,111,.75)}
+  .buf{position:absolute;top:9px;height:38px;background:repeating-linear-gradient(45deg,#1a2224 0 4px,#141b1d 4px 8px);
+    border-radius:4px;opacity:.9}
+  .legend-inline{display:flex;gap:14px;font-size:10px;color:var(--faint);margin-top:10px;flex-wrap:wrap}
+  .legend-inline i{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:4px}
+  /* 员工 */
+  .st-tab{position:sticky;bottom:0;margin-top:auto;display:flex;height:56px;border-top:1px solid var(--line);
+    background:rgba(12,18,20,.97);z-index:30}
+  .st-tab .i{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    font-size:9.5px;color:var(--faint);position:relative}
+  .st-tab .i.on{color:var(--brand)}
+  .st-tab .i .g{font-size:15px}
+  .st-tab .i .dot{position:absolute;top:9px;right:50%;margin-right:-14px;width:7px;height:7px;border-radius:50%;background:var(--red)}
+  .st-tab .i .num{position:absolute;top:6px;right:50%;margin-right:-18px;min-width:14px;height:14px;border-radius:7px;
+    background:var(--red);color:#fff;font-size:8.5px;display:flex;align-items:center;justify-content:center;padding:0 3px}
+  .task{border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:10px;background:var(--card);
+    padding:9px 11px;margin-bottom:9px}
+  .task .l1{display:flex;align-items:baseline;justify-content:space-between}
+  .task .tm{font-family:var(--mono);font-size:15px;font-weight:650}
+  .task .tt{font-size:12.5px;font-weight:600;margin-top:2px}
+  .task .mt{font-size:10.5px;color:var(--muted);margin-top:2px}
+  .task .addon{display:flex;gap:5px;margin-top:7px;padding-top:7px;border-top:1px dashed var(--line)}
+  /* 规格表 */
+  .spectable{max-width:1200px;margin:0 auto;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .spectable table{width:100%;border-collapse:collapse;font-size:11.5px}
+  .spectable th{background:#0b1214;color:var(--faint);font-weight:500;font-size:10.5px;text-align:left;padding:9px 12px;
+    border-bottom:1px solid var(--line)}
+  .spectable td{padding:9px 12px;border-bottom:1px solid var(--line2);color:var(--ink2)}
+  .spectable td.mono{font-family:var(--mono);color:var(--ink2)}
+  .spectable tr:last-child td{border-bottom:0}
+  .spectable b{color:var(--ink)}
+</style>
+</head>
+<body>
+
+<div class="doc-head">
+  <span class="doc-tag">B2.7 · WIREFRAME · v1.0</span>
+  <h1>妆造 / 跟拍 / 服装租赁 加购 · 线框</h1>
+  <div class="doc-sub">
+    基线预览 <b>2fb87e9</b> · 玩家端 375/320 · 门店端 1280 · 员工端 375。<br />
+    <span class="warn">本文件为线框，不是生产代码；不含支付页</span>，加购统一以「提交预约 → 待门店确认 / 到店支付」收口。
+    金额、角色、场次、门店均为示例文案。审计实拍另见 <b>deepening/screenshots/b2.7-audit/</b>。
+  </div>
+  <div class="legend">
+    <span><b>金色</b> = 加购 / COSPLAY 语义</span>
+    <span><b>绿色</b> = 主行动（选场次 / 提交）</span>
+    <span><b>琥珀</b> = 提示与限制</span>
+    <span><b>红</b> = 冲突 / 不可退</span>
+    <span><b>虚线框</b> = 未实现 / 依赖后端</span>
+  </div>
+</div>
+
+<!-- ============ 玩家 375 ============ -->
+<div class="section-title" id="player"><em>PLAYER / 375</em> 玩家端加购主流程</div>
+<div class="section-desc">
+  P1 入口（主题页角色区之后）→ P2 选服务与 SKU → P3 时间与资源 → P4 确认（不支付）→ P5 订单内加购卡 → P6 退款。
+  每一步都可单独回退，提交前不锁库存。
+</div>
+
+<div class="row">
+
+  <!-- P1 -->
+  <div class="item">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>雾港剧场</span></div>
+      <div class="screen">
+        <div class="nav">
+          <div class="icon-btn">‹</div>
+          <div class="t" style="opacity:.55">雾港谜案</div>
+          <div class="icon-btn">↗</div>
+        </div>
+        <div class="cover">
+          <div class="kind">SCRIPT · 民国 · 悬疑</div>
+          <h2>雾港谜案</h2>
+          <div class="hook">一桩失踪案，三方各怀秘密</div>
+        </div>
+        <div class="facts">
+          <div class="fact"><div class="v">120</div><div class="l">分钟</div></div>
+          <div class="fact"><div class="v">4–8</div><div class="l">人数</div></div>
+          <div class="fact"><div class="v">●●○○○</div><div class="l">恐怖度</div></div>
+          <div class="fact"><div class="v">●●●●○</div><div class="l">难度</div></div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div class="sec-title">角色与服装</div><div class="sec-more">6 个角色 ›</div></div>
+          <div class="cast-row">
+            <div class="cast">
+              <div class="viz"><span class="bd">可试装</span>沈</div>
+              <div class="bd2">
+                <div class="nm">沈砚</div>
+                <div class="rl">探长 · 阵营</div>
+                <div class="mt">3 套服装</div>
+              </div>
+              <div class="try">试装</div>
+            </div>
+            <div class="cast">
+              <div class="viz"><span class="bd">可试装</span>林</div>
+              <div class="bd2">
+                <div class="nm">林望</div>
+                <div class="rl">船医 · 情感</div>
+                <div class="mt">2 套服装</div>
+              </div>
+              <div class="try">试装</div>
+            </div>
+            <div class="cast" style="opacity:.55">
+              <div class="viz">顾</div>
+              <div class="bd2">
+                <div class="nm">顾三</div>
+                <div class="rl">码头工 · 机制</div>
+                <div class="mt">待上架</div>
+              </div>
+              <div class="try" style="border-color:var(--line);background:var(--card2);color:var(--faint)">待上架</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 服务条 -->
+        <div class="sec">
+          <div class="sec-head">
+            <div class="sec-title"><span class="anno gold">1</span>本场可加购</div>
+            <div class="sec-more">全部 ›</div>
+          </div>
+          <div class="rail">
+            <div class="svc">
+              <div class="n">妆造</div>
+              <div class="p">¥98<span style="font-size:9px;color:var(--muted)"> 起</span></div>
+              <div class="s">3 位可约</div>
+            </div>
+            <div class="svc">
+              <div class="n">跟拍</div>
+              <div class="p">¥128<span style="font-size:9px;color:var(--muted)"> 起</span></div>
+              <div class="s">1 位可约</div>
+            </div>
+            <div class="svc">
+              <div class="n">服装租赁</div>
+              <div class="p">¥68<span style="font-size:9px;color:var(--muted)">/天</span></div>
+              <div class="s">S–XL</div>
+            </div>
+          </div>
+          <div class="faint" style="margin-top:7px">服务由门店提供，到店完成 · 提交后待门店确认</div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-head"><div class="sec-title">场次与价格</div><div class="sec-more">全部场次 ›</div></div>
+          <div class="card" style="padding:9px 11px">
+            <div class="rowline"><span class="mono" style="font-size:12px">12-18 周四 19:00</span><span class="chip on">即将成局</span></div>
+            <div class="faint" style="margin-top:3px">A厅 · 已拼 5/8 · 余 3 位</div>
+          </div>
+        </div>
+
+        <div class="bottom">
+          <div class="price">
+            <div class="lab">含基础服装</div>
+            <div class="val">¥168<small>/人</small></div>
+          </div>
+          <div class="btn gold" style="flex:0 0 74px;height:44px;font-size:12.5px">试装</div>
+          <div class="btn flex1">选择场次</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <div class="cap"><b>P1 主题页服务条</b>
+      挂在「角色与服装」之后、场次之前。卡高 132rpx（66px），3 列等分；金色描边不实心。<br />
+      <span class="anno gold">1</span>门店未开任何加购服务时整条不渲染，不留灰块；某服务满员显示「本场满」且不可点。</div>
+  </div>
+
+  <!-- P2 -->
+  <div class="item">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>雾港剧场</span></div>
+      <div class="screen">
+        <div class="cover" style="opacity:.5;height:150px"></div>
+        <div class="facts" style="opacity:.4"><div class="fact"><div class="v">120</div><div class="l">分钟</div></div>
+          <div class="fact"><div class="v">4–8</div><div class="l">人数</div></div>
+          <div class="fact"><div class="v">●●○○○</div><div class="l">恐怖度</div></div>
+          <div class="fact"><div class="v">●●●●○</div><div class="l">难度</div></div></div>
+      </div>
+      <div class="mask"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="sheet-h">
+          <div class="t">妆造</div>
+          <div class="x">×</div>
+        </div>
+        <div class="sheet-b">
+          <div class="session"><span>12-18 周四 19:00 · 雾港谜案</span><span class="seed">更换 ›</span></div>
+          <div class="stabs">
+            <div class="st on">妆造</div>
+            <div class="st">跟拍</div>
+            <div class="st">服装租赁</div>
+          </div>
+          <div class="sku on">
+            <div class="l">
+              <div class="n">基础妆造</div>
+              <div class="d">30min · 含发型 · 到店完成</div>
+            </div>
+            <div class="r"><div class="p">¥98</div><div style="font-size:9px;color:var(--faint)">/人</div></div>
+          </div>
+          <div class="sku">
+            <div class="l">
+              <div class="n">角色主题妆 <span class="tag">推荐</span></div>
+              <div class="d">45min · 按所选角色定妆</div>
+            </div>
+            <div class="r"><div class="p">¥168</div><div style="font-size:9px;color:var(--faint)">/人</div></div>
+          </div>
+          <div class="sku">
+            <div class="l">
+              <div class="n">精致妆造</div>
+              <div class="d">60min · 含一次预约定妆</div>
+            </div>
+            <div class="r"><div class="p">¥268</div><div style="font-size:9px;color:var(--faint)">/人</div></div>
+          </div>
+          <div class="stepper">
+            <div class="k">人数</div>
+            <div class="g">
+              <div class="b">−</div>
+              <div class="v">2</div>
+              <div class="b">+</div>
+            </div>
+          </div>
+          <div class="faint" style="margin-top:6px">本场仅剩 3 位 · 需在开场前 24 小时预约</div>
+          <div class="note gray" style="margin-top:10px">试装为无脸模板合成，不采集人脸照片；现场妆造以门店实际为准。</div>
+          <div style="height:14px"></div>
+        </div>
+        <div class="sheet-f">
+          <div class="price">
+            <div class="lab">合计</div>
+            <div class="val">¥336</div>
+          </div>
+          <div class="btn flex1" style="height:48px">下一步 · 选时间</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <div class="cap"><b>P2 加购面板 · 选服务与 SKU</b>
+      88vh 半屏；服务 tab 88rpx，SKU 卡 112rpx。<br />
+      切换 tab 保留已选；一次编辑一个服务，多服务通过重复加购，避免长表单。步进器上限 = 剩余容量。</div>
+  </div>
+
+  <!-- P3 -->
+  <div class="item">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>雾港剧场</span></div>
+      <div class="screen">
+        <div class="nav"><div class="icon-btn">‹</div><div class="t">选时间</div><div style="width:32px"></div></div>
+        <div class="sec" style="margin-top:6px">
+          <div class="sec-head"><div class="sec-title">妆造时间</div><div class="sec-more">12-18 周四</div></div>
+          <div class="slots">
+            <div class="slot"><div class="tm">17:30</div><div class="sub">推荐</div></div>
+            <div class="slot on"><div class="tm">18:15</div><div class="sub">余 1 位</div></div>
+            <div class="slot"><div class="tm">18:30</div><div class="sub">可约</div></div>
+            <div class="slot full"><div class="tm">18:45</div><div class="sub">已满</div></div>
+          </div>
+          <div class="note" style="margin-top:10px">
+            建议开场前 45 分钟完成妆造。当前场次 19:00 开演，最晚 18:45 开始。
+          </div>
+        </div>
+        <div class="sec">
+          <div class="card" style="padding:10px 11px">
+            <div class="rowline"><span class="k">资源</span><span class="v" style="font-family:var(--sans);font-size:11.5px">化妆间 A · 步行 3 分钟</span></div>
+            <div class="rowline"><span class="k">时长</span><span class="v">45 min</span></div>
+            <div class="rowline"><span class="k">人数</span><span class="v">2 人（同时）</span></div>
+          </div>
+          <div class="note gray" style="margin-top:9px">
+            18:30 之后开始将无法在开演前完成，建议改选 18:15。
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div class="sec-title">加购服务</div></div>
+          <div class="ocard">
+            <div class="hd"><div class="n">基础妆造 × 2</div><div class="chip gold">已选</div></div>
+            <div class="ln">12-18 18:15–19:00 · 化妆间 A</div>
+            <div class="acts"><div class="btn line" style="flex:0 0 84px">修改</div><div class="btn ghost flex1">再加一项</div></div>
+          </div>
+        </div>
+        <div class="bottom">
+          <div class="price"><div class="lab">合计</div><div class="val">¥196</div></div>
+          <div class="btn flex1">下一步 · 确认</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <div class="cap"><b>P3 时间与资源</b>
+      默认时间 = 开演 − 时长 − 15min 缓冲，四舍五入到 30min。时间片 2 列 76rpx。<br />
+      「资源」用玩家语言（化妆间 A），不出现「化妆位 A / buffer / 容量」。已满片划线不可点。</div>
+  </div>
+
+  <!-- P4 -->
+  <div class="item">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>雾港剧场</span></div>
+      <div class="screen">
+        <div class="nav"><div class="icon-btn">‹</div><div class="t">确认加购</div><div style="width:32px"></div></div>
+        <div class="sec" style="margin-top:6px">
+          <div class="ocard">
+            <div class="hd"><div class="n">基础妆造 × 2</div><div class="mono" style="color:var(--gold);font-size:13px">¥196</div></div>
+            <div class="ln">12-18 周四 18:15–19:00</div>
+            <div class="ln">化妆间 A · 雾港剧场（A厅）</div>
+            <div class="ln" style="color:var(--amber)">雾港谜案 · 19:00 开演</div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div class="sec-title">费用明细</div></div>
+          <div class="card" style="padding:10px 11px">
+            <div class="rowline"><span class="k">基础妆造 × 2</span><span class="v">¥196</span></div>
+            <div class="rowline"><span class="k">门票据实结算</span><span class="v" style="font-family:var(--sans);font-size:10.5px;color:var(--muted)">另付</span></div>
+            <div style="height:1px;background:var(--line2);margin:7px 0"></div>
+            <div class="rowline"><span class="k" style="color:var(--ink2)">合计（到店支付）</span><span class="v" style="color:var(--amber);font-size:15px">¥196</span></div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="note" style="margin-bottom:2px">
+            退改：开场前 24 小时可全额退；24–2 小时退 50%；2 小时内不可退。门店取消全额原路退回。
+          </div>
+          <div class="check">
+            <div class="box">✓</div>
+            <div>我已知悉妆造可能引起皮肤不适，如有过敏请提前告知门店</div>
+          </div>
+          <div class="check">
+            <div class="box empty"></div>
+            <div style="color:var(--faint)">我已满 18 岁，或由监护人陪同（未成年必选）</div>
+          </div>
+          <div class="faint" style="margin-top:6px">勾选项最多 2 个，不与门票协议混排。</div>
+        </div>
+        <div class="bottom">
+          <div class="price"><div class="lab">应付</div><div class="val">¥196</div></div>
+          <div class="btn flex1" style="height:48px">提交预约</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <div class="cap"><b>P4 确认</b>
+      退改规则先于勾选展示，不藏进二级页。CTA 文案是「提交预约」<b>不是「立即支付」</b>（PD-01 未拍板）。<br />
+      未成年勾选未勾时 CTA 置灰并提示，不弹窗拦截。</div>
+  </div>
+
+  <!-- P5 -->
+  <div class="item">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>我的订单</span></div>
+      <div class="screen">
+        <div class="nav"><div class="icon-btn">‹</div><div class="t">订单详情</div><div class="icon-btn">⋯</div></div>
+        <div class="sec" style="margin-top:4px">
+          <div class="card" style="padding:11px">
+            <div class="rowline" style="height:auto">
+              <div class="mono" style="font-size:15px;color:var(--gold)">12-18 周四 19:00</div>
+              <div class="chip amber">待支付</div>
+            </div>
+            <div style="font-size:13px;font-weight:600;margin-top:5px">雾港谜案 · A厅</div>
+            <div class="faint" style="margin-top:2px">订单号 202612180001 · 4 人</div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sec-head">
+            <div class="sec-title"><span class="anno gold">2</span>加购服务</div>
+            <div class="sec-more">+ 加购</div>
+          </div>
+
+          <div class="ocard" style="margin-bottom:8px">
+            <div class="hd"><div class="n">基础妆造 × 2</div><div class="chip blue">待服务</div></div>
+            <div class="ln">12-18 18:15 · 化妆间 A</div>
+            <div class="ln">¥196 · 到店支付</div>
+            <div class="acts">
+              <div class="btn ghost">出示核销码</div>
+              <div class="btn line" style="flex:0 0 84px">退款</div>
+            </div>
+          </div>
+
+          <div class="ocard">
+            <div class="hd"><div class="n">跟拍 30min × 1</div><div class="chip amber">待确认</div></div>
+            <div class="ln">12-18 18:10 · 摄影区</div>
+            <div class="ln">¥128 · 含精修 10 张 · 7 日内交付</div>
+            <div class="acts"><div class="btn line">取消（全额）</div></div>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="card" style="padding:11px">
+            <div class="rowline"><span class="k">门票（4 人）</span><span class="v">¥672</span></div>
+            <div class="rowline"><span class="k">加购服务</span><span class="v">¥324</span></div>
+            <div style="height:1px;background:var(--line2);margin:6px 0"></div>
+            <div class="rowline"><span class="k" style="color:var(--ink2)">合计</span><span class="v" style="color:var(--amber);font-size:15px">¥996</span></div>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="note gray">加购服务随主订单退改：主订单取消时，未开始的加购服务自动全额退款。</div>
+        </div>
+        <div style="height:18px"></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <div class="cap"><b>P5 订单内加购卡</b>
+      一单多服务纵向堆叠，每项独立状态与操作；状态 = 文字 + 颜色 + 左条（此屏为色块版）。<br />
+      门店未开加购时不出现「+ 加购」入口。</div>
+  </div>
+
+  <!-- P6 -->
+  <div class="item">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>我的订单</span></div>
+      <div class="screen">
+        <div class="nav"><div class="icon-btn">‹</div><div class="t">申请退款</div><div style="width:32px"></div></div>
+        <div class="sec" style="margin-top:4px">
+          <div class="ocard">
+            <div class="hd"><div class="n">基础妆造 × 2</div><div class="mono" style="color:var(--gold);font-size:13px">¥196</div></div>
+            <div class="ln">12-18 18:15 · 化妆间 A</div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div class="sec-title">退款原因</div><div class="sec-more">必选</div></div>
+          <div class="card" style="overflow:hidden">
+            <div style="padding:11px;border-bottom:1px solid var(--line2);font-size:12px">行程有变</div>
+            <div style="padding:11px;border-bottom:1px solid var(--line2);font-size:12px">时间冲突</div>
+            <div style="padding:11px;border-bottom:1px solid var(--line2);font-size:12px">身体不适</div>
+            <div style="padding:11px;font-size:12px;color:var(--muted)">其他 <span class="faint">（需填写 ≥5 字）</span></div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="card" style="padding:11px">
+            <div class="rowline"><span class="k">已付</span><span class="v">¥196</span></div>
+            <div class="rowline"><span class="k">当前距开场</span><span class="v">3 小时 20 分</span></div>
+            <div class="rowline"><span class="k" style="color:var(--ink2)">预计退款（50%）</span><span class="v" style="color:var(--amber);font-size:14px">¥98</span></div>
+          </div>
+          <div class="note" style="margin-top:9px">距开场不足 24 小时，按规则退 50%。退款原路退回，1–3 个工作日到账。</div>
+        </div>
+        <div class="sec">
+          <div class="check" style="border-top:0"><div class="box empty"></div><div style="color:var(--faint)">我已阅读并同意退款规则</div></div>
+        </div>
+        <div class="bottom">
+          <div class="flex1" style="font-size:11px;color:var(--muted)">退款后该时段将释放给其他玩家</div>
+          <div class="btn" style="flex:0 0 120px;height:44px;background:var(--red);color:#1a0806">提交申请</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <div class="cap"><b>P6 退款 / 取消</b>
+      预计退款金额在原因之前算好并展示，避免「提交后才知道扣多少」。<br />
+      门店取消 / 未成局不出现此页，直接显示「门店已取消，全额退回」。</div>
+  </div>
+
+  <!-- P7a -->
+  <div class="item">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>雾港剧场</span></div>
+      <div class="screen">
+        <div class="nav"><div class="icon-btn">‹</div><div class="t">妆造</div><div class="icon-btn">×</div></div>
+        <div class="empty" style="padding-top:80px">
+          <div class="ic">⏱</div>
+          <div class="t">本场化妆位已约满</div>
+          <div class="d">12-18 19:00 场的 3 个化妆位已全部预约。可以换一场，或留下提醒。</div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <div class="btn ghost" style="height:40px;padding:0 16px;font-size:12px">换一场</div>
+            <div class="btn gold" style="height:40px;padding:0 16px;font-size:12px">有空位提醒我</div>
+          </div>
+        </div>
+        <div class="sec" style="margin-top:8px">
+          <div class="note gray">「有空位提醒我」走订阅消息；未过审时改为进入页面时提示，不阻塞。</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <div class="cap"><b>P7a 空态 · 无可用资源</b>
+      空态 200rpx 起，必须带 2 个可执行动作；不使用「暂无数据」。</div>
+  </div>
+
+  <!-- P7b -->
+  <div class="item">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>雾港剧场</span></div>
+      <div class="screen">
+        <div class="nav"><div class="icon-btn">‹</div><div class="t">确认加购</div><div style="width:32px"></div></div>
+        <div class="sec" style="margin-top:4px">
+          <div class="note red">与已购的 18:00 跟拍冲突，已自动改为 18:45。</div>
+        </div>
+        <div class="sec">
+          <div class="ocard">
+            <div class="hd"><div class="n">跟拍 30min × 1</div><div class="chip amber">时间冲突已调整</div></div>
+            <div class="ln">12-18 18:45–19:15 · 摄影区</div>
+            <div class="ln">¥128 · 含精修 10 张</div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div class="sec-title">照片与授权</div></div>
+          <div class="check" style="border-top:1px solid var(--line2)">
+            <div class="box off">!</div>
+            <div style="color:var(--red)">未授权照片使用，无法生成精修交付。授权仅用于本次拍摄交付与门店展示（可撤回）。</div>
+          </div>
+          <div class="check">
+            <div class="box empty"></div>
+            <div style="color:var(--faint)">我确认已满 18 岁，或监护人已同意拍摄</div>
+          </div>
+          <div class="note" style="margin-top:8px">涉及未成年的拍摄需监护人现场陪同，门店可拒绝服务并全额退款。</div>
+        </div>
+        <div class="bottom">
+          <div class="price"><div class="lab">应付</div><div class="val">¥128</div></div>
+          <div class="btn off flex1" style="height:48px">请先完成授权</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <div class="cap"><b>P7b 限制态 · 时间冲突 / 授权 / 未成年</b>
+      冲突自动改时间并明示，不静默改。授权与未成年是两行独立勾选，未满足时 CTA 置灰 + 文案说明原因，不弹窗。</div>
+  </div>
+
+</div>
+
+<!-- ============ 玩家 320 ============ -->
+<div class="section-title" id="player320"><em>PLAYER / 320</em> 小屏适配</div>
+<div class="section-desc">
+  320 基准 1rpx≈0.427px。服务条 3 列在 320 下会压到 8px 字号，因此<b>改为纵排 1 列</b>；底部 CTA 恒定 56px，不随屏缩。
+</div>
+<div class="row">
+  <div class="item">
+    <div class="phone sm">
+      <div class="statusbar" style="padding:0 16px"><span>9:41</span><span style="font-size:9px">雾港</span></div>
+      <div class="screen">
+        <div class="nav" style="padding:6px 12px 2px"><div class="icon-btn" style="width:28px;height:28px">‹</div>
+          <div class="t" style="font-size:12px">雾港谜案</div><div class="icon-btn" style="width:28px;height:28px">↗</div></div>
+        <div class="facts" style="margin:8px 12px 0;grid-template-columns:repeat(2,1fr);row-gap:6px;padding:7px 0">
+          <div class="fact"><div class="v" style="font-size:12px">120</div><div class="l" style="font-size:9px">分钟</div></div>
+          <div class="fact" style="border-right:0"><div class="v" style="font-size:12px">4–8</div><div class="l" style="font-size:9px">人数</div></div>
+          <div class="fact" style="border-right:1px solid var(--line2);border-top:1px solid var(--line2);padding-top:4px">
+            <div class="v" style="font-size:12px">●●○○○</div><div class="l" style="font-size:9px">恐怖度</div></div>
+          <div class="fact" style="border-right:0;border-top:1px solid var(--line2);padding-top:4px">
+            <div class="v" style="font-size:12px">●●●●○</div><div class="l" style="font-size:9px">难度</div></div>
+        </div>
+        <div class="sec" style="padding:0 12px;margin-top:12px">
+          <div class="sec-head" style="margin-bottom:7px">
+            <div class="sec-title" style="font-size:12.5px">本场可加购</div>
+            <div class="sec-more" style="font-size:9.5px">全部 ›</div>
+          </div>
+          <!-- 320 纵排 -->
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;align-items:center;justify-content:space-between;height:44px;
+              border:1px solid var(--goldline);background:var(--goldbg);border-radius:9px;padding:0 10px">
+              <div><span style="font-size:12px;font-weight:600">妆造</span>
+                <span style="font-size:9.5px;color:var(--muted);margin-left:6px">30–60min</span></div>
+              <div style="text-align:right"><span class="mono" style="font-size:12.5px;color:var(--gold)">¥98 起</span>
+                <div style="font-size:9px;color:var(--muted)">3 位可约</div></div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;height:44px;
+              border:1px solid var(--goldline);background:var(--goldbg);border-radius:9px;padding:0 10px">
+              <div><span style="font-size:12px;font-weight:600">跟拍</span>
+                <span style="font-size:9.5px;color:var(--muted);margin-left:6px">30–60min</span></div>
+              <div style="text-align:right"><span class="mono" style="font-size:12.5px;color:var(--gold)">¥128 起</span>
+                <div style="font-size:9px;color:var(--muted)">1 位可约</div></div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;height:44px;
+              border:1px solid var(--line);background:var(--card2);border-radius:9px;padding:0 10px;opacity:.65">
+              <div><span style="font-size:12px;font-weight:600">服装租赁</span>
+                <span style="font-size:9.5px;color:var(--muted);margin-left:6px">按天</span></div>
+              <div style="text-align:right"><span class="mono" style="font-size:12.5px;color:var(--faint)">本场满</span>
+                <div style="font-size:9px;color:var(--faint)">S–XL</div></div>
+            </div>
+          </div>
+          <div class="faint" style="margin-top:6px;font-size:9.5px">320 下 3 列改纵排，字号不小于 22rpx</div>
+        </div>
+        <div class="sec" style="padding:0 12px;margin-top:12px">
+          <div class="card" style="padding:8px 9px">
+            <div class="rowline" style="height:22px"><span class="mono" style="font-size:11px">12-18 周四 19:00</span><span class="chip on" style="height:19px;font-size:9px">即将成局</span></div>
+            <div class="faint" style="font-size:9.5px">A厅 · 已拼 5/8 · 余 3 位</div>
+          </div>
+        </div>
+        <div class="bottom" style="padding:8px 12px 14px;gap:7px">
+          <div class="price"><div class="lab" style="font-size:9px">含基础服装</div><div class="val" style="font-size:15px">¥168</div></div>
+          <div class="btn gold" style="flex:0 0 64px;height:44px;font-size:11.5px">试装</div>
+          <div class="btn flex1" style="height:44px;font-size:13px">选择场次</div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>P8a 320 · 服务条纵排</b>
+      每行 88rpx（44px）：左名称+时长，右价格+余位。满员行整行降透明但保留（让玩家知道有这个服务）。</div>
+  </div>
+
+  <div class="item">
+    <div class="phone sm">
+      <div class="statusbar" style="padding:0 16px"><span>9:41</span><span style="font-size:9px">雾港</span></div>
+      <div class="screen"><div class="cover" style="opacity:.4;height:130px;margin:0 12px"></div></div>
+      <div class="mask" style="inset:26px 0 0"></div>
+      <div class="sheet" style="height:91%">
+        <div class="grab" style="margin:6px auto 0"></div>
+        <div class="sheet-h" style="padding:4px 12px 6px"><div class="t" style="font-size:14.5px">妆造</div><div class="x" style="width:28px;height:28px">×</div></div>
+        <div class="sheet-b" style="padding:0 12px">
+          <div class="session" style="height:32px;font-size:10px;margin-bottom:8px"><span>12-18 19:00 · 雾港谜案</span><span class="seed" style="font-size:9.5px">更换 ›</span></div>
+          <div class="stabs" style="gap:14px;overflow:hidden;margin-bottom:8px">
+            <div class="st on" style="font-size:11.5px">妆造</div>
+            <div class="st" style="font-size:11.5px">跟拍</div>
+            <div class="st" style="font-size:11.5px;white-space:nowrap">服装租赁</div>
+          </div>
+          <div class="sku on" style="min-height:52px;padding:7px 9px">
+            <div class="l"><div class="n" style="font-size:12px">基础妆造</div>
+              <div class="d" style="font-size:9.5px;max-width:150px">30min · 含发型</div></div>
+            <div class="r"><div class="p" style="font-size:13px">¥98</div></div>
+          </div>
+          <div class="sku" style="min-height:52px;padding:7px 9px">
+            <div class="l"><div class="n" style="font-size:12px">角色主题妆 <span class="tag">推荐</span></div>
+              <div class="d" style="font-size:9.5px;max-width:150px">45min · 按角色定妆</div></div>
+            <div class="r"><div class="p" style="font-size:13px">¥168</div></div>
+          </div>
+          <div class="sku" style="min-height:52px;padding:7px 9px">
+            <div class="l"><div class="n" style="font-size:12px">精致妆造</div>
+              <div class="d" style="font-size:9.5px;max-width:150px">60min · 含预约定妆</div></div>
+            <div class="r"><div class="p" style="font-size:13px">¥268</div></div>
+          </div>
+          <div class="stepper" style="height:40px;margin-top:2px">
+            <div class="k" style="font-size:11.5px">人数</div>
+            <div class="g" style="gap:14px"><div class="b" style="width:24px;height:24px">−</div>
+              <div class="v" style="font-size:13px">2</div><div class="b" style="width:24px;height:24px">+</div></div>
+          </div>
+          <div class="faint" style="margin-top:5px;font-size:9.5px">本场仅剩 3 位</div>
+        </div>
+        <div class="sheet-f" style="padding:8px 12px 16px;gap:8px">
+          <div class="price"><div class="lab" style="font-size:9px">合计</div><div class="val" style="font-size:15px">¥336</div></div>
+          <div class="btn flex1" style="height:46px;font-size:13px">下一步</div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>P8b 320 · 加购面板</b>
+      SKU 卡 104rpx，副标题单行截断；服务 tab 横滑不换行；底部 CTA 46–56px 不低于 44px 热区。</div>
+  </div>
+</div>
+
+<!-- ============ 门店 1280 ============ -->
+<div class="section-title" id="store"><em>STORE / 1280</em> 门店协作端</div>
+<div class="section-desc">
+  S1 加购设置 → S2 化妆位 / 摄影位排期（本轮新增的核心页）→ S3 加购订单与核销。
+  排期用「资源 × 时间轴」，与现有场次排期同一视觉语法，避免门店学两套。
+</div>
+
+<div class="row" style="flex-direction:column;gap:26px">
+
+  <!-- S1 -->
+  <div class="item" style="width:100%">
+    <div class="desk">
+      <div class="desk-bar"><div class="dots"><i></i><i></i><i></i></div>
+        <div class="url">storyhouse.store/settings/addon</div></div>
+      <div class="desk-body">
+        <div class="side">
+          <div class="brand">戏舍 · 雾港剧场<em>STORE CONSOLE</em></div>
+          <div class="it"><span class="d"></span>今日概览</div>
+          <div class="it"><span class="d"></span>场次与排期</div>
+          <div class="it"><span class="d"></span>订单管理</div>
+          <div class="it on"><span class="d"></span>加购服务</div>
+          <div class="it"><span class="d"></span>资源排期</div>
+          <div class="it"><span class="d"></span>员工与任务</div>
+          <div class="it"><span class="d"></span>结算</div>
+        </div>
+        <div class="main">
+          <div class="main-h">
+            <div class="t">加购服务设置</div>
+            <div class="r"><div class="dbtn">预览玩家端</div><div class="dbtn solid">保存</div></div>
+          </div>
+          <div class="main-b">
+            <div class="cards3">
+              <div class="svc-card">
+                <div class="top"><div class="nm">妆造</div><div class="sw"></div></div>
+                <div class="meta">3 个 SKU · 30–60min<br />容量 <b>2 位</b> / 30min · 缓冲 <b>15min</b><br />最晚提前 <b>24h</b> 预约</div>
+                <div><span class="chip gold">已在玩家端展示</span></div>
+              </div>
+              <div class="svc-card">
+                <div class="top"><div class="nm">跟拍</div><div class="sw"></div></div>
+                <div class="meta">2 个 SKU · 30/60min<br />容量 <b>1 单</b> / 30min · 精修 <b>10/20 张</b><br />最晚提前 <b>12h</b> 预约</div>
+                <div><span class="chip gold">已在玩家端展示</span></div>
+              </div>
+              <div class="svc-card" style="opacity:.6">
+                <div class="top"><div class="nm">服装租赁</div><div class="sw off"></div></div>
+                <div class="meta">0 个 SKU · 未配置<br />关闭后玩家端<b>不渲染</b>该入口<br />（不显示灰块）</div>
+                <div><span class="chip gray">未开放</span></div>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;margin:20px 0 8px">
+              <div style="font-size:12.5px;color:var(--muted)">妆造 · SKU 与价格</div>
+              <div class="dbtn">+ 新增 SKU</div>
+            </div>
+            <table class="dt">
+              <thead><tr><th style="width:24px"></th><th>名称</th><th>时长</th><th>价格</th><th>容量</th><th>最晚预约</th><th>退改</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr><td><span class="chip gold" style="height:18px;font-size:9px">1</span></td>
+                  <td>基础妆造</td><td>30min</td><td class="money">¥98</td><td>2 位</td><td>24h</td><td>标准阶梯</td><td><span class="chip on">启用</span></td></tr>
+                <tr><td><span class="chip gold" style="height:18px;font-size:9px">2</span></td>
+                  <td>角色主题妆</td><td>45min</td><td class="money">¥168</td><td>2 位</td><td>24h</td><td>标准阶梯</td><td><span class="chip on">启用</span></td></tr>
+                <tr><td><span class="chip gold" style="height:18px;font-size:9px">3</span></td>
+                  <td>精致妆造</td><td>60min</td><td class="money">¥268</td><td>1 位</td><td>48h</td><td>不可退</td><td><span class="chip on">启用</span></td></tr>
+              </tbody>
+            </table>
+            <div class="note" style="margin-top:14px;max-width:760px">
+              改价二次确认：已有 <b>3 笔</b>待确认订单，新价格仅对新订单生效，不回溯已提交订单。
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap" style="max-width:1280px"><b>S1 加购设置（1280）</b>
+      三张服务卡 150px 高；开关关闭 = 玩家端整体不渲染。SKU 行高 56、金额右对齐等宽。改价、改容量、关服务均需二次确认。</div>
+  </div>
+
+  <!-- S2 -->
+  <div class="item" style="width:100%">
+    <div class="desk">
+      <div class="desk-bar"><div class="dots"><i></i><i></i><i></i></div>
+        <div class="url">storyhouse.store/schedule/resources?date=2026-12-18</div></div>
+      <div class="desk-body">
+        <div class="side">
+          <div class="brand">戏舍 · 雾港剧场<em>STORE CONSOLE</em></div>
+          <div class="it"><span class="d"></span>今日概览</div>
+          <div class="it"><span class="d"></span>场次与排期</div>
+          <div class="it"><span class="d"></span>订单管理</div>
+          <div class="it"><span class="d"></span>加购服务</div>
+          <div class="it on"><span class="d"></span>资源排期</div>
+          <div class="it"><span class="d"></span>员工与任务</div>
+          <div class="it"><span class="d"></span>结算</div>
+        </div>
+        <div class="main">
+          <div class="main-h">
+            <div class="t">化妆位 / 摄影位排期</div>
+            <div class="r">
+              <div class="dbtn">‹</div><div class="dbtn" style="font-family:var(--mono)">12-18 周四</div><div class="dbtn">›</div>
+              <div class="dbtn on">日</div><div class="dbtn">周</div>
+              <div class="dbtn">只看冲突</div>
+              <div class="dbtn gold">+ 手动占用</div>
+            </div>
+          </div>
+          <div class="main-b">
+            <div class="sched">
+              <div class="sched-h">
+                <div class="res">资源 / 时间</div>
+                <div class="axis">
+                  <span>17:00</span><span>17:30</span><span>18:00</span><span>18:30</span><span>19:00</span>
+                  <span>19:30</span><span>20:00</span><span>20:30</span><span>21:00</span><span>21:30</span>
+                </div>
+              </div>
+
+              <!-- 化妆位 A -->
+              <div class="sched-row">
+                <div class="res"><div class="n">化妆位 A</div><div class="t">2 位 / 30min · buffer 15</div></div>
+                <div class="track">
+                  <div class="showbg" style="left:40%;width:40%">19:00 雾港谜案</div>
+                  <div class="buf" style="left:23%;width:2.5%"></div>
+                  <div class="blk" style="left:25%;width:15%">
+                    <span>妆造 2 人 · 沈砚</span><span class="m">18:15–19:00</span>
+                  </div>
+                  <div class="blk" style="left:65%;width:10%">
+                    <span>妆造 1 人</span><span class="m">20:15–20:45</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 化妆位 B -->
+              <div class="sched-row">
+                <div class="res"><div class="n">化妆位 B</div><div class="t">2 位 / 30min · buffer 15</div></div>
+                <div class="track">
+                  <div class="showbg" style="left:40%;width:40%"></div>
+                  <div class="blk" style="left:10%;width:10%">
+                    <span>妆造 1 人</span><span class="m">17:30–18:00</span>
+                  </div>
+                  <div class="blk conflict" style="left:20%;width:8%">
+                    <span>妆造 1 人</span><span class="m">18:00 无缓冲</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 摄影位 A -->
+              <div class="sched-row">
+                <div class="res"><div class="n">摄影位 A</div><div class="t">1 单 / 30min · 精修 10 张</div></div>
+                <div class="track">
+                  <div class="showbg" style="left:40%;width:40%"></div>
+                  <div class="blk" style="left:23.3%;width:10%">
+                    <span>跟拍 1 单</span><span class="m">18:10–18:40</span>
+                  </div>
+                  <div class="blk" style="left:75%;width:10%">
+                    <span>跟拍 1 单</span><span class="m">20:45–21:15</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="legend-inline">
+              <span><i style="background:rgba(217,182,120,.35);border:1px solid var(--goldline)"></i>已确认加购</span>
+              <span><i style="background:repeating-linear-gradient(45deg,#1a2224,#1a2224 2px,#141b1d 2px,#141b1d 4px)"></i>缓冲 buffer</span>
+              <span><i style="background:rgba(63,209,184,.1);border:1px dashed rgba(63,209,184,.3)"></i>场次</span>
+              <span><i style="background:var(--red)"></i>冲突（缺缓冲 / 超容量）</span>
+            </div>
+
+            <div style="display:flex;gap:14px;margin-top:16px">
+              <div class="card" style="flex:1;padding:12px">
+                <div style="font-size:12px;color:var(--muted);margin-bottom:7px">今日资源占用</div>
+                <div class="rowline" style="height:24px"><span class="k">化妆位 A</span><span class="v">3 单 / 6 格</span></div>
+                <div class="rowline" style="height:24px"><span class="k">化妆位 B</span><span class="v" style="color:var(--red)">4 单 / 6 格 · 1 冲突</span></div>
+                <div class="rowline" style="height:24px"><span class="k">摄影位 A</span><span class="v">2 单 / 6 格</span></div>
+              </div>
+              <div class="card" style="flex:1;padding:12px">
+                <div style="font-size:12px;color:var(--muted);margin-bottom:7px">待处理</div>
+                <div class="rowline" style="height:24px"><span class="k">待确认加购</span><span class="v" style="color:var(--amber)">3 笔</span></div>
+                <div class="rowline" style="height:24px"><span class="k">今日待服务</span><span class="v">5 笔</span></div>
+                <div class="rowline" style="height:24px"><span class="k">待退款</span><span class="v">0 笔</span></div>
+              </div>
+              <div class="card" style="flex:1.2;padding:12px;border-color:var(--redline);background:var(--redbg)">
+                <div style="font-size:12px;color:var(--red);margin-bottom:6px">冲突提示</div>
+                <div style="font-size:11.5px;color:var(--ink2);line-height:1.7">
+                  化妆位 B：18:00「妆造 1 人」与前一单无 15min 缓冲。<br />
+                  建议改到 18:15 或换化妆位 A。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap" style="max-width:1280px"><b>S2 化妆位 / 摄影位排期（1280）</b>
+      资源列 180px；时间轴 30min 一格；行高 56，加购块 38。场次用底纹不用色块，避免与加购块抢视觉。<br />
+      冲突 = 4px 红左边 + 红底 + 文字说明；<b>不能只靠颜色</b>。支持拖拽改时间、跨场次连续预约、容量超卖红字。</div>
+  </div>
+
+  <!-- S3 -->
+  <div class="item" style="width:100%">
+    <div class="desk">
+      <div class="desk-bar"><div class="dots"><i></i><i></i><i></i></div>
+        <div class="url">storyhouse.store/addon/orders</div></div>
+      <div class="desk-body">
+        <div class="side">
+          <div class="brand">戏舍 · 雾港剧场<em>STORE CONSOLE</em></div>
+          <div class="it"><span class="d"></span>今日概览</div>
+          <div class="it"><span class="d"></span>场次与排期</div>
+          <div class="it"><span class="d"></span>订单管理</div>
+          <div class="it"><span class="d"></span>加购服务</div>
+          <div class="it"><span class="d"></span>资源排期</div>
+          <div class="it on"><span class="d"></span>加购订单</div>
+          <div class="it"><span class="d"></span>结算</div>
+        </div>
+        <div class="main">
+          <div class="main-h">
+            <div class="t">加购订单与核销</div>
+            <div class="r"><div class="dbtn">导出</div><div class="dbtn gold">扫码核销</div></div>
+          </div>
+          <div class="main-b">
+            <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+              <div class="dbtn on">全部 8</div>
+              <div class="dbtn">待确认 3</div>
+              <div class="dbtn">待服务 5</div>
+              <div class="dbtn">今日</div>
+              <div class="dbtn">已退款</div>
+              <div style="flex:1"></div>
+              <div class="dbtn">场次：全部 ▾</div>
+              <div class="dbtn">服务：全部 ▾</div>
+            </div>
+
+            <div style="display:flex;gap:16px;align-items:flex-start">
+              <div style="flex:1;min-width:0">
+                <table class="dt">
+                  <thead><tr>
+                    <th>单号 / 主订单</th><th>场次</th><th>服务</th><th>数量</th><th>服务时间</th>
+                    <th>资源</th><th style="text-align:right">金额</th><th>状态</th><th>操作</th>
+                  </tr></thead>
+                  <tbody>
+                    <tr>
+                      <td><span class="mono" style="font-size:10.5px">A-20261218-001</span><br /><span class="faint">主 202612180001</span></td>
+                      <td>12-18 19:00<br /><span class="faint">雾港谜案</span></td>
+                      <td>角色主题妆</td><td>2</td><td class="mono">18:15–19:00</td>
+                      <td>化妆位 A</td><td class="money">¥336</td>
+                      <td><span class="chip blue">待服务</span></td>
+                      <td><span style="color:var(--brand);font-size:11px">核销</span></td>
+                    </tr>
+                    <tr>
+                      <td><span class="mono" style="font-size:10.5px">A-20261218-002</span><br /><span class="faint">主 202612180001</span></td>
+                      <td>12-18 19:00<br /><span class="faint">雾港谜案</span></td>
+                      <td>跟拍 30min</td><td>1</td><td class="mono">18:10–18:40</td>
+                      <td>摄影位 A</td><td class="money">¥128</td>
+                      <td><span class="chip amber">待确认 · 剩 1h12m</span></td>
+                      <td><span style="color:var(--brand);font-size:11px">接单</span> <span style="color:var(--red);font-size:11px;margin-left:8px">拒单</span></td>
+                    </tr>
+                    <tr>
+                      <td><span class="mono" style="font-size:10.5px">A-20261218-003</span><br /><span class="faint">主 202612180007</span></td>
+                      <td>12-18 20:30<br /><span class="faint">民国饭店</span></td>
+                      <td>基础妆造</td><td>1</td><td class="mono">20:15–20:45</td>
+                      <td>化妆位 A</td><td class="money">¥98</td>
+                      <td><span class="chip amber">待确认 · 剩 0h40m</span></td>
+                      <td><span style="color:var(--brand);font-size:11px">接单</span> <span style="color:var(--red);font-size:11px;margin-left:8px">拒单</span></td>
+                    </tr>
+                    <tr>
+                      <td><span class="mono" style="font-size:10.5px">A-20261217-014</span><br /><span class="faint">主 202612170022</span></td>
+                      <td>12-17 19:00</td><td>角色主题妆</td><td>2</td><td class="mono">18:15–19:00</td>
+                      <td>化妆位 B</td><td class="money">¥336</td>
+                      <td><span class="chip green">已完成</span></td>
+                      <td><span style="color:var(--muted);font-size:11px">详情</span></td>
+                    </tr>
+                    <tr>
+                      <td><span class="mono" style="font-size:10.5px">A-20261217-015</span><br /><span class="faint">主 202612170023</span></td>
+                      <td>12-17 19:00</td><td>跟拍 60min</td><td>1</td><td class="mono">18:00–19:00</td>
+                      <td>摄影位 A</td><td class="money">¥228</td>
+                      <td><span class="chip gray">已退款</span></td>
+                      <td><span style="color:var(--muted);font-size:11px">详情</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- 详情抽屉 -->
+              <div class="card" style="width:340px;flex:0 0 340px;padding:0;overflow:hidden">
+                <div style="padding:12px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center">
+                  <div style="font-size:12.5px;font-weight:650">A-20261218-001</div>
+                  <span class="chip blue">待服务</span>
+                </div>
+                <div style="padding:12px 14px;font-size:11.5px;line-height:2">
+                  <div class="rowline"><span class="k">服务</span><span class="v" style="font-family:var(--sans)">角色主题妆 × 2</span></div>
+                  <div class="rowline"><span class="k">时间</span><span class="v">12-18 18:15–19:00</span></div>
+                  <div class="rowline"><span class="k">资源</span><span class="v" style="font-family:var(--sans)">化妆位 A</span></div>
+                  <div class="rowline"><span class="k">玩家</span><span class="v" style="font-family:var(--sans)">尾号 8821</span></div>
+                  <div class="rowline"><span class="k">核销码</span><span class="v" style="color:var(--gold)">4839 2017</span></div>
+                  <div class="rowline"><span class="k">过敏告知</span><span class="v" style="font-family:var(--sans);color:var(--amber)">酒精过敏</span></div>
+                  <div class="rowline"><span class="k">照片授权</span><span class="v" style="font-family:var(--sans)">不涉及</span></div>
+                  <div class="rowline"><span class="k">金额</span><span class="v" style="color:var(--gold)">¥336 · 到店支付</span></div>
+                </div>
+                <div style="padding:10px 14px;border-top:1px solid var(--line);display:flex;gap:8px">
+                  <div class="dbtn solid" style="flex:1;justify-content:center">开始服务</div>
+                  <div class="dbtn" style="flex:1;justify-content:center">完成</div>
+                </div>
+                <div style="padding:0 14px 12px;display:flex;gap:8px">
+                  <div class="dbtn" style="flex:1;justify-content:center;color:var(--red);border-color:var(--redline)">未到店</div>
+                  <div class="dbtn" style="flex:1;justify-content:center">退款</div>
+                </div>
+                <div style="padding:10px 14px;border-top:1px solid var(--line2);font-size:10.5px;color:var(--muted);line-height:1.7">
+                  退款仅店长可操作；核销后不可退，需先撤销核销并备注原因。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap" style="max-width:1280px"><b>S3 加购订单与核销（1280）</b>
+      行高 64；「待确认」带剩余倒计时，超时自动取消并全额退（PD-07）。详情抽屉 340px，右侧常驻不跳页。<br />
+      过敏告知 / 照片授权是<b>门店履约必需信息</b>，必须进入详情，不能只在玩家端勾选。</div>
+  </div>
+</div>
+
+<!-- ============ 员工 375 ============ -->
+<div class="section-title" id="staff"><em>STAFF / 375</em> 员工端加购提示与核销</div>
+<div class="section-desc">
+  不新增 tab、不新建消息中心（沿用 <b>ui-b2-1-spec.md §1.4</b>）。加购提示进入任务卡与场次时间轴；员工只读 + 核销，改价与退款在门店 PC。
+</div>
+
+<div class="row">
+  <!-- E1 -->
+  <div class="item">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>员工端</span></div>
+      <div class="screen">
+        <div class="nav" style="padding:8px 16px 2px">
+          <div><div style="font-size:13.5px;font-weight:650">雾港剧场 · DM</div>
+            <div class="faint" style="font-size:9.5px">今天 12-18 周二</div></div>
+          <div style="font-size:10.5px;color:var(--brand)">切换/绑定</div>
+        </div>
+        <div class="sec" style="margin-top:8px;padding:0 16px">
+          <div style="display:flex;gap:8px;font-size:11px;color:var(--muted);margin-bottom:9px">
+            <span>今日 <b style="color:var(--ink)">2</b> 场 · 待接 <b style="color:var(--amber)">1</b></span>
+            <span style="color:var(--gold)">· 加购 <b style="color:var(--gold)">3</b> 项</span>
+          </div>
+
+          <div class="task" style="border-left-color:var(--blue)">
+            <div class="l1"><div class="tm">19:00</div><span class="chip blue">待接单</span></div>
+            <div class="tt">雾港谜案</div>
+            <div class="mt">DM · A厅 · 集合 18:30</div>
+            <div class="addon">
+              <span class="chip gold">妆造 2 · 18:15 化妆间A</span>
+              <span class="chip gold">跟拍 1 · 18:10 摄影区</span>
+            </div>
+            <div style="margin-top:8px"><div class="btn" style="height:36px;font-size:12px">接单</div></div>
+          </div>
+
+          <div class="task" style="border-left-color:var(--green)">
+            <div class="l1"><div class="tm">20:30</div><span class="chip green">已接单</span></div>
+            <div class="tt">民国饭店</div>
+            <div class="mt">NPC · B厅 · 集合 20:00</div>
+            <div class="addon"><span class="chip gold">妆造 1 · 20:15 化妆间A</span></div>
+            <div style="margin-top:8px"><div class="btn ghost" style="height:36px;font-size:12px">到场打卡</div></div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);padding:4px 2px 8px">
+            <span>已完成（1）</span><span>⌄</span>
+          </div>
+          <div class="note gray" style="font-size:10px">加购提示只读，改价/退款在门店后台；本场含妆造的员工请按提示时间到化妆间。</div>
+        </div>
+        <div style="height:12px"></div>
+        <div class="st-tab">
+          <div class="i on"><span class="g">▣</span>任务<span class="dot"></span></div>
+          <div class="i"><span class="g">◷</span>打卡</div>
+          <div class="i"><span class="g">✎</span>请假</div>
+          <div class="i"><span class="g">☺</span>我的<span class="num">2</span></div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <div class="cap"><b>E1 工作台 · 本场加购提示</b>
+      任务卡 92 → <b>112px</b>（多一行 24px 加购 chip）；统计条加「加购 3 项」。<br />
+      底栏仍 4 项（修正审计 P0-07），红点/角标在此屏为已接状态。</div>
+  </div>
+
+  <!-- E2 -->
+  <div class="item">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>员工端</span></div>
+      <div class="screen">
+        <div class="nav" style="padding:8px 16px 2px">
+          <div style="font-size:13.5px;font-weight:650">我的场次</div>
+          <div style="font-size:10.5px;color:var(--brand)">本周</div>
+        </div>
+        <div style="display:flex;gap:6px;padding:8px 16px 10px;overflow:hidden">
+          <span class="chip on" style="height:26px">今天 12-18</span>
+          <span class="chip" style="height:26px">明天</span>
+          <span class="chip" style="height:26px">周五</span>
+          <span class="chip" style="height:26px">周六</span>
+        </div>
+        <div class="sec" style="margin-top:0;padding:0 16px">
+          <div class="task" style="border-left-color:var(--blue);padding-bottom:10px">
+            <div class="l1"><div class="tm" style="font-size:15px">19:00</div><span class="chip blue">已接单</span></div>
+            <div class="tt">雾港谜案 · A厅</div>
+            <div class="mt">DM · 角色 沈砚 · 服装 藏青长衫</div>
+
+            <!-- 时间轴节点 -->
+            <div style="margin-top:9px;border-left:2px solid var(--line);padding-left:11px">
+              <div style="position:relative;font-size:11px;color:var(--muted);padding:3px 0">
+                <span style="position:absolute;left:-15px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--faint)"></span>
+                18:30 到店打卡
+              </div>
+              <div style="position:relative;margin:4px 0;padding:8px 10px;border:1px solid var(--goldline);
+                background:var(--goldbg);border-radius:8px">
+                <span style="position:absolute;left:-15px;top:14px;width:6px;height:6px;border-radius:50%;background:var(--gold)"></span>
+                <div style="font-size:11.5px;color:var(--gold);font-weight:600">18:15–19:00 妆造 2 人</div>
+                <div style="font-size:10px;color:var(--muted);margin-top:2px">化妆间 A · 玩家 2 位（沈砚 / 林望）</div>
+              </div>
+              <div style="position:relative;margin:4px 0;padding:8px 10px;border:1px solid var(--goldline);
+                background:var(--goldbg);border-radius:8px">
+                <span style="position:absolute;left:-15px;top:14px;width:6px;height:6px;border-radius:50%;background:var(--gold)"></span>
+                <div style="font-size:11.5px;color:var(--gold);font-weight:600">18:10–18:40 跟拍 1 单</div>
+                <div style="font-size:10px;color:var(--muted);margin-top:2px">摄影区 · 精修 10 张</div>
+                <div style="margin-top:7px"><div class="btn ghost" style="height:30px;font-size:11px">现场核销</div></div>
+              </div>
+              <div style="position:relative;font-size:11px;color:var(--ink2);padding:3px 0">
+                <span style="position:absolute;left:-15px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--brand)"></span>
+                19:00–21:00 开演
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="st-tab">
+          <div class="i"><span class="g">▣</span>任务</div>
+          <div class="i on"><span class="g">◷</span>打卡</div>
+          <div class="i"><span class="g">✎</span>请假</div>
+          <div class="i"><span class="g">☺</span>我的</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <div class="cap"><b>E2 我的场次 · 时间轴插入加购块</b>
+      修正审计 P1-17：妆造显示<b>起止时间</b>（18:15–19:00），不再只显示结束时间。<br />
+      加购块 56px 高、金色左边；资源用员工口径「化妆间 A」；块内直接「现场核销」。</div>
+  </div>
+
+  <!-- E3 -->
+  <div class="item">
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>员工端</span></div>
+      <div class="screen">
+        <div class="nav"><div class="icon-btn">‹</div><div class="t">核销</div><div style="width:32px"></div></div>
+        <div class="sec" style="margin-top:6px">
+          <div class="card" style="padding:13px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div class="mono" style="font-size:16px;color:var(--gold)">18:15</div>
+              <div class="chip gold">妆造</div>
+            </div>
+            <div style="font-size:14px;font-weight:650;margin-top:5px">角色主题妆 × 2</div>
+            <div class="faint" style="margin-top:2px">12-18 · 化妆间 A · 玩家尾号 8821</div>
+            <div style="margin-top:9px;padding-top:9px;border-top:1px dashed var(--line);font-size:11px;color:var(--amber)">
+              过敏告知：酒精过敏 · 请更换底妆
+            </div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div class="sec-title">核销方式</div></div>
+          <div class="card" style="padding:12px;display:flex;gap:10px">
+            <div class="btn ghost flex1" style="height:44px;font-size:12.5px">扫码</div>
+            <div class="btn line flex1" style="height:44px;font-size:12.5px">输 8 位码</div>
+          </div>
+          <div class="faint" style="margin-top:7px">核销后不可退；如需撤销，请在门店后台操作并备注原因。</div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div class="sec-title">本场其他加购</div><div class="sec-more">2 项</div></div>
+          <div class="ocard" style="margin-bottom:7px">
+            <div class="hd"><div class="n">跟拍 1 单</div><div class="chip blue">待服务</div></div>
+            <div class="ln">18:10 · 摄影区</div>
+          </div>
+          <div class="ocard">
+            <div class="hd"><div class="n">妆造 1 人</div><div class="chip green">已完成</div></div>
+            <div class="ln">20:15 · 化妆间 A</div>
+          </div>
+        </div>
+        <div class="bottom" style="padding:9px 16px 20px;gap:9px">
+          <div class="btn flex1" style="height:52px">开始服务</div>
+          <div class="btn ghost" style="flex:0 0 96px;height:52px">完成</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+    <div class="cap"><b>E3 现场核销</b>
+      大按钮 52px；扫码 / 输码二选一；<b>过敏告知前置到首屏</b>，不能藏在详情里。撤销核销只在门店后台。</div>
+  </div>
+</div>
+
+<!-- ============ 规格表 ============ -->
+<div class="section-title" id="spec"><em>SPEC</em> 关键尺寸与状态</div>
+<div class="section-desc">以下为线框落地时可直接引用的数值，完整状态清单见 <b>b2.7-cosplay-ui.md §5.8</b>。</div>
+<div class="spectable">
+  <table>
+    <thead><tr><th style="width:150px">元素</th><th style="width:120px">375</th><th style="width:120px">320</th><th>规则</th></tr></thead>
+    <tbody>
+      <tr><td><b>服务条卡片</b></td><td class="mono">132rpx / 66px</td><td class="mono">88rpx / 44px 单行</td><td>3 列 → 1 列纵排，禁止压缩字号</td></tr>
+      <tr><td><b>加购面板高度</b></td><td class="mono">88vh</td><td class="mono">91vh</td><td>内容不足时 `max-height` + `fit-content`，不留大空白</td></tr>
+      <tr><td><b>SKU 卡</b></td><td class="mono">112rpx / 56px</td><td class="mono">104rpx / 52px</td><td>副标题单行 `ellipsis`</td></tr>
+      <tr><td><b>时间片</b></td><td class="mono">2 列 76rpx</td><td class="mono">2 列 72rpx</td><td>已满划线 + 降透明，不隐藏</td></tr>
+      <tr><td><b>底部 CTA</b></td><td class="mono">56px</td><td class="mono">56px（最小 44）</td><td><b>恒定</b>，不随屏缩</td></tr>
+      <tr><td><b>关键金额</b></td><td class="mono">32rpx / 16px</td><td class="mono">30rpx / 12.8px</td><td>`mono` 等宽、两位小数</td></tr>
+      <tr><td><b>提示 / 退改小字</b></td><td class="mono">24rpx / 12px</td><td class="mono">22rpx / 9.4px</td><td>低于 22rpx 禁止</td></tr>
+      <tr><td><b>点击热区</b></td><td class="mono">88rpx / 44px</td><td class="mono">88rpx / 44px</td><td>视觉可小，热区不缩</td></tr>
+      <tr><td><b>员工任务卡</b></td><td class="mono">92 → 112px</td><td class="mono">同</td><td>为加购 chip 增 20px，不挤压其他卡</td></tr>
+      <tr><td><b>排期行 / 加购块</b></td><td class="mono">56px / 38px（PC）</td><td class="mono">—</td><td>30min 一格；冲突 4px 红左边</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="section-desc" style="margin-top:22px">
+  <b>状态覆盖</b>：加载 3（服务条骨架 / SKU 骨架 / 时间片骨架）· 空 4（本场无服务 / 无 SKU / 化妆位满 / 我的加购空）·
+  错 3（有缓存用旧 + 32px 提示条 / 无缓存空态 / 提交失败保留表单）· 限制 5（已开场 / 时间冲突 / 尺码缺货 / 未成年 / 未授权）·
+  交易 4（价格变动 / 重复提交 / 门店超时未接单 / 退款中）。
+  <br /><b>不做</b>：真实支付页、收银台、发票、优惠券、UGC 评价。
+</div>
+
+</body>
+</html>
