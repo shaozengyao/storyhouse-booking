@@ -41,6 +41,7 @@ export const REFUND_STATUS_TEXT: Record<string, string> = {
   PENDING: '退款中',
   PROCESSING: '退款中',
   SUCCESS: '已退款',
+  DONE: '已退款',
   FAILED: '退款异常',
   REJECTED: '申请未通过',
 };
@@ -69,6 +70,7 @@ export type OrderActionKey =
   | 'REBOOK'
   | 'CANCEL'
   | 'CANCEL_REQUEST'
+  | 'WITHDRAW_REQUEST'
   | 'RESCHEDULE'
   | 'CONTACT';
 
@@ -86,6 +88,7 @@ export const ORDER_ACTIONS: Record<OrderActionKey, OrderAction> = {
   REBOOK: { key: 'REBOOK', label: '再约一场' },
   CANCEL: { key: 'CANCEL', label: '取消订单' },
   CANCEL_REQUEST: { key: 'CANCEL_REQUEST', label: '申请取消' },
+  WITHDRAW_REQUEST: { key: 'WITHDRAW_REQUEST', label: '撤回申请' },
   RESCHEDULE: { key: 'RESCHEDULE', label: '改签' },
   CONTACT: { key: 'CONTACT', label: '联系门店' },
 };
@@ -118,6 +121,10 @@ export function secondaryActionsOf(order: Order): OrderAction[] {
     case 'GROUPING':
       return [ORDER_ACTIONS.CANCEL];
     case 'UPCOMING':
+      // C-04：已提交退款申请时只保留撤回与联系；驳回后恢复改签/再次申请
+      if (order.refundSubStatus === 'REQUESTED') {
+        return [ORDER_ACTIONS.WITHDRAW_REQUEST, ORDER_ACTIONS.CONTACT];
+      }
       return [ORDER_ACTIONS.RESCHEDULE, ORDER_ACTIONS.CANCEL_REQUEST, ORDER_ACTIONS.CONTACT];
     case 'ONGOING':
     case 'FINISHED':

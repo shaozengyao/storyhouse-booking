@@ -86,6 +86,74 @@ export function createApiClient(options: ApiClientOptions) {
         path: `/orders/${orderId}/cancel`,
         body: { reason },
       }),
+    /** C-04 玩家退款/取消申请：生成 REQUESTED，订单主状态不变 */
+    requestRefund: (
+      orderId: string,
+      input: { reasonCode: 'NO_TIME' | 'CHANGE_PLAN' | 'OTHER'; reason?: string },
+    ) =>
+      call<{ refundNo: string; status: string; statusText: string; amount: number; expectedAt: string | null }>({
+        method: 'POST',
+        path: `/orders/${orderId}/refund-request`,
+        body: input,
+      }),
+    refundProgress: (orderId: string) =>
+      call<{
+        orderId: string;
+        refundNo?: string;
+        status: 'NONE' | 'REQUESTED' | 'PENDING' | 'DONE' | 'FAILED' | 'REJECTED';
+        statusText: string;
+        amount: number;
+        requestedAt: string | null;
+        approvedAt: string | null;
+        finishedAt: string | null;
+        rejectReason: string | null;
+      }>({ path: `/orders/${orderId}/refund` }),
+    withdrawRefund: (orderId: string) =>
+      call<{ orderId: string; orderStatus: string }>({
+        method: 'POST',
+        path: `/orders/${orderId}/refund-request/cancel`,
+      }),
+    /** C-05 可改签场次 / 差价预览 / 提交改签 */
+    rescheduleCandidates: (orderId: string, query?: { from?: string; to?: string }) =>
+      call<{
+        list: Array<{
+          slotId: string;
+          startAt: string;
+          endAt?: string;
+          roomName?: string;
+          remaining: number;
+          price: number;
+          diff: number;
+        }>;
+        notice?: string;
+      }>({ path: `/orders/${orderId}/reschedule-candidates`, query }),
+    rescheduleQuote: (orderId: string, targetSlotId: string) =>
+      call<{
+        diff: number;
+        diffType: 'PAY' | 'REFUND' | 'NONE';
+        depositAmount: number;
+        notice: string;
+      }>({ path: `/orders/${orderId}/reschedule-quote`, query: { targetSlotId } }),
+    rescheduleOrder: (orderId: string, targetSlotId: string, reason?: string) =>
+      call<{
+        orderId: string;
+        orderNo: string;
+        slotId: string;
+        status: string;
+        totalAmount: number;
+        paidAmount?: number;
+        reschedule: {
+          diffAmount: number;
+          direction: 'PAY' | 'REFUND' | 'NONE';
+          refundNo: string | null;
+          paymentNo: string | null;
+          notice?: string;
+        };
+      }>({
+        method: 'POST',
+        path: `/orders/${orderId}/reschedule`,
+        body: { targetSlotId, reason },
+      }),
     createOrder: (input: CreateOrderInput) =>
       call<{ orderId: string; orderNo: string; status: string }>({
         method: 'POST',

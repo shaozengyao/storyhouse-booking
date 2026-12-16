@@ -134,7 +134,7 @@ export type PlayerOrderStatus =
   | 'MISSED'
   | 'CLOSED';
 
-export type PlayerRefundSubStatus = 'NONE' | 'PENDING' | 'DONE' | 'FAILED';
+export type PlayerRefundSubStatus = 'NONE' | 'REQUESTED' | 'PENDING' | 'DONE' | 'FAILED' | 'REJECTED';
 
 export interface Order {
   id: string;
@@ -196,7 +196,12 @@ export interface OrderDetail {
     refundNo: string;
     amount: number | null;
     reason: string;
+    /** 玩家侧为 REQUESTED/PENDING/DONE/FAILED/REJECTED */
     status: string;
+    statusText?: string | null;
+    rejectReason?: string | null;
+    requestedAt?: string | null;
+    approvedAt?: string | null;
     retryCount?: number;
     finishedAt?: string | null;
   }>;

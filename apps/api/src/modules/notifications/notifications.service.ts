@@ -24,6 +24,7 @@ export type NotificationTemplate =
   | 'PAY_TIMEOUT'
   | 'CLASS_REMINDER'
   | 'REFUND_RESULT'
+  | 'REFUND_REQUESTED'
   | 'TASK_ASSIGNED'
   | 'WEEKLY_REPORT'
   | 'FAVORITE_NEW_SLOT';
@@ -36,6 +37,8 @@ export const SCENE_CODES: Record<NotificationTemplate, string> = {
   CLASS_REMINDER: 'N-05',
   GROUP_CANCELLED_REFUND: 'N-06',
   REFUND_RESULT: 'N-07',
+  /** B2.5 C-04 玩家退款申请（门店待办） */
+  REFUND_REQUESTED: 'N-19',
   TASK_ASSIGNED: 'N-11',
   WEEKLY_REPORT: 'N-16',
   /** B2.5 C-11 关注门店新场次（站内） */
@@ -108,7 +111,7 @@ export class NotificationsService {
     const status = provider === 'MOCK' ? 'MOCK_SENT' : 'PENDING';
     const externalBlocked = provider === 'MOCK' && channel === 'WECHAT_SUBSCRIBE';
     const audience =
-      payload.template === 'TASK_ASSIGNED'
+      payload.template === 'TASK_ASSIGNED' || payload.template === 'REFUND_REQUESTED'
         ? 'STAFF'
         : payload.template === 'WEEKLY_REPORT'
           ? 'SHOP'

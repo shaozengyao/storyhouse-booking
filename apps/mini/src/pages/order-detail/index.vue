@@ -65,15 +65,28 @@ const statusHint = computed(() => {
     const need = slot.value ? Math.max(0, slot.value.minPlayers - slot.value.soldSeats) : 0;
     return need > 0 ? `还差 ${need} 人成局，未成局将原路全额退款` : '人数已达标，等待门店确认成局';
   }
-  if (status === 'UPCOMING') return '请提前 15 分钟到店，出示核销码入场';
   if (status === 'ONGOING') return '已到店，演出进行中，祝你玩得尽兴';
   if (status === 'FINISHED') return '本场已结束，期待下一场';
   if (status === 'CLOSED') {
     const sub = order.value?.refundSubStatus;
+    if (sub === 'REQUESTED') return '退款申请已提交，等待门店确认';
     if (sub === 'PENDING') return '订单已取消，退款处理中，预计 1-3 个工作日到账';
     if (sub === 'DONE') return '订单已取消，退款已完成，请留意原支付渠道';
     if (sub === 'FAILED') return '订单已取消，退款异常，门店会尽快联系你';
+    if (sub === 'REJECTED') {
+      return `申请未通过${refund.value?.rejectReason ? `：${refund.value.rejectReason}` : ''}，如有疑问请联系门店`;
+    }
     return '订单已取消';
+  }
+  if (status === 'UPCOMING') {
+    const sub = order.value?.refundSubStatus;
+    if (sub === 'REQUESTED') return '退款申请已提交，门店确认后原路退回';
+    if (sub === 'PENDING') return '退款处理中，门店确认后原路退回';
+    if (sub === 'REJECTED') {
+      return `申请未通过${refund.value?.rejectReason ? `：${refund.value.rejectReason}` : ''}，订单可正常到场`;
+    }
+    if (sub === 'FAILED') return '退款异常，门店会尽快联系你';
+    return '请提前 15 分钟到店，出示核销码入场';
   }
   if (status === 'MISSED') return '本场未到场，名额已释放';
   return '';
@@ -331,6 +344,9 @@ function onSecondary(action: OrderAction): void {
     case 'CANCEL_REQUEST':
       cancelOrder(action.label);
       return;
+    case 'WITHDRAW_REQUEST':
+      withdrawRequest();
+      return;
     case 'RESCHEDULE':
       requestReschedule();
       return;
@@ -343,7 +359,9 @@ function onSecondary(action: OrderAction): void {
 function showRefundProgress(): void {
   const current = refund.value;
   const content = current
-    ? `退款状态：${refundStatusText(current.status)}\n退款金额：${money(current.amount)}\n退款单号：${current.refundNo}`
+    ? `退款状态：${current.statusText ?? refundStatusText(current.status)}\n退款金额：${money(current.amount)}${
+        current.rejectReason ? `\n说明：${current.rejectReason}` : ''
+      }\n退款单号：${current.refundNo}`
     : `退款状态：${refundStatusText(order.value?.refundSubStatus)}`;
   uni.showModal({
     title: '退款进度',
@@ -353,23 +371,60 @@ function showRefundProgress(): void {
   });
 }
 
-/** 改签入口：完整候选场次流程依赖 C-05，本期先给入口与办理说明 */
+/** C-05 改签页：候选场次 + 差价预览 + 提交 */
 function requestReschedule(): void {
+  if (!order.value) return;
+  uni.navigateTo({ url: `/pages/reschedule/index?orderId=${order.value.id}` });
+}
+
+/** C-04 撤回退款申请 */
+function withdrawRequest(): void {
+  if (!order.value) return;
   uni.showModal({
-    title: '改签',
-    content: '每单仅可改签 1 次，需在开场前办理。在线改签即将开放，可先联系门店协助。',
-    showCancel: false,
-    confirmText: '知道了',
+    title: '撤回退款申请',
+    content: '撤回后订单恢复正常，可继续到店体验。确定撤回吗？',
+    confirmText: '撤回申请',
+    cancelText: '再想想',
+    success: async (res) => {
+      if (!res.confirm || !order.value) return;
+      try {
+        await api.withdrawRefund(order.value.id);
+        uni.showToast({ title: '已撤回退款申请', icon: 'success' });
+        await load();
+      } catch (err) {
+        uni.showToast({ title: (err as Error).message, icon: 'none' });
+      }
+    },
   });
 }
 
 function cancelOrder(actionLabel = '取消订单'): void {
   if (!order.value) return;
   const applying = actionLabel === '申请取消';
+  if (applying) {
+    uni.showActionSheet({
+      itemList: ['临时有事无法到场', '行程有变', '其他原因'],
+      success: async (sheet) => {
+        if (!order.value) return;
+        const codes: Array<'NO_TIME' | 'CHANGE_PLAN' | 'OTHER'> = ['NO_TIME', 'CHANGE_PLAN', 'OTHER'];
+        try {
+          const result = await api.requestRefund(order.value.id, {
+            reasonCode: codes[sheet.tapIndex] ?? 'OTHER',
+          });
+          uni.showToast({ title: result.data.statusText || '退款申请已提交', icon: 'none' });
+          await load();
+        } catch (err) {
+          uni.showToast({ title: (err as Error).message, icon: 'none' });
+        }
+      },
+      fail: () => undefined,
+    });
+    return;
+  }
   uni.showModal({
     title: actionLabel,
-    content: applying ? '取消后将原路退款，确定申请取消吗？' : '已支付订单取消后将原路退款，确定取消吗？',
-    confirmText: applying ? '申请取消' : '确认取消',
+    content: '未支付订单会直接取消并释放名额，确定取消吗？',
+    confirmText: '确认取消',
     cancelText: '再想想',
     success: async (res) => {
       if (!res.confirm || !order.value) return;
@@ -469,12 +524,19 @@ onShow(() => {
       </view>
 
       <view v-if="refund" class="section">
-        <view class="section__title">退款</view>
+        <view class="section__title">{{ order.status === 'CLOSED' ? '退款' : '退款进度' }}</view>
         <view class="rows">
           <view class="row"><text class="row__label">退款单号</text><text class="row__value sh-mono">{{ refund.refundNo }}</text></view>
           <view class="row"><text class="row__label">金额</text><text class="row__value sh-mono">{{ money(refund.amount) }}</text></view>
           <view class="row"><text class="row__label">原因</text><text class="row__value">{{ refund.reason }}</text></view>
-          <view class="row"><text class="row__label">状态</text><text class="row__value">{{ refundStatusText(refund.status) }}</text></view>
+          <view class="row">
+            <text class="row__label">状态</text>
+            <text class="row__value">{{ refund.statusText ?? refundStatusText(refund.status) }}</text>
+          </view>
+          <view v-if="refund.rejectReason" class="row">
+            <text class="row__label">说明</text>
+            <text class="row__value">{{ refund.rejectReason }}</text>
+          </view>
         </view>
       </view>
 

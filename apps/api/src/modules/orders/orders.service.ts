@@ -16,7 +16,7 @@ import {
 } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
-import { toPlayerOrderStatus } from '../../common/utils/order-status';
+import { toPlayerOrderStatus, toPlayerRefundStatus } from '../../common/utils/order-status';
 import { appSourceOf } from '../../common/utils/app-source';
 import {
   addDays,
@@ -40,6 +40,7 @@ import type {
   CheckinRevertDto,
   CreateOrderDto,
   RefundOrderDto,
+  RefundRequestDto,
   RescheduleOrderDto,
 } from './dto/order.dto';
 
@@ -60,6 +61,9 @@ interface OrderRow {
   extraFee: number;
   status: string;
   refundStatus: string;
+  /** 最新一条退款单状态（REQUESTED/REJECTED 只存在于明细表，用于玩家子态） */
+  latestRefundStatus: string | null;
+  latestRefundRejectReason: string | null;
   channel: string;
   groupDeadline: string | null;
   payExpireAt: string | null;
@@ -220,6 +224,7 @@ export class OrdersService {
     }
 
     const showAmounts = this.isPlayerOnly(user) ? true : canViewOrderAmount(user);
+    const playerOnly = this.isPlayerOnly(user);
     const participants = await this.db.query<Record<string, unknown>>(
       `SELECT id, name, phone_masked AS phoneMasked, is_lead AS isLead, checked_in_at AS checkedInAt
          FROM order_participant WHERE order_id = ? ORDER BY is_lead DESC, id`,
@@ -233,6 +238,8 @@ export class OrdersService {
     );
     const refunds = await this.db.query<Record<string, unknown>>(
       `SELECT id, refund_no AS refundNo, amount, reason, status, retry_count AS retryCount,
+              requested_at AS requestedAt, approved_at AS approvedAt,
+              reject_reason AS rejectReason, request_source AS requestSource,
               finished_at AS finishedAt
          FROM refund_record WHERE order_id = ? ORDER BY id DESC`,
       [order.orderId],
@@ -250,11 +257,27 @@ export class OrdersService {
         amount: showAmounts ? item.amount : null,
         paidAt: toIso(item.paidAt as string),
       })),
-      refunds: refunds.map((item) => ({
-        ...item,
-        amount: showAmounts ? item.amount : null,
-        finishedAt: toIso(item.finishedAt as string),
-      })),
+      refunds: refunds
+        // 玩家撤回的申请不作为「退款记录」展示，避免误读为被门店驳回
+        .filter((item) => !(playerOnly && item.rejectReason === '玩家撤回申请'))
+        .map((item) => {
+        // 玩家侧不暴露退款内部枚举（C-04/C-06）：转成 6 值子态 + 中文文案
+        if (!playerOnly) {
+          return {
+            ...item,
+            amount: showAmounts ? item.amount : null,
+            finishedAt: toIso(item.finishedAt as string),
+          };
+        }
+        const mapped = toPlayerRefundStatus(String(item.status));
+        return {
+          ...item,
+          status: mapped.status,
+          statusText: mapped.statusText,
+          amount: showAmounts ? item.amount : null,
+          finishedAt: toIso(item.finishedAt as string),
+        };
+      }),
       slot: slot
         ? {
             id: String(slot.slotId),
@@ -506,6 +529,20 @@ export class OrdersService {
     const order = await this.loadOrder(Number(orderId), user);
     const isPlayer = user.roles.length === 1 && user.roles.includes(Role.PLAYER);
 
+    // C-04（Q-15 / D-3）：待到场订单的玩家取消改为「退款申请」，订单保持 CONFIRMED、名额不释放
+    if (isPlayer && order.status === 'CONFIRMED' && order.paidAmount > 0) {
+      const rules = await this.shopsService.getRules(order.shopId);
+      const deadline = addMinutes(order.slotStartAt, -rules.rescheduleLimitMinutes);
+      if (nowLocal() > deadline) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: `距开场不足 ${Math.round(rules.rescheduleLimitMinutes / 60)} 小时，无法自助取消，请联系门店`,
+        });
+      }
+      await this.createPlayerRefundRequest(user, order, dto.reason?.trim() || '玩家申请取消');
+      return this.detail(user, String(order.orderId));
+    }
+
     if (['CANCELLED', 'REFUNDED', 'REFUNDING', 'COMPLETED', 'NO_SHOW'].includes(order.status)) {
       throw new UnprocessableEntityException({
         code: 42200,
@@ -604,6 +641,144 @@ export class OrdersService {
     return this.detail(user, String(order.orderId));
   }
 
+  /** C-05 可改签场次：同店、已成局、未开场、余位足够、模式一致、未过时限 */
+  async rescheduleCandidates(
+    user: AuthUser,
+    orderId: string,
+    query: { from?: string; to?: string } = {},
+  ) {
+    this.assertPlayer(user);
+    const order = await this.loadOrder(Number(orderId), user);
+    const rules = await this.ensurePlayerReschedule(order);
+
+    const from = query.from ? parseLocal(query.from) : parseLocal(nowLocal());
+    const to = query.to ? addDays(parseLocal(query.to), 1) : addDays(parseLocal(nowLocal()), 14);
+    const rows = await this.db.query<Record<string, unknown>>(
+      `SELECT s.id AS slotId, s.start_at AS startAt, s.end_at AS endAt, r.name AS roomName,
+              s.sale_mode AS saleMode, s.max_players AS maxPlayers, s.sold_seats AS soldSeats,
+              s.package_price AS packagePrice, s.seat_price AS seatPrice,
+              s.deposit_value AS depositValue
+         FROM slot s
+         JOIN room r ON r.id = s.room_id
+        WHERE s.shop_id = ? AND s.id <> ? AND s.status = 'CONFIRMED'
+          AND s.start_at > ? AND s.start_at >= ? AND s.start_at < ?
+          AND s.sold_seats + ? <= s.max_players
+          ${order.mode === 'PACKAGE' ? "AND s.sale_mode IN ('PACKAGE','MIXED') AND s.sold_seats = 0" : "AND s.sale_mode IN ('GROUP','MIXED')"}
+        ORDER BY s.start_at ASC
+        LIMIT 50`,
+      [order.shopId, order.slotId, nowLocal(), from, to, order.seats],
+    );
+
+    return {
+      orderId: String(order.orderId),
+      list: rows.map((row) => {
+        const total =
+          order.mode === 'PACKAGE'
+            ? Number(row.packagePrice)
+            : Number(row.seatPrice) * order.seats;
+        return {
+          slotId: String(row.slotId),
+          startAt: toIso(row.startAt as string),
+          endAt: toIso(row.endAt as string),
+          roomName: String(row.roomName),
+          remaining: Math.max(0, Number(row.maxPlayers) - Number(row.soldSeats)),
+          price: total,
+          diff: total - order.totalAmount,
+        };
+      }),
+      notice: rules.notice,
+    };
+  }
+
+  /** C-05 改签差价预览：diff>0 到店补差；diff<0 原路退回（需门店确认）；diff=0 无需补差 */
+  async rescheduleQuote(user: AuthUser, orderId: string, targetSlotId: string) {
+    this.assertPlayer(user);
+    const order = await this.loadOrder(Number(orderId), user);
+    await this.ensurePlayerReschedule(order);
+    const target = await this.resolvePlayerTarget(order, targetSlotId);
+    const totalAmount =
+      order.mode === 'PACKAGE' ? target.packagePrice : target.seatPrice * order.seats;
+    const diff = totalAmount - order.totalAmount;
+    return {
+      orderId: String(order.orderId),
+      targetSlotId: String(target.slotId),
+      diff,
+      diffType: diff > 0 ? 'PAY' : diff < 0 ? 'REFUND' : 'NONE',
+      depositAmount: target.depositAmount,
+      notice:
+        diff > 0
+          ? `需到店补差价 ${(diff / 100).toFixed(2)} 元`
+          : diff < 0
+            ? `降差 ${(-diff / 100).toFixed(2)} 元将原路退回（需门店确认）`
+            : '无需补差',
+    };
+  }
+
+  private async ensurePlayerReschedule(order: OrderRow): Promise<{ notice: string }> {
+    if (order.status !== 'CONFIRMED') {
+      throw new UnprocessableEntityException({ code: 42200, message: '仅待到场订单可改签' });
+    }
+    if (order.rescheduleCount >= 1) {
+      throw new UnprocessableEntityException({ code: 42200, message: '每单仅可改签 1 次' });
+    }
+    const rules = await this.shopsService.getRules(order.shopId);
+    if (nowLocal() > addMinutes(order.slotStartAt, -rules.rescheduleLimitMinutes)) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: `开场前 ${Math.round(rules.rescheduleLimitMinutes / 60)} 小时内不可改签，请联系门店`,
+      });
+    }
+    return {
+      notice: `每单仅可改签 1 次，需在开场前 ${Math.round(rules.rescheduleLimitMinutes / 60)} 小时办理`,
+    };
+  }
+
+  private async resolvePlayerTarget(order: OrderRow, targetSlotId: string) {
+    const target = await this.slotsService.loadSlot(Number(targetSlotId));
+    if (target.shopId !== order.shopId) {
+      throw new UnprocessableEntityException({ code: 42200, message: '仅支持改签同一门店的场次' });
+    }
+    if (target.slotId === order.slotId) {
+      throw new UnprocessableEntityException({ code: 42200, message: '目标场次与原场次相同' });
+    }
+    if (target.startAt <= nowLocal()) {
+      throw new UnprocessableEntityException({ code: 42200, message: '目标场次已开场，无法改签' });
+    }
+    if (target.status !== 'CONFIRMED') {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '目标场次尚未成局，请选择已成局的场次',
+      });
+    }
+    if (target.saleMode === 'PACKAGE' && order.mode === 'GROUP') {
+      throw new UnprocessableEntityException({ code: 42200, message: '目标场次仅支持包场，无法拼场改签' });
+    }
+    if (target.saleMode === 'GROUP' && order.mode === 'PACKAGE') {
+      throw new UnprocessableEntityException({ code: 42200, message: '目标场次仅支持拼场，无法包场改签' });
+    }
+    const remaining = target.maxPlayers - target.soldSeats;
+    if (order.mode === 'GROUP') {
+      if (order.seats > remaining) {
+        throw new ConflictException({
+          code: 40900,
+          message: `目标场次余位不足（仅剩 ${Math.max(0, remaining)} 个），请选择其他场次`,
+        });
+      }
+    } else if (target.soldSeats > 0) {
+      throw new ConflictException({ code: 40900, message: '目标场次已有拼场订单，无法包场改签' });
+    }
+    const totalAmount =
+      order.mode === 'PACKAGE' ? target.packagePrice : target.seatPrice * order.seats;
+    const rules = await this.shopsService.getRules(order.shopId);
+    const depositAmount = calcDeposit(
+      totalAmount,
+      order.seats,
+      Number(target.depositValue) || rules.depositRate,
+      rules.minDepositPerPerson,
+    );
+    return { ...target, totalAmount, depositAmount };
+  }
+
   /**
    * 改签（PRD v2 §6.3 / R-11 / D-01）：
    * - 保留原订单号，只变更场次与金额，不新建订单、不整单退款；
@@ -612,7 +787,12 @@ export class OrdersService {
    */
   async reschedule(user: AuthUser, orderId: string, dto: RescheduleOrderDto) {
     const order = await this.loadOrder(Number(orderId), user);
-    if (!['CONFIRMED', 'PENDING_GROUP', 'PENDING_PAY'].includes(order.status)) {
+    const isPlayer = this.isPlayerOnly(user);
+    // C-05：玩家自助改签仅 CONFIRMED（未核销），门店操作保留原范围
+    const allowedStatuses = isPlayer
+      ? ['CONFIRMED']
+      : ['CONFIRMED', 'PENDING_GROUP', 'PENDING_PAY'];
+    if (!allowedStatuses.includes(order.status)) {
       throw new UnprocessableEntityException({ code: 42200, message: '该订单当前状态不可改签' });
     }
     if (order.rescheduleCount >= 1) {
@@ -627,6 +807,12 @@ export class OrdersService {
     }
 
     const target = await this.slotsService.loadSlot(Number(dto.targetSlotId));
+    if (isPlayer && target.status !== 'CONFIRMED') {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '目标场次尚未成局，请选择已成局的场次',
+      });
+    }
     if (target.shopId !== order.shopId) {
       throw new UnprocessableEntityException({ code: 42200, message: '仅支持改签同一门店的场次' });
     }
@@ -729,44 +915,73 @@ export class OrdersService {
       let refundId: number | null = null;
       let outTradeNo: string | null = null;
       let refundNo: string | null = null;
+      let settlementNotice: string | null = null;
 
       if (diffAmount > 0) {
-        // 补差价：复用 payment_record(EXTRA)，按 mock 支付即时入账，不重复收定金
-        outTradeNo = `PAY${Date.now()}${order.orderId}E`.slice(0, 32);
-        const payment = await runner.query(
-          `INSERT INTO payment_record
-             (order_id, out_trade_no, pay_type, provider, amount, status, paid_at,
-              provider_txn_id, raw_callback)
-           VALUES (?, ?, 'EXTRA', 'WECHAT', ?, 'SUCCESS', ?, ?, ?)`,
-          [
-            order.orderId,
-            outTradeNo,
+        if (isPlayer) {
+          // Q-02：线上不补差，改签到店登记；订单总额已更新，实收待门店收取
+          settlementNotice = `需到店补差价 ${(diffAmount / 100).toFixed(2)} 元`;
+        } else {
+          // 门店发起：当场登记补差，现金入账并留收款人
+          outTradeNo = `PAY${Date.now()}${order.orderId}E`.slice(0, 32);
+          const payment = await runner.query(
+            `INSERT INTO payment_record
+               (order_id, out_trade_no, pay_type, provider, amount, status, paid_at,
+                provider_txn_id, collected_by, collected_note, raw_callback)
+             VALUES (?, ?, 'EXTRA', 'CASH', ?, 'SUCCESS', ?, ?, ?, ?, ?)`,
+            [
+              order.orderId,
+              outTradeNo,
+              diffAmount,
+              now,
+              `CSH${Date.now()}`,
+              Number(user.userId),
+              '改签补差到店登记',
+              JSON.stringify({ offline: true, scene: 'RESCHEDULE_DIFF' }),
+            ],
+          );
+          paymentId = Number(payment.insertId);
+          await runner.query('UPDATE booking_order SET paid_amount = paid_amount + ? WHERE id = ?', [
             diffAmount,
-            now,
-            `MOCK${Date.now()}`,
-            JSON.stringify({ mock: true, scene: 'RESCHEDULE_DIFF' }),
-          ],
-        );
-        paymentId = Number(payment.insertId);
-        await runner.query('UPDATE booking_order SET paid_amount = paid_amount + ? WHERE id = ?', [
-          diffAmount,
-          order.orderId,
-        ]);
+            order.orderId,
+          ]);
+        }
       } else if (diffAmount < 0) {
-        // 退差价：只退差额，原单继续有效
+        // 退差价：只退差额，原单继续有效；玩家发起需门店审批（REQUESTED）
         const amount = -diffAmount;
         refundNo = `RF${Date.now()}${order.orderId}`.slice(0, 32);
         const refund = await runner.query(
           `INSERT INTO refund_record
-             (order_id, refund_no, amount, reason, status, requested_by, approved_by, finished_at)
-           VALUES (?, ?, ?, ?, 'SUCCESS', ?, ?, ?)`,
-          [order.orderId, refundNo, amount, '改签退差价', Number(user.userId), Number(user.userId), now],
+             (order_id, refund_no, amount, reason, status, requested_by, approved_by,
+              approved_at, finished_at, request_source)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            order.orderId,
+            refundNo,
+            amount,
+            '改签退差',
+            isPlayer ? 'REQUESTED' : 'SUCCESS',
+            Number(user.userId),
+            isPlayer ? null : Number(user.userId),
+            isPlayer ? null : now,
+            isPlayer ? null : now,
+            isPlayer ? 'PLAYER' : 'SHOP',
+          ],
         );
         refundId = Number(refund.insertId);
-        await runner.query(
-          'UPDATE booking_order SET refunded_amount = refunded_amount + ? WHERE id = ?',
-          [amount, order.orderId],
-        );
+        if (isPlayer) {
+          await runner.query(
+            `UPDATE booking_order SET refund_status = 'PENDING'
+              WHERE id = ? AND status NOT IN ('REFUNDED')`,
+            [order.orderId],
+          );
+          settlementNotice = `降差 ${(amount / 100).toFixed(2)} 元将原路退回（需门店确认）`;
+        } else {
+          await runner.query(
+            'UPDATE booking_order SET refunded_amount = refunded_amount + ? WHERE id = ?',
+            [amount, order.orderId],
+          );
+        }
       }
 
       await runner.query(
@@ -802,7 +1017,7 @@ export class OrdersService {
       if (nextStatus === 'CONFIRMED') {
         await this.slotsService.setConfirmed(target.slotId, runner);
       }
-      return { outTradeNo, refundNo };
+      return { outTradeNo, refundNo, settlementNotice };
     });
 
     await this.audit.write({
@@ -835,6 +1050,7 @@ export class OrdersService {
         direction: diffAmount > 0 ? 'PAY' : diffAmount < 0 ? 'REFUND' : 'NONE',
         paymentNo: settlement.outTradeNo,
         refundNo: settlement.refundNo,
+        notice: settlement.settlementNotice,
         settledAt: toIso(now),
       },
     };
@@ -1336,6 +1552,220 @@ export class OrdersService {
     });
 
     return this.detail(user, String(order.orderId));
+  }
+
+  // ---------------------------------------------------------------- 玩家退款申请（C-04）
+
+  /**
+   * 玩家申请退款：生成 refund_record(REQUESTED, request_source=PLAYER)，
+   * 订单主状态保持 CONFIRMED、名额不释放；门店审批后再执行退款。
+   */
+  async requestRefund(user: AuthUser, orderId: string, dto: RefundRequestDto) {
+    this.assertPlayer(user);
+    const order = await this.loadOrder(Number(orderId), user);
+    if (order.status !== 'CONFIRMED') {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message:
+          order.status === 'PENDING_PAY' || order.status === 'PENDING_GROUP'
+            ? '该订单尚未成局，请直接取消订单'
+            : '该订单当前状态不可申请退款',
+      });
+    }
+    if (order.paidAmount - order.refundedAmount <= 0) {
+      throw new UnprocessableEntityException({ code: 42200, message: '该订单没有可退金额' });
+    }
+    const rules = await this.shopsService.getRules(order.shopId);
+    if (nowLocal() > addMinutes(order.slotStartAt, -rules.rescheduleLimitMinutes)) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: `距开场不足 ${Math.round(rules.rescheduleLimitMinutes / 60)} 小时，无法自助取消，请联系门店`,
+      });
+    }
+    const reasonMap: Record<string, string> = {
+      NO_TIME: '临时有事无法到场',
+      CHANGE_PLAN: '行程有变',
+    };
+    const reason =
+      dto.reasonCode === 'OTHER'
+        ? dto.reason?.trim() || '玩家申请退款'
+        : reasonMap[dto.reasonCode] ?? '玩家申请退款';
+
+    const created = await this.createPlayerRefundRequest(user, order, reason);
+    return {
+      refundNo: created.refundNo,
+      status: 'REQUESTED',
+      statusText: '申请已提交，等待门店确认',
+      amount: created.amount,
+      expectedAt: null,
+    };
+  }
+
+  /** 玩家退款进度：只返回中文状态，不含内部枚举 */
+  async refundProgress(user: AuthUser, orderId: string) {
+    this.assertPlayer(user);
+    const order = await this.loadOrder(Number(orderId), user);
+    const refund = await this.db.queryOne<Record<string, unknown>>(
+      `SELECT refund_no AS refundNo, amount, status, requested_at AS requestedAt,
+              approved_at AS approvedAt, finished_at AS finishedAt, reject_reason AS rejectReason
+         FROM refund_record WHERE order_id = ? ORDER BY id DESC LIMIT 1`,
+      [order.orderId],
+    );
+    if (!refund) {
+      return {
+        orderId: String(order.orderId),
+        status: 'NONE',
+        statusText: '暂无退款申请',
+        amount: 0,
+        requestedAt: null,
+        approvedAt: null,
+        finishedAt: null,
+        rejectReason: null,
+      };
+    }
+    const mapped = toPlayerRefundStatus(String(refund.status));
+    return {
+      orderId: String(order.orderId),
+      refundNo: refund.refundNo,
+      status: mapped.status,
+      statusText: mapped.statusText,
+      amount: Number(refund.amount ?? 0),
+      requestedAt: toIso(refund.requestedAt as string | null),
+      approvedAt: toIso(refund.approvedAt as string | null),
+      finishedAt: toIso(refund.finishedAt as string | null),
+      rejectReason: refund.rejectReason ?? null,
+    };
+  }
+
+  /** 撤回退款申请：仅 REQUESTED 可撤回，订单保持 CONFIRMED */
+  async withdrawRefund(user: AuthUser, orderId: string) {
+    this.assertPlayer(user);
+    const order = await this.loadOrder(Number(orderId), user);
+    const refund = await this.db.queryOne<{ id: number; status: string }>(
+      `SELECT id, status FROM refund_record WHERE order_id = ? ORDER BY id DESC LIMIT 1`,
+      [order.orderId],
+    );
+    if (!refund || refund.status !== 'REQUESTED') {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '仅待审批的退款申请可撤回',
+      });
+    }
+
+    const now = nowLocal();
+    await this.db.transaction(async (runner) => {
+      const updated = (await runner.query(
+        `UPDATE refund_record
+            SET status = 'REJECTED', reject_reason = '玩家撤回申请', finished_at = ?
+          WHERE id = ? AND status = 'REQUESTED'`,
+        [now, refund.id],
+      )) as { affectedRows?: number };
+      if (Number(updated.affectedRows ?? 0) !== 1) {
+        throw new ConflictException({ code: 40900, message: '退款申请已被处理，请刷新后重试' });
+      }
+      await runner.query(
+        `UPDATE booking_order SET refund_status = 'NONE' WHERE id = ? AND status = 'CONFIRMED'`,
+        [order.orderId],
+      );
+    });
+
+    await this.audit.write({
+      shopId: order.shopId,
+      actor: user,
+      action: 'REFUND_WITHDRAW',
+      objectType: 'booking_order',
+      objectId: order.orderId,
+      reason: '玩家撤回退款申请',
+      after: { orderStatus: 'CONFIRMED' },
+    });
+
+    return { orderId: String(order.orderId), orderStatus: 'CONFIRMED' };
+  }
+
+  private assertPlayer(user: AuthUser): void {
+    if (!(user.roles.length === 1 && user.roles.includes(Role.PLAYER))) {
+      throw new ForbiddenException({ code: 40300, message: '仅玩家本人可申请退款' });
+    }
+  }
+
+  /** 生成 REQUESTED 退款单（幂等：已有进行中的申请直接 409） */
+  private async createPlayerRefundRequest(
+    user: AuthUser,
+    order: OrderRow,
+    reason: string,
+  ): Promise<{ refundNo: string; amount: number }> {
+    const amount = order.paidAmount - order.refundedAmount;
+    if (amount <= 0) {
+      throw new UnprocessableEntityException({ code: 42200, message: '该订单没有可退金额' });
+    }
+
+    const refundNo = await this.db.transaction(async (runner) => {
+      const lockedRows = (await runner.query(
+        `SELECT id, status, paid_amount AS paidAmount, refunded_amount AS refundedAmount
+           FROM booking_order WHERE id = ? FOR UPDATE`,
+        [order.orderId],
+      )) as Array<{ id: number; status: string; paidAmount: number; refundedAmount: number }>;
+      const locked = lockedRows[0];
+      if (!locked || locked.status !== 'CONFIRMED') {
+        throw new ConflictException({ code: 40900, message: '订单状态已变化，请刷新后重试' });
+      }
+      const active = await runner.query(
+        `SELECT id FROM refund_record
+          WHERE order_id = ? AND status IN ('REQUESTED','PENDING','PROCESSING') LIMIT 1`,
+        [order.orderId],
+      );
+      if ((active as unknown[]).length) {
+        throw new ConflictException({
+          code: 40900,
+          message: '这笔订单已有进行中的退款申请',
+        });
+      }
+
+      const no = `RF${Date.now()}${order.orderId}P`.slice(0, 32);
+      await runner.query(
+        `INSERT INTO refund_record
+           (order_id, refund_no, amount, reason, status, requested_by, request_source)
+         VALUES (?, ?, ?, ?, 'REQUESTED', ?, 'PLAYER')`,
+        [order.orderId, no, Math.min(amount, Number(locked.paidAmount) - Number(locked.refundedAmount)), reason, Number(user.userId)],
+      );
+      await runner.query(
+        `UPDATE booking_order SET refund_status = 'PENDING' WHERE id = ? AND status = 'CONFIRMED'`,
+        [order.orderId],
+      );
+      return no;
+    });
+
+    await this.audit.write({
+      shopId: order.shopId,
+      actor: user,
+      action: 'REFUND_REQUEST',
+      objectType: 'booking_order',
+      objectId: order.orderId,
+      reason,
+      before: { orderStatus: order.status, refundStatus: order.refundStatus },
+      after: { refundNo, amount, status: 'REQUESTED', requestSource: 'PLAYER' },
+    });
+
+    // N-19 门店退款待办：站内通知店长
+    const manager = await this.db.queryOne<{ userId: number }>(
+      `SELECT user_id AS userId FROM shop_member
+        WHERE shop_id = ? AND role_code = 'SHOP_MANAGER' ORDER BY user_id LIMIT 1`,
+      [order.shopId],
+    );
+    await this.notifications
+      .send({
+        template: 'REFUND_REQUESTED',
+        shopId: order.shopId,
+        orderId: order.orderId,
+        slotId: order.slotId,
+        receiverType: 'STAFF',
+        receiverId: Number(manager?.userId ?? 0),
+        bizKey: `refund-request-${order.orderId}-${refundNo}`,
+        data: { orderNo: order.orderNo, amount, reason },
+      })
+      .catch(() => undefined);
+
+    return { refundNo, amount };
   }
 
   // ---------------------------------------------------------------- 超时 / 到期清理
@@ -1888,6 +2318,10 @@ export class OrdersService {
               o.deposit_amount AS depositAmount, o.paid_amount AS paidAmount,
               o.refunded_amount AS refundedAmount, o.extra_fee AS extraFee, o.status,
               o.refund_status AS refundStatus, o.channel, o.group_deadline AS groupDeadline,
+              (SELECT r.status FROM refund_record r WHERE r.order_id = o.id
+                ORDER BY r.id DESC LIMIT 1) AS latestRefundStatus,
+              (SELECT r.reject_reason FROM refund_record r WHERE r.order_id = o.id
+                ORDER BY r.id DESC LIMIT 1) AS latestRefundRejectReason,
               o.pay_expire_at AS payExpireAt, o.paid_at AS paidAt, o.checked_in_at AS checkedInAt,
               o.cancelled_at AS cancelledAt, o.cancel_reason AS cancelReason,
               o.reschedule_count AS rescheduleCount, o.parent_order_id AS parentOrderId,
@@ -1936,7 +2370,12 @@ export class OrdersService {
     const maskedPhone = maskPhone(order.contactPhone);
     // 玩家端只暴露对外 7 态，内部枚举不外泄（D-04 / PRD §7.2）
     const playerStatus = playerOnly
-      ? toPlayerOrderStatus(order.status, order.refundStatus)
+      ? toPlayerOrderStatus(
+          order.status,
+          order.refundStatus,
+          order.latestRefundStatus,
+          order.latestRefundRejectReason,
+        )
       : null;
     return {
       id: String(order.orderId),
@@ -2010,7 +2449,12 @@ export class OrdersService {
     if (!this.isPlayerOnly(user)) {
       return base;
     }
-    const view = toPlayerOrderStatus(order.status, order.refundStatus);
+    const view = toPlayerOrderStatus(
+      order.status,
+      order.refundStatus,
+      order.latestRefundStatus,
+      order.latestRefundRejectReason,
+    );
     return {
       ...base,
       status: view.status,
