@@ -3,6 +3,7 @@ import { useAuthStore } from '@/stores/auth';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import MobileLayout from '@/layouts/MobileLayout.vue';
 import FieldShell from '@/layouts/FieldShell.vue';
+import OpsLayout from '@/layouts/OpsLayout.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -104,6 +105,26 @@ const router = createRouter({
       ],
     },
     {
+      path: '/ops',
+      component: OpsLayout,
+      redirect: { name: 'ops-reviews' },
+      meta: { roles: ['REGIONAL_OPS'] },
+      children: [
+        {
+          path: 'reviews',
+          name: 'ops-reviews',
+          component: () => import('@/views/ops/OpsReviewListView.vue'),
+          meta: { title: '主题审核', summary: '待审队列、风险与等待时长', prd: 'PO-05' },
+        },
+        {
+          path: 'reviews/:reviewId',
+          name: 'ops-review-detail',
+          component: () => import('@/views/ops/OpsReviewDetailView.vue'),
+          meta: { title: '审核详情', summary: '快照、AI-08 命中与审核结论', prd: 'PO-05-D' },
+        },
+      ],
+    },
+    {
       path: '/field',
       component: FieldShell,
       children: [
@@ -173,7 +194,14 @@ router.beforeEach(async (to) => {
 
   if (to.meta.public) {
     if (to.name === 'login' && auth.isLoggedIn) {
-      return { name: auth.isPlayer ? 'm-home' : 'dashboard' };
+      if (auth.isPlayer) {
+        return { name: 'm-home' };
+      }
+      const user = auth.user;
+      if (user && user.roles.length === 1 && user.roles[0] === 'REGIONAL_OPS') {
+        return { name: 'ops-reviews' };
+      }
+      return { name: 'dashboard' };
     }
     return true;
   }
@@ -193,6 +221,12 @@ router.beforeEach(async (to) => {
 
   if (auth.isPlayer && !to.meta.mobile) {
     return { name: 'm-home' };
+  }
+
+  const opsOnly =
+    auth.user?.roles.length === 1 && auth.user.roles[0] === 'REGIONAL_OPS';
+  if (opsOnly && !to.path.startsWith('/ops')) {
+    return { name: 'ops-reviews' };
   }
 
   if (to.meta.roles) {

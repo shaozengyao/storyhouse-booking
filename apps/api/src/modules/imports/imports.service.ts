@@ -368,10 +368,11 @@ export class ImportsService {
         for (const themeName of splitList(values.theme_names)) {
           const themeId = themeIdByName.get(themeName);
           if (themeId) {
-            await runner.query('INSERT IGNORE INTO room_theme (room_id, theme_id) VALUES (?, ?)', [
-              roomId,
-              themeId,
-            ]);
+            await runner.query(
+              `INSERT INTO room_theme (room_id, theme_id, deleted_at) VALUES (?, ?, NULL)
+               ON DUPLICATE KEY UPDATE deleted_at = NULL`,
+              [roomId, themeId],
+            );
           }
         }
         created.room += 1;

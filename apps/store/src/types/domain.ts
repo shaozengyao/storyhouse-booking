@@ -33,7 +33,14 @@ export interface Theme {
   description?: string;
   ageNotice?: string | null;
   filingStatus?: string;
+  filingNo?: string | null;
   contentReviewStatus?: string;
+  reviewStatus?: string;
+  horrorLevel?: number;
+  difficultyLevel?: number;
+  sellingPoints?: string[] | string | null;
+  aiEnabled?: number;
+  publishedAt?: string | null;
   status?: string;
   tags?: string[];
   roles?: ThemeRole[];

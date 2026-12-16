@@ -13,7 +13,7 @@
 | `templates/3-themes.csv` | 主题与价格、人数、时长 |
 | `templates/4-staff.csv` | 人员、技能、可排班主题 |
 | `import-onboarding.mjs` | 校验 + `--dry-run` + 受控写入 |
-| `deploy/sql/theme-review-approve.sql` | 平台受控致 APPROVED（与 B0-4 ⑦ 同源） |
+| `deploy/sql/theme-review-approve.sql` | 平台受控致 APPROVED（B2.5 起已停用，改由运营端 `/ops/themes/reviews` 审核；文件保留 30 天仅作应急） |
 
 模板首行是表头，**表头由产品签字定版**；示例数据仅为格式示意，交付门店前删除。
 
@@ -70,7 +70,8 @@
    ```sql
    SET @theme_id = <ID>; SET @submit_no = <提交序号>; SET @ops_user_id = <运营账号>;
    SET @review_note = '资料齐全';
-   SOURCE deploy/sql/theme-review-approve.sql;
+   -- B2.5 起停用：改由运营端主题审核工作台完成放行
+   -- SOURCE deploy/sql/theme-review-approve.sql;
    ```
    仅允许 `PENDING → APPROVED`，写 `THEME_REVIEW_APPROVE` 审计；重复执行 `affectedRows=0`。
 3. 门店端确认主题状态为「已通过」后即可建场售卖。

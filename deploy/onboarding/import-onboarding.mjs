@@ -526,7 +526,7 @@ async function main() {
       reviewer: args.reviewer,
     });
     console.log('写入完成：事务已提交，审计已记录（action=ONBOARDING_IMPORT）');
-    console.log('下一步：门店端提交主题审核 → 平台执行 deploy/sql/theme-review-approve.sql');
+    console.log('下一步：门店端提交主题审核 → 运营端 /ops/themes/reviews 审核通过（脚本 theme-review-approve.sql 已停用）');
   } finally {
     await connection.end();
   }

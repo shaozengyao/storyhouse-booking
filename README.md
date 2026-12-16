@@ -47,10 +47,20 @@ mysql -uroot -p storyhouse < db-v2/migration-b2-1-fix.sql
 # mysql -uroot -p storyhouse < db-v2/rollback-b2-1-fix.sql
 # mysql -uroot -p storyhouse < db-v2/rollback-b2-1-staff.sql
 #
-# 说明：完成 2 → 2.1 → 2.2 → 2.3 → 5（npm run seed）即为完整初始化顺序。
+# 2.4 应用 B2.5 块③增量：玩家增长、口碑与上架合规（可重复执行）
+mysql -uroot -p storyhouse < db-v2/migration-b25-block3.sql
+# 回滚：mysql -uroot -p storyhouse < db-v2/rollback-b25-block3.sql
+#
+# 2.5 应用 B2.5 块④增量：主题审核人 + 素材/场地主题软删（可重复执行）
+mysql -uroot -p storyhouse < db-v2/migration-b25-block4.sql
+mysql -uroot -p storyhouse < db-v2/migration-b25-block4-soft-delete.sql
+# 回滚（逆序）：rollback-b25-block4-soft-delete.sql → rollback-b25-block4.sql
+#
+# 说明：完成 2 → 2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 5（npm run seed）即为完整初始化顺序。
 #      步骤 3 的授权脚本必须在 2.3 之后执行：缺表时它会先中止（不做任何授权），
 #      避免 MySQL 因 1146 中断而只授了一半表（历史上出现过 B2-1 五表零授权 → 1142）。
 #      授权脚本末尾自带自检 SQL，返回 0 行才表示 B2-1 相关表权限齐全。
+#      seed 会把演示主题直接写为 主题 1/2 = APPROVED、主题 3 = PENDING（未审核拦截用）。
 
 # 3. 创建应用账号（最小权限；替换 __APP_DB_PASSWORD__ 为强口令后执行）
 #    ├─ 生产网段：脚本内 host 为 '10.20.%'，按实际网段调整后再执行
@@ -189,13 +199,14 @@ storyhouse-booking/
 - 幂等：创建订单支持 `Idempotency-Key`；支付回调按 `out_trade_no` 幂等；迁移脚本重复执行与回滚已本地验证。
 - V2.0 已接入的增量表/字段：`wx_user`、`booking_order.wx_user_id/channel=MINI/source_channel/share_link_id`、`slot.mini_visible`、`checkin_code`/`checkin_record`、`share_link`、`ai_request_log`/`ai_asset`。其余租户、平台、巡检、导入等表只建表不开放功能。
 - **MySQL 8 认证**：应用账号默认 `caching_sha2_password`，API 连接已开启 `allowPublicKeyRetrieval=true`（`database.module.ts`），避免首连 `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`。若改用 `mysql_native_password`，直接在 `deploy/sql/least-privilege-grants.sql` 的 `CREATE USER` 上加 `IDENTIFIED WITH mysql_native_password BY ...`，二选一，不要同时依赖两边。
+- **无 DELETE 的写路径**：`theme_asset`、`room_theme` 的替换式写入使用 `deleted_at` 软删（`db-v2/migration-b25-block4-soft-delete.sql`），读取统一过滤 `deleted_at IS NULL`；因此 `sh_app` 对这两张表仍只授予 `SELECT, INSERT, UPDATE`。新增替换逻辑时不要引入 `DELETE`，`apps/api/src/config/least-privilege.spec.ts` 会拦截运行时代码中的 `DELETE FROM`。
 
 ## 测试
 
 ```bash
 npm run typecheck
 npm test
-npm run test:e2e     # 需先执行 migration-b0-notification.sql 与 ALLOW_DEMO_SEED=1 npm run seed
+npm run test:e2e     # 需先执行 migration-b0-notification.sql、migration-b25-block4*.sql 与 ALLOW_DEMO_SEED=1 npm run seed
 npm run build
 npm run build:mini
 ```

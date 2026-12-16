@@ -72,7 +72,8 @@ export class PublicService {
     );
     const covers = await this.db.query<{ themeId: number; url: string }>(
       `SELECT theme_id AS themeId, url FROM theme_asset
-        WHERE asset_type = 'COVER' AND theme_id IN (${ids.map(() => '?').join(',')})`,
+        WHERE asset_type = 'COVER' AND deleted_at IS NULL
+          AND theme_id IN (${ids.map(() => '?').join(',')})`,
       ids,
     );
     const nextSlots = await this.db.query<{ themeId: number; startAt: string }>(
@@ -133,7 +134,8 @@ export class PublicService {
       [Number(themeId)],
     );
     const assets = await this.db.query<Record<string, unknown>>(
-      `SELECT asset_type AS assetType, url FROM theme_asset WHERE theme_id = ? ORDER BY sort_no`,
+      `SELECT asset_type AS assetType, url FROM theme_asset
+        WHERE theme_id = ? AND deleted_at IS NULL ORDER BY sort_no`,
       [Number(themeId)],
     );
     const slots = await this.listSlots(String(row.shopId), themeId);
