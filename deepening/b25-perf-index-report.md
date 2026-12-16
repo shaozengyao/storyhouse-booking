@@ -97,7 +97,7 @@ ALTER TABLE checkin_code
 
 ### 2.2 小程序消息流：`notification_record (slot_id, audience, channel, id)`
 
-**现状**：9 个索引中没有一个以 `slot_id` 打头；`channel='INBOX' AND audience='PLAYER' AND slot_id IN (...)` 只能倒序全表扫。
+**现状**：8 个索引中没有一个以 `slot_id` 打头；`channel='INBOX' AND audience='PLAYER' AND slot_id IN (...)` 只能倒序全表扫。
 
 ```sql
 ALTER TABLE notification_record
