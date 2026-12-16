@@ -1,0 +1,74 @@
+{
+  "branch": "feature/v1.2-polish",
+  "base": "2fb87e9f08c45bcd4ba124a5cb7c99a24021b691",
+  "baseRef": "preview/v1.2-integration",
+  "committed": false,
+  "pushed": false,
+  "changes": [
+    {
+      "item": 1,
+      "files": ["apps/mini/src/pages/theme/index.vue"],
+      "summary": "角色横滑卡宽度改为按系统宽度计算：<=350 时 220rpx，其余 260rpx；用 upx2px 落 px 内联绑定，保留原 @media 兜底。",
+      "note": "基线 2fb87e9 的 @media screen and (max-width:350px) 在标准 320 视口已输出 220rpx；本次额外取消对 media query 命中的依赖，避免预览容器（iframe/缩放）下回落 260rpx。"
+    },
+    {
+      "item": 2,
+      "files": ["apps/mini/src/pages/ai/index.vue", "apps/mini/src/pages.json"],
+      "summary": "删除无入口的旧 AI 定妆照页并从 pages.json 注销；试装入口保持指向 /pages/tryon/index（无脸模板试装）。",
+      "note": "全仓已无 pages/ai 引用、无「使用我的照片/生成定妆照」文案；试装入口：主题页角色卡、底部栏、角色半屏、服装半屏均走 openTryon。"
+    },
+    {
+      "item": 3,
+      "files": [
+        "apps/api/src/modules/staff/staff-settlement.service.ts",
+        "apps/mini/src/utils/staff-api.ts",
+        "apps/mini/src/staff/pages/settlement/index.vue",
+        "apps/mini/src/utils/staff-p0.ts",
+        "apps/mini/src/staff/pages/schedule/index.vue",
+        "apps/mini/src/staff/pages/task/index.vue",
+        "apps/mini/src/utils/staff-p0.spec.ts"
+      ],
+      "summary": "结算 DONE 标签由「待门店确认」改为「待结算」（与我的收入同口径）；时间轴明确只做引导，缺时间不标记完成。",
+      "tradeoff": "时间轴选择「明确只做引导」而非新增前端顺序校验：实际时序已由服务端 appendEvent/validateEvent 拦截，前端重复规则易漂移；且计划时间会被现场调度临时调整，硬校验会误伤真实换班/迟到场景。"
+    }
+  ],
+  "verification": {
+    "typecheck": { "status": "pass", "scope": ["api", "store", "mini"] },
+    "unit": {
+      "status": "pass",
+      "api": "19 suites / 125 tests",
+      "store": "5 files / 14 tests",
+      "mini": "4 files / 35 tests"
+    },
+    "e2e": {
+      "status": "blocked",
+      "command": "npm run test:e2e",
+      "result": "15 suites / 132 tests failed",
+      "reason": "connect ECONNREFUSED 127.0.0.1:3306：本沙箱无 MySQL 服务，且仓库不含 DBA 基线 schema.sql，无法建库；因此 b2-1 的时间相关失败无法在本环境区分复跑。",
+      "b2_1_time_related": "未验证（非通过）"
+    },
+    "build": {
+      "h5": "pass (npx uni build)",
+      "mp_weixin": "pass (npm run build:mini)",
+      "aiPageInBuild": "已不存在"
+    },
+    "ui": {
+      "viewport": [320, 375],
+      "dataSource": "本地桩数据回放（H5 dist + mock /api），非真实库",
+      "themeCardWidthPx": { "320": 95, "375": 132 },
+      "themeCardWidthRpx": { "320": 220, "375": 260 },
+      "horizontalOverflow": false,
+      "sheetRight": { "320": 320, "375": 375 },
+      "consoleErrors": 0,
+      "settlementLabel": { "DONE": "待结算", "hasWrongLabel": false },
+      "timelineHint": { "schedule": true, "task": true },
+      "tryonEntryClick": {
+        "from": "theme 角色卡「试装」",
+        "hash": "#/pages/tryon/index?themeId=1&characterId=1",
+        "title": "模板试装",
+        "copy": ["无脸模板试装", "不采集人脸照片", "不上传照片"],
+        "consoleErrors": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,242 @@
+[
+  {
+    "page": "theme+costume",
+    "width": 320,
+    "hitHeight": 44,
+    "pillHeight": 29.3,
+    "cardWidth": 95,
+    "scrollWidth": 320,
+    "costumeCopy": true,
+    "hasBannedCopy": false,
+    "errors": []
+  },
+  {
+    "page": "theme+costume",
+    "width": 375,
+    "hitHeight": 44,
+    "pillHeight": 34,
+    "cardWidth": 132,
+    "scrollWidth": 375,
+    "costumeCopy": true,
+    "hasBannedCopy": false,
+    "errors": []
+  },
+  {
+    "page": "home",
+    "width": 320,
+    "tabCount": 4,
+    "tabLabels": [
+      "任务",
+      "打卡",
+      "请假",
+      "我的"
+    ],
+    "tabbarTop": 763,
+    "scrollWidth": 320,
+    "viewport": 320,
+    "fonts": {
+      "min": 11.0933,
+      "bad": []
+    },
+    "errors": []
+  },
+  {
+    "page": "home",
+    "width": 375,
+    "tabCount": 4,
+    "tabLabels": [
+      "任务",
+      "打卡",
+      "请假",
+      "我的"
+    ],
+    "tabbarTop": 763,
+    "scrollWidth": 375,
+    "viewport": 375,
+    "fonts": {
+      "min": 12,
+      "bad": []
+    },
+    "errors": []
+  },
+  {
+    "page": "schedule",
+    "width": 320,
+    "tabCount": 4,
+    "tabLabels": [
+      "任务",
+      "打卡",
+      "请假",
+      "我的"
+    ],
+    "tabbarTop": 763,
+    "scrollWidth": 320,
+    "viewport": 320,
+    "fonts": {
+      "min": 11.0933,
+      "bad": []
+    },
+    "errors": []
+  },
+  {
+    "page": "schedule",
+    "width": 375,
+    "tabCount": 4,
+    "tabLabels": [
+      "任务",
+      "打卡",
+      "请假",
+      "我的"
+    ],
+    "tabbarTop": 763,
+    "scrollWidth": 375,
+    "viewport": 375,
+    "fonts": {
+      "min": 12,
+      "bad": []
+    },
+    "errors": []
+  },
+  {
+    "page": "shift",
+    "width": 320,
+    "tabCount": 4,
+    "tabLabels": [
+      "任务",
+      "打卡",
+      "请假",
+      "我的"
+    ],
+    "tabbarTop": 763,
+    "scrollWidth": 320,
+    "viewport": 320,
+    "fonts": {
+      "min": 11.0933,
+      "bad": []
+    },
+    "submit": {
+      "box": {
+        "top": 554,
+        "bottom": 610,
+        "height": 56
+      },
+      "coveredByTabbar": false,
+      "elementAtCenter": {
+        "tag": "UNI-VIEW",
+        "text": "提交换班申请",
+        "cls": "st-btn"
+      },
+      "toast": true
+    },
+    "errors": []
+  },
+  {
+    "page": "shift",
+    "width": 375,
+    "tabCount": 4,
+    "tabLabels": [
+      "任务",
+      "打卡",
+      "请假",
+      "我的"
+    ],
+    "tabbarTop": 763,
+    "scrollWidth": 375,
+    "viewport": 375,
+    "fonts": {
+      "min": 12,
+      "bad": []
+    },
+    "submit": {
+      "box": {
+        "top": 600,
+        "bottom": 656,
+        "height": 56
+      },
+      "coveredByTabbar": false,
+      "elementAtCenter": {
+        "tag": "UNI-VIEW",
+        "text": "提交换班申请",
+        "cls": "st-btn"
+      },
+      "toast": true
+    },
+    "errors": []
+  },
+  {
+    "page": "settlement",
+    "width": 320,
+    "tabCount": 4,
+    "tabLabels": [
+      "任务",
+      "打卡",
+      "请假",
+      "我的"
+    ],
+    "tabbarTop": 763,
+    "scrollWidth": 320,
+    "viewport": 320,
+    "fonts": {
+      "min": 11.0933,
+      "bad": []
+    },
+    "errors": []
+  },
+  {
+    "page": "settlement",
+    "width": 375,
+    "tabCount": 4,
+    "tabLabels": [
+      "任务",
+      "打卡",
+      "请假",
+      "我的"
+    ],
+    "tabbarTop": 763,
+    "scrollWidth": 375,
+    "viewport": 375,
+    "fonts": {
+      "min": 12,
+      "bad": []
+    },
+    "errors": []
+  },
+  {
+    "page": "my",
+    "width": 320,
+    "tabCount": 4,
+    "tabLabels": [
+      "任务",
+      "打卡",
+      "请假",
+      "我的"
+    ],
+    "tabbarTop": 763,
+    "scrollWidth": 320,
+    "viewport": 320,
+    "fonts": {
+      "min": 11.0933,
+      "bad": []
+    },
+    "errors": []
+  },
+  {
+    "page": "my",
+    "width": 375,
+    "tabCount": 4,
+    "tabLabels": [
+      "任务",
+      "打卡",
+      "请假",
+      "我的"
+    ],
+    "tabbarTop": 763,
+    "scrollWidth": 375,
+    "viewport": 375,
+    "fonts": {
+      "min": 12,
+      "bad": []
+    },
+    "errors": []
+  }
+]

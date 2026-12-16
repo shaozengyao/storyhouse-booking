@@ -104,7 +104,7 @@ onShow(() => {
           <template v-if="consistent">
             <view class="total__value">¥{{ yuan(data.totalAmount) }}</view>
             <view class="st-muted">
-              {{ data.totalCount }} 场 · 已结算 ¥{{ yuan(data.settledAmount) }} · 待门店确认 ¥{{ yuan(pendingAmount) }}
+              {{ data.totalCount }} 场 · 已结算 ¥{{ yuan(data.settledAmount) }} · 待结算 ¥{{ yuan(pendingAmount) }}
             </view>
           </template>
           <template v-else>
@@ -115,7 +115,7 @@ onShow(() => {
 
         <view v-if="!data.items.length" class="st-empty">
           本月还没有可结算的场次
-          <view class="st-muted">收工后自动进入待门店确认</view>
+          <view class="st-muted">收工后自动进入待结算</view>
         </view>
 
         <view v-else class="st-card">
@@ -169,7 +169,7 @@ onShow(() => {
       </template>
     </view>
 
-    <StaffTabbar active="schedule" />
+    <StaffTabbar active="my" />
   </view>
 </template>
 
@@ -186,7 +186,7 @@ onShow(() => {
 
 .total__label {
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 24rpx;
 }
 
 .total__value {
@@ -255,7 +255,7 @@ onShow(() => {
   display: flex;
   justify-content: space-between;
   padding-right: 20rpx;
-  font-size: 23rpx;
+  font-size: 24rpx;
   color: $m-ink2;
   box-sizing: border-box;
 }
@@ -263,7 +263,7 @@ onShow(() => {
 .breakdown__formula {
   margin: 4rpx 0 8rpx;
   color: $m-ink2;
-  font-size: 22rpx;
+  font-size: 24rpx;
   line-height: 1.7;
 }
 
@@ -276,7 +276,17 @@ onShow(() => {
 .notice {
   margin: 20rpx 6rpx;
   color: $m-faint;
-  font-size: 20rpx;
+  font-size: 24rpx;
   line-height: 1.7;
+}
+
+/* 320 窄屏：正文/辅助不小于 26rpx（≈11.1px） */
+@media screen and (max-width: 350px) {
+  .total__label,
+  .breakdown__cell,
+  .breakdown__formula,
+  .notice {
+    font-size: 26rpx;
+  }
 }
 </style>

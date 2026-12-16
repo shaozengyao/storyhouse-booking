@@ -72,6 +72,14 @@ onShow(() => {
       <view v-else class="st-empty">未获取到员工档案，请返回绑定页重试</view>
 
       <view class="st-card">
+        <view class="st-row menu" @tap="go('/staff/pages/schedule/index')">
+          <text>我的场次</text>
+          <text class="st-muted">›</text>
+        </view>
+        <view class="st-row menu" @tap="go('/staff/pages/shift/index')">
+          <text>换班申请</text>
+          <text class="st-muted">›</text>
+        </view>
         <view class="st-row menu" @tap="go('/staff/pages/income/index')">
           <text>我的收入</text>
           <text class="st-muted">›</text>

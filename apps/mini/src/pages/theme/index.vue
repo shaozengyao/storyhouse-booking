@@ -67,6 +67,14 @@ const businessHours = computed(() => {
   const close = shop.value?.businessCloseTime ? String(shop.value.businessCloseTime).slice(0, 5) : '';
   return open && close ? `${open} – ${close}` : open || close;
 });
+/**
+ * 角色横滑卡宽度：320 窄屏按 UI 稿收窄到 220rpx，375 保持 260rpx。
+ * 用 upx2px 落成 px 绑定，避免预览容器里 `@media screen` 不生效时回落到 260rpx。
+ */
+const castCardWidth = (() => {
+  const narrow = uni.getSystemInfoSync().windowWidth <= 350;
+  return `${uni.upx2px(narrow ? 220 : 260)}px`;
+})();
 
 function track(event: string, props?: Record<string, unknown>): void {
   void api
@@ -305,6 +313,7 @@ onLoad((options) => {
             v-for="character in characters"
             :key="character.id"
             class="cast-card"
+            :style="{ width: castCardWidth }"
             @tap="openCharacter(character)"
           >
             <view class="cast-card__visual">
@@ -324,11 +333,15 @@ onLoad((options) => {
               <view class="cast-card__meta">{{ character.costumeCount }} 套服装</view>
             </view>
             <view
-              class="cast-card__tryon"
-              :class="{ 'cast-card__tryon--off': !character.tryonable }"
+              class="cast-card__tryon-hit"
               @tap.stop="character.tryonable && openTryon(character.id)"
             >
-              {{ character.tryonable ? '试装' : '待上架' }}
+              <view
+                class="cast-card__tryon"
+                :class="{ 'cast-card__tryon--off': !character.tryonable }"
+              >
+                {{ character.tryonable ? '试装' : '待上架' }}
+              </view>
             </view>
           </view>
         </scroll-view>
@@ -636,9 +649,17 @@ onLoad((options) => {
   font-size: 19rpx;
 }
 
+/* 热区固定 44px（视觉仍是 32px 胶囊），避免 320 下按钮被压到 24px 点不中 */
+.cast-card__tryon-hit {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  margin: 0 16rpx 8rpx;
+}
+
 .cast-card__tryon {
-  margin: 8rpx 16rpx 14rpx;
-  height: 56rpx;
+  flex: 1;
+  height: 64rpx;
   border-radius: 999rpx;
   border: 1rpx solid $m-goldline;
   background: $m-gold-bg;

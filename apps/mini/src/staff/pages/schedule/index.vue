@@ -139,6 +139,7 @@ onShow(() => {
               <text class="steps__label">{{ step.label }}</text>
             </view>
           </view>
+          <view class="steps__hint">计划时间，仅作到场引导 · 实际以打卡为准</view>
 
           <view class="scene__role">
             <text>{{ item.roleLabel }} · {{ item.characterName || '按标准流程' }}</text>
@@ -171,7 +172,7 @@ onShow(() => {
       </template>
     </view>
 
-    <StaffTabbar active="schedule" />
+    <StaffTabbar active="my" />
   </view>
 </template>
 
@@ -201,7 +202,7 @@ onShow(() => {
 
 .day-strip__week {
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 24rpx;
 }
 
 .day-strip__date {
@@ -226,7 +227,7 @@ onShow(() => {
 .summary {
   margin: 14rpx 4rpx 16rpx;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 24rpx;
 }
 
 .scene {
@@ -276,7 +277,7 @@ onShow(() => {
 
 .scene__call-label {
   color: $m-muted;
-  font-size: 19rpx;
+  font-size: 24rpx;
 }
 
 .scene__meta {
@@ -296,7 +297,7 @@ onShow(() => {
 .scene__sub {
   margin-top: 4rpx;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 24rpx;
 }
 
 .steps {
@@ -324,7 +325,13 @@ onShow(() => {
 
 .steps__label {
   color: $m-muted;
-  font-size: 19rpx;
+  font-size: 24rpx;
+}
+
+.steps__hint {
+  margin-top: 8rpx;
+  color: $m-faint;
+  font-size: 24rpx;
 }
 
 .scene__role {
@@ -332,7 +339,7 @@ onShow(() => {
   flex-wrap: wrap;
   gap: 10rpx 18rpx;
   color: $m-ink2;
-  font-size: 23rpx;
+  font-size: 24rpx;
 }
 
 .scene__costume {
@@ -357,7 +364,7 @@ onShow(() => {
 .leave-hint {
   margin-top: 12rpx;
   color: #ffcf6b;
-  font-size: 22rpx;
+  font-size: 24rpx;
 }
 
 .leave-block {
@@ -370,6 +377,24 @@ onShow(() => {
 .leave-block__row {
   margin-top: 6rpx;
   color: $m-ink2;
-  font-size: 23rpx;
+  font-size: 24rpx;
+}
+
+/* 320 窄屏：正文/辅助不小于 26rpx（≈11.1px） */
+@media screen and (max-width: 350px) {
+  .day-strip__week,
+  .day-strip__date,
+  .summary,
+  .scene__call-label,
+  .scene__sub,
+  .scene__title,
+  .steps__time,
+  .steps__label,
+  .steps__hint,
+  .scene__role,
+  .leave-hint,
+  .leave-block__row {
+    font-size: 26rpx;
+  }
 }
 </style>

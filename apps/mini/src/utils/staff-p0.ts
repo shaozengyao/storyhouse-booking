@@ -29,12 +29,16 @@ export interface TimelineStep {
 /**
  * 场次时间轴（我的场次卡片）：call time → 妆造 → 开演 → 收工。
  * 等戏单独展示（可多段），不混进主轴，避免出现「两个开演时间」。
+ *
+ * 取舍：这里只做排期引导，不校验先后顺序。实际时序以任务详情的
+ * 「时间记录」为准（服务端 appendEvent 已用 validateEvent 拦截乱序），
+ * 前端不重复一套规则，避免两处口径漂移；缺时间的节点不标记为已完成。
  */
 export function timelineOf(item: Pick<ScheduleItem, 'callTime' | 'makeupEndAt' | 'showAt' | 'releaseAt'>): TimelineStep[] {
   return [
-    { key: 'call', label: '到场', time: clockOf(item.callTime), done: true },
-    { key: 'makeup', label: '妆造', time: clockOf(item.makeupEndAt), done: true },
-    { key: 'show', label: '开演', time: clockOf(item.showAt), done: true },
+    { key: 'call', label: '到场', time: clockOf(item.callTime), done: Boolean(item.callTime) },
+    { key: 'makeup', label: '妆造', time: clockOf(item.makeupEndAt), done: Boolean(item.makeupEndAt) },
+    { key: 'show', label: '开演', time: clockOf(item.showAt), done: Boolean(item.showAt) },
     { key: 'release', label: '收工', time: clockOf(item.releaseAt), done: false },
   ];
 }

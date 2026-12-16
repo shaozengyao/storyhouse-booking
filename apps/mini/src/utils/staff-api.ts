@@ -719,7 +719,8 @@ export const SHIFT_REASON_LABEL: Record<string, string> = {
 };
 
 export const SETTLEMENT_STATUS_LABEL: Record<string, string> = {
-  DONE: '待门店确认',
+  // DONE=本场已完成、结算单未开始；与「我的收入」同口径，不写成待门店确认
+  DONE: '待结算',
   SETTLING: '结算中',
   SETTLED: '已结算',
 };

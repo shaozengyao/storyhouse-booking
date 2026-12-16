@@ -41,10 +41,6 @@
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "到店验券" }
     },
     {
-      "path": "pages/ai/index",
-      "style": { "navigationStyle": "custom", "navigationBarTitleText": "AI 定妆照" }
-    },
-    {
       "path": "pages/tryon/index",
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "模板试装" }
     },
