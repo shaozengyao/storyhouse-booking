@@ -1,0 +1,76 @@
+# ============================================================
+# dev：本地数据库 + 可选容器化 API
+# 放在仓库 deploy/compose/ 下运行：docker compose -f deploy/compose/docker-compose.dev.yml up -d mysql
+#
+# 默认只起 MySQL；前端与 API 建议在宿主机跑（热更新更快）：
+#   npm run start:dev -w apps/api
+#   npm run dev -w apps/store
+# 需要全容器化时：docker compose -f ... --profile api up -d
+# ============================================================
+name: storyhouse-dev
+
+services:
+  mysql:
+    image: mysql:8.0.36
+    container_name: storyhouse-dev-mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+      - --slow-query-log=ON
+      - --long-query-time=0.5
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: root_dev_only_not_for_prod
+      MYSQL_DATABASE: storyhouse
+      MYSQL_USER: sh_app
+      MYSQL_PASSWORD: storyhouse_dev
+    ports:
+      # 仅绑本机回环，避免同网段他人连库
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-dev-data:/var/lib/mysql
+      # 建库建表一律走 db-v2/bootstrap.sh（顺序：schema → migration → seed → B0 补丁），
+      # 不用 docker-entrypoint-initdb.d 挂脚本：脚本内写死 `USE storyhouse`，
+      # 与 MYSQL_DATABASE 不一致时会初始化到错误库。
+      # 初始化命令（首次 up -d mysql 之后、启动 API 之前执行）：
+      #   DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=storyhouse \
+      #   DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD=root_dev_only_not_for_prod \
+      #   db-v2/bootstrap.sh
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot_dev_only_not_for_prod"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - app
+
+  api:
+    profiles: ["api"]
+    build:
+      context: ../..
+      dockerfile: Dockerfile.server
+      target: build          # 开发阶段需 devDependencies 与源码
+    container_name: storyhouse-dev-api
+    environment:
+      TZ: Asia/Shanghai
+    env_file:
+      - ../env/api.dev.env
+    command: ["npm", "run", "start:dev", "-w", "apps/api"]
+    volumes:
+      - ../../apps/api:/app/apps/api
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - app
+
+volumes:
+  mysql-dev-data:
+
+networks:
+  app:
+    driver: bridge

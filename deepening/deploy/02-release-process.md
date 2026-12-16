@@ -51,15 +51,16 @@ git rev-parse --short HEAD
 ENV_FILE=/etc/storyhouse/api.env \
 DB_ADMIN_USERNAME=<dba> DB_ADMIN_PASSWORD=<pwd> \
 BACKUP_DIR=/srv/backup/mysql \
-SCHEMA_SQL=/opt/storyhouse/schema.sql \
+SCHEMA_SQL=/opt/storyhouse/db-v2/schema.sql \
 DB_BASE_SEED_SQL=/opt/storyhouse/db-v2/seed.sql \
 MIGRATIONS_DIR=/opt/storyhouse/db-v2 \
 scripts/preflight.sh
 ```
 
-> **迁移文件命名必须是可排序的**：`10-v2-migration.sql`、`20-b0-notification.sql`。
-> 脚本按 `sort -V` 顺序执行，且自动排除 `rollback*` / `seed*`。
-> e2e 的基线需要 `schema.sql`（内含基础角色/权限数据）；缺失时退化为结构克隆，seed 会因外键失败。
+> **迁移顺序由脚本固定**（`migration_files()`）：`migration.sql` → `migration-b0-notification.sql` → 其余新增量按名称排序。
+> 不能按 `sort -V` 直接排目录：`migration-b0-notification.sql` 会排在 `migration.sql` 之前（`-` < `.`），
+> 而 B0 补丁依赖 V2 迁移建的表，顺序颠倒必失败；`schema.sql`/`seed.sql` 是基线，不参与增量 dry-run。
+> e2e 的基线需要 `db-v2/schema.sql`（内含基础角色/权限数据）；缺失时退化为结构克隆，seed 会因外键失败。
 
 | # | 步骤 | 判定 | 实测耗时 |
 |---|---|---|---|
@@ -70,14 +71,18 @@ scripts/preflight.sh
 | 5 | 迁移 dry-run | 克隆目标库结构到临时库 → 执行 `db-v2/migration*.sql` → 对象数符合预期 | 3s |
 | 6 | e2e | 临时库 + 演示种子 + `--forceExit`；59 条用例 | 15s |
 | 7 | 构建 | `apps/api/dist/main.js`、`apps/store/dist/index.html` 存在 | 20s |
-| 8 | 备份新鲜度 | 最近全备 < 26h | <1s |
+| 8 | **sh_app 冒烟** | 用最小权限账号跑 5 条：公开主题详情 / 登录 / 排期 / 核销查码 / 员工任务；任一条 5xx 或 403 即失败 | 6s |
+| 9 | 备份新鲜度 | 最近全备 < 26h | <1s |
 
 **设计要点**
 
-1. **临时库隔离**：迁移与 e2e 都在 `<db>_preflight_*` 临时库执行，迁移脚本里的 `CREATE DATABASE`/`USE` 会被改写，绝不触碰目标库。
+1. **临时库隔离**：迁移、e2e、冒烟都在 `<db>_preflight_*` 临时库执行，迁移脚本里的 `CREATE DATABASE`/`USE` 会被改写，绝不触碰目标库。
 2. **e2e 必须 `--forceExit`**：实测不加会在跑完后挂住（>12 分钟不退出），CI 会超时。
 3. **DBA 账号与运行账号分离**：`DB_ADMIN_*` 只用于门禁与迁移，不进 `api.env`。
-4. **门禁全绿耗时约 50s**（含 e2e）；跳过 e2e 时约 47s。
+4. **冒烟用最小权限账号**：`deploy/sql/apply-grants.sh` 按模板渲染出 `sh_smoke`（权限与 `sh_app` 完全一致，
+   但不改线上账号口令）→ 用 `dist/main.js` 起临时 API（`NODE_ENV=test`）→ `deploy/smoke/smoke-app.sh` 跑 5 条。
+   缺表返回 500、缺授权返回 500/1142，脚本判定为 FAIL；生产登录未接入（50100）判定为 BLOCKED（退出码 3）。
+5. **门禁全绿耗时**：本轮实测跳过 e2e 为 61s（typecheck 15s + 单测 18s + 迁移 dry-run 2s + 构建 20s + 冒烟 6s）。
 
 > 当前 e2e 有 1 条日期耦合用例失败（`b0-ui` 创建当天 14:00 场次与 seed 冲突）。**在开发修复前，e2e 门禁会拦住发布**——这是预期行为，不允许用 `--skip-e2e` 绕过生产发布。
 
@@ -114,7 +119,9 @@ DB_HOST=<host> DB_USERNAME=<backup> DB_PASSWORD=<pwd> DB_DATABASE=storyhouse \
 DB_HOST=<host> DB_USERNAME=<backup> DB_PASSWORD=<pwd> DB_DATABASE=storyhouse \
   scripts/db-backup.sh --baseline
 
-# 1) 数据库迁移（DBA 执行；只增不改）
+# 1) 数据库迁移（DBA 执行；只增不改）——首次建库用 bootstrap.sh，升级只跑增量
+DB_HOST=<host> DB_DATABASE=storyhouse DB_ADMIN_USERNAME=<dba> DB_ADMIN_PASSWORD=<pwd> \
+  db-v2/bootstrap.sh          # 首装：schema → migration → seed → B0 补丁
 mysql -h <host> -u <dba> -p storyhouse < db-v2/migration.sql
 mysql -h <host> -u <dba> -p storyhouse < db-v2/migration-b0-notification.sql
 

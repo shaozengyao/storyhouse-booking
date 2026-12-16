@@ -1,0 +1,6 @@
+# 真实密钥文件禁止入库；本目录只保留 *.example
+*.env
+!*.env.example
+*.key
+*.pem
+*.p12

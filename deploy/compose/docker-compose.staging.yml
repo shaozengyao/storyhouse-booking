@@ -1,0 +1,116 @@
+# ============================================================
+# staging：单机全栈（Nginx + API + MySQL 容器）
+# 用途：测试验收、门店试点、小程序体验版联调
+# 数据可重置；禁止存放生产真实数据
+#
+# 使用：
+#   cp deploy/env/api.staging.env.example /etc/storyhouse/api.staging.env   # 填值，0600
+#   export API_IMAGE=registry.example.com/storyhouse-api:2.0.0-abc1234
+#   docker compose -f deploy/compose/docker-compose.staging.yml up -d
+# ============================================================
+name: storyhouse-staging
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
+services:
+  mysql:
+    image: mysql:8.0.36
+    container_name: storyhouse-staging-mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+      - --slow-query-log=ON
+      - --long-query-time=0.5
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-expire-logs-seconds=604800   # staging 保留 7 天
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 或环境中提供}
+      MYSQL_DATABASE: storyhouse_staging
+      MYSQL_USER: sh_app
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?请在 .env 或环境中提供}
+    volumes:
+      - mysql-staging-data:/var/lib/mysql
+      - ./backup:/backup            # 备份脚本输出目录（宿主挂载）
+      # 初始化/升级一律走仓库 db-v2/bootstrap.sh，不要挂 docker-entrypoint-initdb.d：
+      #   DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=storyhouse_staging \
+      #   DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD="$MYSQL_ROOT_PASSWORD" \
+      #   db-v2/bootstrap.sh --with-demo-seed     # staging 可带演示数据
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    logging: *default-logging
+    networks:
+      - app
+
+  api:
+    image: ${API_IMAGE:?必须指定镜像 tag，例如 storyhouse-api:2.0.0-abc1234}
+    container_name: storyhouse-staging-api
+    environment:
+      TZ: Asia/Shanghai
+    env_file:
+      - /etc/storyhouse/api.staging.env
+    expose:
+      - "3000"                      # 仅容器网络，不映射宿主机
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "node -e \"fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - app
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: storyhouse-staging-nginx
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../nginx/conf.d:/etc/nginx/conf.d:ro
+      - ../nginx/snippets:/etc/nginx/snippets:ro
+      # 门店静态站点：release 目录 + current 软链（发布脚本负责切换）
+      - /srv/store:/srv/store:ro
+      - /srv/legacy:/srv/legacy:ro
+      - ./logs/nginx:/var/log/nginx
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - app
+
+volumes:
+  mysql-staging-data:
+
+networks:
+  app:
+    driver: bridge

@@ -27,27 +27,36 @@ V1 MVP 基线保留在 `feature/v1-baseline`（commit `98d6bd4`）。
 # 1. 安装依赖
 npm install
 
-# 2. 初始化数据库（V1 schema 由 DBA 维护）
-mysql -uroot -p < /path/to/schema.sql
+# 2. 初始化数据库（基线 SQL 已入库，DBA 脚本随仓库版本走）
+#    一条命令按固定顺序执行 schema → migration → seed → B0 补丁，可重复执行（幂等）
+DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=storyhouse \
+DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD='***' \
+db-v2/bootstrap.sh --with-demo-seed      # 去掉 --with-demo-seed 则不写演示数据（生产禁止带）
 
-# 2.1 应用 DBA V2.0 增量迁移（可重复执行，含回滚脚本）
-#     db-v2 全量脚本由 DBA 提供；本仓库仅带 B0 通知增量补丁
-mysql -uroot -p < /path/to/db-v2/migration.sql
-mysql -uroot -p < /path/to/db-v2/seed.sql
-# 需要回滚时：mysql -uroot -p < /path/to/db-v2/rollback.sql
-
-# 2.2 应用 B0 增量：通知 MOCK_SENT/provider（可重复执行）
-mysql -uroot -p storyhouse < db-v2/migration-b0-notification.sql
-# 回滚：mysql -uroot -p storyhouse < db-v2/rollback-b0-notification.sql
+# 等价的手工步骤（与 bootstrap.sh 顺序一致，不可调换）：
+#   2.1 V1 基线 schema.sql —— 33 表 + 3 视图，只对空库执行
+#       mysql -uroot -p < db-v2/schema.sql
+#   2.2 V2.0 增量 migration.sql —— 幂等，可重复执行
+#       mysql -uroot -p storyhouse < db-v2/migration.sql
+#   2.3 DBA 基础数据 seed.sql —— 字典/权限/模板，幂等
+#       mysql -uroot -p storyhouse < db-v2/seed.sql
+#   2.4 B0 增量补丁 —— 通知表 MOCK_SENT/provider（该脚本无 USE，必须指定库名）
+#       mysql -uroot -p storyhouse < db-v2/migration-b0-notification.sql
+#   回滚：db-v2/rollback-b0-notification.sql（B0）→ db-v2/rollback.sql（V2 全量，危险，先备份）
 #
-# 说明：完成 2 → 2.1 → 2.2 → 5（npm run seed）即为完整初始化顺序。
-#       seed 会把演示主题直接写为 主题 1/2 = APPROVED、主题 3 = PENDING（未审核拦截用）。
+# 基线文件带 SHA256SUMS，bootstrap.sh 执行前会校验，改过文件会直接失败。
+# 说明：seed 会把演示主题直接写为 主题 1/2 = APPROVED、主题 3 = PENDING（未审核拦截用）。
 
-# 3. 创建应用账号（最小权限；替换 __APP_DB_PASSWORD__ 为强口令后执行）
-#    ├─ 生产网段：脚本内 host 为 '10.20.%'，按实际网段调整后再执行
-#    ├─ 仅为 SELECT/INSERT/UPDATE，无 DELETE/DDL；登录需要 user_account 的 UPDATE（last_login_at）
+# 3. 创建应用账号（最小权限；口令走环境变量，不写进 SQL）
+#    ├─ APP_DB_HOST 是账号来源白名单：生产填应用网段（如 10.20.%），本机填 127.0.0.1，禁止 %
+#    ├─ 权限仅 SELECT/INSERT/UPDATE，无 DELETE/DDL；登录需要 user_account 的 UPDATE（last_login_at）
 #    └─ 执行后把 apps/api/.env 配成 DB_USERNAME=sh_app / DB_PASSWORD=<同一强口令>
-mysql -uroot -p < deploy/sql/least-privilege-grants.sql
+DB_HOST=127.0.0.1 DB_DATABASE=storyhouse \
+DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD='***' \
+APP_DB_USER=sh_app APP_DB_HOST='10.20.%' APP_DB_PASSWORD='<强口令>' \
+deploy/sql/apply-grants.sh
+# 模板：deploy/sql/least-privilege-grants.sql（占位符渲染，口令不落盘）
+# 验证授权是否够用：deploy/smoke/smoke-app.sh（5 条只读链路，缺表/缺授权直接 FAIL）
 
 # 4. 环境变量
 cp apps/api/.env.example apps/api/.env
@@ -138,6 +147,10 @@ AI_API_KEY=
 | `npm test` | API 单测 + 门店端单测 |
 | `npm run test:e2e` | API e2e（需 MySQL + seed） |
 | `ALLOW_DEMO_SEED=1 npm run seed` | 写入 / 重置演示数据（必须 owner 账号，存量真实库会拒绝） |
+| `db-v2/bootstrap.sh` | 从零初始化数据库（schema → migration → seed → B0 补丁，幂等） |
+| `deploy/sql/apply-grants.sh` | 渲染并执行最小权限授权（口令走环境变量） |
+| `deploy/smoke/smoke-app.sh` | sh_app 冒烟 5 条（主题/登录/排期/核销/员工任务），发布门禁 |
+| `deepening/deploy/scripts/preflight.sh` | 发布前检查（typecheck/单测/迁移 dry-run/e2e/构建/冒烟/备份新鲜度） |
 
 e2e 建议直接用最小权限账号验证运行时，清理数据走 owner 连接：
 
@@ -175,7 +188,7 @@ storyhouse-booking/
 
 ## 数据库约定
 
-- 表结构、索引、视图与字段约束以 DBA 的 `schema.sql` 与 `db-v2/migration.sql` 为准，应用 `synchronize=false`。
+- 表结构、索引、视图与字段约束以 `db-v2/schema.sql`（V1 基线）与 `db-v2/migration.sql`（V2 增量）为准，应用 `synchronize=false`；初始化统一走 `db-v2/bootstrap.sh`。
 - 数据访问通过 `DatabaseService` 参数化 SQL；金额整数分；时间 `Asia/Shanghai`。
 - 幂等：创建订单支持 `Idempotency-Key`；支付回调按 `out_trade_no` 幂等；迁移脚本重复执行与回滚已本地验证。
 - V2.0 已接入的增量表/字段：`wx_user`、`booking_order.wx_user_id/channel=MINI/source_channel/share_link_id`、`slot.mini_visible`、`checkin_code`/`checkin_record`、`share_link`、`ai_request_log`/`ai_asset`。其余租户、平台、巡检、导入等表只建表不开放功能。
@@ -195,7 +208,11 @@ e2e 覆盖：登录 / 越权 / 账号冲突 / 非法 ID → 建场发布 → 派
 
 ## 已知边界
 
-- 微信登录、微信支付、订阅消息、短信、真实 AI 均未接入；密钥与开关只走 env。
+- **微信登录未接入（发布阻塞）**：`POST /api/mini/auth/login` 在 `WECHAT_MOCK_ENABLED=false` 时固定返回 `50100`
+  「真实微信登录尚未接入」。这是**已知阻断项**，发布门禁 `deploy/smoke/smoke-app.sh` 会把它判为 BLOCKED，
+  不允许用 mock 开关在预发/生产伪装通过。
+- 员工端验证码登录同样依赖未接入的短信/微信通道：生产环境 `POST /api/auth/login` 返回 `50100`。
+- 微信支付、订阅消息、短信、真实 AI 均未接入；密钥与开关只走 env。
 - 门店端暗夜已覆盖今日/排期/订单/派单/现场/数据/设置七页与抽屉、弹窗、状态标签；`/m` 旧玩家页为 V1 兜底，未纳入暗夜走查。
 - 玩家 `/m` 为 V1 迁移期兜底，V2 以小程序为准。
 - 小程序「保存海报 / 分享到微信 / 真实核销扫码」均为演示占位；核销码为真实落库的 6 位码。

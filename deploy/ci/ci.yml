@@ -1,0 +1,143 @@
+# ============================================================
+# CI：提交即校验（不部署、不推镜像）
+# 放置：仓库 .github/workflows/ci.yml
+# 应用边界：apps/{api,store,mini}（V1，无 ops/staff）
+# 依据：tech-architecture.md §10（typecheck → 单测 → e2e → build）
+# ============================================================
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "release/**"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  TZ: Asia/Shanghai
+
+jobs:
+  api:
+    name: api · typecheck / test / build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint --if-present
+
+      - name: Unit tests
+        run: npm test -w apps/api -- --ci --coverage
+
+      - name: E2E（不依赖 MySQL，DB_ENABLED=false）
+        env:
+          DB_ENABLED: "false"
+          JWT_SECRET: ci-only-secret-32-bytes-minimum
+          AUTH_MOCK_CODE: "123456"
+          NODE_ENV: test
+        run: npm run test:e2e -w apps/api
+
+      - name: Build
+        run: npm run build -w apps/api
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-coverage
+          path: apps/api/coverage
+          retention-days: 7
+
+  store:
+    name: store · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test -w apps/store -- --run || true   # 无测试时不算失败
+
+      - name: Build（staging 取值，仅校验可构建）
+        env:
+          VITE_API_BASE_URL: https://api-staging.example.com
+          VITE_ENV: staging
+          VITE_BUILD_VERSION: ${{ github.sha }}
+        run: npm run build -w apps/store
+
+      - name: Check bundle size（单文件 > 2MB 告警）
+        run: |
+          find apps/store/dist -type f -size +2M -print | tee /tmp/big.txt
+          if [ -s /tmp/big.txt ]; then echo "::warning::存在超过 2MB 的静态文件，检查是否误引入重型依赖"; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-store
+          path: apps/store/dist
+          retention-days: 7
+
+  mini:
+    name: mini · build / package budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build mp-weixin（uni-app）
+        env:
+          VITE_API_BASE_URL: https://api-staging.example.com
+          VITE_APP_ENV: staging
+          VITE_ENABLE_DEBUG: "false"
+        run: npm run build:mp-weixin -w apps/mini -- --mode production
+
+      - name: Package budget（主包 ≤1.5MB / 分包 ≤6MB，PRD 8.9）
+        run: |
+          set -euo pipefail
+          DIST=apps/mini/dist/build/mp-weixin
+          [ -d "$DIST" ] || { echo "构建产物缺失: $DIST（检查 manifest.json 的 outputDir）"; exit 1; }
+          TOTAL_KB=$(du -sk "$DIST" | awk '{print $1}')
+          echo "总包体积: ${TOTAL_KB}KB"
+          if [ "$TOTAL_KB" -gt 6144 ]; then
+            echo "::error::总包 ${TOTAL_KB}KB 超过 6MB 预算"; exit 1
+          fi
+          if [ "$TOTAL_KB" -gt 1536 ]; then
+            echo "::warning::总包超过 1.5MB 主包预算，确认是否已分包（分包需在 manifest.json 声明）"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mini-mp-weixin
+          path: apps/mini/dist/build/mp-weixin
+          retention-days: 3

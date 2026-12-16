@@ -1,0 +1,262 @@
+# ============================================================
+# 发布流水线：构建镜像与静态产物 → 人工审批 → 部署 → 冒烟 → 失败自动回滚
+# 放置：仓库 .github/workflows/release.yml
+#
+# 需要的 GitHub Secrets / Environments：
+#   DEPLOY_HOST / DEPLOY_USER / DEPLOY_SSH_KEY（deploy 专用账号，非 root）
+#   REGISTRY_USERNAME / REGISTRY_PASSWORD（或使用 GITHUB_TOKEN + GHCR）
+#   MINI_PRIVATE_KEY（小程序上传私钥，仅 staging 体验版使用）
+# 需要在仓库 Settings → Environments 建 production，并配置 Required reviewers
+# ============================================================
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号（如 2.0.0），留空则用 tag/短 SHA"
+        required: false
+      target:
+        description: "部署目标"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      upload_mini:
+        description: "同时上传小程序体验版"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.event.inputs.target || 'tag' }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  TZ: Asia/Shanghai
+  NODE_VERSION: "22"
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      target: ${{ steps.v.outputs.target }}
+    steps:
+      - id: v
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            V="${{ github.event.inputs.version }}"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="0.0.0-${GITHUB_SHA::7}"
+          fi
+          echo "version=${V}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "target=${{ github.event.inputs.target || 'staging' }}" >> "$GITHUB_OUTPUT"
+
+  build-image:
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.server
+          push: true
+          # 只打不可变版本 tag；禁止 :latest/:prod 这类浮动 tag，
+          # 否则回滚时「上一版本」会被同名 tag 覆盖而失效
+          tags: |
+            ${{ env.REGISTRY }}/${{ github.repository }}-api:${{ needs.meta.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.version=${{ needs.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+  build-store:
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build store（门店协作端）
+        env:
+          VITE_ENV: ${{ needs.meta.outputs.target }}
+          VITE_BUILD_VERSION: ${{ needs.meta.outputs.version }}
+          VITE_API_BASE_URL: ${{ needs.meta.outputs.target == 'prod' && 'https://api.example.com' || 'https://api-staging.example.com' }}
+        run: npm run build -w apps/store
+      - name: Write version.json
+        run: |
+          printf '{"app":"store","version":"%s","sha":"%s","builtAt":"%s"}\n' \
+            "${{ needs.meta.outputs.version }}" "${{ github.sha }}" "$(date -u +%FT%TZ)" \
+            > apps/store/dist/version.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-store
+          path: apps/store/dist
+          retention-days: 7
+
+  deploy-staging:
+    needs: [meta, build-image, build-store]
+    if: needs.meta.outputs.target == 'staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Configure SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
+      - name: Record anchor（回滚锚点：静态版本 + 运行中镜像 ID）
+        id: anchor
+        run: |
+          set -euo pipefail
+          A=$(ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" "readlink -f /srv/store/current 2>/dev/null | xargs -r basename || echo none")
+          I=$(ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" "docker inspect -f '{{.Image}}' storyhouse-staging-api 2>/dev/null || echo none")
+          echo "version=$A" >> "$GITHUB_OUTPUT"
+          echo "image=$I" >> "$GITHUB_OUTPUT"
+          echo "锚点：静态=$A 镜像=$I"
+      - name: Publish store release
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          ssh -o StrictHostKeyChecking=yes "$USER@$HOST" "mkdir -p /srv/store/releases"
+          rsync -az --delete "artifacts/dist-store/" "$USER@$HOST:/srv/store/releases/$VERSION/"
+          ssh "$USER@$HOST" "ln -sfn /srv/store/releases/$VERSION /srv/store/current.tmp && mv -Tf /srv/store/current.tmp /srv/store/current"
+      - name: Deploy API
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          API_IMAGE: ${{ env.REGISTRY }}/${{ github.repository }}-api:${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          ssh "$USER@$HOST" "cd /opt/storyhouse && API_IMAGE=$API_IMAGE docker compose -f docker-compose.staging.yml pull api && API_IMAGE=$API_IMAGE docker compose -f docker-compose.staging.yml up -d api"
+      - name: Health gate
+        run: bash deploy/scripts/healthcheck.sh https://api-staging.example.com 60
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          set -euo pipefail
+          echo "::error::staging 部署或健康检查失败，回滚到锚点"
+          if [ "${{ steps.anchor.outputs.version }}" != "none" ]; then
+            ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
+              "ln -sfn /srv/store/releases/${{ steps.anchor.outputs.version }} /srv/store/current.tmp && mv -Tf /srv/store/current.tmp /srv/store/current" || true
+          fi
+          if [ "${{ steps.anchor.outputs.image }}" != "none" ]; then
+            ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
+              "cd /opt/storyhouse && API_IMAGE=${{ steps.anchor.outputs.image }} docker compose -f docker-compose.staging.yml up -d --no-deps api" || true
+          fi
+          bash deploy/scripts/healthcheck.sh https://api-staging.example.com 30 || true
+
+  deploy-prod:
+    needs: [meta, build-image, build-store]
+    if: needs.meta.outputs.target == 'prod'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # 人工审批门：Environment 配置 Required reviewers
+    environment:
+      name: production
+      url: https://store.example.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Preflight（生产前置检查）
+        run: |
+          set -euo pipefail
+          echo "版本: ${{ needs.meta.outputs.version }}"
+          echo "确认清单见 deploy/runbooks/release-and-rollback.md §1"
+          test -n "${{ secrets.DEPLOY_SSH_KEY }}" || { echo "缺少 DEPLOY_SSH_KEY"; exit 1; }
+      - name: Configure SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
+      - name: Record current versions（回滚锚点）
+        id: anchor
+        run: |
+          set -euo pipefail
+          A=$(ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" "readlink -f /srv/store/current | xargs basename")
+          I=$(ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" "docker inspect -f '{{.Image}}' storyhouse-api")
+          echo "version=$A" >> "$GITHUB_OUTPUT"
+          echo "image=$I" >> "$GITHUB_OUTPUT"
+          echo "当前线上静态版本: $A；API 镜像: $I"
+      - name: Roll static release
+        run: |
+          set -euo pipefail
+          rsync -az --delete "artifacts/dist-store/" "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/srv/store/releases/${{ needs.meta.outputs.version }}/"
+          ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" "ln -sfn /srv/store/releases/${{ needs.meta.outputs.version }} /srv/store/current.tmp && mv -Tf /srv/store/current.tmp /srv/store/current"
+      - name: Roll API
+        env:
+          API_IMAGE: ${{ env.REGISTRY }}/${{ github.repository }}-api:${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
+            "cd /opt/storyhouse && API_IMAGE=$API_IMAGE docker compose -f docker-compose.prod.yml pull api && API_IMAGE=$API_IMAGE docker compose -f docker-compose.prod.yml up -d --no-deps api"
+      - name: Health gate（就绪探针必须通过）
+        run: bash deploy/scripts/healthcheck.sh https://api.example.com 90
+      - name: Auto rollback
+        if: failure()
+        run: |
+          set -euo pipefail
+          echo "::error::发布失败，回滚静态到 ${{ steps.anchor.outputs.version }}，API 回到锚点镜像"
+          ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
+            "ln -sfn /srv/store/releases/${{ steps.anchor.outputs.version }} /srv/store/current.tmp && mv -Tf /srv/store/current.tmp /srv/store/current" || true
+          ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
+            "cd /opt/storyhouse && API_IMAGE=${{ steps.anchor.outputs.image }} docker compose -f docker-compose.prod.yml up -d --no-deps api" || true
+          bash deploy/scripts/healthcheck.sh https://api.example.com 30 || true
+
+  mini-upload:
+    needs: [meta, build-image]
+    if: github.event.inputs.upload_mini == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build mp-weixin（uni-app）
+        env:
+          VITE_API_BASE_URL: https://api-staging.example.com
+          VITE_APP_ENV: staging
+          VITE_ENABLE_DEBUG: "false"
+        run: npm run build:mp-weixin -w apps/mini -- --mode production
+      - name: Upload 体验版（需人工提审）
+        env:
+          MINI_APPID: ${{ vars.MINI_APPID_STAGING }}
+          MINI_VERSION: ${{ needs.meta.outputs.version }}
+          MINI_PRIVATE_KEY: ${{ secrets.MINI_PRIVATE_KEY }}
+        run: bash deploy/ci/mini-upload.sh

@@ -1,0 +1,137 @@
+# ============================================================
+# prod：单机全栈（Nginx + API；MySQL 建议用云托管实例）
+# 前置：
+#   1. /etc/storyhouse/api.env            （0600，由密钥管理注入）
+#   2. /etc/storyhouse/secrets/wxpay.key  （0600，微信支付私钥）
+#   3. /srv/store/current                （release 软链，见 runbooks/release-and-rollback.md）
+#
+# 使用：
+#   export API_IMAGE=registry.example.com/storyhouse-api:2.0.0-abc1234
+#   docker compose -f deploy/compose/docker-compose.prod.yml up -d
+# 单机兜底数据库（无云 MySQL 时）：
+#   docker compose -f ... --profile local-db up -d
+# ============================================================
+name: storyhouse-prod
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
+services:
+  api:
+    image: ${API_IMAGE:?必须指定镜像 tag}
+    container_name: storyhouse-api
+    environment:
+      TZ: Asia/Shanghai
+      NODE_OPTIONS: "--max-old-space-size=768"
+    env_file:
+      - /etc/storyhouse/api.env
+    expose:
+      - "3000"
+    secrets:
+      - wxpay_key
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "node -e \"fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+    restart: unless-stopped
+    # 容器硬化：非 root（镜像内 USER node）、只读根文件系统、去掉全部 capability
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 512
+    mem_limit: 1g
+    cpus: 2.0
+    logging: *default-logging
+    networks:
+      - app
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: storyhouse-nginx
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../nginx/conf.d:/etc/nginx/conf.d:ro
+      - ../nginx/snippets:/etc/nginx/snippets:ro
+      - /srv/store:/srv/store:ro
+      - /srv/legacy:/srv/legacy:ro
+      - ./logs/nginx:/var/log/nginx
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: *default-logging
+    networks:
+      - app
+
+  # ---------- 可选：单机兜底 MySQL（无云托管时启用）----------
+  # 云 MySQL 为推荐方案；启用本服务时需把 api.env 的 DB_HOST 改为 mysql
+  mysql:
+    profiles: ["local-db"]
+    image: mysql:8.0.36
+    container_name: storyhouse-mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+      - --max-connections=200
+      - --slow-query-log=ON
+      - --long-query-time=0.5
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-expire-logs-seconds=2592000   # 30 天
+      - --innodb-buffer-pool-size=2G
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
+      MYSQL_DATABASE: storyhouse
+      MYSQL_USER: sh_app
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?}
+    volumes:
+      - mysql-prod-data:/var/lib/mysql
+      - /srv/backup/mysql:/backup
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+    mem_limit: 4g
+    logging: *default-logging
+    networks:
+      - app
+
+volumes:
+  mysql-prod-data:
+
+secrets:
+  wxpay_key:
+    file: /etc/storyhouse/secrets/wxpay.key
+
+networks:
+  app:
+    driver: bridge
