@@ -72,13 +72,18 @@ function diffOf(slot: PublicSlot): number {
 }
 
 function openSheet(slot: PublicSlot): void {
-  if (slot.status === 'CONFIRMED' || slot.remainingSeats <= 0) {
+  // C-07/S1 P2：包场先判「已被订走」，避免售罄时误报拼场成局文案
+  if (slot.saleMode === 'PACKAGE') {
+    if (slot.soldSeats > 0) {
+      uni.showToast({ title: '这场包场已被订走', icon: 'none' });
+      return;
+    }
+    if (slot.status === 'CONFIRMED') {
+      uni.showToast({ title: '该场次已成局', icon: 'none' });
+      return;
+    }
+  } else if (slot.status === 'CONFIRMED' || slot.remainingSeats <= 0) {
     uni.showToast({ title: '该场次已成局', icon: 'none' });
-    return;
-  }
-  // C-07：包场场次已有订单时不能再包场（服务端 409 同口径）
-  if (slot.saleMode === 'PACKAGE' && slot.soldSeats > 0) {
-    uni.showToast({ title: '这场包场已被订走', icon: 'none' });
     return;
   }
   selected.value = slot;

@@ -10,6 +10,7 @@ import { useShopStore } from '@/stores/shop';
 import type { ReportOverview } from '@/types/domain';
 import { money, timeOf, todayStr } from '@/utils/format';
 import { FEATURES } from '@/utils/features';
+import { openCashier } from '@/utils/cashier';
 
 const route = useRoute();
 const router = useRouter();
@@ -113,7 +114,7 @@ function openPendingItem(key: string): void {
     return;
   }
   if (key === 'refundPending') {
-    void router.push({ name: 'orders', query: { refund: 'pending' } });
+    void router.push({ name: 'refunds' });
     return;
   }
   void router.replace({ name: 'dashboard', query: { filter: 'pending-start' } });
@@ -285,6 +286,7 @@ onMounted(async () => {
             <h2>快捷入口</h2>
           </div>
           <div class="quick">
+            <el-button type="primary" plain @click="openCashier()">收银台开单</el-button>
             <el-button plain @click="gotoTab('schedule')">新建场次</el-button>
             <el-button plain @click="gotoTab('orders')">订单池</el-button>
             <el-button plain @click="openOrdersTab('group')">

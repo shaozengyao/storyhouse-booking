@@ -3,8 +3,9 @@
 -- 用法：由 DBA 在目标库执行；__APP_DB_PASSWORD__ 由密钥管理替换，禁止入库。
 -- 原则：不 GRANT ALL、不使用 '%'、审计/同意/核销流水只允许 SELECT+INSERT。
 -- 顺序：本脚本必须在 db-v2/migration.sql、migration-b0-notification.sql、
---       migration-b2-1-staff.sql、migration-b2-1-fix.sql、migration-npc-p0.sql、
---       migration-b26-role.sql、migration-b26-cast.sql 全部执行完之后运行。
+--       migration-b2-1-staff.sql、migration-b2-1-fix.sql、migration-b25-block1.sql、
+--       migration-npc-p0.sql、migration-b26-role.sql、migration-b26-cast.sql
+--       全部执行完之后运行（v_finance_daily 由 migration-b25-block1.sql 创建）。
 --       MySQL 对不存在的表执行 GRANT 会报 1146 并中断，导致后面的授权整段丢失
 --       （历史上因此出现过 B2-1 五张表零授权、应用侧 1142）。脚本开头有前置守卫，
 --       缺表时直接中止且不做任何授权，执行尾部有自检查询（返回 0 行才算通过）。
@@ -18,7 +19,7 @@ CREATE USER IF NOT EXISTS 'sh_app'@'10.20.%' IDENTIFIED BY '__APP_DB_PASSWORD__'
 USE storyhouse;
 
 -- -----------------------------------------------------------------------------
--- 0. 前置守卫：B2-1 依赖表必须已由迁移创建，否则立即中止（不留半授权状态）
+-- 0. 前置守卫：B2-1 依赖表与 B2.5 对账视图必须已由迁移创建，否则立即中止（不留半授权状态）
 -- -----------------------------------------------------------------------------
 DROP PROCEDURE IF EXISTS `sp_grant_preflight`;
 
@@ -37,7 +38,8 @@ BEGIN
           UNION ALL SELECT 'ops_ticket'
           UNION ALL SELECT 'ops_ticket_action'
           UNION ALL SELECT 'task_time_log'
-          UNION ALL SELECT 'staff_shift_request') t
+          UNION ALL SELECT 'staff_shift_request'
+          UNION ALL SELECT 'v_finance_daily') t
    WHERE NOT EXISTS (
      SELECT 1 FROM information_schema.tables
       WHERE table_schema = 'storyhouse' AND table_name = t.name
@@ -45,8 +47,8 @@ BEGIN
   IF v_missing IS NOT NULL THEN
     -- MESSAGE_TEXT 上限 128 字节：缺多张表时先单独输出名单，再用短消息中止（避免 1648 丢名单）
     SET v_count = CHAR_LENGTH(v_missing) - CHAR_LENGTH(REPLACE(v_missing, ',', '')) + 1;
-    SELECT v_missing AS missing_b2_1_tables;
-    SET v_msg = CONCAT('B2-1 授权中止（未授权）：缺 ', v_count, ' 张表，名单见上一行');
+    SELECT v_missing AS missing_grant_objects;
+    SET v_msg = CONCAT('授权中止（未授权）：缺 ', v_count, ' 个表/视图，名单见上一行');
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
 END$$
@@ -219,6 +221,8 @@ GRANT SELECT ON storyhouse.v_slot_role_coverage TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.v_order_attribution TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.v_revenue_ledger TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.v_staff_income TO 'sh_app'@'10.20.%';
+-- B2.5 块① 对账视图：只读；缺这个授权会让 /store/finance/reconciliation 直接 1142→500
+GRANT SELECT ON storyhouse.v_finance_daily TO 'sh_app'@'10.20.%';
 
 -- 平台/运营：只读
 GRANT SELECT ON storyhouse.tenant TO 'sh_app'@'10.20.%';
@@ -235,7 +239,7 @@ SELECT t.table_name AS missing_table
  WHERE t.table_schema = 'storyhouse'
    AND t.table_name IN ('shop_attendance_site','staff_attendance','staff_makeup_request',
                         'staff_leave','staff_wechat_bind','ops_ticket','ops_ticket_action',
-                        'task_time_log','staff_shift_request')
+                        'task_time_log','staff_shift_request','v_finance_daily')
    AND NOT EXISTS (
      SELECT 1 FROM information_schema.table_privileges p
       WHERE p.table_schema = t.table_schema

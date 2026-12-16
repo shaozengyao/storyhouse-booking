@@ -57,6 +57,17 @@ const router = createRouter({
           meta: { title: '订单与拼场', summary: '订单池、拼场进度与核销', prd: 'S-04' },
         },
         {
+          path: 'refunds',
+          name: 'refunds',
+          component: () => import('@/views/RefundQueueView.vue'),
+          meta: {
+            title: '退款队列',
+            summary: '待审批、处理中、失败与滞留退款',
+            prd: 'PS-41',
+            roles: ['SHOP_MANAGER', 'FINANCE'],
+          },
+        },
+        {
           path: 'dispatch',
           name: 'dispatch',
           component: () => import('@/views/DispatchView.vue'),
@@ -84,6 +95,17 @@ const router = createRouter({
           name: 'reports',
           component: () => import('@/views/ReportsView.vue'),
           meta: { title: '数据看板', summary: '上座率、空场率与拼场成功率', prd: 'S-07' },
+        },
+        {
+          path: 'reconciliation',
+          name: 'reconciliation',
+          component: () => import('@/views/ReconciliationView.vue'),
+          meta: {
+            title: '对账',
+            summary: '实收口径、日终对账与支付/退款流水',
+            prd: 'PS-02b',
+            roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'],
+          },
         },
         {
           path: 'weekly',

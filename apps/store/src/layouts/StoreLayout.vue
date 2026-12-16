@@ -6,9 +6,11 @@ import {
   Calendar,
   Cellphone,
   Checked,
+  Coin,
   DataBoard,
   DataLine,
   Iphone,
+  Money,
   RefreshLeft,
   Setting,
   Shop,
@@ -16,10 +18,13 @@ import {
   Tickets,
   TrendCharts,
   UserFilled,
+  Wallet,
 } from '@element-plus/icons-vue';
+import CashierDrawer from '@/components/CashierDrawer.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useShopStore } from '@/stores/shop';
 import { ROLE_LABELS } from '@/types/api';
+import { openCashier } from '@/utils/cashier';
 import { DEMO_MODE } from '@/utils/features';
 
 const route = useRoute();
@@ -66,10 +71,17 @@ const navItems = [
   { name: 'multi-shop', label: '多店', icon: Shop, multiShop: true },
   { name: 'schedule', label: '排期', icon: Calendar },
   { name: 'orders', label: '订单', icon: Tickets },
+  { name: 'refunds', label: '退款', icon: Money, roles: ['SHOP_MANAGER', 'FINANCE'] },
   { name: 'dispatch', label: '派单', icon: UserFilled },
   { name: 'staff-code', label: '打卡码', icon: Iphone, roles: ['SHOP_MANAGER'] },
   { name: 'checklist', label: '现场', icon: Checked },
   { name: 'reports', label: '数据', icon: TrendCharts },
+  {
+    name: 'reconciliation',
+    label: '对账',
+    icon: Coin,
+    roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'],
+  },
   { name: 'weekly', label: '周报', icon: DataLine, roles: ['SHOP_MANAGER', 'FINANCE'] },
   { name: 'settings', label: '设置', icon: Setting },
 ] as const;
@@ -96,6 +108,11 @@ const visibleNavItems = computed(() =>
 
 const miniPreviewUrl = import.meta.env.VITE_MINI_PREVIEW_URL || 'http://localhost:5174';
 
+/** C-01 收银台：店长/前台常驻入口 */
+const canCashier = computed(() =>
+  auth.user?.roles.some((role) => ['SHOP_MANAGER', 'FRONT_DESK'].includes(role)) ?? false,
+);
+
 const activeName = computed(() => route.name);
 const roleLabel = computed(
   () => auth.user?.roles.map((role) => ROLE_LABELS[role]).join(' / ') ?? '未登录',
@@ -121,6 +138,10 @@ function handleLogout(): void {
         <template v-if="shopStore.activeShop"> · {{ shopStore.activeShop.city }}</template>
       </span>
       <div class="spacer" />
+      <el-button v-if="canCashier" size="small" type="primary" plain class="field-entry" @click="openCashier()">
+        <el-icon><Wallet /></el-icon>
+        收银台
+      </el-button>
       <el-button size="small" plain class="field-entry" @click="openField">
         <el-icon><Cellphone /></el-icon>
         现场模式
@@ -176,6 +197,8 @@ function handleLogout(): void {
         <router-view />
       </main>
     </div>
+
+    <CashierDrawer v-if="canCashier" />
   </div>
 </template>
 

@@ -4,6 +4,8 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module';
+import { CashierModule } from './modules/cashier/cashier.module';
+import { FinanceModule } from './modules/finance/finance.module';
 import { CommonModule } from './common/common.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -27,6 +29,7 @@ import { OffersModule } from './modules/offers/offers.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PublicModule } from './modules/public/public.module';
+import { RefundsModule } from './modules/refunds/refunds.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SchedulerModule } from './modules/scheduler/scheduler.module';
 import { ShopsModule } from './modules/shops/shops.module';
@@ -51,6 +54,9 @@ import { TasksModule } from './modules/tasks/tasks.module';
     ShopsModule,
     SlotsModule,
     OrdersModule,
+    CashierModule,
+    FinanceModule,
+    RefundsModule,
     PaymentsModule,
     TasksModule,
     ChecklistsModule,

@@ -9,6 +9,7 @@ import {
   CheckinRevertDto,
   CreateOrderDto,
   RefundOrderDto,
+  RefundRequestDto,
   RescheduleOrderDto,
   RevealPhoneDto,
 } from './dto/order.dto';
@@ -88,6 +89,27 @@ export class OrdersController {
     return this.ordersService.reschedule(user, orderId, dto);
   }
 
+  /** C-05 可改签场次 */
+  @Get(':orderId/reschedule-candidates')
+  rescheduleCandidates(
+    @CurrentUser() user: AuthUser,
+    @Param('orderId') orderId: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.ordersService.rescheduleCandidates(user, orderId, { from, to });
+  }
+
+  /** C-05 改签差价预览 */
+  @Get(':orderId/reschedule-quote')
+  rescheduleQuote(
+    @CurrentUser() user: AuthUser,
+    @Param('orderId') orderId: string,
+    @Query('targetSlotId') targetSlotId: string,
+  ) {
+    return this.ordersService.rescheduleQuote(user, orderId, targetSlotId);
+  }
+
   @Post(':orderId/reveal-phone')
   @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK, Role.FINANCE)
   revealPhone(
@@ -118,6 +140,28 @@ export class OrdersController {
     @Body() dto: CheckinRevertDto,
   ) {
     return this.ordersService.revertCheckin(user, orderId, dto);
+  }
+
+  /** C-04 玩家申请退款（本人；生成 REQUESTED，不改订单主状态） */
+  @Post(':orderId/refund-request')
+  requestRefund(
+    @CurrentUser() user: AuthUser,
+    @Param('orderId') orderId: string,
+    @Body() dto: RefundRequestDto,
+  ) {
+    return this.ordersService.requestRefund(user, orderId, dto);
+  }
+
+  /** C-04 退款进度（玩家；只返回中文状态） */
+  @Get(':orderId/refund')
+  refundProgress(@CurrentUser() user: AuthUser, @Param('orderId') orderId: string) {
+    return this.ordersService.refundProgress(user, orderId);
+  }
+
+  /** C-04 撤回退款申请 */
+  @Post(':orderId/refund-request/cancel')
+  withdrawRefund(@CurrentUser() user: AuthUser, @Param('orderId') orderId: string) {
+    return this.ordersService.withdrawRefund(user, orderId);
   }
 
   /** 审批角色由 REFUND_APPROVER_ROLE 配置，服务层统一校验 */
