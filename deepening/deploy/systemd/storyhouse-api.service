@@ -1,0 +1,48 @@
+# =============================================================================
+# /etc/systemd/system/storyhouse-api.service
+# 单机宿主部署的 API 进程托管（替代 docker compose；两者择一）
+#
+# 安装：
+#   sudo cp systemd/storyhouse-api.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now storyhouse-api
+#
+# 约定：
+#   - 代码与产物：/opt/storyhouse/apps/api/dist（release.sh 切换后重启）
+#   - 环境变量：/etc/storyhouse/api.env（root:root 0600，EnvironmentFile）
+#   - 运行账号：storyhouse（无登录 shell、无 sudo）
+#   - 重启策略：always + 10s，配合 healthcheck 探针做外部告警
+# =============================================================================
+[Unit]
+Description=StoryHouse Booking API (NestJS)
+After=network-online.target mysql.service
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=storyhouse
+Group=storyhouse
+WorkingDirectory=/opt/storyhouse/apps/api
+EnvironmentFile=/etc/storyhouse/api.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node dist/main.js
+Restart=always
+RestartSec=10
+TimeoutStopSec=30
+KillSignal=SIGTERM
+# 资源与安全边界
+LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/storyhouse/apps/api
+# 日志：交给 journald；如用文件日志，请配 logrotate（见 monitor/logrotate-storyhouse.conf）
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=storyhouse-api
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,25 @@
+# =============================================================================
+# /etc/cron.d/storyhouse-monitor
+# 最小可观测闭环：每分钟健康探针、每日备份、每周恢复校验
+# 安装：
+#   sudo cp monitor/storyhouse-monitor.cron /etc/cron.d/storyhouse-monitor
+#   sudo chmod 644 /etc/cron.d/storyhouse-monitor
+# 前置：
+#   /etc/storyhouse/ops.env（0600）包含 ALERT_WEBHOOK_URL / DB_* / BACKUP_DIR
+# 注意：cron 环境没有 PATH/LD_LIBRARY_PATH，脚本内需使用绝对路径或在 ops.env 中补齐。
+# =============================================================================
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=""
+
+# 健康探针：失败即告警（healthcheck.sh 内部读取 ALERT_WEBHOOK_URL）
+* * * * * root . /etc/storyhouse/ops.env && /opt/storyhouse/deepening/deploy/scripts/healthcheck.sh https://api.example.com >> /var/log/storyhouse/health.log 2>&1
+
+# 每日全备 02:30（备份脚本自带保留策略与 sha256）
+30 2 * * * root . /etc/storyhouse/ops.env && /opt/storyhouse/deepening/deploy/scripts/db-backup.sh >> /var/log/storyhouse/backup.log 2>&1
+
+# 每周一 04:00 恢复校验（临时库，不触碰生产库）
+0 4 * * 1 root . /etc/storyhouse/ops.env && /opt/storyhouse/deepening/deploy/scripts/db-restore-verify.sh "$(ls -t /srv/backup/mysql/*_full_*.sql.gz | head -1)" >> /var/log/storyhouse/restore-verify.log 2>&1
+
+# 证书到期 / 磁盘水位（示例，按实际路径调整）
+0 8 * * * root df -h / /srv | awk 'NR>1 && $5+0>=80 {print "磁盘水位告警: "$0}' | logger -t storyhouse-disk
