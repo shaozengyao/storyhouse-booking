@@ -2437,11 +2437,16 @@ export class OrdersService {
       }
       processed += 1;
       if (outcome.success) {
+        const receiver = await this.notifications.resolvePlayerReceiver(outcome.orderId, {
+          userId: outcome.userId === null ? undefined : Number(outcome.userId),
+          phone: outcome.contactPhone ?? undefined,
+        });
         await this.notifications.sendWithFallback({
           template: 'REFUND_RESULT_B25',
           shopId: outcome.shopId,
-          userId: outcome.userId === null ? undefined : Number(outcome.userId),
-          phone: outcome.contactPhone ?? undefined,
+          receiverType: receiver.receiverType,
+          receiverId: receiver.receiverId,
+          phone: receiver.phone,
           orderId: outcome.orderId,
           slotId: outcome.slotId,
           bizKey: `refund-result-${outcome.orderId}-${outcome.amount}`,

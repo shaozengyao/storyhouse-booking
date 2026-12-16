@@ -164,7 +164,7 @@ onShow(() => {
               {{
                 order.cast.changeRequested
                   ? '已申请更换，门店处理前仍保留当前角色'
-                  : '到店后凭核销码换装'
+                  : order.castHint || '到店后凭核销码换装'
               }}
             </view>
           </view>

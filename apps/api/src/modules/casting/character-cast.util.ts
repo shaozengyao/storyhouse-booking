@@ -30,6 +30,8 @@ export interface CastRowLite {
   activeFlag: number | null;
   changeRequested: number;
   changeReason: string;
+  /** 门店拒绝更换申请的原因；非空表示已处理且角色仍保留 */
+  changeRejectReason?: string;
   releaseCause: string;
   releaseReason: string;
   assignedAt: string;
@@ -107,20 +109,23 @@ export function resolvePlayerCastState(input: {
 
   if (active) {
     const changedByRequest = latestReleased?.releaseCause === 'CHANGE';
+    const changeRejected = String(active.changeRejectReason ?? '').trim();
+    const changeRequested = active.changeRequested === 1 && !changeRejected;
     const state: PlayerCastState = changedByRequest ? 'CHANGED' : 'ASSIGNED';
     return {
       state,
       stateText: PLAYER_CAST_STATE_TEXT[state],
-      hint:
-        active.changeRequested === 1
-          ? '已申请更换，门店处理前仍保留当前角色'
+      hint: changeRequested
+        ? '已申请更换，门店处理前仍保留当前角色'
+        : changeRejected
+          ? `更换申请未通过：${changeRejected}`
           : changedByRequest
             ? '已按你的申请更换角色'
             : '',
       activeCastId: active.id,
       activeCharacterId: active.characterId,
       changeUsed,
-      changeRequested: active.changeRequested === 1,
+      changeRequested,
       unmatched: false,
       unmatchedReason: '',
     };

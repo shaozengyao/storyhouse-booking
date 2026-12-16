@@ -9,6 +9,7 @@ const tabs = [
   { key: 'ALL', label: '全部' },
   { key: 'GROUP', label: '拼场' },
   { key: 'ORDER', label: '订单' },
+  { key: 'CAST', label: '角色' },
   { key: 'REFUND', label: '退款' },
   { key: 'SYSTEM', label: '系统' },
 ] as const;
@@ -173,7 +174,7 @@ onShow(() => {
     </view>
     <view v-else class="empty">
       <view class="empty__title">{{ group === 'ALL' ? '还没有消息' : '这个分类还没有消息' }}</view>
-      <view class="empty__sub">成局、截止与退款进度会在这里通知你</view>
+      <view class="empty__sub">成局、角色、截止与退款进度会在这里通知你</view>
       <view class="sh-btn sh-btn--ghost" @tap="goHome">去看看今晚的场次</view>
     </view>
   </view>
@@ -271,6 +272,10 @@ onShow(() => {
 
 .dot--refund {
   background: $m-muted;
+}
+
+.dot--cast {
+  background: #3fd1b4;
 }
 
 .msg__body {

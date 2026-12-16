@@ -77,6 +77,12 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(`已发送拼场提醒 ${groupReminded} 条`);
       }
 
+      // B2.6-2b：开场前 24h 角色确认（N-20），按订单幂等
+      const castReminded = await this.notifications.scanCharacterAssignedReminders();
+      if (castReminded > 0) {
+        this.logger.log(`已发送角色确认提醒 ${castReminded} 条`);
+      }
+
       // 退款消费者：REFUND_WORKER_ENABLED=false 时跳过，仅保留人工 QUEUE + 监控。
       if (this.configService.get('refund.workerEnabled', { infer: true })) {
         const refunded = await this.ordersService.processDueRefunds();

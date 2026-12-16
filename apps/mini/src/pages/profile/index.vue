@@ -9,6 +9,8 @@ import { refreshUnread } from '@/utils/unread';
 const nickname = ref(getUserName() || '玩家');
 const logged = ref(false);
 const unreadCount = ref(0);
+/** N-20 角色确认未读：在「我的角色」入口单独提示 */
+const castUnread = ref(0);
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const staffEntry = ref<{
   bound: boolean;
@@ -50,6 +52,7 @@ onShow(async () => {
     nickname.value = getUserName() || '玩家';
     const unread = await refreshUnread();
     unreadCount.value = unread.count;
+    castUnread.value = unread.groups?.CAST ?? 0;
     try {
       const entry = await fetchStaffEntry();
       staffEntry.value = entry.featureEnabled && entry.bound ? entry : null;
@@ -111,7 +114,11 @@ onShow(async () => {
         <text>我的订单</text><text class="arrow">›</text>
       </view>
       <view class="cell" @tap="openPage('/pages/my-characters/index')">
-        <text>我的角色</text><text class="arrow">›</text>
+        <text>我的角色</text>
+        <view class="cell__right">
+          <text v-if="castUnread > 0" class="badge">{{ castUnread > 99 ? '99+' : castUnread }}</text>
+          <text class="arrow">›</text>
+        </view>
       </view>
       <view class="cell" @tap="openPage('/pages/favorites/index')">
         <text>关注与提醒</text><text class="arrow">›</text>

@@ -4,7 +4,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/enums/role.enum';
 import { CastingService } from './casting.service';
-import { AssignCastDto, AutoAssignDto, RejectCastDto, ReleaseCastDto, UndoAutoAssignDto } from './dto/casting.dto';
+import { AssignCastDto, AutoAssignDto, HandleChangeRequestDto, RejectCastDto, ReleaseCastDto, UndoAutoAssignDto } from './dto/casting.dto';
 
 /** 门店选角工作台：挂在「场次详情」，不新增一级菜单 */
 @Controller('store')
@@ -49,6 +49,35 @@ export class CastingStoreController {
     @Body() dto: RejectCastDto,
   ) {
     return this.casting.reject(user, slotId, dto);
+  }
+
+  /** P3-1 手动触发 N-20 角色提醒：仅窗口内本店场次，按订单幂等 */
+  @Post('slots/:slotId/casting/notify')
+  @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK, Role.DM)
+  notifyCharacters(@CurrentUser() user: AuthUser, @Param('slotId') slotId: string) {
+    return this.casting.notifyCharacterAssigned(user, slotId);
+  }
+
+  /** 处理玩家更换申请：同意（释放旧角色，玩家可重新登记或门店改派） */
+  @Post('slots/:slotId/casting/change-request/approve')
+  @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK, Role.DM)
+  approveChange(
+    @CurrentUser() user: AuthUser,
+    @Param('slotId') slotId: string,
+    @Body() dto: HandleChangeRequestDto,
+  ) {
+    return this.casting.approveChangeRequest(user, slotId, dto);
+  }
+
+  /** 处理玩家更换申请：拒绝（保留当前角色，原因 ≥5 字且玩家可见） */
+  @Post('slots/:slotId/casting/change-request/reject')
+  @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK, Role.DM)
+  rejectChange(
+    @CurrentUser() user: AuthUser,
+    @Param('slotId') slotId: string,
+    @Body() dto: HandleChangeRequestDto,
+  ) {
+    return this.casting.rejectChangeRequest(user, slotId, dto);
   }
 
   /** 一键按第一意愿分配：冲突项逐条返回；已拒绝的单默认跳过（需 overrideReject 二次确认） */
