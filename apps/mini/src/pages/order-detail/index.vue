@@ -4,7 +4,15 @@ import { onLoad, onShow } from '@dcloudio/uni-app';
 import type { OrderDetail } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
-import { dateLabel, money, timeOf, PLAYER_ORDER_LABELS } from '@/utils/format';
+import { dateLabel, money, timeOf } from '@/utils/format';
+import {
+  ORDER_ACTIONS,
+  orderStatusText,
+  primaryActionOf,
+  refundStatusText,
+  secondaryActionsOf,
+  type OrderAction,
+} from '@/utils/order-status';
 
 type StepState = 'done' | 'active' | 'todo' | 'danger';
 
@@ -99,7 +107,7 @@ const steps = computed<Step[]>(() => {
     }
     list.push({
       key: 'refund',
-      label: sub === 'DONE' ? '退款完成' : sub === 'FAILED' ? '退款异常' : '退款处理中',
+      label: refundStatusText(sub),
       note: refund.value ? `${money(refund.value.amount)} · ${refund.value.reason}` : '原路退回',
       state: sub === 'DONE' ? 'done' : sub === 'FAILED' ? 'danger' : 'active',
     });
@@ -125,24 +133,15 @@ const steps = computed<Step[]>(() => {
   return list;
 });
 
-const primaryLabel = computed(() => {
-  const status = order.value?.status;
-  if (status === 'TO_PAY') return '去支付';
-  if (status === 'GROUPING') return '邀请同场';
-  if (status === 'UPCOMING') return '到店验券';
-  if (status === 'ONGOING') return '查看核销码';
-  if (status === 'CLOSED' && order.value?.refundSubStatus === 'PENDING') return '退款处理中';
-  return '再约一场';
-});
-
-const primaryDisabled = computed(
-  () =>
-    submitting.value ||
-    (order.value?.status === 'CLOSED' && order.value?.refundSubStatus === 'PENDING') ||
-    !order.value,
+const primaryAction = computed<OrderAction>(() =>
+  order.value ? primaryActionOf(order.value) : ORDER_ACTIONS.REBOOK,
+);
+const primaryLabel = computed(() => primaryAction.value.label);
+const secondaryActions = computed<OrderAction[]>(() =>
+  order.value ? secondaryActionsOf(order.value) : [],
 );
 
-const canCancel = computed(() => ['TO_PAY', 'GROUPING'].includes(order.value?.status ?? ''));
+const primaryDisabled = computed(() => submitting.value || !order.value);
 
 const amountText = computed(() => {
   const current = order.value;
@@ -207,30 +206,71 @@ function goHome(): void {
 }
 
 function onPrimary(): void {
-  const status = order.value?.status;
-  if (submitting.value || !status) return;
-  if (status === 'TO_PAY') {
-    void payNow();
-    return;
+  if (submitting.value || !order.value) return;
+  switch (primaryAction.value.key) {
+    case 'PAY':
+      void payNow();
+      return;
+    case 'INVITE':
+      goShare();
+      return;
+    case 'CHECKIN_ARRIVE':
+    case 'CHECKIN_CODE':
+      goCheckin();
+      return;
+    case 'REFUND_PROGRESS':
+      showRefundProgress();
+      return;
+    default:
+      goHome();
   }
-  if (status === 'GROUPING') {
-    goShare();
-    return;
-  }
-  if (status === 'UPCOMING' || status === 'ONGOING') {
-    goCheckin();
-    return;
-  }
-  if (status === 'CLOSED' && order.value?.refundSubStatus === 'PENDING') return;
-  goHome();
 }
 
-function cancelOrder(): void {
-  if (!order.value) return;
+function onSecondary(action: OrderAction): void {
+  switch (action.key) {
+    case 'CANCEL':
+    case 'CANCEL_REQUEST':
+      cancelOrder(action.label);
+      return;
+    case 'RESCHEDULE':
+      requestReschedule();
+      return;
+    default:
+      contactShop();
+  }
+}
+
+/** 退款进度只展示中文状态与金额，不透出内部枚举（C-06） */
+function showRefundProgress(): void {
+  const current = refund.value;
+  const content = current
+    ? `退款状态：${refundStatusText(current.status)}\n退款金额：${money(current.amount)}\n退款单号：${current.refundNo}`
+    : `退款状态：${refundStatusText(order.value?.refundSubStatus)}`;
   uni.showModal({
-    title: '取消订单',
-    content: '已支付订单取消后将原路退款，确定取消吗？',
-    confirmText: '确认取消',
+    title: '退款进度',
+    content,
+    showCancel: false,
+    confirmText: '知道了',
+  });
+}
+
+/** 改签入口：完整候选场次流程依赖 C-05，本期先给入口与办理说明 */
+function requestReschedule(): void {
+  uni.showModal({
+    title: '改签',
+    content: '每单仅可改签 1 次，需在开场前办理。在线改签即将开放，可先联系门店协助。',
+    showCancel: false,
+    confirmText: '知道了',
+  });
+}
+
+function cancelOrder(actionLabel = '取消订单'): void {
+  if (!order.value) return;
+  const applying = actionLabel === '申请取消';
+  uni.showModal({
+    title: actionLabel,
+    content: applying ? '取消后将原路退款，确定申请取消吗？' : '已支付订单取消后将原路退款，确定取消吗？',
+    confirmText: applying ? '申请取消' : '确认取消',
     cancelText: '再想想',
     success: async (res) => {
       if (!res.confirm || !order.value) return;
@@ -281,7 +321,7 @@ onShow(() => {
     </view>
     <template v-else-if="order">
       <view class="status" :class="`status--${statusTone}`">
-        <view class="status__label">{{ PLAYER_ORDER_LABELS[order.status] ?? order.status }}</view>
+        <view class="status__label">{{ orderStatusText(order) }}</view>
         <view class="status__hint">{{ statusHint }}</view>
       </view>
 
@@ -334,13 +374,14 @@ onShow(() => {
           <view class="row"><text class="row__label">退款单号</text><text class="row__value sh-mono">{{ refund.refundNo }}</text></view>
           <view class="row"><text class="row__label">金额</text><text class="row__value sh-mono">{{ money(refund.amount) }}</text></view>
           <view class="row"><text class="row__label">原因</text><text class="row__value">{{ refund.reason }}</text></view>
-          <view class="row"><text class="row__label">状态</text><text class="row__value">{{ refund.status }}</text></view>
+          <view class="row"><text class="row__label">状态</text><text class="row__value">{{ refundStatusText(refund.status) }}</text></view>
         </view>
       </view>
 
-      <view class="links">
-        <text v-if="canCancel" class="link" @tap="cancelOrder">取消订单</text>
-        <text class="link" @tap="contactShop">联系门店</text>
+      <view v-if="secondaryActions.length" class="links">
+        <text v-for="action in secondaryActions" :key="action.key" class="link" @tap="onSecondary(action)">
+          {{ action.label }}
+        </text>
       </view>
 
       <view class="sh-bottom-bar">

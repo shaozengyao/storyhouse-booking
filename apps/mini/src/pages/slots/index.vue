@@ -4,6 +4,7 @@ import { onLoad } from '@dcloudio/uni-app';
 import type { Theme } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { dayChip, GROUP_STATE_LABELS, money, timeOf } from '@/utils/format';
+import { orderModeOf, packageDepositPreview } from '@/utils/order-pricing';
 import type { PublicSlot } from '@storyhouse/types';
 
 const themeId = ref('1');
@@ -59,6 +60,11 @@ function openSheet(slot: PublicSlot): void {
     uni.showToast({ title: '该场次已成局', icon: 'none' });
     return;
   }
+  // C-07：包场场次已有订单时不能再包场（服务端 409 同口径）
+  if (slot.saleMode === 'PACKAGE' && slot.soldSeats > 0) {
+    uni.showToast({ title: '这场包场已被订走', icon: 'none' });
+    return;
+  }
   selected.value = slot;
   sheetOpen.value = true;
 }
@@ -70,7 +76,7 @@ function closeSheet(): void {
 function confirm(): void {
   if (!selected.value) return;
   uni.navigateTo({
-    url: `/pages/order/index?slotId=${selected.value.id}&themeId=${themeId.value}&date=${activeDate.value}&mode=GROUP&shareNo=${shareNo.value}&qr=${qrScene.value}`,
+    url: `/pages/order/index?slotId=${selected.value.id}&themeId=${themeId.value}&date=${activeDate.value}&mode=${orderModeOf(selected.value.saleMode)}&shareNo=${shareNo.value}&qr=${qrScene.value}`,
   });
 }
 
@@ -124,7 +130,7 @@ onLoad(async (options) => {
     </scroll-view>
 
     <view class="rule-bar">
-      拼场：人满开场，未满自动退款 · 开场前 4 小时可退
+      拼场：人满开场，未满自动退款 · 包场：锁定整场名额 · 开场前 4 小时可退
     </view>
 
     <view v-if="loading" class="list">
@@ -148,15 +154,25 @@ onLoad(async (options) => {
           </view>
         </view>
         <view class="slot__meta-row">
-          <text v-if="diffOf(slot) > 0" class="slot__diff">还差 {{ diffOf(slot) }} 人</text>
-          <text v-else-if="slot.groupState === 'READY' || slot.status === 'CONFIRMED'" class="slot__full">已成局</text>
-          <text v-else class="slot__full">已满员，待成局</text>
-          <text v-if="slot.saleMode !== 'PACKAGE' && slot.groupDeadline" class="slot__deadline">
-            {{ timeOf(slot.groupDeadline) }} 截止
-          </text>
-          <text class="slot__count sh-mono">已拼 {{ slot.soldSeats }}/{{ slot.maxPlayers }}</text>
+          <template v-if="slot.saleMode === 'PACKAGE'">
+            <text class="slot__full">{{ slot.soldSeats > 0 ? '已被订走' : '整场可包' }}</text>
+            <text class="slot__count sh-mono">满员 {{ slot.maxPlayers }} 人</text>
+          </template>
+          <template v-else>
+            <text v-if="diffOf(slot) > 0" class="slot__diff">还差 {{ diffOf(slot) }} 人</text>
+            <text v-else-if="slot.groupState === 'READY' || slot.status === 'CONFIRMED'" class="slot__full">已成局</text>
+            <text v-else class="slot__full">已满员，待成局</text>
+            <text v-if="slot.groupDeadline" class="slot__deadline">
+              {{ timeOf(slot.groupDeadline) }} 截止
+            </text>
+            <text class="slot__count sh-mono">已拼 {{ slot.soldSeats }}/{{ slot.maxPlayers }}</text>
+          </template>
         </view>
-        <view class="slot__foot">
+        <view v-if="slot.saleMode === 'PACKAGE'" class="slot__foot">
+          <view class="slot__price sh-mono">{{ money(slot.packagePrice) }}<text class="unit">/场</text></view>
+          <view class="slot__left">包场 · 共 {{ slot.maxPlayers }} 人</view>
+        </view>
+        <view v-else class="slot__foot">
           <view class="slot__price sh-mono">{{ money(slot.seatPrice) }}<text class="unit">/人</text></view>
           <view class="slot__left">余 {{ slot.remainingSeats }} 位 · 定金 {{ money(slot.seatPrice) }}</view>
         </view>
@@ -170,35 +186,55 @@ onLoad(async (options) => {
         <view class="sheet__head">
           <view>
             <view class="sheet__title">{{ timeOf(selected.startAt) }} · {{ selected.roomName }}</view>
-            <view class="sheet__meta">已拼 {{ selected.soldSeats }}/{{ selected.maxPlayers }} 人</view>
+            <view class="sheet__meta">
+              {{ selected.saleMode === 'PACKAGE' ? `包场 · 共 ${selected.maxPlayers} 人` : `已拼 ${selected.soldSeats}/${selected.maxPlayers} 人` }}
+            </view>
           </view>
           <view class="sheet__close" @tap="closeSheet">×</view>
         </view>
-        <view class="sheet__progress">
-          <view class="slot__bar">
-            <view
-              class="slot__fill progress-grow"
-              :style="{ width: `${Math.min(100, (selected.soldSeats / selected.maxPlayers) * 100)}%` }"
-            />
+        <template v-if="selected.saleMode === 'PACKAGE'">
+          <view class="sheet__row">
+            <text>包场价</text>
+            <text class="sh-mono">{{ money(selected.packagePrice) }}/场</text>
           </view>
-          <text class="slot__count sh-mono">{{ selected.soldSeats }}/{{ selected.maxPlayers }}</text>
-        </view>
-        <view class="sheet__row">
-          <text>拼场价</text>
-          <text class="sh-mono">{{ money(selected.seatPrice) }}/人</text>
-        </view>
-        <view class="sheet__row">
-          <text>成局差额</text>
-          <text class="sh-mono">
-            {{ diffOf(selected) > 0 ? `还差 ${diffOf(selected)} 人` : '已满员，待成局' }}
-          </text>
-        </view>
-        <view v-if="selected.saleMode !== 'PACKAGE' && selected.groupDeadline" class="sheet__row">
-          <text>拼场截止</text>
-          <text class="sh-mono">{{ timeOf(selected.groupDeadline) }}</text>
-        </view>
-        <view class="sheet__rule">未达最小人数将自动全额退定金，1–3 个工作日原路到账。</view>
-        <view class="sh-btn" @tap="confirm">确认拼场</view>
+          <view class="sheet__row">
+            <text>人数</text>
+            <text class="sh-mono">满员 {{ selected.maxPlayers }} 人</text>
+          </view>
+          <view class="sheet__row">
+            <text>线上定金</text>
+            <text class="sh-mono">{{ money(packageDepositPreview(selected)) }}</text>
+          </view>
+          <view class="sheet__rule">包场锁定整场名额，开场前 4 小时可退，不支持部分退。</view>
+          <view class="sh-btn" @tap="confirm">确认包场 · {{ money(selected.packagePrice) }}</view>
+        </template>
+        <template v-else>
+          <view class="sheet__progress">
+            <view class="slot__bar">
+              <view
+                class="slot__fill progress-grow"
+                :style="{ width: `${Math.min(100, (selected.soldSeats / selected.maxPlayers) * 100)}%` }"
+              />
+            </view>
+            <text class="slot__count sh-mono">{{ selected.soldSeats }}/{{ selected.maxPlayers }}</text>
+          </view>
+          <view class="sheet__row">
+            <text>拼场价</text>
+            <text class="sh-mono">{{ money(selected.seatPrice) }}/人</text>
+          </view>
+          <view class="sheet__row">
+            <text>成局差额</text>
+            <text class="sh-mono">
+              {{ diffOf(selected) > 0 ? `还差 ${diffOf(selected)} 人` : '已满员，待成局' }}
+            </text>
+          </view>
+          <view v-if="selected.groupDeadline" class="sheet__row">
+            <text>拼场截止</text>
+            <text class="sh-mono">{{ timeOf(selected.groupDeadline) }}</text>
+          </view>
+          <view class="sheet__rule">未达最小人数将自动全额退定金，1–3 个工作日原路到账。</view>
+          <view class="sh-btn" @tap="confirm">确认拼场</view>
+        </template>
       </view>
     </view>
   </view>
