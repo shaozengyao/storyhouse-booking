@@ -190,7 +190,8 @@ export class SlotsService {
     }
 
     const mapped = await this.db.queryOne<{ themeId: number }>(
-      `SELECT theme_id AS themeId FROM room_theme WHERE room_id = ? AND theme_id = ?`,
+      `SELECT theme_id AS themeId FROM room_theme
+        WHERE room_id = ? AND theme_id = ? AND deleted_at IS NULL`,
       [Number(dto.roomId), Number(dto.themeId)],
     );
     if (!mapped) {

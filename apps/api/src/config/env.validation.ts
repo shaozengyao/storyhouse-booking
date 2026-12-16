@@ -57,6 +57,10 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     AI_MOCK_DELAY_MS: Joi.number().integer().min(0).default(120),
     AI_MOCK_FAIL_RATE: Joi.number().min(0).max(1).default(0),
 
+    // B2.5 块④：Q-12 默认「编辑已上架主题即生成复审，不中断售卖」；
+    // 置为 false 可隔离回退为直接保存（后续 Q-12 定稿时再调整）
+    THEME_REVIEW_EDIT_APPROVED_REVIEW: Joi.boolean().truthy('true').falsy('false').default(true),
+
     // 支付：mock 仅非生产可用；真实回调必须验签
     PAYMENT_PROVIDER: Joi.string().valid('mock', 'wechat').default('mock'),
     PAYMENT_CALLBACK_SECRET: Joi.string().min(32).required().messages({

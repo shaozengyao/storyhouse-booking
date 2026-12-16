@@ -53,7 +53,7 @@
 | 1 店 3 主题/2 场地/5 人员 ≤60 分钟 | `deploy/onboarding/sop.md` 第 3 节流程 |
 | dry-run 报必填缺失/重名/技能不匹配 | `deploy/onboarding/import-onboarding.mjs`；实测 13 个问题全部命中 |
 | 事务 + 双人复核 + 审计，失败回滚 | `writeAll` 单事务；`--operator/--reviewer` 校验；`audit_log` `ONBOARDING_IMPORT`（本地实测 4 条） |
-| 代录主题 5 分钟可售且有审计 | 门店 `POST /api/themes/:id/submit-review` → `deploy/sql/theme-review-approve.sql` |
+| 代录主题 5 分钟可售且有审计 | 门店 `POST /api/themes/:id/submit-review` → `deploy/sql/theme-review-approve.sql`（B2.5 起改走运营端 `/ops/themes/reviews`，脚本已停用） |
 | 无代客下单入口/文案 | 全仓检索 `代客下单/assist/provider=OFFLINE` 为 0 |
 
 ## 5. 独立验收修复记录（第二轮）

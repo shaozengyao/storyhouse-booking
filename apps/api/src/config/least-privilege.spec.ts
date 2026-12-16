@@ -1,10 +1,21 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 const sql = readFileSync(
   resolve(__dirname, '../../../../deploy/sql/least-privilege-grants.sql'),
   'utf8',
 );
+
+function listTsFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((entry) => {
+    const full = join(dir, entry);
+    return statSync(full).isDirectory()
+      ? listTsFiles(full)
+      : full.endsWith('.ts')
+        ? [full]
+        : [];
+  });
+}
 
 function grantLine(table: string): string {
   const line = sql
@@ -24,6 +35,8 @@ describe('最小权限脚本覆盖（F1）', () => {
     ['ai_material_item', ['SELECT', 'INSERT', 'UPDATE'], []],
     ['track_event', ['SELECT', 'INSERT'], ['UPDATE']],
     ['v_slot_role_coverage', ['SELECT'], ['INSERT', 'UPDATE']],
+    ['theme_asset', ['SELECT', 'INSERT', 'UPDATE'], ['DELETE']],
+    ['room_theme', ['SELECT', 'INSERT', 'UPDATE'], ['DELETE']],
   ])('%s 权限符合最小化要求', (table, allowed, forbidden) => {
     const line = grantLine(table);
     for (const privilege of allowed) {
@@ -41,5 +54,13 @@ describe('最小权限脚本覆盖（F1）', () => {
       expect(line).not.toContain('UPDATE');
       expect(line).not.toContain('DELETE');
     }
+  });
+
+  // 回归护栏：sh_app 无 DELETE，运行时代码出现 DELETE FROM 会在生产直接 1142。
+  it('运行时代码不依赖 DELETE 权限', () => {
+    const offenders = listTsFiles(resolve(__dirname, '../modules')).filter((file) =>
+      /\bDELETE\s+FROM\b/i.test(readFileSync(file, 'utf8')),
+    );
+    expect(offenders).toEqual([]);
   });
 });

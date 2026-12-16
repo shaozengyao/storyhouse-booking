@@ -16,6 +16,9 @@ GRANT SELECT, INSERT, UPDATE ON storyhouse.room_theme TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.theme TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_tag TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_asset TO 'sh_app'@'10.20.%';
+-- 注：theme_asset / room_theme 的「替换式保存」用 deleted_at 软删
+--     （db-v2/migration-b25-block4-soft-delete.sql），读取过滤 deleted_at IS NULL，
+--     因此这两张表保持无 DELETE；不要为业务便利放开 DELETE。
 GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_role_requirement TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_review TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.slot TO 'sh_app'@'10.20.%';

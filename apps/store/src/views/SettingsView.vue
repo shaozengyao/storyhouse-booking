@@ -2,8 +2,6 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import type {
-  ComplianceRecord,
-  ComplianceResult,
   MaterialDraftResult,
   MaterialItem,
   MaterialItemType,
@@ -12,10 +10,14 @@ import { aiApi, type AiSettings } from '@/api/ops';
 import { shopsApi, type ShopConfig } from '@/api/shops';
 import ImportWizard from '@/components/settings/ImportWizard.vue';
 import SubscriptionPanel from '@/components/settings/SubscriptionPanel.vue';
+import ThemeFormDrawer from '@/components/settings/ThemeFormDrawer.vue';
+import RoomFormDrawer from '@/components/settings/RoomFormDrawer.vue';
+import PrecheckPanel from '@/components/settings/PrecheckPanel.vue';
+import SubmitReviewDialog from '@/components/settings/SubmitReviewDialog.vue';
 import { useShopStore } from '@/stores/shop';
 import { useAuthStore } from '@/stores/auth';
 import type { Room, Staff, Theme } from '@/types/domain';
-import { dateTime, money, ROLE_TYPE_LABELS, THEME_TYPE_LABELS } from '@/utils/format';
+import { money, ROLE_TYPE_LABELS, THEME_TYPE_LABELS } from '@/utils/format';
 
 const shopStore = useShopStore();
 const auth = useAuthStore();
@@ -121,15 +123,75 @@ const materialStatusText = computed(() => {
   return status === 'ADOPTED' ? '已确认，可打印' : status === 'DISCARDED' ? '已驳回' : '草稿 · 待人工确认';
 });
 
-// ---------------- AI-08 合规预检 ----------------
-const complianceOpen = ref(false);
-const complianceTheme = ref<Theme | null>(null);
-const complianceText = ref('');
-const compliance = ref<ComplianceResult | null>(null);
-const complianceLoading = ref(false);
-const complianceRecords = ref<ComplianceRecord[]>([]);
+// ---------------- B2.5 块④ 主题 / 场地 / 预检 / 提交审核 ----------------
+const themeDrawerOpen = ref(false);
+const editingThemeId = ref<string | null>(null);
+const precheckOpen = ref(false);
+const precheckTheme = ref<Theme | null>(null);
+const submitOpen = ref(false);
+const submitTheme = ref<Theme | null>(null);
+const roomDrawerOpen = ref(false);
+const editingRoom = ref<Room | null>(null);
 
 const canReview = computed(() => auth.user?.roles.includes('SHOP_MANAGER'));
+
+function reviewStatusMeta(theme: Theme): {
+  label: string;
+  type: 'success' | 'warning' | 'danger' | 'info';
+} {
+  if (theme.reviewStatus === 'PENDING') return { label: '待审', type: 'warning' };
+  if (theme.reviewStatus === 'APPROVED') {
+    return theme.contentReviewStatus === 'PENDING'
+      ? { label: '待复审', type: 'warning' }
+      : { label: '已通过', type: 'success' };
+  }
+  if (theme.reviewStatus === 'REJECTED') return { label: '已驳回', type: 'danger' };
+  if (theme.reviewStatus === 'TAKEN_DOWN') return { label: '已下线', type: 'info' };
+  return { label: '草稿', type: 'info' };
+}
+
+function openThemeCreate(): void {
+  editingThemeId.value = null;
+  themeDrawerOpen.value = true;
+}
+
+function openThemeEdit(theme: Theme): void {
+  editingThemeId.value = theme.id;
+  themeDrawerOpen.value = true;
+}
+
+function openPrecheck(theme: Theme): void {
+  precheckTheme.value = theme;
+  precheckOpen.value = true;
+}
+
+function openSubmit(theme: Theme): void {
+  submitTheme.value = theme;
+  submitOpen.value = true;
+}
+
+function openRoomCreate(): void {
+  editingRoom.value = null;
+  roomDrawerOpen.value = true;
+}
+
+function openRoomEdit(room: Room): void {
+  editingRoom.value = room;
+  roomDrawerOpen.value = true;
+}
+
+async function reloadThemes(): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) return;
+  const [themeList] = await Promise.all([shopsApi.themes(shopId), loadAiSettings()]);
+  themes.value = themeList;
+}
+
+async function reloadRooms(): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) return;
+  rooms.value = await shopsApi.rooms(shopId);
+}
 
 function materialItems(type: MaterialItemType): MaterialItem[] {
   return material.value?.items.filter((item) => item.itemType === type) ?? [];
@@ -244,58 +306,6 @@ async function reviewAll(action: 'ADOPT' | 'DISCARD'): Promise<void> {
   }
 }
 
-async function openCompliance(theme: Theme): Promise<void> {
-  complianceTheme.value = theme;
-  complianceOpen.value = true;
-  compliance.value = null;
-  complianceText.value = theme.description ?? '';
-  complianceRecords.value = [];
-  await runCompliance();
-}
-
-async function loadComplianceRecords(): Promise<void> {
-  const theme = complianceTheme.value;
-  if (!theme) {
-    return;
-  }
-  try {
-    complianceRecords.value = await aiApi.complianceRecords({
-      shopId: shopStore.activeShopId,
-      themeId: theme.id,
-      limit: 5,
-    });
-  } catch {
-    complianceRecords.value = [];
-  }
-}
-
-async function runCompliance(): Promise<void> {
-  const theme = complianceTheme.value;
-  if (!theme) {
-    return;
-  }
-  complianceLoading.value = true;
-  try {
-    const res = await aiApi.compliance({ themeId: theme.id, text: complianceText.value });
-    compliance.value = res.result;
-    await loadComplianceRecords();
-  } finally {
-    complianceLoading.value = false;
-  }
-}
-
-function complianceTag(status: string): 'success' | 'warning' | 'danger' {
-  if (status === 'PASS') return 'success';
-  if (status === 'REJECT') return 'danger';
-  return 'warning';
-}
-
-function overallLabel(overall?: string): string {
-  if (overall === 'PASS') return '通过';
-  if (overall === 'REJECT') return '高风险 · 建议修改后重提';
-  return '需人工复核';
-}
-
 async function load(): Promise<void> {
   const shopId = shopStore.activeShopId;
   if (!shopId) {
@@ -367,7 +377,7 @@ onMounted(async () => {
       <div>
         <div class="page-title">基础配置</div>
         <div class="page-sub">
-          {{ config?.shop.name }} · 主题、场地与人员由 V1 种子数据维护，规则可在线调整
+          {{ config?.shop.name }} · 主题与场地可在线新建/编辑，提交后由平台审核
         </div>
       </div>
     </div>
@@ -389,6 +399,14 @@ onMounted(async () => {
               @change="(value) => toggleShopAi(Boolean(value))"
             />
           </div>
+          <div class="toolbar theme-toolbar">
+            <el-button type="primary" size="small" :disabled="!canEdit()" @click="openThemeCreate">
+              新建主题
+            </el-button>
+            <span class="small muted">
+              新建为草稿；提交审核通过后才对玩家展示。已上架主题编辑保存会触发复审，不中断售卖。
+            </span>
+          </div>
           <el-table :data="themes" size="small" empty-text="暂无主题">
             <el-table-column label="主题" min-width="150">
               <template #default="{ row }">
@@ -396,18 +414,18 @@ onMounted(async () => {
                 <div class="small muted">{{ THEME_TYPE_LABELS[row.type] ?? row.type }}</div>
               </template>
             </el-table-column>
-            <el-table-column label="时长 / 缓冲" width="110">
+            <el-table-column label="时长 / 缓冲" width="96">
               <template #default="{ row }">{{ row.durationMin }}′ / {{ row.bufferMin }}′</template>
             </el-table-column>
             <el-table-column label="人数" width="80">
               <template #default="{ row }">{{ row.minPlayers }}-{{ row.maxPlayers }}</template>
             </el-table-column>
-            <el-table-column label="包场 / 人均" width="140">
+            <el-table-column label="包场 / 人均" width="118">
               <template #default="{ row }">
                 {{ money(row.pricePackage) }} / {{ money(row.priceSeat) }}
               </template>
             </el-table-column>
-            <el-table-column label="人员需求" min-width="150">
+            <el-table-column label="人员需求" min-width="110">
               <template #default="{ row }">
                 <span v-for="role in row.roles" :key="role.roleType + role.difficulty" class="role-chip">
                   {{ ROLE_TYPE_LABELS[role.roleType] ?? role.roleType }}×{{ role.count }}
@@ -421,7 +439,14 @@ onMounted(async () => {
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="AI 能力" width="200" fixed="right">
+            <el-table-column label="审核" width="80">
+              <template #default="{ row }">
+                <el-tag size="small" :type="reviewStatusMeta(row as Theme).type">
+                  {{ reviewStatusMeta(row as Theme).label }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="AI 物料" width="132" fixed="right">
               <template #default="{ row }">
                 <div class="ai-cell">
                   <el-switch
@@ -430,21 +455,52 @@ onMounted(async () => {
                     :disabled="!canEdit() || !shopAiEnabled || aiSettingsSaving"
                     @change="(value) => toggleThemeAi(row as Theme, Boolean(value))"
                   />
-                  <template v-if="shopAiEnabled && themeAiEnabled(row.id)">
-                    <el-button link type="primary" size="small" @click="openMaterials(row as Theme)">物料生成</el-button>
-                    <el-button link size="small" @click="openCompliance(row as Theme)">合规预检</el-button>
-                  </template>
+                  <el-button
+                    v-if="shopAiEnabled && themeAiEnabled(row.id)"
+                    link
+                    type="primary"
+                    size="small"
+                    @click="openMaterials(row as Theme)"
+                  >
+                    物料
+                  </el-button>
                   <span v-else class="small muted">入口隐藏</span>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="审核操作" width="160" fixed="right">
+              <template #default="{ row }">
+                <div class="row-actions">
+                  <el-button link type="primary" size="small" :disabled="!canEdit()" @click="openThemeEdit(row as Theme)">
+                    编辑
+                  </el-button>
+                  <el-button link size="small" :disabled="!canEdit()" @click="openPrecheck(row as Theme)">
+                    合规预检
+                  </el-button>
+                  <el-button
+                    link
+                    size="small"
+                    :disabled="!canEdit() || !['DRAFT', 'REJECTED'].includes(row.reviewStatus)"
+                    @click="openSubmit(row as Theme)"
+                  >
+                    提交审核
+                  </el-button>
                 </div>
               </template>
             </el-table-column>
           </el-table>
           <div class="hint-bar mt">
-            主题、场地与人员为只读视图；AI-07 物料与 AI-08 合规预检在抽屉/弹窗内完成，生成物默认草稿，需店长确认后才可用于打印或开场。
+            主题与场地由门店在线维护；AI-07 物料在抽屉内生成并人工确认，AI-08 预检仅辅助审核、不阻断提交。
           </div>
         </el-tab-pane>
 
         <el-tab-pane label="场地" name="rooms">
+          <div class="toolbar theme-toolbar">
+            <el-button type="primary" size="small" :disabled="!canEdit()" @click="openRoomCreate">
+              新建场地
+            </el-button>
+            <span class="small muted">保存后可在排期页立即建场；使用中/复位中由现场流程驱动。</span>
+          </div>
           <el-table :data="rooms" size="small" empty-text="暂无场地">
             <el-table-column prop="name" label="场地" min-width="140" />
             <el-table-column prop="capacity" label="容量" width="80" />
@@ -463,6 +519,13 @@ onMounted(async () => {
                 <el-tag size="small" :type="row.status === 'IDLE' ? 'success' : 'warning'">
                   {{ row.status === 'IDLE' ? '空闲' : row.status === 'OCCUPIED' ? '使用中' : row.status === 'RESETTING' ? '复位中' : '维护中' }}
                 </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="76" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" :disabled="!canEdit()" @click="openRoomEdit(row as Room)">
+                  编辑
+                </el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -650,83 +713,29 @@ onMounted(async () => {
       <div v-if="!canReview" class="hint-bar">仅店长可确认或驳回，前台与 DM 可查看草稿</div>
     </el-drawer>
 
-    <!-- AI-08 合规预检弹窗（PS-35） -->
-    <el-dialog
-      v-model="complianceOpen"
-      width="760px"
-      :title="`AI 合规预检 · ${complianceTheme?.name ?? ''}`"
-      destroy-on-close
-    >
-      <div class="small muted">
-        AI-08 检查敏感词、适龄与版权提示；结果仅辅助判断，不替代人工审核，每次预检都会留痕。
-      </div>
-      <el-input
-        v-model="complianceText"
-        type="textarea"
-        :rows="3"
-        maxlength="500"
-        show-word-limit
-        class="compliance-input"
-        placeholder="可补充宣传文案、角色设定或线索文本后重新预检"
-      />
-      <div class="compliance-actions">
-        <el-button type="primary" size="small" :loading="complianceLoading" @click="runCompliance">
-          重新预检
-        </el-button>
-        <span v-if="compliance" class="small muted">
-          request {{ compliance.requestId }} · {{ compliance.checkedAt }}
-        </span>
-      </div>
-
-      <div v-if="compliance" class="compliance-body">
-        <div class="compliance-overall" :class="`is-${compliance.overall.toLowerCase()}`">
-          <div class="strong">{{ overallLabel(compliance.overall) }}</div>
-          <div class="small">
-            风险项 {{ compliance.risks.length }} 条 ·
-            {{ compliance.needsHumanReview ? '建议人工重点复核' : '未发现明显风险' }}
-          </div>
-        </div>
-        <div class="check-grid">
-          <div v-for="check in compliance.checks" :key="check.key" class="check-card">
-            <div class="check-card__head">
-              <span class="strong">{{ check.label }}</span>
-              <el-tag size="small" :type="complianceTag(check.status)">{{ check.status }}</el-tag>
-            </div>
-            <div class="small muted">{{ check.detail }}</div>
-          </div>
-        </div>
-        <el-table v-if="compliance.risks.length" :data="compliance.risks" size="small">
-          <el-table-column prop="type" label="类型" width="110" />
-          <el-table-column label="等级" width="80">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.level === 'HIGH' ? 'danger' : 'warning'">{{ row.level }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="snippet" label="原文片段" width="130" />
-          <el-table-column prop="suggestion" label="建议" min-width="200" />
-        </el-table>
-        <div v-else class="ai-empty">未命中风险项</div>
-      </div>
-
-      <div v-if="complianceRecords.length" class="record-list">
-        <div class="section-title">预检留痕（最近 5 次）</div>
-        <el-table :data="complianceRecords" size="small">
-          <el-table-column label="时间" width="150">
-            <template #default="{ row }">{{ dateTime(row.checkedAt) }}</template>
-          </el-table-column>
-          <el-table-column label="结论" width="100">
-            <template #default="{ row }">
-              <el-tag size="small" :type="complianceTag(row.overall)">{{ row.overall }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="风险" min-width="160">
-            <template #default="{ row }">{{ row.riskTypes.join('、') || '无' }}</template>
-          </el-table-column>
-          <el-table-column prop="operator" label="操作人" width="100" />
-        </el-table>
-      </div>
-      <div class="hint-bar">预检记录写入 ai_request_log 与 ai_asset（AI-08），可在审计日志中追溯。</div>
-    </el-dialog>
+    <!-- B2.5 块④：主题 / 场地表单、AI-08 预检与提交审核 -->
+    <ThemeFormDrawer
+      v-model="themeDrawerOpen"
+      :shop-id="shopStore.activeShopId"
+      :theme-id="editingThemeId"
+      @saved="reloadThemes"
+    />
+    <RoomFormDrawer
+      v-model="roomDrawerOpen"
+      :shop-id="shopStore.activeShopId"
+      :room="editingRoom"
+      @saved="reloadRooms"
+    />
+    <PrecheckPanel
+      v-model="precheckOpen"
+      :theme-id="precheckTheme?.id ?? null"
+      :theme-name="precheckTheme?.name"
+    />
+    <SubmitReviewDialog
+      v-model="submitOpen"
+      :theme="submitTheme"
+      @submitted="reloadThemes"
+    />
   </div>
 </template>
 
@@ -743,6 +752,17 @@ onMounted(async () => {
 
 .rule-form {
   max-width: 720px;
+}
+
+.theme-toolbar {
+  margin-bottom: 8px;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
 }
 
 .ai-scope {
