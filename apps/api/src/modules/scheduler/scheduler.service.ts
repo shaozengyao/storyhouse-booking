@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { AppConfiguration } from '../../config/configuration';
 import { IdempotencyService } from '../../common/idempotency/idempotency.service';
 import { nowLocal, todayLocal } from '../../common/utils/datetime';
+import { AddonReleaseService } from '../addons/addon-release.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrdersService } from '../orders/orders.service';
 import { StaffAttendanceService } from '../staff/staff-attendance.service';
@@ -38,6 +39,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     private readonly staffAttendance: StaffAttendanceService,
     private readonly idempotency: IdempotencyService,
     private readonly staffGap: StaffGapService,
+    private readonly addonRelease: AddonReleaseService,
     private readonly configService: ConfigService<AppConfiguration, true>,
   ) {}
 
@@ -95,6 +97,12 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       const staleKeys = await this.idempotency.cleanupStaleProcessing(30);
       if (staleKeys > 0) {
         this.logger.log(`清理超时幂等记录 ${staleKeys} 条`);
+      }
+
+      // B2.7-3 线上预订兜底：开场仍未到店/未确认的预订自动取消并释放容量（未收款，不退款）
+      const expiredReservations = await this.addonRelease.expireOnlineReservations(nowLocal());
+      if (expiredReservations > 0) {
+        this.logger.log(`释放超时未到店预订 ${expiredReservations} 条`);
       }
 
       // 员工冲突挂起到期释放（OPEN + conflict_hold=PENDING → RELEASED）

@@ -45,9 +45,10 @@ export interface AddonLimit {
 
 export interface AddonConfigResult {
   shopId: string;
-  /** 线上加购开关：本期固定 false，门店不能打开（B2.7-3 接支付后再放开） */
+  /** B2.7-3 线上预订开关（只做预订、到店付款，不接线上预付） */
   onlinePurchaseEnabled: boolean;
   onlineSwitchLocked: boolean;
+  onlineSwitchText?: string;
   resources: AddonResourceConfig[];
   skus: AddonSkuConfig[];
   limits: AddonLimit[];
@@ -88,6 +89,8 @@ export interface SaveAddonConfigPayload {
     status?: 'ACTIVE' | 'INACTIVE';
     sortNo?: number;
   }>;
+  /** B2.7-3 线上预订开关：默认关，仅店长可改 */
+  addonOnlineEnabled?: boolean;
 }
 
 export interface CashierAddonOption extends AddonSkuConfig {
@@ -152,7 +155,13 @@ export const addonsApi = {
 
   add: (
     orderId: string,
-    payload: { skuId: string; qty: number; collectMode?: 'IMMEDIATE' | 'LATER'; payMethod?: string; note?: string },
+    payload: {
+      skuId: string;
+      qty: number;
+      collectMode?: 'IMMEDIATE' | 'LATER';
+      payMethod?: string;
+      note?: string;
+    },
     idempotencyKey: string,
   ): Promise<CashierAddonResult> =>
     http.post<CashierAddonResult>(`/store/cashier/orders/${orderId}/addons`, payload, {
@@ -178,6 +187,21 @@ export const addonsApi = {
   ): Promise<CashierAddonResult> =>
     http.post<CashierAddonResult>(
       `/store/cashier/orders/${orderId}/addons/${addonId}/status`,
+      payload,
+    ),
+
+  /** B2.7-3 确认线上预订：RESERVED → PENDING（待收款），重复确认幂等 */
+  confirm: (orderId: string, addonId: string): Promise<CashierAddonResult> =>
+    http.post<CashierAddonResult>(`/store/cashier/orders/${orderId}/addons/${addonId}/confirm`, {}),
+
+  /** B2.7-3 门店改价：50%–120% + 原因 ≥5 字 + 仅店长 */
+  reprice: (
+    orderId: string,
+    addonId: string,
+    payload: { unitPrice: number; reason: string },
+  ): Promise<CashierAddonResult> =>
+    http.post<CashierAddonResult>(
+      `/store/cashier/orders/${orderId}/addons/${addonId}/reprice`,
       payload,
     ),
 };

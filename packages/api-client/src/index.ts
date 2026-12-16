@@ -23,7 +23,8 @@ import type {
   Shop,
   Theme,
   ThemeSlotAddon,
-  ThemeCharacter,  TryonResult,
+  ThemeCharacter,
+  TryonResult,
   UnreadCount,
 } from '@storyhouse/types';
 
@@ -123,17 +124,65 @@ export function createApiClient(options: ApiClientOptions) {
         path: `/mini/orders/${orderId}/character/change-request`,
         body: { reason },
       }),
-    /** B2.7-1 订单加购项（只读）：本期不提供线上购买入口 */
+    /** B2.7-3 订单加购项：已购/已预订 + 线上预订入口状态（不预付，到店付款） */
     orderAddons: (orderId: string) =>
       call<{
         orderId: string;
         orderNo: string;
         slotStartAt: string | null;
         addons: OrderAddonItem[];
+        skuOptions?: Array<{
+          id: string;
+          name: string;
+          skuType: string;
+          skuTypeLabel: string;
+          subtitle: string;
+          price: number;
+          depositAmount: number;
+          durationMin: number;
+          sizes: string[];
+          remaining: number;
+          soldOut: boolean;
+          soldOutText?: string;
+          suggestArriveAt: string | null;
+          serviceStartAt: string | null;
+          serviceEndAt: string | null;
+          blockedReason: string | null;
+          refundRuleCode: string;
+          refundRuleText: string;
+          onlineReservable: boolean;
+          onlineBlockedReason: string | null;
+        }>;
+        summary: { addonAmount: number; addonPaid: number };
+        onlinePurchasable: boolean;
+        onlineReserveBlockedReason?: string;
+        onlineNotice?: string;
+        notice: string;
+      }>({ path: `/mini/orders/${orderId}/addons` }),
+    /** B2.7-3 线上预订加购：只占容量不收款，需 Idempotency-Key 防重复提交 */
+    reserveAddons: (
+      orderId: string,
+      items: Array<{ skuId: string; qty: number; size?: string; note?: string }>,
+      idempotencyKey: string,
+    ) =>
+      call<{
+        orderId: string;
+        addons: OrderAddonItem[];
         summary: { addonAmount: number; addonPaid: number };
         onlinePurchasable: boolean;
         notice: string;
-      }>({ path: `/mini/orders/${orderId}/addons` }),
+      }>({
+        method: 'POST',
+        path: `/mini/orders/${orderId}/addons`,
+        body: { items },
+        headers: { 'Idempotency-Key': idempotencyKey },
+      }),
+    /** B2.7-3 玩家取消未确认的预订（未收款，不生成退款单） */
+    cancelOrderAddon: (orderId: string, addonId: string) =>
+      call<{ orderId: string; addons: OrderAddonItem[] }>({
+        method: 'POST',
+        path: `/mini/orders/${orderId}/addons/${addonId}/cancel`,
+      }),
 
     // ---------- B2.6 二期门店选角工作台 ----------
     castingBoard: (slotId: string) =>
@@ -192,7 +241,13 @@ export function createApiClient(options: ApiClientOptions) {
       orderId: string,
       input: { reasonCode: 'NO_TIME' | 'CHANGE_PLAN' | 'OTHER'; reason?: string },
     ) =>
-      call<{ refundNo: string; status: string; statusText: string; amount: number; expectedAt: string | null }>({
+      call<{
+        refundNo: string;
+        status: string;
+        statusText: string;
+        amount: number;
+        expectedAt: string | null;
+      }>({
         method: 'POST',
         path: `/orders/${orderId}/refund-request`,
         body: input,
@@ -336,7 +391,11 @@ export function createApiClient(options: ApiClientOptions) {
         body: input,
       }),
     aiCompliance: (input: { themeId: string; text: string }) =>
-      call<AiResult<ComplianceResult>>({ method: 'POST', path: '/ai/compliance-check', body: input }),
+      call<AiResult<ComplianceResult>>({
+        method: 'POST',
+        path: '/ai/compliance-check',
+        body: input,
+      }),
     aiComplianceRecords: (query: { shopId?: string; themeId?: string; limit?: number }) =>
       call<ComplianceRecord[]>({ path: '/ai/compliance-records', query }),
     trackShareVisit: (input: { shareNo: string; entryScene?: string; visitorKey?: string }) =>
@@ -401,15 +460,23 @@ export function createApiClient(options: ApiClientOptions) {
       sceneCode?: string;
       sourcePage?: string;
     }) =>
-      call<{ id: string; templateCode: string; status: string; rejectUntil?: string | null; duplicated: boolean }>({
+      call<{
+        id: string;
+        templateCode: string;
+        status: string;
+        rejectUntil?: string | null;
+        duplicated: boolean;
+      }>({
         method: 'POST',
         path: '/mini/subscriptions',
         body: input,
       }),
     listSubscriptions: () =>
-      call<Array<{ id: string; templateCode: string; status: string; rejectUntil: string | null }>>({
-        path: '/mini/subscriptions',
-      }),
+      call<Array<{ id: string; templateCode: string; status: string; rejectUntil: string | null }>>(
+        {
+          path: '/mini/subscriptions',
+        },
+      ),
 
     // ---------- B2.5 C-09/C-11 玩家合规与关注 ----------
     listFavorites: (type: 'SHOP' | 'THEME' = 'SHOP') =>
@@ -475,7 +542,10 @@ export function createApiClient(options: ApiClientOptions) {
 
     // ---------- 门店端 ----------
     staffLogin: (phone: string, code: string) =>
-      call<{ accessToken: string; user: { userId: string; name: string; roles: string[]; shopIds: string[] } }>({
+      call<{
+        accessToken: string;
+        user: { userId: string; name: string; roles: string[]; shopIds: string[] };
+      }>({
         method: 'POST',
         path: '/auth/login',
         body: { phone, code, accountType: 'STAFF' },

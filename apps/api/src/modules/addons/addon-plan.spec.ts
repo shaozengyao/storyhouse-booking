@@ -4,6 +4,7 @@ import {
   defaultResourceType,
   planServiceWindow,
   referenceResourceCapacity,
+  reservationExpireAt,
   resourceCapacityFor,
   roundDownToFive,
 } from './addon-plan';
@@ -104,5 +105,13 @@ describe('B2.7-1 加购口径（纯函数）', () => {
     expect(roundDownToFive('2026-12-18 17:58:31')).toBe('2026-12-18 17:55:00');
     expect(addMinutes(SLOT_START, -65)).toBe('2026-12-18 17:55:00');
     expect(parseLocal('2026-12-18 19:00')).toBe(SLOT_START);
+  });
+
+  it('B2.7-3 预订保留截止 = 开场 + 30 分钟宽限（未到店释放口径）', () => {
+    expect(reservationExpireAt(SLOT_START)).toBe('2026-12-18 19:30:00');
+    // 带毫秒/时区的入参按本地时间截断到秒，避免直接拼字符串出错
+    expect(reservationExpireAt('2026-12-18 19:00:00.000')).toBe('2026-12-18 19:30:00');
+    // 跨天仍按分钟累加，不做「当天封顶」
+    expect(reservationExpireAt('2026-12-18 23:45:00')).toBe('2026-12-19 00:15:00');
   });
 });

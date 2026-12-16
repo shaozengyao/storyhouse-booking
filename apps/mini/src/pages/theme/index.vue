@@ -37,7 +37,9 @@ const difficultyLevel = computed(() => levelValue(theme.value?.difficultyLevel))
 const sellingPoints = computed(() =>
   (theme.value?.sellingPoints ?? []).filter((item) => Boolean(item)).slice(0, 3),
 );
-const typeLabel = computed(() => TYPE_LABELS[String(theme.value?.type ?? '')] ?? String(theme.value?.type ?? ''));
+const typeLabel = computed(
+  () => TYPE_LABELS[String(theme.value?.type ?? '')] ?? String(theme.value?.type ?? ''),
+);
 const assets = computed(() => theme.value?.assets ?? []);
 const coverUrl = computed(
   () => assets.value.find((item) => item.assetType === 'COVER' && item.url)?.url ?? '',
@@ -66,7 +68,9 @@ const filingNo = computed(() =>
 );
 const businessHours = computed(() => {
   const open = shop.value?.businessOpenTime ? String(shop.value.businessOpenTime).slice(0, 5) : '';
-  const close = shop.value?.businessCloseTime ? String(shop.value.businessCloseTime).slice(0, 5) : '';
+  const close = shop.value?.businessCloseTime
+    ? String(shop.value.businessCloseTime).slice(0, 5)
+    : '';
   return open && close ? `${open} – ${close}` : open || close;
 });
 /**
@@ -128,7 +132,9 @@ function goBack(): void {
 
 function openSlots(position: 'section' | 'bottom'): void {
   track('theme_slot_click', { position });
-  uni.navigateTo({ url: `/pages/slots/index?themeId=${themeId.value}&entryScene=${entryScene.value}` });
+  uni.navigateTo({
+    url: `/pages/slots/index?themeId=${themeId.value}&entryScene=${entryScene.value}`,
+  });
 }
 
 function openShop(): void {
@@ -186,9 +192,15 @@ function openMyCharacters(): void {
   });
 }
 
-/** B2.7-1：本期不提供线上购买，只提示到店加购 */
+/** B2.7：线上预订开启时引导选场后下单；关闭时提示到店加购 */
 function onAddonTap(addon: ThemeAddonSku): void {
-  track('theme_addon_tap', { addonId: addon.id, skuType: addon.skuType });
+  track('theme_addon_tap', { addonId: addon.id, skuType: addon.skuType, buyMode: addon.buyMode });
+  if (addon.onlineReservable) {
+    uni.navigateTo({
+      url: `/pages/slots/index?themeId=${themeId.value}&shopId=${theme.value?.shopId ?? ''}`,
+    });
+    return;
+  }
   uni.showToast({ title: `${addon.name}请在到店后向前台加购`, icon: 'none' });
 }
 
@@ -241,7 +253,12 @@ onLoad((options) => {
         </view>
       </view>
 
-      <view v-if="theme.shopName" class="shop-line enter" style="animation-delay: 24ms" @tap="openShop">
+      <view
+        v-if="theme.shopName"
+        class="shop-line enter"
+        style="animation-delay: 24ms"
+        @tap="openShop"
+      >
         <text class="shop-line__name">{{ theme.shopName }}</text>
         <text class="shop-line__more">门店信息 ›</text>
       </view>
@@ -361,7 +378,9 @@ onLoad((options) => {
       <view v-if="addons.length" class="section enter" style="animation-delay: 168ms">
         <view class="section__head">
           <text class="section__title">妆造与跟拍</text>
-          <text class="section__more">到店加购</text>
+          <text class="section__more">
+            {{ addons.some((item) => item.onlineReservable) ? '在线预订 · 到店付款' : '到店加购' }}
+          </text>
         </view>
         <view class="addon-list">
           <view v-for="addon in addons" :key="addon.id" class="addon-item" @tap="onAddonTap(addon)">
@@ -376,17 +395,25 @@ onLoad((options) => {
                 <text v-if="addon.leadMinutes > 0">建议提前 {{ addon.leadMinutes }} 分钟到店</text>
                 <text v-if="addon.photosIncluded > 0">含 {{ addon.photosIncluded }} 张精修</text>
                 <text v-if="addon.sizes.length">{{ addon.sizes.join('/') }}</text>
-                <text v-if="addon.depositAmount > 0">押金 {{ money(addon.depositAmount) }}（另计）</text>
+                <text v-if="addon.depositAmount > 0"
+                  >押金 {{ money(addon.depositAmount) }}（另计）</text
+                >
               </view>
               <view class="addon-item__rule">{{ addon.refundRuleText }}</view>
             </view>
             <view class="addon-item__side">
               <text class="addon-item__price">{{ money(addon.price) }}</text>
-              <text class="addon-item__tag">到店加购</text>
+              <text class="addon-item__tag">{{ addon.buyModeText }}</text>
             </view>
           </view>
         </view>
-        <view class="cast-note">加购服务到店在前台办理，本页只做展示，不线上收款</view>
+        <view class="cast-note">
+          {{
+            addons.some((item) => item.onlineReservable)
+              ? '在线预订不预付，到店付款；最终以门店确认为准'
+              : '加购服务到店在前台办理，本页只做展示，不线上收款'
+          }}
+        </view>
       </view>
 
       <view class="section enter" style="animation-delay: 210ms">
@@ -394,11 +421,25 @@ onLoad((options) => {
           <text class="section__title">近期场次</text>
           <text class="section__more" @tap="openSlots('section')">全部场次 ›</text>
         </view>
-        <view v-for="slot in (theme.slots ?? []).slice(0, 3)" :key="slot.id" class="slot" @tap="openSlots('section')">
+        <view
+          v-for="slot in (theme.slots ?? []).slice(0, 3)"
+          :key="slot.id"
+          class="slot"
+          @tap="openSlots('section')"
+        >
           <view class="slot__time sh-mono">{{ timeOf(slot.startAt) }}</view>
           <view class="slot__body">
             <view class="slot__name">{{ dateLabel(slot.startAt) }} · {{ slot.roomName }}</view>
-            <view class="slot__meta">已拼 {{ slot.soldSeats }}/{{ slot.maxPlayers }} 人 · {{ slot.groupState === 'READY' ? '已成局' : slot.groupState === 'WAITING' ? '拼场中' : '可预订' }}</view>
+            <view class="slot__meta"
+              >已拼 {{ slot.soldSeats }}/{{ slot.maxPlayers }} 人 ·
+              {{
+                slot.groupState === 'READY'
+                  ? '已成局'
+                  : slot.groupState === 'WAITING'
+                    ? '拼场中'
+                    : '可预订'
+              }}</view
+            >
           </view>
           <view class="slot__price sh-mono">{{ money(slot.seatPrice) }}</view>
         </view>
@@ -434,7 +475,9 @@ onLoad((options) => {
       <view class="sh-bottom-bar detail-bar">
         <view class="price">
           <view class="price__label">拼场起</view>
-          <view class="price__value sh-mono">{{ money(theme.priceSeat) }}<text class="unit">/人</text></view>
+          <view class="price__value sh-mono"
+            >{{ money(theme.priceSeat) }}<text class="unit">/人</text></view
+          >
           <view class="price__note">{{ costumeIncluded ? '含基础换装' : '服装到店可选' }}</view>
         </view>
         <view v-if="tryonableCharacters.length" class="bar-tryon" @tap="openTryon()">试装</view>

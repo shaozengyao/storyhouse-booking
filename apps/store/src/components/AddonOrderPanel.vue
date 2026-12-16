@@ -10,6 +10,8 @@ const props = defineProps<{ orderId: string; canManage: boolean }>();
 const emit = defineEmits<{ refresh: [] }>();
 const auth = useAuthStore();
 const canRefund = computed(() => auth.user?.roles.includes('SHOP_MANAGER') ?? false);
+/** B2.7-3 改价仅店长（后端二次校验 50%–120% 与原因） */
+const canReprice = canRefund;
 
 const loading = ref(false);
 const submitting = ref(false);
@@ -19,6 +21,10 @@ const addForm = reactive({ skuId: '', qty: 1, collectMode: 'LATER' as 'IMMEDIATE
 const addonIdempotencyKey = ref('');
 
 const addons = computed(() => board.value?.addons ?? []);
+/** B2.7-3：待门店确认的线上预订数量（面板顶部提示，避免漏确认） */
+const reservedCount = computed(
+  () => addons.value.filter((item) => item.active && item.status === 'RESERVED').length,
+);
 const payments = computed(() => board.value?.payments ?? []);
 const options = computed(() => board.value?.skuOptions ?? []);
 const selectedOption = computed<CashierAddonOption | null>(
@@ -156,7 +162,11 @@ async function changeStatus(
   try {
     board.value = await addonsApi.setStatus(props.orderId, addon.id, { status, reason });
     ElMessage.success(
-      status === 'IN_SERVICE' ? '已开始服务' : status === 'DONE' ? '已标记完成' : '已取消并释放容量',
+      status === 'IN_SERVICE'
+        ? '已开始服务'
+        : status === 'DONE'
+          ? '已标记完成'
+          : '已取消并释放容量',
     );
     emit('refresh');
   } catch (err) {
@@ -166,7 +176,69 @@ async function changeStatus(
   }
 }
 
-const STATUS_TAG: Record<string, 'success' | 'warning' | 'info' | 'danger'> = {  PENDING: 'warning',
+/** B2.7-3：确认玩家线上预订 → 待收款（重复点击幂等，由后端保证） */
+async function confirmReservation(addon: CashierAddonResult['addons'][number]): Promise<void> {
+  if (submitting.value) return;
+  submitting.value = true;
+  try {
+    board.value = await addonsApi.confirm(props.orderId, addon.id);
+    ElMessage.success('已确认预订，待到店收款');
+    emit('refresh');
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    submitting.value = false;
+  }
+}
+
+/** B2.7-3：改价沿用 50%–120% + 原因 ≥5 字 + 店长权限（后端二次校验） */
+async function repriceAddon(addon: CashierAddonResult['addons'][number]): Promise<void> {
+  let priceText = '';
+  try {
+    const result = await ElMessageBox.prompt(
+      `当前单价 ${money(addon.unitPrice)} × ${addon.qty}，新单价（元，限原价 50%–120%）`,
+      `改价 · ${addon.skuName}`,
+      {
+        inputValue: (addon.unitPrice / 100).toFixed(2),
+        inputPattern: /^\d+(\.\d{1,2})?$/,
+        inputErrorMessage: '请输入正确金额',
+        confirmButtonText: '下一步',
+        cancelButtonText: '返回',
+      },
+    );
+    priceText = result.value;
+  } catch {
+    return;
+  }
+  let reason = '';
+  try {
+    const result = await ElMessageBox.prompt('改价原因（玩家可见，至少 5 个字）', '改价原因', {
+      inputValue: '',
+      inputPattern: /^.{5,}$/,
+      inputErrorMessage: '请填写至少 5 个字的原因',
+      confirmButtonText: '确认改价',
+      cancelButtonText: '返回',
+    });
+    reason = result.value.trim();
+  } catch {
+    return;
+  }
+  const unitPrice = Math.round(Number(priceText) * 100);
+  submitting.value = true;
+  try {
+    board.value = await addonsApi.reprice(props.orderId, addon.id, { unitPrice, reason });
+    ElMessage.success('已改价，玩家端与收银台同步');
+    emit('refresh');
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    submitting.value = false;
+  }
+}
+
+const STATUS_TAG: Record<string, 'success' | 'warning' | 'info' | 'danger'> = {
+  RESERVED: 'warning',
+  PENDING: 'warning',
   PAID: 'success',
   IN_SERVICE: 'success',
   DONE: 'info',
@@ -225,45 +297,87 @@ watch(
     <div v-else-if="error" class="empty error-text">{{ error }}</div>
     <template v-else-if="board">
       <div class="sum-line">
-        <span>加购应收 <b class="mono">{{ money(board.summary.addonAmount) }}</b></span>
+        <span
+          >加购应收 <b class="mono">{{ money(board.summary.addonAmount) }}</b></span
+        >
         <span class="muted">已收 {{ money(board.summary.addonPaid) }}</span>
-        <span v-if="board.summary.addonDue > 0" class="due">待收 {{ money(board.summary.addonDue) }}</span>
+        <span v-if="board.summary.addonDue > 0" class="due"
+          >待收 {{ money(board.summary.addonDue) }}</span
+        >
+        <span v-if="reservedCount > 0" class="due">线上预订待确认 {{ reservedCount }} 项</span>
         <span v-if="board.summary.depositAmount > 0" class="muted">
           押金 {{ money(board.summary.depositAmount) }}（不计营收）
         </span>
       </div>
 
       <div v-if="!addons.length" class="empty">该订单暂无加购项，可在下方到店加购</div>
-      <div v-for="addon in addons" :key="addon.id" class="addon-row" :class="{ off: !addon.active }">
+      <div
+        v-for="addon in addons"
+        :key="addon.id"
+        class="addon-row"
+        :class="{ off: !addon.active }"
+      >
         <div class="addon-main">
           <div class="addon-name">
             {{ addon.skuName }} × {{ addon.qty }}
-            <el-tag size="small" :type="STATUS_TAG[addon.status] ?? 'info'">{{ addon.statusText }}</el-tag>
+            <el-tag size="small" :type="STATUS_TAG[addon.status] ?? 'info'">{{
+              addon.statusText
+            }}</el-tag>
+            <el-tag v-if="addon.source === 'ONLINE'" size="small" type="success" effect="plain">
+              线上预订
+            </el-tag>
             <span v-if="addon.skuOffline" class="off-tag">该服务已下架</span>
           </div>
           <div class="addon-meta">
             <span>{{ addon.skuTypeLabel }}</span>
+            <span v-if="addon.size">尺码 {{ addon.size }}</span>
             <span v-if="addon.serviceStartAt" class="mono">
               {{ dateTime(addon.serviceStartAt) }}
               <template v-if="addon.serviceEndAt"> — {{ timeOf(addon.serviceEndAt) }}</template>
             </span>
             <span v-if="addon.resourceName">{{ addon.resourceName }}</span>
+            <span v-if="addon.source === 'ONLINE' && addon.reserveExpireAt" class="warn">
+              保留至 {{ dateTime(addon.reserveExpireAt) }}
+            </span>
             <span class="muted">{{ addon.refundRuleText || addon.refundRuleCode }}</span>
           </div>
-          <div v-if="addon.cancelReason" class="addon-cancel">取消原因：{{ addon.cancelReason }}</div>
+          <div v-if="addon.note" class="addon-cancel">玩家备注：{{ addon.note }}</div>
+          <div v-if="addon.cancelReason" class="addon-cancel">
+            取消原因：{{ addon.cancelReason }}
+          </div>
         </div>
         <div class="addon-side">
           <div class="mono addon-amount">{{ money(addon.amount) }}</div>
           <div class="small muted">已收 {{ money(addon.paidAmount) }}</div>
           <div v-if="canManage && addon.active" class="addon-actions">
             <el-button
-              v-if="addon.status === 'PENDING'"
+              v-if="addon.status === 'RESERVED'"
+              link
+              type="primary"
+              size="small"
+              :loading="submitting"
+              @click="confirmReservation(addon)"
+            >
+              确认预订
+            </el-button>
+            <el-button
+              v-if="['RESERVED', 'PENDING'].includes(addon.status)"
               link
               type="primary"
               size="small"
               @click="collect(addon)"
             >
               登记收款
+            </el-button>
+            <el-button
+              v-if="canReprice && ['RESERVED', 'PENDING'].includes(addon.status)"
+              link
+              type="warning"
+              size="small"
+              :loading="submitting"
+              @click="repriceAddon(addon)"
+            >
+              改价
             </el-button>
             <el-button
               v-if="addon.status === 'PAID'"
@@ -286,7 +400,7 @@ watch(
               完成
             </el-button>
             <el-button
-              v-if="['PENDING', 'PAID', 'IN_SERVICE'].includes(addon.status)"
+              v-if="['RESERVED', 'PENDING', 'PAID', 'IN_SERVICE'].includes(addon.status)"
               link
               type="danger"
               size="small"
@@ -296,7 +410,12 @@ watch(
               取消
             </el-button>
             <el-button
-              v-if="canRefund && addon.active && addon.paidAmount > 0 && (addon.refundedAmount ?? 0) < addon.paidAmount"
+              v-if="
+                canRefund &&
+                addon.active &&
+                addon.paidAmount > 0 &&
+                (addon.refundedAmount ?? 0) < addon.paidAmount
+              "
               link
               type="warning"
               size="small"
@@ -350,7 +469,9 @@ watch(
             建议到场 {{ dateTime(selectedOption.suggestArriveAt) }}
           </span>
           <span v-if="selectedOption.soldOut" class="warn">本场已约满，可到店咨询</span>
-          <span v-else-if="selectedOption.blockedReason" class="warn">{{ selectedOption.blockedReason }}</span>
+          <span v-else-if="selectedOption.blockedReason" class="warn">{{
+            selectedOption.blockedReason
+          }}</span>
           <span class="muted">退款规则：{{ selectedOption.refundRuleText }}</span>
         </div>
       </template>
