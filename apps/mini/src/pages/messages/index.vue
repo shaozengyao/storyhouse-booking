@@ -10,12 +10,15 @@ const tabs = [
   { key: 'GROUP', label: '拼场' },
   { key: 'ORDER', label: '订单' },
   { key: 'REFUND', label: '退款' },
+  { key: 'SYSTEM', label: '系统' },
 ] as const;
+
+type MessageGroupKey = (typeof tabs)[number]['key'];
 
 const messages = ref<MiniMessage[]>([]);
 const loading = ref(true);
 const error = ref('');
-const group = ref<'ALL' | 'GROUP' | 'ORDER' | 'REFUND'>('ALL');
+const group = ref<MessageGroupKey>('ALL');
 const unread = ref(cachedUnread());
 
 const unreadTotal = computed(() => unread.value.count);
@@ -43,7 +46,7 @@ async function load(): Promise<void> {
   }
 }
 
-async function switchTab(key: 'ALL' | 'GROUP' | 'ORDER' | 'REFUND'): Promise<void> {
+async function switchTab(key: MessageGroupKey): Promise<void> {
   if (group.value === key) return;
   group.value = key;
   await load();

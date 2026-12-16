@@ -88,6 +88,8 @@ GRANT SELECT, INSERT, UPDATE ON storyhouse.share_visit TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.wx_user TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.wx_user_shop TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.wx_user_contact TO 'sh_app'@'10.20.%';
+-- B2.5 块 ③：关注用软删除（removed_at），仍不授予 DELETE
+GRANT SELECT, INSERT, UPDATE ON storyhouse.customer_favorite TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.subscribe_grant TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.qr_code TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.notification_template TO 'sh_app'@'10.20.%';

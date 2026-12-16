@@ -13,6 +13,18 @@ const error = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
+/** 难度/恐怖度 1–5 文案；0 或缺省不渲染（AC-B25-3-07） */
+const LEVEL_LABELS = ['', '轻度', '适中', '偏重', '较强', '极强'];
+function levelText(value?: number): string {
+  const level = Number(value ?? 0);
+  return level >= 1 && level <= 5 ? LEVEL_LABELS[level] : '';
+}
+const horrorText = computed(() => levelText(theme.value?.horrorLevel));
+const difficultyText = computed(() => levelText(theme.value?.difficultyLevel));
+const sellingPoints = computed(() =>
+  (theme.value?.sellingPoints ?? []).filter((item) => Boolean(item)).slice(0, 3),
+);
+
 async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
@@ -57,6 +69,12 @@ function openAi(): void {
   uni.navigateTo({ url: `/pages/ai/index?themeId=${themeId.value}` });
 }
 
+function openShop(): void {
+  const current = theme.value;
+  if (!current?.shopId) return;
+  uni.navigateTo({ url: `/pages/shop/index?id=${current.shopId}` });
+}
+
 onLoad((options) => {
   if (options?.id) themeId.value = String(options.id);
   void load();
@@ -83,6 +101,17 @@ onLoad((options) => {
         </view>
       </view>
 
+      <view v-if="theme.shopName" class="shop-line enter" style="animation-delay: 24ms" @tap="openShop">
+        <text class="shop-line__name">{{ theme.shopName }}</text>
+        <text class="shop-line__more">门店信息 ›</text>
+      </view>
+
+      <view v-if="horrorText || difficultyText || sellingPoints.length" class="levels enter" style="animation-delay: 32ms">
+        <text v-if="horrorText" class="sh-chip">恐怖度 {{ horrorText }}</text>
+        <text v-if="difficultyText" class="sh-chip">难度 {{ difficultyText }}</text>
+        <text v-for="point in sellingPoints" :key="point" class="sh-chip sh-chip--on">{{ point }}</text>
+      </view>
+
       <view class="facts enter" style="animation-delay: 42ms">
         <view class="fact">
           <view class="fact__value sh-mono">{{ theme.durationMin }}</view>
@@ -105,7 +134,6 @@ onLoad((options) => {
       <view class="section enter" style="animation-delay: 84ms">
         <view class="section__title">故事简介</view>
         <view class="desc">{{ theme.description }}</view>
-        <view v-if="theme.ageNotice" class="notice">{{ theme.ageNotice }}</view>
       </view>
 
       <view class="section enter" style="animation-delay: 126ms">
@@ -143,6 +171,8 @@ onLoad((options) => {
         <view v-if="!(theme.slots ?? []).length" class="empty">近期暂无可约场次</view>
       </view>
 
+      <view v-if="theme.ageNotice" class="age-notice">{{ theme.ageNotice }}</view>
+
       <view class="sh-bottom-bar">
         <view class="price">
           <view class="price__label">拼场起</view>
@@ -177,6 +207,42 @@ onLoad((options) => {
   top: -220rpx;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(63, 209, 180, 0.32), transparent 66%);
+}
+
+.shop-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 18rpx;
+  padding: 0 4rpx;
+}
+
+.shop-line__name {
+  color: $m-ink2;
+  font-size: 24rpx;
+}
+
+.shop-line__more {
+  color: $m-brand;
+  font-size: 21rpx;
+}
+
+.levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 16rpx;
+}
+
+.age-notice {
+  margin-top: 32rpx;
+  padding: 18rpx 22rpx;
+  border: 1rpx solid $m-amberline;
+  border-radius: 18rpx;
+  background: $m-amber-bg;
+  color: $m-amber;
+  font-size: 22rpx;
+  line-height: 1.6;
 }
 
 .cover__mono {

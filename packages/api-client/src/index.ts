@@ -61,7 +61,13 @@ export function createApiClient(options: ApiClientOptions) {
 
     // ---------- 玩家端（/api/mini 与公开只读接口） ----------
     miniLogin: (payload: { code?: string }) =>
-      call<{ token: string; openid: string; expiresIn: number; mock: boolean }>({
+      call<{
+        token: string;
+        openid: string;
+        expiresIn: number;
+        mock: boolean;
+        user?: { userId: string; name: string; phone: string; roles: string[]; shopIds: string[] };
+      }>({
         method: 'POST',
         path: '/mini/auth/login',
         body: payload,
@@ -166,6 +172,32 @@ export function createApiClient(options: ApiClientOptions) {
       call<ComplianceRecord[]>({ path: '/ai/compliance-records', query }),
     trackShareVisit: (input: { shareNo: string; entryScene?: string; visitorKey?: string }) =>
       call<ShareVisitResult>({ method: 'POST', path: '/public/share-visits', body: input }),
+    /** 分享落地（免登录进度页）：只返回展示字段，不含订单/玩家信息 */
+    getShareLanding: (shareNo: string) =>
+      call<{
+        shareNo: string;
+        needText: string;
+        shareable: boolean;
+        shop: { id: string; name: string; address: string; phone: string | null };
+        theme: { id: string; name: string; coverUrl: string | null };
+        slot: {
+          id: string;
+          startAt: string;
+          roomName: string;
+          soldSeats: number;
+          minPlayers: number;
+          remainingSeats: number;
+          /** 对外文案：可拼场 / 已成局 / 已结束 / 已取消（不下发内部枚举） */
+          status: string;
+        };
+      }>({ path: `/public/shares/${encodeURIComponent(shareNo)}` }),
+    /** 分享文案回写（≤40 字），用于海报/邀请语编辑后保存 */
+    updateShareCopy: (shareNo: string, copy: string) =>
+      call<{ shareNo: string; cardCopy: string }>({
+        method: 'POST',
+        path: `/public/shares/${encodeURIComponent(shareNo)}/copy`,
+        body: { copy },
+      }),
     resolveQr: (scene: string) =>
       call<QrResolveResult>({ method: 'POST', path: '/public/qr-codes/resolve', body: { scene } }),
     listDailyOffers: (shopId: string, date?: string) =>
@@ -209,6 +241,68 @@ export function createApiClient(options: ApiClientOptions) {
       call<Array<{ id: string; templateCode: string; status: string; rejectUntil: string | null }>>({
         path: '/mini/subscriptions',
       }),
+
+    // ---------- B2.5 C-09/C-11 玩家合规与关注 ----------
+    listFavorites: (type: 'SHOP' | 'THEME' = 'SHOP') =>
+      call<{
+        type: string;
+        total: number;
+        list: Array<{
+          targetId: string;
+          shopId: string;
+          name: string;
+          city: string;
+          address: string;
+          createdAt: string | null;
+        }>;
+      }>({ path: '/mini/favorites', query: { type } }),
+    toggleFavorite: (input: { targetType: 'SHOP' | 'THEME'; targetId: string }) =>
+      call<{
+        favorited: boolean;
+        targetType: string;
+        targetId: string;
+        shopId: string;
+        message: string;
+      }>({ method: 'POST', path: '/mini/favorites/toggle', body: input }),
+    accountClosePreview: () =>
+      call<{
+        orderCount: number;
+        pendingOrderCount: number;
+        favoriteCount: number;
+        alreadyClosed: boolean;
+        closedAt: string | null;
+        confirmText: string;
+        policy: string;
+        notice: string;
+      }>({ path: '/mini/account/close-preview' }),
+    closeAccount: (confirmText: string) =>
+      call<{
+        alreadyClosed: boolean;
+        closedAt: string;
+        favoritesCleared: number;
+        ordersRetained: number;
+      }>({ method: 'POST', path: '/mini/account/close', body: { confirmText } }),
+    recordConsent: (input: {
+      consentType: 'PRIVACY' | 'TERMS' | 'LOCATION' | 'PHONE' | 'MARKETING';
+      version: string;
+      granted: boolean;
+      scene?: string;
+      orderId?: string;
+    }) =>
+      call<{ recorded: boolean; consentType: string; version: string; granted: boolean }>({
+        method: 'POST',
+        path: '/mini/consents',
+        body: input,
+      }),
+    trackEvent: (input: {
+      event: string;
+      shopId?: string;
+      themeId?: string;
+      slotId?: string;
+      orderId?: string;
+      source?: string;
+      props?: Record<string, unknown>;
+    }) => call<{ tracked: boolean }>({ method: 'POST', path: '/public/events', body: input }),
 
     // ---------- 门店端 ----------
     staffLogin: (phone: string, code: string) =>

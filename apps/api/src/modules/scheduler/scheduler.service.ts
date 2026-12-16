@@ -8,6 +8,8 @@ import { StaffAttendanceService } from '../staff/staff-attendance.service';
 import { StaffTasksService } from '../staff/staff-tasks.service';
 
 const SWEEP_INTERVAL_MS = 30_000;
+/** N-18 关注门店新场次：每日 10:00 后扫描一次（B2.5 C-11） */
+const FAVORITE_SCAN_HOUR = 10;
 
 /**
  * V1 单实例轻量调度：定时兜底清理支付超时订单与到期未成局拼场。
@@ -24,6 +26,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   private running = false;
   /** 员工缺下班卡日结的已处理日期（每日 00:10 后跑一次） */
   private lastAttendanceSettleDate = '';
+  /** 已执行 N-18 扫描的日期（YYYY-MM-DD），保证每日只跑一次 */
+  private favoriteScanDay: string | null = null;
 
   constructor(
     private readonly ordersService: OrdersService,
@@ -91,6 +95,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
 
       // 员工缺下班卡日结：每日 00:10 后跑一次
       await this.settleStaffAttendance();
+
+      await this.scanFavoritesOncePerDay();
     } catch (error) {
       this.logger.warn(`到期清理失败：${(error as Error).message}`);
     } finally {
@@ -110,6 +116,22 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     this.lastAttendanceSettleDate = today;
     if (settled > 0) {
       this.logger.log(`员工缺下班卡日结 ${settled} 条`);
+    }
+  }
+
+  /** 关注门店新场次（N-18）：每日 10:00 后首次扫描，当日不重复 */
+  private async scanFavoritesOncePerDay(): Promise<void> {
+    const today = todayLocal();
+    if (this.favoriteScanDay === today) {
+      return;
+    }
+    if (Number(nowLocal().slice(11, 13)) < FAVORITE_SCAN_HOUR) {
+      return;
+    }
+    this.favoriteScanDay = today;
+    const sent = await this.notifications.scanFavoriteNewSlots();
+    if (sent > 0) {
+      this.logger.log(`已发送关注门店新场次提醒 ${sent} 条`);
     }
   }
 }

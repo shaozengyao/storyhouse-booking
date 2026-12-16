@@ -5,6 +5,7 @@ import type {
   AttributionResult,
   ChecklistDetail,
   MultiShopOverview,
+  ShareFunnelResult,
   SlotReminderLog,
   SlotReminderState,
   TaskItem,
@@ -87,6 +88,9 @@ export const reportsApi = {
     to?: string,
   ): Promise<AttributionResult> =>
     http.get<AttributionResult>('/reports/attribution', { shopId, groupBy, from, to }),
+  /** B2.5 分享漏斗：分享 → 访问 → 下单 → 支付 */
+  shareFunnel: (shopId: string, from?: string, to?: string): Promise<ShareFunnelResult> =>
+    http.get<ShareFunnelResult>('/reports/share-funnel', { shopId, from, to }),
   attributionMatrix: (
     shopId: string,
     groupBy: 'material' | 'channel' | 'card',

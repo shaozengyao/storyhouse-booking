@@ -75,6 +75,8 @@ interface OrderRow {
   slotStatus: string;
   themeId: number;
   themeName: string;
+  /** 门店名（B2.5 C-08：订单列表/详情补 shopName，便于跨店分组） */
+  shopName: string;
   roomName: string;
   minPlayers: number;
   maxPlayers: number;
@@ -1889,12 +1891,13 @@ export class OrdersService {
               o.reschedule_count AS rescheduleCount, o.parent_order_id AS parentOrderId,
               o.created_at AS createdAt,
               s.start_at AS slotStartAt, s.end_at AS slotEndAt, s.status AS slotStatus,
-              s.theme_id AS themeId, t.name AS themeName, r.name AS roomName,
+              s.theme_id AS themeId, t.name AS themeName, sh.name AS shopName, r.name AS roomName,
               s.min_players AS minPlayers, s.max_players AS maxPlayers, s.sold_seats AS soldSeats,
               cc.code6 AS checkinCode, cc.expire_at AS checkinExpireAt
          FROM booking_order o
          JOIN slot s ON s.id = o.slot_id
          JOIN theme t ON t.id = s.theme_id
+         JOIN shop sh ON sh.id = o.shop_id
          JOIN room r ON r.id = s.room_id
          LEFT JOIN checkin_code cc ON cc.order_id = o.id AND cc.status IN ('ACTIVE','USED')`;
   }
@@ -1972,6 +1975,7 @@ export class OrdersService {
       slotStatus: order.slotStatus,
       themeId: String(order.themeId),
       themeName: order.themeName,
+      shopName: order.shopName,
       roomName: order.roomName,
       minPlayers: order.minPlayers,
       maxPlayers: order.maxPlayers,

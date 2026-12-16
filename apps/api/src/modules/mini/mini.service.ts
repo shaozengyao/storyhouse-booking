@@ -1,13 +1,16 @@
 import {
   ForbiddenException,
   Injectable,
+  NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { AuthService } from '../../auth/auth.service';
-import { nowLocal } from '../../common/utils/datetime';
+import { AuditService } from '../../common/audit/audit.service';
+import { nowLocal, toIso } from '../../common/utils/datetime';
 import type { AppConfiguration } from '../../config/configuration';
 import { DatabaseService } from '../../database/database.service';
 
@@ -15,6 +18,13 @@ const DEMO_PLAYER_PHONE = '13900000001';
 const DEMO_LOGIN_CODE = 'demo';
 const APP_ID = 'mini';
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
+/** 注销二次确认文本（PL-22 / AC-B25-3-19） */
+const ACCOUNT_CLOSE_CONFIRM_TEXT = '注销账号';
+
+export interface FavoriteToggleDto {
+  targetType: 'SHOP' | 'THEME';
+  targetId: string;
+}
 
 @Injectable()
 export class MiniService {
@@ -22,6 +32,7 @@ export class MiniService {
     private readonly authService: AuthService,
     private readonly db: DatabaseService,
     private readonly configService: ConfigService<AppConfiguration, true>,
+    private readonly audit: AuditService,
   ) {}
 
   async login(input: { code?: string }) {
@@ -167,6 +178,219 @@ export class MiniService {
       status: 'ACCEPT',
       duplicated: result.affectedRows !== 1,
     };
+  }
+
+  // ------------------------------------------------------------ B2.5 C-11 关注门店（PL-26）
+
+  /** 关注列表：V1 只支持关注门店，取消关注后立即消失（软删除 removed_at IS NULL） */
+  async listFavorites(user: AuthUser, type = 'SHOP') {
+    const wxUserId = this.requireWxUser(user, '仅小程序玩家可查看关注');
+    if (!this.db.enabled) {
+      return { list: [], total: 0 };
+    }
+    const targetType = String(type ?? 'SHOP').toUpperCase() === 'THEME' ? 'THEME' : 'SHOP';
+    const rows = await this.db.query<Record<string, unknown>>(
+      `SELECT f.target_id AS targetId, f.shop_id AS shopId, s.name, s.city, s.address,
+              f.created_at AS createdAt
+         FROM customer_favorite f JOIN shop s ON s.id = f.shop_id
+        WHERE f.wx_user_id = ? AND f.target_type = ? AND f.removed_at IS NULL
+          AND s.status = 'ACTIVE'
+        ORDER BY f.created_at DESC, f.id DESC`,
+      [wxUserId, targetType],
+    );
+    return {
+      type: targetType,
+      list: rows.map((row) => ({
+        targetId: String(row.targetId),
+        shopId: String(row.shopId),
+        name: row.name,
+        city: row.city,
+        address: row.address,
+        createdAt: toIso(row.createdAt as string),
+      })),
+      total: rows.length,
+    };
+  }
+
+  /** 关注/取消关注：唯一键幂等，重复请求返回同一结果；写审计 */
+  async toggleFavorite(user: AuthUser, dto: FavoriteToggleDto, ip?: string | null) {
+    const wxUserId = this.requireWxUser(user, '仅小程序玩家可关注门店');
+    if (String(dto.targetType ?? '').toUpperCase() !== 'SHOP') {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '当前仅支持关注门店',
+      });
+    }
+    const shop = await this.db.queryOne<{ id: number; status: string }>(
+      'SELECT id, status FROM shop WHERE id = ?',
+      [Number(dto.targetId)],
+    );
+    if (!shop) {
+      throw new NotFoundException({ code: 40400, message: '门店不存在' });
+    }
+    if (shop.status !== 'ACTIVE') {
+      throw new UnprocessableEntityException({ code: 42200, message: '门店暂停营业，暂不可关注' });
+    }
+
+    const existing = await this.db.queryOne<{ id: number; removedAt: string | null }>(
+      `SELECT id, removed_at AS removedAt FROM customer_favorite
+        WHERE wx_user_id = ? AND target_type = 'SHOP' AND target_id = ?`,
+      [wxUserId, shop.id],
+    );
+    const favorited = !existing || existing.removedAt !== null;
+    if (!existing) {
+      await this.db.execute(
+        `INSERT INTO customer_favorite (wx_user_id, target_type, target_id, shop_id)
+         VALUES (?, 'SHOP', ?, ?)`,
+        [wxUserId, shop.id, shop.id],
+      );
+    } else if (favorited) {
+      // 再次关注：置回 NULL 并刷新时间，列表按最新关注排序
+      await this.db.execute(
+        'UPDATE customer_favorite SET removed_at = NULL, created_at = ? WHERE id = ?',
+        [nowLocal(), existing.id],
+      );
+    } else {
+      // 取消关注走软删除：应用账号无 DELETE 权限
+      await this.db.execute('UPDATE customer_favorite SET removed_at = ? WHERE id = ?', [
+        nowLocal(),
+        existing.id,
+      ]);
+    }
+
+    await this.audit.write({
+      shopId: shop.id,
+      actor: user,
+      action: favorited ? 'CUSTOMER_FAVORITE_ADD' : 'CUSTOMER_FAVORITE_REMOVE',
+      objectType: 'shop',
+      objectId: shop.id,
+      ip: ip ?? null,
+      after: { favorited },
+    });
+
+    return {
+      favorited,
+      targetType: 'SHOP',
+      targetId: String(shop.id),
+      shopId: String(shop.id),
+      message: favorited ? '已关注，新场次开场前会提醒你' : '已取消关注，不再提醒',
+    };
+  }
+
+  // ------------------------------------------------------------ B2.5 C-09 账号注销（PL-22）
+
+  /** 注销影响预览：只读，不做任何写入 */
+  async accountClosePreview(user: AuthUser) {
+    const wxUserId = this.requireWxUser(user, '仅小程序玩家可查看注销影响');
+    const wx = await this.db.queryOne<{ status: string; cancelledAt: string | null }>(
+      'SELECT status, cancelled_at AS cancelledAt FROM wx_user WHERE id = ?',
+      [wxUserId],
+    );
+    if (!wx) {
+      throw new NotFoundException({ code: 40400, message: '微信用户不存在' });
+    }
+    const counts = await this.db.queryOne<{
+      orderCount: number;
+      pendingOrderCount: number;
+    }>(
+      `SELECT COUNT(*) AS orderCount,
+              SUM(CASE WHEN status IN ('PENDING_PAY','PENDING_GROUP','CONFIRMED','CHECKED_IN','IN_PROGRESS')
+                       THEN 1 ELSE 0 END) AS pendingOrderCount
+         FROM booking_order WHERE user_id = ? OR wx_user_id = ?`,
+      [Number(user.userId), wxUserId],
+    );
+    const favorite = await this.db.queryOne<{ favoriteCount: number }>(
+      'SELECT COUNT(*) AS favoriteCount FROM customer_favorite WHERE wx_user_id = ?',
+      [wxUserId],
+    );
+
+    return {
+      orderCount: Number(counts?.orderCount ?? 0),
+      pendingOrderCount: Number(counts?.pendingOrderCount ?? 0),
+      favoriteCount: Number(favorite?.favoriteCount ?? 0),
+      alreadyClosed: wx.status === 'CANCELLED',
+      closedAt: toIso(wx.cancelledAt as string),
+      confirmText: ACCOUNT_CLOSE_CONFIRM_TEXT,
+      policy: 'IMMEDIATE',
+      notice: '注销后无法恢复，历史订单仍保留但手机号将脱敏',
+    };
+  }
+
+  /**
+   * 账号注销（Q-09 默认：立即生效、不可恢复）。
+   * 不做物理删除：wx_user 置 CANCELLED、phone 置空、openid 改写为 cancelled_<id>，
+   * 订单保留，关注清空；重复提交返回同一结果（幂等）。
+   */
+  async closeAccount(user: AuthUser, dto: { confirmText?: string }, ip?: string | null) {
+    const wxUserId = this.requireWxUser(user, '仅小程序玩家可注销');
+    if (String(dto.confirmText ?? '').trim() !== ACCOUNT_CLOSE_CONFIRM_TEXT) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '请输入「注销账号」确认后再提交',
+      });
+    }
+    const wx = await this.db.queryOne<{
+      status: string;
+      cancelledAt: string | null;
+    }>('SELECT status, cancelled_at AS cancelledAt FROM wx_user WHERE id = ?', [wxUserId]);
+    if (!wx) {
+      throw new NotFoundException({ code: 40400, message: '微信用户不存在' });
+    }
+    if (wx.status === 'CANCELLED') {
+      return {
+        alreadyClosed: true,
+        closedAt: toIso(wx.cancelledAt as string) ?? nowLocal(),
+        favoritesCleared: 0,
+        ordersRetained: 0,
+      };
+    }
+
+    const counts = await this.db.queryOne<{ orderCount: number }>(
+      'SELECT COUNT(*) AS orderCount FROM booking_order WHERE user_id = ? OR wx_user_id = ?',
+      [Number(user.userId), wxUserId],
+    );
+    const closedAt = nowLocal();
+    let favoritesCleared = 0;
+    await this.db.transaction(async (runner) => {
+      const cleared = (await runner.query(
+        'UPDATE customer_favorite SET removed_at = ? WHERE wx_user_id = ? AND removed_at IS NULL',
+        [closedAt, wxUserId],
+      )) as { affectedRows?: number };
+      favoritesCleared = Number(cleared?.affectedRows ?? 0);
+      await runner.query(
+        `UPDATE wx_user
+            SET status = 'CANCELLED', phone = NULL, openid = ?,
+                cancel_requested_at = COALESCE(cancel_requested_at, ?), cancelled_at = ?
+          WHERE id = ?`,
+        [`cancelled_${wxUserId}`, closedAt, closedAt, wxUserId],
+      );
+    });
+
+    await this.audit.write({
+      actor: user,
+      action: 'CUSTOMER_ACCOUNT_CLOSE',
+      objectType: 'wx_user',
+      objectId: wxUserId,
+      reason: '玩家在小程序自助注销',
+      ip: ip ?? null,
+      after: { favoritesCleared, ordersRetained: Number(counts?.orderCount ?? 0) },
+    });
+
+    return {
+      alreadyClosed: false,
+      closedAt,
+      favoritesCleared,
+      ordersRetained: Number(counts?.orderCount ?? 0),
+    };
+  }
+
+  /** 小程序玩家身份校验：门店账号没有 wxUserId，不能操作玩家数据 */
+  private requireWxUser(user: AuthUser, message: string): number {
+    const wxUserId = Number(user.wxUserId ?? 0);
+    if (!wxUserId) {
+      throw new ForbiddenException({ code: 40300, message });
+    }
+    return wxUserId;
   }
 
   /**

@@ -14,6 +14,7 @@ import type {
   AttributionResult,
   OccupancyRow,
   ReportOverview,
+  ShareFunnelResult,
   ThemeReportRow,
 } from '@/types/domain';
 import { addDaysStr, money, todayStr } from '@/utils/format';
@@ -38,6 +39,11 @@ const matrix = ref<AttributionMatrix | null>(null);
 const loading = ref(false);
 const attrLoading = ref(false);
 const exporting = ref(false);
+
+/** 来源归因 Tab 下的第二个子视图：分享漏斗（C-10） */
+const subView = ref<'matrix' | 'funnel'>('matrix');
+const funnel = ref<ShareFunnelResult | null>(null);
+const funnelLoading = ref(false);
 
 const drawerVisible = ref(false);
 const drawerLoading = ref(false);
@@ -114,6 +120,22 @@ async function loadAttribution(): Promise<void> {
     // 部分失败保留旧矩阵，不整页报错（UI §2.4）
   } finally {
     attrLoading.value = false;
+  }
+}
+
+/** 分享漏斗与归因矩阵同一区间，独立加载失败不影响矩阵 */
+async function loadFunnel(): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!shopId) {
+    return;
+  }
+  funnelLoading.value = true;
+  try {
+    funnel.value = await reportsApi.shareFunnel(shopId, from.value, to.value);
+  } catch {
+    // 保留上次结果
+  } finally {
+    funnelLoading.value = false;
   }
 }
 
@@ -230,7 +252,7 @@ watch(attributionTab, async () => {
 
 watch([from, to], async () => {
   syncQuery();
-  await loadAttribution();
+  await Promise.all([loadAttribution(), loadFunnel()]);
 });
 
 onMounted(async () => {
@@ -244,8 +266,11 @@ onMounted(async () => {
   if (typeof route.query.to === 'string' && route.query.to) {
     to.value = route.query.to;
   }
+  if (route.query.view === 'funnel') {
+    subView.value = 'funnel';
+  }
   await shopStore.ensureLoaded();
-  await Promise.all([load(), loadAttribution()]);
+  await Promise.all([load(), loadAttribution(), loadFunnel()]);
 });
 </script>
 
@@ -366,6 +391,28 @@ onMounted(async () => {
         </el-button>
       </div>
 
+      <div class="sub-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="subView === 'matrix'"
+          :class="{ on: subView === 'matrix' }"
+          @click="subView = 'matrix'"
+        >
+          归因矩阵
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="subView === 'funnel'"
+          :class="{ on: subView === 'funnel' }"
+          @click="subView = 'funnel'; !funnel && loadFunnel()"
+        >
+          分享漏斗
+        </button>
+      </div>
+
+      <template v-if="subView === 'matrix'">
       <div v-if="matrixEmpty" class="matrix-empty">
         <div class="matrix-empty-title">近 7 天没有可归因的订单</div>
         <div class="small muted">有订单后，渠道 × {{ matrixColumnLabel }} 的转化与实收会在这里汇总</div>
@@ -491,6 +538,83 @@ onMounted(async () => {
       <div v-if="attributionCurrent?.amountVisible" class="small muted attr-foot">
         实收 = 支付 − 退款，与区间营收同源；前台账号不返回金额列。
       </div>
+      </template>
+
+      <template v-else>
+        <div v-loading="funnelLoading" class="funnel">
+          <div class="funnel-steps">
+            <div class="funnel-step">
+              <div class="funnel-step__label">分享数</div>
+              <div class="funnel-step__value">{{ funnel?.summary.shares ?? 0 }}</div>
+            </div>
+            <div class="funnel-step">
+              <div class="funnel-step__label">打开数</div>
+              <div class="funnel-step__value">{{ funnel?.summary.opens ?? 0 }}</div>
+            </div>
+            <div class="funnel-step">
+              <div class="funnel-step__label">访问人数</div>
+              <div class="funnel-step__value">{{ funnel?.summary.visitors ?? 0 }}</div>
+            </div>
+            <div class="funnel-step">
+              <div class="funnel-step__label">带来下单</div>
+              <div class="funnel-step__value">{{ funnel?.summary.orders ?? 0 }}</div>
+            </div>
+            <div class="funnel-step">
+              <div class="funnel-step__label">支付转化</div>
+              <div class="funnel-step__value">{{ funnel?.summary.conversionRate ?? 0 }}%</div>
+            </div>
+          </div>
+
+          <el-alert
+            v-if="funnel?.summary.insufficientSample"
+            type="info"
+            :closable="false"
+            show-icon
+            title="分享样本不足（n<30），仅作方向参考"
+            class="attr-alert"
+          />
+
+          <div class="attr-divider"><span>按分享卡版式</span></div>
+          <el-table :data="funnel?.byCard ?? []" size="small" empty-text="区间内暂无分享">
+            <el-table-column prop="key" label="版式" min-width="120" />
+            <el-table-column prop="shares" label="分享" width="76" />
+            <el-table-column prop="opens" label="打开" width="76" />
+            <el-table-column prop="visitors" label="访问人数" width="96" />
+            <el-table-column prop="orders" label="下单" width="76" />
+            <el-table-column prop="paidOrders" label="支付" width="76" />
+            <el-table-column label="转化" width="86">
+              <template #default="{ row }">{{ row.conversionRate }}%</template>
+            </el-table-column>
+          </el-table>
+
+          <div class="attr-divider"><span>按主题</span></div>
+          <el-table :data="funnel?.byTheme ?? []" size="small" empty-text="区间内暂无分享">
+            <el-table-column label="主题" min-width="140">
+              <template #default="{ row }">{{ row.themeName ?? row.key }}</template>
+            </el-table-column>
+            <el-table-column prop="shares" label="分享" width="76" />
+            <el-table-column prop="visitors" label="访问人数" width="96" />
+            <el-table-column prop="orders" label="下单" width="76" />
+            <el-table-column prop="paidOrders" label="支付" width="76" />
+            <el-table-column label="转化" width="86">
+              <template #default="{ row }">{{ row.conversionRate }}%</template>
+            </el-table-column>
+          </el-table>
+
+          <div class="attr-divider"><span>按天</span></div>
+          <el-table :data="funnel?.byDay ?? []" size="small" empty-text="区间内暂无分享">
+            <el-table-column prop="day" label="日期" width="120" />
+            <el-table-column prop="shares" label="分享" width="76" />
+            <el-table-column prop="opens" label="打开" width="76" />
+            <el-table-column prop="orders" label="下单" width="76" />
+            <el-table-column prop="paidOrders" label="支付" width="76" />
+          </el-table>
+
+          <div class="small muted attr-foot">
+            分享数按 share_link 创建时间统计；访问人数按 visitor_key 去重；带来下单/支付为异步累加，允许 5 分钟延迟。
+          </div>
+        </div>
+      </template>
     </div>
 
     <div class="card">
@@ -674,6 +798,57 @@ onMounted(async () => {
   color: var(--muted);
   font-size: 11.5px;
   cursor: help;
+}
+
+/* 来源归因 Tab 下的两个子视图：归因矩阵 / 分享漏斗 */
+.sub-tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.sub-tabs button {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sub-tabs button.on {
+  background: var(--panel-2, rgba(143, 174, 255, 0.12));
+  color: var(--text);
+}
+
+.funnel-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.funnel-step {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.funnel-step__label {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.funnel-step__value {
+  margin-top: 2px;
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .attr-alert {
