@@ -4,6 +4,7 @@ import { onLoad } from '@dcloudio/uni-app';
 import type { DailyOffer } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { dayChip, money, timeOf } from '@/utils/format';
+import { orderModeOf } from '@/utils/order-pricing';
 
 const dates = Array.from({ length: 3 }, (_, index) => {
   const chip = dayChip(index);
@@ -57,7 +58,7 @@ function openOffer(offer: DailyOffer): void {
     return;
   }
   uni.navigateTo({
-    url: `/pages/order/index?slotId=${offer.slotId}&themeId=${offer.themeId}&mode=GROUP`,
+    url: `/pages/order/index?slotId=${offer.slotId}&themeId=${offer.themeId}&mode=${orderModeOf(offer.saleMode)}`,
   });
 }
 

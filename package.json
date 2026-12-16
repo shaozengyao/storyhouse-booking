@@ -19,7 +19,7 @@
     "build": "npm run build -w @storyhouse/api && npm run build -w @storyhouse/store",
     "build:mini": "npm run build:mp-weixin -w @storyhouse/mini",
     "typecheck": "npm run typecheck -w @storyhouse/api && npm run typecheck -w @storyhouse/store && npm run typecheck -w @storyhouse/mini",
-    "test": "npm run test -w @storyhouse/api && npm run test -w @storyhouse/store",
+    "test": "npm run test -w @storyhouse/api && npm run test -w @storyhouse/store && npm run test -w @storyhouse/mini",
     "test:e2e": "npm run test:e2e -w @storyhouse/api",
     "seed": "npm run seed -w @storyhouse/api",
     "onboarding:dry-run": "node deploy/onboarding/import-onboarding.mjs --dry-run",

@@ -3,26 +3,24 @@ import { computed, ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import type { Order } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
-import { money, dateLabel, PLAYER_ORDER_LABELS } from '@/utils/format';
+import { money, dateLabel } from '@/utils/format';
+import {
+  ORDER_TABS,
+  matchesTab,
+  orderRefundSubStatusText,
+  orderStatusText,
+  type OrderTabKey,
+} from '@/utils/order-status';
 import { refreshUnread } from '@/utils/unread';
-
-const filters = [
-  { key: 'ALL', label: '全部' },
-  { key: 'UPCOMING', label: '待到场' },
-  { key: 'DONE', label: '已结束' },
-] as const;
 
 const orders = ref<Order[]>([]);
 const loading = ref(true);
 const error = ref('');
-const filter = ref<'ALL' | 'UPCOMING' | 'DONE'>('ALL');
+const filter = ref<OrderTabKey>('ALL');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
-const filtered = computed(() => {
-  if (filter.value === 'ALL') return orders.value;
-  if (filter.value === 'DONE') return orders.value.filter((item) => ['FINISHED', 'CLOSED', 'MISSED'].includes(item.status));
-  return orders.value.filter((item) => ['TO_PAY', 'GROUPING', 'UPCOMING', 'ONGOING'].includes(item.status));
-});
+const activeTab = computed(() => ORDER_TABS.find((item) => item.key === filter.value) ?? ORDER_TABS[0]);
+const filtered = computed(() => orders.value.filter((item) => matchesTab(item, filter.value)));
 
 const statusClass = (status: string): string => {
   if (['UPCOMING', 'ONGOING'].includes(status)) return 'confirmed';
@@ -49,7 +47,7 @@ async function load(): Promise<void> {
   }
 }
 
-function setFilter(key: 'ALL' | 'UPCOMING' | 'DONE'): void {
+function setFilter(key: OrderTabKey): void {
   filter.value = key;
 }
 
@@ -75,7 +73,7 @@ onShow(() => {
     </view>
 
     <view class="tabs">
-      <view v-for="item in filters" :key="item.key" class="tab" :class="{ 'tab--on': filter === item.key }" @tap="setFilter(item.key)">
+      <view v-for="item in ORDER_TABS" :key="item.key" class="tab" :class="{ 'tab--on': filter === item.key }" @tap="setFilter(item.key)">
         {{ item.label }}
       </view>
     </view>
@@ -91,9 +89,12 @@ onShow(() => {
       <view v-for="(order, index) in filtered" :key="order.id" class="order" :style="{ animationDelay: `${index * 42}ms` }" @tap="openDetail(order)">
         <view class="order__head">
           <text class="order__theme">{{ order.themeName ?? '主题场次' }}</text>
-          <text class="order__state" :class="`state--${statusClass(order.status)}`">
-            {{ PLAYER_ORDER_LABELS[order.status] ?? order.status }}
-          </text>
+          <view class="order__tags">
+            <text v-if="orderRefundSubStatusText(order)" class="order__refund">{{ orderRefundSubStatusText(order) }}</text>
+            <text class="order__state" :class="`state--${statusClass(order.status)}`">
+              {{ orderStatusText(order) }}
+            </text>
+          </view>
         </view>
         <view class="order__meta">{{ dateLabel(order.slotStartAt) }} · {{ String(order.slotStartAt ?? '').slice(11, 16) }} · {{ order.roomName }}</view>
         <view class="order__row">
@@ -107,9 +108,11 @@ onShow(() => {
         </view>
       </view>
       <view v-if="!filtered.length" class="empty">
-        <view class="empty__title">还没有订单</view>
-        <view class="empty__sub">去首页挑一场今晚的戏</view>
-        <view class="sh-btn sh-btn--ghost empty__btn" @tap="goHome">去选场</view>
+        <view class="empty__title">{{ activeTab.empty }}</view>
+        <template v-if="filter === 'ALL'">
+          <view class="empty__sub">去首页挑一场今晚的戏</view>
+          <view class="sh-btn sh-btn--ghost empty__btn" @tap="goHome">去选场</view>
+        </template>
       </view>
     </view>
   </view>
@@ -135,6 +138,7 @@ onShow(() => {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 12rpx;
   margin: 24rpx 0 20rpx;
 }
@@ -172,6 +176,23 @@ onShow(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 14rpx;
+}
+
+.order__tags {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+
+.order__refund {
+  padding: 4rpx 12rpx;
+  border: 1rpx solid $m-amberline;
+  border-radius: 999rpx;
+  background: $m-amber-bg;
+  color: $m-amber;
+  font-size: 18rpx;
 }
 
 .order__theme {

@@ -5,10 +5,12 @@ import type { PublicSlot, Theme } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { money, timeOf, dateLabel } from '@/utils/format';
+import { orderModeOf, packageDepositPreview, packageSeats, type OrderMode } from '@/utils/order-pricing';
 
 const slotId = ref('');
 const themeId = ref('1');
 const date = ref('');
+const mode = ref<OrderMode>('GROUP');
 const shareNo = ref('');
 const qrScene = ref('');
 const qrCodeId = ref('');
@@ -29,13 +31,25 @@ const focusedField = ref<'name' | 'phone' | ''>('');
 const fieldErrors = ref<{ name: string; phone: string }>({ name: '', phone: '' });
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
-const total = computed(() => (slot.value ? (slot.value.seatPrice ?? 0) * seats.value : 0));
+const isPackage = computed(() => mode.value === 'PACKAGE');
+/** C-07：包场固定满员且不可改人数，金额取包场价 */
+const orderSeats = computed(() => (slot.value && isPackage.value ? packageSeats(slot.value) : seats.value));
+const total = computed(() => {
+  if (!slot.value) return 0;
+  return isPackage.value ? (slot.value.packagePrice ?? 0) : (slot.value.seatPrice ?? 0) * seats.value;
+});
+/** 包场定金按包场价与定金比例展示；拼场沿用现有全额定金口径 */
+const deposit = computed(() => {
+  if (!slot.value) return 0;
+  return isPackage.value ? packageDepositPreview(slot.value) : total.value;
+});
 
 function goBack(): void {
   uni.navigateBack();
 }
 
 function step(delta: number): void {
+  if (isPackage.value) return;
   const min = 1;
   const max = slot.value ? Math.min(slot.value.remainingSeats, 8) : 8;
   seats.value = Math.min(max, Math.max(min, seats.value + delta));
@@ -86,8 +100,8 @@ async function submit(): Promise<void> {
     await ensureLogin();
     const created = await api.createOrder({
       slotId: slot.value.id,
-      mode: 'GROUP',
-      seats: seats.value,
+      mode: mode.value,
+      seats: orderSeats.value,
       contactName: contactName.value,
       contactPhone: contactPhone.value,
       rulesAccepted: true,
@@ -121,6 +135,7 @@ onLoad(async (options) => {
   slotId.value = String(options?.slotId ?? '');
   themeId.value = String(options?.themeId ?? '1');
   date.value = String(options?.date ?? '');
+  mode.value = options?.mode === 'PACKAGE' ? 'PACKAGE' : 'GROUP';
   shareNo.value = String(options?.shareNo ?? '');
   qrScene.value = String(options?.qr ?? '');
   if (qrScene.value) {
@@ -148,7 +163,15 @@ onLoad(async (options) => {
     theme.value = themeRes.data;
     await loadAiEntry();
     if (slot.value) {
-      seats.value = Math.min(2, Math.max(1, slot.value.remainingSeats));
+      // 场次售卖模式是唯一权威：包场场次一律按包场下单，避免旧链接缺 mode 时价格与人数口径错（C-07）
+      mode.value = orderModeOf(slot.value.saleMode);
+      // 包场人数固定满员；拼场沿用默认 2 人（不超过余位）
+      seats.value = isPackage.value
+        ? packageSeats(slot.value)
+        : Math.min(2, Math.max(1, slot.value.remainingSeats));
+      if (isPackage.value && slot.value.soldSeats > 0) {
+        error.value = '这场已经有人拼场，只能拼场下单';
+      }
     }
   } catch (err) {
     error.value = (err as Error).message;
@@ -173,15 +196,25 @@ onLoad(async (options) => {
         <view class="card__title">{{ theme.name }}</view>
         <view class="card__meta">{{ dateLabel(slot.startAt) }} · {{ timeOf(slot.startAt) }} · {{ slot.roomName }}</view>
         <view class="card__tags">
-          <text class="sh-chip sh-chip--on">拼场</text>
-          <text class="sh-chip">{{ slot.minPlayers }} 人成局</text>
-          <text class="sh-chip">还差 {{ Math.max(0, slot.minPlayers - slot.soldSeats) }} 人</text>
+          <text class="sh-chip sh-chip--on">{{ isPackage ? '包场' : '拼场' }}</text>
+          <template v-if="isPackage">
+            <text class="sh-chip">满员 {{ orderSeats }} 人</text>
+            <text class="sh-chip">整场锁定</text>
+          </template>
+          <template v-else>
+            <text class="sh-chip">{{ slot.minPlayers }} 人成局</text>
+            <text class="sh-chip">还差 {{ Math.max(0, slot.minPlayers - slot.soldSeats) }} 人</text>
+          </template>
         </view>
       </view>
 
       <view class="section">
         <view class="section__title">选择人数</view>
-        <view class="stepper">
+        <view v-if="isPackage" class="stepper">
+          <view class="stepper__value sh-mono">{{ orderSeats }}</view>
+          <view class="stepper__hint">包场 · 满员 {{ orderSeats }} 人，不可修改</view>
+        </view>
+        <view v-else class="stepper">
           <view class="stepper__btn" @tap="step(-1)">−</view>
           <view class="stepper__value sh-mono">{{ seats }}</view>
           <view class="stepper__btn" @tap="step(1)">+</view>
@@ -231,14 +264,16 @@ onLoad(async (options) => {
 
       <view class="section fee">
         <view class="fee__row">
-          <text>拼场费用</text>
+          <text>{{ isPackage ? '包场费用' : '拼场费用' }}</text>
           <text class="sh-mono">{{ money(total) }}</text>
         </view>
         <view class="fee__row">
-          <text>线上定金</text>
-          <text class="sh-mono">{{ money(total) }}</text>
+          <text>{{ isPackage ? '线上定金（预计）' : '线上定金' }}</text>
+          <text class="sh-mono">{{ money(deposit) }}</text>
         </view>
-        <view class="fee__tip">未成局自动原路退款；到店尾款以门店规则为准。</view>
+        <view class="fee__tip">
+          {{ isPackage ? '包场锁定整场名额，开场前 4 小时可退；定金与尾款以支付页和门店规则为准。' : '未成局自动原路退款；到店尾款以门店规则为准。' }}
+        </view>
       </view>
 
       <view v-if="aiEnabled" class="ai-entry" @tap="openAi">
@@ -252,7 +287,7 @@ onLoad(async (options) => {
       <view class="rules" :class="{ 'rules--on': rulesAccepted }" @tap="rulesAccepted = !rulesAccepted">
         <view class="rules__box">{{ rulesAccepted ? '✓' : '' }}</view>
         <view class="rules__text">
-          我已阅读并同意适龄提示、开场前 4 小时退改规则与拼场未成局自动退款说明
+          {{ isPackage ? '我已阅读并同意适龄提示、开场前 4 小时退改规则与包场订单退款说明' : '我已阅读并同意适龄提示、开场前 4 小时退改规则与拼场未成局自动退款说明' }}
         </view>
       </view>
 
