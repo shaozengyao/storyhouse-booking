@@ -65,6 +65,13 @@ export class PublicController {
     return this.publicService.getTheme(themeId);
   }
 
+  /** B2.7-1 可加购项：传 slotId 时带本场余量与建议到场时间（玩家只读） */
+  @Public()
+  @Get('themes/:themeId/addons')
+  themeAddons(@Param('themeId') themeId: string, @Query('slotId') slotId?: string) {
+    return this.publicService.getThemeAddons(themeId, slotId);
+  }
+
   @Public()
   @Get('slots')
   slots(

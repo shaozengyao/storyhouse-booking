@@ -3,6 +3,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { addDays, nowLocal, toIso, todayLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
+import { AddonsService } from '../addons/addons.service';
 import { CharactersService } from '../characters/characters.service';
 import { OrdersService } from '../orders/orders.service';
 
@@ -34,6 +35,7 @@ export class PublicService {
     private readonly db: DatabaseService,
     private readonly ordersService: OrdersService,
     private readonly characters: CharactersService,
+    private readonly addons: AddonsService,
   ) {}
 
   async getShop(shopId: string) {
@@ -111,8 +113,34 @@ export class PublicService {
     }));
   }
 
-  async getTheme(themeId: string) {
-    const row = await this.db.queryOne<Record<string, unknown>>(
+  /**
+   * B2.7-1 可加购项（玩家只读）：
+   * - 不传 slotId 时返回主题级可加购项（主题详情用）；
+   * - 传 slotId 时附带本场余量、建议到场时间与售罄说明（下单页用）。
+   * 玩家端一律不出现可点购买入口，线上开关固定关闭。
+   */
+  async getThemeAddons(themeId: string, slotId?: string) {
+    const theme = await this.db.queryOne<{ id: number; shopId: number }>(
+      `SELECT t.id, t.shop_id AS shopId
+         FROM theme t JOIN shop s ON s.id = t.shop_id
+        WHERE t.id = ? AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'
+          AND s.status = 'ACTIVE'`,
+      [Number(themeId)],
+    );
+    if (!theme) {
+      throw new NotFoundException({ code: 40400, message: '主题不存在或已停售' });
+    }
+    if (slotId) {
+      return this.addons.listPublicSlotAddons(Number(theme.id), Number(theme.shopId), slotId);
+    }
+    return {
+      addons: await this.addons.listPublicThemeAddons(Number(theme.id), Number(theme.shopId)),
+      onlinePurchaseEnabled: await this.addons.getOnlineAddonEnabled(Number(theme.shopId)),
+      notice: '加购服务到店在前台办理，本页只做展示，不线上收款',
+    };
+  }
+
+  async getTheme(themeId: string) {    const row = await this.db.queryOne<Record<string, unknown>>(
       `SELECT t.id, t.shop_id AS shopId, t.name, t.type, t.duration_min AS durationMin,
               t.min_players AS minPlayers, t.max_players AS maxPlayers, t.age_min AS ageMin,
               t.price_seat AS priceSeat, t.price_package AS pricePackage, t.description,
@@ -147,6 +175,8 @@ export class PublicService {
     // B2.6：角色/服装随详情下发；含服装由门店配置决定，默认 false 不对外承诺
     const characters = await this.characters.loadPublicCharacters(Number(themeId));
     const costumeIncluded = await this.characters.getCostumeIncluded(Number(row.shopId));
+    // B2.7-1：可加购项只读下发（到店加购，不承诺线上购买）；门店未配置时为空数组，前端整块不渲染
+    const addons = await this.addons.listPublicThemeAddons(Number(themeId), Number(row.shopId));
 
     return {
       id: String(row.id),
@@ -174,6 +204,7 @@ export class PublicService {
       castSummary: { count: Number(cast?.castCount ?? 0) },
       characters,
       costumeIncluded,
+      addons,
       assets: assets.map((item) => ({
         assetType: item.assetType,
         url: item.url,

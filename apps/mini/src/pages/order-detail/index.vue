@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
-import type { OrderDetail } from '@storyhouse/types';
+import type { OrderAddonItem, OrderDetail } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { dateLabel, money, timeOf } from '@/utils/format';
@@ -47,6 +47,23 @@ const order = computed(() => detail.value?.order ?? null);
 const slot = computed(() => detail.value?.slot ?? null);
 const paid = computed(() => (detail.value?.payments ?? []).find((item) => item.status === 'SUCCESS'));
 const refund = computed(() => (detail.value?.refunds ?? [])[0]);
+
+/** B2.7-1 订单加购项（只读；本期不提供线上购买） */
+const addons = ref<OrderAddonItem[]>([]);
+const addonNotice = ref('');
+const addonOnlineText = computed(() => (addons.value.length ? '到店加购' : ''));
+
+async function loadAddons(): Promise<void> {
+  if (!orderId.value) return;
+  try {
+    const res = await api.orderAddons(orderId.value);
+    addons.value = res.data.addons ?? [];
+    addonNotice.value = res.data.notice ?? '';
+  } catch {
+    // 加购为增强信息，失败不阻断订单详情
+    addons.value = [];
+  }
+}
 
 const statusTone = computed(() => {
   const status = order.value?.status;
@@ -190,7 +207,7 @@ async function load(): Promise<void> {
     await ensureLogin();
     const res = await api.getOrder(orderId.value);
     detail.value = res.data;
-    await loadReorder();
+    await Promise.all([loadReorder(), loadAddons()]);
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -524,6 +541,33 @@ onShow(() => {
             <text class="row__value sh-mono">{{ order.checkinCode }}</text>
           </view>
         </view>
+      </view>
+
+      <view v-if="addons.length" class="section">
+        <view class="section__head">
+          <text class="section__title">加购服务</text>
+          <text class="section__more">{{ addonOnlineText }}</text>
+        </view>
+        <view v-for="item in addons" :key="item.id" class="addon-row">
+          <view class="addon-row__body">
+            <view class="addon-row__name">
+              {{ item.skuName }} × {{ item.qty }}
+              <text class="addon-row__status">{{ item.statusText }}</text>
+            </view>
+            <view class="addon-row__meta">
+              <text v-if="item.serviceStartAt" class="sh-mono">{{ dateLabel(item.serviceStartAt) }} {{ timeOf(item.serviceStartAt) }}</text>
+              <text v-if="item.suggestArriveAt">建议 {{ timeOf(item.suggestArriveAt) }} 到店</text>
+              <text v-if="item.resourceName">{{ item.resourceName }}</text>
+            </view>
+            <view v-if="item.refundRuleText" class="addon-row__rule">{{ item.refundRuleText }}</view>
+            <view v-if="item.cancelReason" class="addon-row__rule">{{ item.cancelReason }}</view>
+          </view>
+          <view class="addon-row__side">
+            <text class="addon-row__amount sh-mono">{{ money(item.amount) }}</text>
+            <text v-if="item.paidAmount > 0" class="addon-row__paid">已付</text>
+          </view>
+        </view>
+        <view class="addon-note">{{ addonNotice }}</view>
       </view>
 
       <view v-if="refund" class="section">
@@ -860,6 +904,83 @@ onShow(() => {
   border: 1rpx solid $m-line;
   border-radius: 26rpx;
   background: $m-card;
+}
+
+/* B2.7-1 加购服务（只读） */
+.addon-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 18rpx 26rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 22rpx;
+  background: $m-card;
+}
+
+.addon-row + .addon-row {
+  margin-top: 12rpx;
+}
+
+.addon-row__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.addon-row__name {
+  color: $m-ink;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.addon-row__status {
+  margin-left: 8rpx;
+  padding: 2rpx 10rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 99rpx;
+  color: $m-muted;
+  font-size: 19rpx;
+  font-weight: 400;
+}
+
+.addon-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 6rpx;
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.addon-row__rule {
+  margin-top: 6rpx;
+  color: $m-faint;
+  font-size: 19rpx;
+}
+
+.addon-row__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4rpx;
+  white-space: nowrap;
+}
+
+.addon-row__amount {
+  color: $m-ink;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.addon-row__paid {
+  color: $m-muted;
+  font-size: 19rpx;
+}
+
+.addon-note {
+  margin-top: 10rpx;
+  color: $m-faint;
+  font-size: 20rpx;
 }
 
 .row {

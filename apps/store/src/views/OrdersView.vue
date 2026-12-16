@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import CheckinDesk from '@/components/CheckinDesk.vue';
+import AddonOrderPanel from '@/components/AddonOrderPanel.vue';
 import GroupBattlePanel from '@/components/GroupBattlePanel.vue';
 import StatusPill from '@/components/StatusPill.vue';
 import { offersApi, type DailyOfferCandidate } from '@/api/ops';
@@ -12,6 +13,7 @@ import { ordersApi, type OrderDetailResult } from '@/api/orders';
 import { slotsApi } from '@/api/slots';
 import { shopsApi } from '@/api/shops';
 import { useShopStore } from '@/stores/shop';
+import { useAuthStore } from '@/stores/auth';
 import { FEATURES } from '@/utils/features';
 import type { Order, Slot, Theme } from '@/types/domain';
 import {
@@ -25,8 +27,20 @@ import {
 } from '@/utils/format';
 
 const shopStore = useShopStore();
+const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+
+/** B2.7-1 到店加购：前台/店长可开单、收款、标记服务（后端同样校验） */
+const canManageAddon = computed(() => {
+  const roles = auth.user?.roles ?? [];
+  return roles.includes('SHOP_MANAGER') || roles.includes('FRONT_DESK');
+});
+
+async function reloadDetail(): Promise<void> {
+  if (!detail.value) return;
+  detail.value = await ordersApi.detail(detail.value.order.id);
+}
 
 type ViewTab = 'pool' | 'group' | 'checkin';
 
@@ -895,6 +909,12 @@ watch(page, load);
           <span class="muted">退款 {{ refund.refundNo }}</span>
           <span class="small">{{ money(Number(refund.amount)) }} · {{ refund.status }}</span>
         </div>
+
+        <AddonOrderPanel
+          :order-id="detail.order.id"
+          :can-manage="canManageAddon"
+          @refresh="reloadDetail"
+        />
       </div>
     </el-drawer>
 

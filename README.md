@@ -60,10 +60,15 @@ mysql -uroot -p storyhouse < db-v2/migration-b25-block4-soft-delete.sql
 mysql -uroot -p storyhouse < db-v2/migration-npc-p0.sql
 # 回滚：mysql -uroot -p storyhouse < db-v2/rollback-npc-p0.sql
 #
-# 说明：完成 2 → 2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 2.6 → 5（npm run seed）即为完整初始化顺序。
-#      步骤 3 的授权脚本必须在 2.3 之后执行：缺表时它会先中止（不做任何授权），
+# 2.7 应用 B2.7-1 加购增量：加购 SKU/资源位/容量计数/订单加购项/加购收款关联 + booking_order.addon_amount
+mysql -uroot -p storyhouse < db-v2/migration-b27-addon.sql
+# 回滚：mysql -uroot -p storyhouse < db-v2/rollback-b27-addon.sql
+#      （回滚会先把 v_finance_daily 还原为「应收只算票款」口径，再删列与表）
+#
+# 说明：完成 2 → 2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 2.6 → 2.7 → 5（npm run seed）即为完整初始化顺序。
+#      步骤 3 的授权脚本必须在 2.3 / 2.7 之后执行：缺表时它会先中止（不做任何授权），
 #      避免 MySQL 因 1146 中断而只授了一半表（历史上出现过 B2-1 五表零授权 → 1142）。
-#      授权脚本末尾自带自检 SQL，返回 0 行才表示 B2-1 相关表权限齐全。
+#      授权脚本末尾自带自检 SQL（含 B2.7-1 六表 SELECT/INSERT/UPDATE 齐全、无 DELETE），返回 0 行才表示权限齐全。
 #      seed 会把演示主题直接写为 主题 1/2 = APPROVED、主题 3 = PENDING（未审核拦截用）。
 
 # 3. 创建应用账号（最小权限；替换 __APP_DB_PASSWORD__ 为强口令后执行）

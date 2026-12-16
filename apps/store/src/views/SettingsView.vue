@@ -9,6 +9,7 @@ import type {
 import { aiApi, type AiSettings } from '@/api/ops';
 import { shopsApi, type ShopConfig } from '@/api/shops';
 import ImportWizard from '@/components/settings/ImportWizard.vue';
+import AddonServicePanel from '@/components/settings/AddonServicePanel.vue';
 import SubscriptionPanel from '@/components/settings/SubscriptionPanel.vue';
 import ThemeFormDrawer from '@/components/settings/ThemeFormDrawer.vue';
 import RoomFormDrawer from '@/components/settings/RoomFormDrawer.vue';
@@ -620,6 +621,14 @@ onMounted(async () => {
               <span v-if="!canEdit()" class="small muted ml">仅店长可修改规则</span>
             </el-form-item>
           </el-form>
+        </el-tab-pane>
+
+        <el-tab-pane label="加购与服务" name="addons">
+          <AddonServicePanel
+            v-if="activeTab === 'addons'"
+            :shop-id="shopStore.activeShopId"
+            :can-edit="canEdit() === true"
+          />
         </el-tab-pane>
 
         <el-tab-pane label="导入" name="imports">

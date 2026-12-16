@@ -12,6 +12,7 @@ import type {
   MaterialReviewResult,
   MiniMessageList,
   Order,
+  OrderAddonItem,
   OrderCharacterState,
   OrderDetail,
   Paged,
@@ -21,8 +22,8 @@ import type {
   ShareVisitResult,
   Shop,
   Theme,
-  ThemeCharacter,
-  TryonResult,
+  ThemeSlotAddon,
+  ThemeCharacter,  TryonResult,
   UnreadCount,
 } from '@storyhouse/types';
 
@@ -122,6 +123,17 @@ export function createApiClient(options: ApiClientOptions) {
         path: `/mini/orders/${orderId}/character/change-request`,
         body: { reason },
       }),
+    /** B2.7-1 订单加购项（只读）：本期不提供线上购买入口 */
+    orderAddons: (orderId: string) =>
+      call<{
+        orderId: string;
+        orderNo: string;
+        slotStartAt: string | null;
+        addons: OrderAddonItem[];
+        summary: { addonAmount: number; addonPaid: number };
+        onlinePurchasable: boolean;
+        notice: string;
+      }>({ path: `/mini/orders/${orderId}/addons` }),
 
     // ---------- B2.6 二期门店选角工作台 ----------
     castingBoard: (slotId: string) =>
@@ -159,6 +171,13 @@ export function createApiClient(options: ApiClientOptions) {
     listSlots: (shopId: string, themeId: string, date: string) =>
       call<PublicSlot[]>({ path: '/public/slots', query: { shopId, themeId, date } }),
     getPublicSlot: (slotId: string) => call<PublicSlot>({ path: `/public/slots/${slotId}` }),
+    /** B2.7-1 可加购项（只读）：传 slotId 时带本场余量与建议到场时间 */
+    themeAddons: (themeId: string, slotId?: string) =>
+      call<{
+        addons: ThemeSlotAddon[];
+        onlinePurchaseEnabled: boolean;
+        notice: string;
+      }>({ path: `/public/themes/${themeId}/addons`, query: { slotId } }),
     listMyOrders: (query?: { status?: string; page?: number; pageSize?: number }) =>
       call<Paged<Order>>({ path: '/orders', query }),
     getOrder: (orderId: string) => call<OrderDetail>({ path: `/orders/${orderId}` }),

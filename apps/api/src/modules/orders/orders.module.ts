@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AddonReleaseModule } from '../addons/addon-release.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ShopsModule } from '../shops/shops.module';
 import { SlotsModule } from '../slots/slots.module';
@@ -6,7 +7,7 @@ import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 
 @Module({
-  imports: [ShopsModule, SlotsModule, NotificationsModule],
+  imports: [ShopsModule, SlotsModule, NotificationsModule, AddonReleaseModule],
   controllers: [OrdersController],
   providers: [OrdersService],
   exports: [OrdersService],
