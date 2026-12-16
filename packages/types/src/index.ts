@@ -85,6 +85,9 @@ export interface PublicSlot {
   status: SlotStatus;
   seatPrice: number;
   packagePrice: number;
+  /** 定金类型：RATE=按比例，FIXED=固定金额（分）；玩家端定金预览用 */
+  depositType?: 'RATE' | 'FIXED';
+  depositValue?: number;
   minPlayers: number;
   maxPlayers: number;
   soldSeats: number;

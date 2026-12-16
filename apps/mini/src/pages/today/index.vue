@@ -5,6 +5,7 @@ import type { DailyOffer } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { dayChip, money, timeOf } from '@/utils/format';
 import { resolveShopContext } from '@/utils/shop-context';
+import { orderModeOf } from '@/utils/order-pricing';
 
 const shopId = ref('');
 
@@ -67,7 +68,7 @@ function openOffer(offer: DailyOffer): void {
     return;
   }
   uni.navigateTo({
-    url: `/pages/order/index?slotId=${offer.slotId}&themeId=${offer.themeId}&mode=GROUP`,
+    url: `/pages/order/index?slotId=${offer.slotId}&themeId=${offer.themeId}&mode=${orderModeOf(offer.saleMode)}`,
   });
 }
 
