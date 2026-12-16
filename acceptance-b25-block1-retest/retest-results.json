@@ -1,0 +1,85 @@
+{
+  "ranAt": "2026-12-16T10:56:15.661Z",
+  "results": [
+    {
+      "id": "1-权限",
+      "name": "sh_app 查询 v_finance_daily 不再 1142，对账 200，DELETE 仍拒绝",
+      "expected": "view 查询成功、recon=200、DELETE=1142",
+      "actual": "viewRows=1 recon=200 delete1142=true",
+      "pass": true
+    },
+    {
+      "id": "2a-全款重放",
+      "name": "全款同一 Key 3 次：同一单、1 条流水、paid 不翻倍",
+      "expected": "ids 相同、pays=1、paid=120000",
+      "actual": "http=201/201/201 ids=3,3,3 pays=1 paid=120000",
+      "pass": true
+    },
+    {
+      "id": "2b-定金重放",
+      "name": "定金同一 Key 2 次：paid=50000 且仅 1 条流水",
+      "expected": "pays=1 paid=50000",
+      "actual": "http=201/201 ids=4,4 pays=1 paid=50000",
+      "pass": true
+    },
+    {
+      "id": "2c-补差重放",
+      "name": "补差同一 Key 2 次：仅 1 条 EXTRA、paid 只加一次",
+      "expected": "extras=1 paid=20000",
+      "actual": "http=201/201 extras=1 paid=20000",
+      "pass": true
+    },
+    {
+      "id": "2d-不同请求体",
+      "name": "同 Key 不同请求体返回 422 且不新增单",
+      "expected": "HTTP422/42200 count=1",
+      "actual": "http=201/422 code=42200 msg=同一 Idempotency-Key 已用于不同请求，请刷新页面后重试 count=1",
+      "pass": true
+    },
+    {
+      "id": "2e-并发",
+      "name": "并发同 Key：一个成功、一个 409（或幂等返回同单），不重复收款",
+      "expected": "statuses=201,409 且 orders=1 pays=1（允许 201,201 同单）",
+      "actual": "statuses=201,409 ids=7,undefined orders=1 pays=1",
+      "pass": true,
+      "extra": {
+        "expectHardConflict": true
+      }
+    },
+    {
+      "id": "3a-改价权限",
+      "name": "前台直接传改价参数返回 403/40300",
+      "expected": "HTTP403 code=40300",
+      "actual": "http=403 code=40300 msg=当前角色无权改价，请由店长操作",
+      "pass": true
+    },
+    {
+      "id": "3b-重试计数",
+      "name": "FAILED 重试后 retry_count 递增",
+      "expected": "retryCount 2→3",
+      "actual": "http=201 status=PENDING retryCount=3",
+      "pass": true
+    },
+    {
+      "id": "3c-撤回后不可再申请",
+      "name": "撤回后再次申请被 422 拒绝，按钮能力关闭",
+      "expected": "req=201 withdraw=201 again=422 canRequestRefund=false",
+      "actual": "req=201 wd=201 again=422/42200 msg=这笔订单的退款申请已撤回，不可再次提交，请联系门店 can=false",
+      "pass": true
+    },
+    {
+      "id": "3d-通知编码",
+      "name": "申请发 N-19、驳回发 N-20",
+      "expected": "N-19≥1 N-20≥1",
+      "actual": "reject=201 N-19=1 N-20=3 all=N-04/N-19/N-20",
+      "pass": true
+    },
+    {
+      "id": "3e-线下登记路径/角色",
+      "name": "/offline-settle 店长/财务可用、前台 403、旧 /manual 404",
+      "expected": "front=403 finance=201 manual=404 order REFUNDED sold=0",
+      "actual": "front=403 finance=201/0 manual=404 order=REFUNDED sold=0",
+      "pass": true
+    }
+  ]
+}

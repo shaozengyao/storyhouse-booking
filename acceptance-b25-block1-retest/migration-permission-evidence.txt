@@ -1,0 +1,57 @@
+== 环境 ==
+8.0.46	MySQL Community Server - GPL
+
+== 迁移重放（clean 后已跑 1 次；再连续 2 次）==
+run1 exit=0 stderr=0 行
+run2 exit=0 stderr=0 行
+
+== 线上库回滚（存在 CASH/REQUESTED 等新值）==
+ERROR 1644 (45000) at line 62: 回滚中止（未执行任何 DDL）：payment 新值 6 行，refund 新值 2 行，名单见上方结果集
+view=1
+collected_by=1
+idx_refund_waiting=2
+
+== 回滚守卫四场景（探针库）==
+REQUESTED: exit=1 ERROR 1644；view=1 cols=3 idx=4；provider 仍 5 值
+REJECTED : exit=1 ERROR 1644；view=1 cols=3 idx=4；provider 仍 5 值
+CASH     : exit=1 ERROR 1644；view=1 cols=3 idx=4；provider 仍 5 值
+CLEAN    : exit=0；view=0 cols=0 idx=0；provider 收窄为 enum('WECHAT')
+守卫消息示例:
+/tmp/rb_REQ.err:ERROR 1644 (45000) at line 62: 回滚中止（未执行任何 DDL）：payment 新值 0 行，refund 新值 1 行，名单见上方结果集
+/tmp/rb_REJ.err:ERROR 1644 (45000) at line 62: 回滚中止（未执行任何 DDL）：payment 新值 0 行，refund 新值 1 行，名单见上方结果集
+/tmp/rb_CASH.err:ERROR 1644 (45000) at line 62: 回滚中止（未执行任何 DDL）：payment 新值 1 行，refund 新值 0 行，名单见上方结果集
+
+== 授权脚本 ==
+grants_exit=0，自检缺表行数=0
+7:--       全部执行完之后运行（v_finance_daily 由 migration-b25-block1.sql 创建）。
+35:          UNION ALL SELECT 'v_finance_daily') t
+135:GRANT SELECT ON storyhouse.v_finance_daily TO 'sh_app'@'10.20.%';
+152:                        'v_finance_daily')
+
+== sh_app 实测 ==
+v_finance_daily 查询成功，view_rows=1
+ERROR 1142 (42000) at line 1: DELETE command denied to user 'sh_app'@'127.0.0.1' for table 'booking_order'
+对账接口 GET /store/finance/reconciliation -> HTTP 200（summary diff=0）
+
+== 全量 e2e ==
+FAIL test/b2-1.e2e-spec.ts (9.937 s)
+PASS test/app.e2e-spec.ts
+PASS test/b25-s2-s6.e2e-spec.ts
+PASS test/b1.e2e-spec.ts
+PASS test/b0-data.e2e-spec.ts
+FAIL test/b2.e2e-spec.ts
+PASS test/b25-block4.e2e-spec.ts
+PASS test/b25-block3.e2e-spec.ts
+PASS test/b0-ui.e2e-spec.ts
+PASS test/b1-messages.e2e-spec.ts
+PASS test/acceptance-fixes.e2e-spec.ts
+PASS test/security-fixes.e2e-spec.ts
+PASS test/p0-content.e2e-spec.ts
+PASS test/b25-s2-s6-worker.e2e-spec.ts
+PASS test/b25-s1.e2e-spec.ts
+Test Suites: 2 failed, 13 passed, 15 total
+Tests:       5 failed, 123 passed, 128 total
+
+== 基线对照 ==
+b2 套件在基线 b0acadb 同库复跑：1 failed, 3 passed；同为 Expected 0 / Received -179800（验收退款造数导致，非本分支回归）
+b2-1 4 例失败与上轮基线同名：AC-07/08、AC-11、AC-13/16、AC-15（考勤/收入/时间窗口）

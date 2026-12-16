@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "refundWorkerEnabled": true,
+    "modeText": "自动退款已开启",
+    "retryLimit": 3,
+    "staleMinutes": 120
+  },
+  "orderId": 12,
+  "refundId": "5",
+  "first": {
+    "refundStatus": "SUCCESS",
+    "orderStatus": "REFUNDED",
+    "refunded": 40000,
+    "paid": 40000,
+    "sold": 0
+  },
+  "second": {
+    "refundStatus": "SUCCESS",
+    "orderStatus": "REFUNDED",
+    "refunded": 40000,
+    "paid": 40000,
+    "sold": 0
+  },
+  "notifications": [
+    {
+      "scene_code": "N-04",
+      "cnt": 3
+    },
+    {
+      "scene_code": "N-19",
+      "cnt": 1
+    },
+    {
+      "scene_code": "N-20",
+      "cnt": 6
+    }
+  ],
+  "pass1": true,
+  "pass2": true,
+  "pass3": true,
+  "pass": true
+}

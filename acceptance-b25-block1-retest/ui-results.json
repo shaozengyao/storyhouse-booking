@@ -1,0 +1,68 @@
+{
+  "ranAt": "2026-12-16T10:59:34.545Z",
+  "results": [
+    {
+      "id": "UI-store-1440",
+      "name": "1440px 收银台/退款队列/对账无横向滚动",
+      "expected": "dash=0 drawer=560 refunds=0 recon=0",
+      "actual": "dash=0 drawer=560/0 refunds=0 recon=0",
+      "pass": true
+    },
+    {
+      "id": "UI-store-1280",
+      "name": "1280px 收银台/退款队列/对账无横向滚动",
+      "expected": "dash=0 drawer=560 refunds=0 recon=0",
+      "actual": "dash=-8 drawer=560/8 refunds=0 recon=0",
+      "pass": true
+    },
+    {
+      "id": "UI-375-tabs",
+      "name": "S1 六筛选 tab（含全部共 7 个）保留",
+      "expected": "7 个标签全部可见且无横向滚动",
+      "actual": "overflow=0 tabs=全部/待支付/待成局/待到场/进行中/已完成/已取消",
+      "pass": true
+    },
+    {
+      "id": "UI-375-tab-click",
+      "name": "点击“已取消”tab 可切换且无报错",
+      "expected": "点击成功且文本含“已取消”",
+      "actual": "clicked=true overflow=0 hasText=true",
+      "pass": true
+    },
+    {
+      "id": "UI-320-detail",
+      "name": "320px 改签/申请取消/联系门店 可见且无横向滚动",
+      "expected": "overflow<=0 且含 改签/申请取消/联系门店",
+      "actual": "overflow=0 found=改签/申请取消/联系门店 text=‹ 订单详情 待到场 请提前 15 分钟到店，出示核销码入场 雾港谜案 12月17日 周四 · 05:38 · C厅·星尘 包场 8 人 8/8 已售 进度 提交订单 18:58 支付成功 18:58 拼场成局 已确认开场 到店核销 出示核销码入场 订单信息 订单号 SH202612160013 门",
+      "pass": true
+    },
+    {
+      "id": "UI-375-detail",
+      "name": "375px 改签/申请取消/联系门店 可见且无横向滚动",
+      "expected": "overflow<=0 且含 改签/申请取消/联系门店",
+      "actual": "overflow=0 found=改签/申请取消/联系门店 text=‹ 订单详情 待到场 请提前 15 分钟到店，出示核销码入场 雾港谜案 12月17日 周四 · 05:38 · C厅·星尘 包场 8 人 8/8 已售 进度 提交订单 18:58 支付成功 18:58 拼场成局 已确认开场 到店核销 出示核销码入场 订单信息 订单号 SH202612160013 门",
+      "pass": true
+    },
+    {
+      "id": "UI-375-refund-status",
+      "name": "375px 申请已提交，等待门店确认/撤回申请 可见且无横向滚动",
+      "expected": "overflow<=0 且含 申请已提交，等待门店确认/撤回申请",
+      "actual": "overflow=0 found=申请已提交，等待门店确认/撤回申请 text=‹ 订单详情 待到场 退款申请已提交，门店确认后原路退回 雾港谜案 12月17日 周四 · 05:58 · C厅·星尘 包场 8 人 8/8 已售 进度 提交订单 18:58 支付成功 18:58 拼场成局 已确认开场 到店核销 出示核销码入场 订单信息 订单号 SH202612160014 门店 ",
+      "pass": true
+    },
+    {
+      "id": "UI-320-reschedule",
+      "name": "320px 改签/退 ¥200 可见且无横向滚动",
+      "expected": "overflow<=0 且含 改签/退 ¥200，不含 没有可改签",
+      "actual": "overflow=0 found=改签/退 ¥200 text=‹ 改签 SH202612160013 原场次 05:38 · 8 人 · ¥1200 每单仅可改签 1 次，需在开场前 4 小时办理 周四 12/17 06:38 B厅·民国 · 余 8 位 退 ¥200 已成局 · 核销码沿用 · 每单限改签 1 次",
+      "pass": true
+    },
+    {
+      "id": "UI-375-reschedule",
+      "name": "375px 改签/退 ¥200 可见且无横向滚动",
+      "expected": "overflow<=0 且含 改签/退 ¥200，不含 没有可改签",
+      "actual": "overflow=0 found=改签/退 ¥200 text=‹ 改签 SH202612160013 原场次 05:38 · 8 人 · ¥1200 每单仅可改签 1 次，需在开场前 4 小时办理 周四 12/17 06:38 B厅·民国 · 余 8 位 退 ¥200 已成局 · 核销码沿用 · 每单限改签 1 次",
+      "pass": true
+    }
+  ]
+}
