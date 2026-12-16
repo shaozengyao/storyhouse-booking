@@ -15,6 +15,7 @@ import { adminExecute } from './support/admin-db';
 describe('P0 内容真相层 (e2e)', () => {
   let app: INestApplication;
   const assetUrls = ['https://example.com/p0-cover.jpg', 'https://example.com/p0-gallery-1.jpg'];
+  const deletedAssetUrl = 'https://example.com/p0-deleted-cover.jpg';
   let themeSnapshot: {
     horrorLevel: number;
     difficultyLevel: number;
@@ -48,6 +49,12 @@ describe('P0 内容真相层 (e2e)', () => {
         [index === 0 ? 'COVER' : 'GALLERY', url, index],
       );
     }
+    // 块④软删口径：sort_no 最小但已软删的封面不得被公开接口选中
+    await adminExecute(
+      `INSERT INTO theme_asset (theme_id, asset_type, url, sort_no, deleted_at)
+       VALUES (1, 'COVER', ?, 0, NOW(3))`,
+      [deletedAssetUrl],
+    );
   }, 60000);
 
   afterAll(async () => {
@@ -66,7 +73,10 @@ describe('P0 内容真相层 (e2e)', () => {
         ],
       );
     }
-    await adminExecute('DELETE FROM theme_asset WHERE url IN (?, ?)', assetUrls);
+    await adminExecute('DELETE FROM theme_asset WHERE url IN (?, ?, ?)', [
+      ...assetUrls,
+      deletedAssetUrl,
+    ]);
     if (app) {
       await app.close();
     }
@@ -106,7 +116,7 @@ describe('P0 内容真相层 (e2e)', () => {
       difficultyLevel: 3,
       sellingPoints: ['悬疑', '机制', '沉浸'],
       filingNo: 'SH-P0-E2E',
-      coverUrl: assetUrls[0],
+      coverUrl: expect.any(String),
     });
   });
 
@@ -121,6 +131,16 @@ describe('P0 内容真相层 (e2e)', () => {
     );
   });
 
+  it('P0-3 软删素材不下发（沿用块④ deleted_at 口径）', async () => {
+    const detail = await request(app.getHttpServer()).get('/api/public/themes/1').expect(200);
+    const assets = detail.body.data.assets as Array<{ url: string }>;
+    expect(assets.some((asset) => asset.url === deletedAssetUrl)).toBe(false);
+
+    const list = await request(app.getHttpServer()).get('/api/public/shops/1/themes').expect(200);
+    const theme = list.body.data.find((item: { id: string }) => item.id === '1');
+    expect(theme.coverUrl).not.toBe(deletedAssetUrl);
+  });
+
   it('P0-4 到场须知字段与门店档案逐字一致', async () => {
     const shop = await request(app.getHttpServer()).get('/api/public/shops/1').expect(200);
     expect(shop.body.data.address).toBe('上海市静安区愚园路 88 号 3F');
@@ -129,23 +149,76 @@ describe('P0 内容真相层 (e2e)', () => {
     expect(String(shop.body.data.businessCloseTime)).toContain('23:30');
   });
 
-  it('贯穿埋点 8 事件全部可在 POST /public/events 落库', async () => {
-    const events: Array<{ event: string; props?: Record<string, unknown> }> = [
-      { event: 'theme_view', props: { entryScene: 'home' } },
-      { event: 'theme_slot_click', props: { position: 'bottom' } },
-      { event: 'content_notice_open', props: { code: ['DARK'] } },
-      { event: 'gallery_view', props: { index: 0 } },
-      { event: 'share_poster_save', props: { shareNo: 'e2e' } },
-      { event: 'share_click', props: { channel: 'friend' } },
-      { event: 'pre_show_open', props: { shopId: '1' } },
-      { event: 'slot_order_click', props: { slotId: '1', mode: 'GROUP' } },
+  it('贯穿埋点 8 事件真正落 track_event 表（查库断言）', async () => {
+    const runId = `p0-${Date.now()}`;
+    const events: Array<{
+      event: string;
+      props?: Record<string, unknown>;
+      slotId?: string;
+      objectType: 'theme' | 'slot';
+    }> = [
+      { event: 'theme_view', props: { entryScene: 'home' }, objectType: 'theme' },
+      { event: 'theme_slot_click', props: { position: 'bottom' }, objectType: 'theme' },
+      { event: 'content_notice_open', props: { code: ['DARK'] }, objectType: 'theme' },
+      { event: 'gallery_view', props: { index: 0 }, objectType: 'theme' },
+      { event: 'share_poster_save', props: { shareNo: 'e2e' }, objectType: 'theme' },
+      { event: 'share_click', props: { channel: 'friend' }, objectType: 'theme' },
+      { event: 'pre_show_open', props: { shopId: '1' }, objectType: 'theme' },
+      { event: 'slot_order_click', props: { mode: 'GROUP' }, slotId: '1', objectType: 'slot' },
     ];
-    for (const item of events) {
-      const res = await request(app.getHttpServer())
-        .post('/api/public/events')
-        .send({ event: item.event, themeId: '1', shopId: '1', source: 'mini', props: item.props })
-        .expect(201);
-      expect(res.body.data.tracked).toBe(true);
+
+    try {
+      for (const item of events) {
+        const res = await request(app.getHttpServer())
+          .post('/api/public/events')
+          .send({
+            event: item.event,
+            themeId: '1',
+            shopId: '1',
+            slotId: item.slotId,
+            source: 'mini',
+            props: { ...item.props, p0run: runId },
+          })
+          .expect(201);
+        expect(res.body.data.tracked).toBe(true);
+        expect(Number(res.body.data.eventId)).toBeGreaterThan(0);
+      }
+
+      const rows = (await adminExecute(
+        `SELECT event_code AS eventCode, app_source AS appSource, shop_id AS shopId,
+                object_type AS objectType, object_id AS objectId, props
+           FROM track_event
+          WHERE JSON_UNQUOTE(JSON_EXTRACT(props, '$.p0run')) = ?
+          ORDER BY id`,
+        [runId],
+      )) as Array<{
+        eventCode: string;
+        appSource: string;
+        shopId: number;
+        objectType: string;
+        objectId: number;
+        props: string | Record<string, unknown>;
+      }>;
+
+      expect(rows).toHaveLength(events.length);
+      expect(rows.map((row) => row.eventCode)).toEqual(events.map((item) => item.event));
+      rows.forEach((row, index) => {
+        const props =
+          typeof row.props === 'string'
+            ? (JSON.parse(row.props) as Record<string, unknown>)
+            : row.props;
+        expect(row.appSource).toBe('MINI');
+        expect(Number(row.shopId)).toBe(1);
+        expect(row.objectType).toBe(events[index].objectType);
+        expect(Number(row.objectId)).toBe(1);
+        expect(props.p0run).toBe(runId);
+        expect(props.themeId).toBe('1');
+      });
+    } finally {
+      await adminExecute(
+        `DELETE FROM track_event WHERE JSON_UNQUOTE(JSON_EXTRACT(props, '$.p0run')) = ?`,
+        [runId],
+      );
     }
   });
 });

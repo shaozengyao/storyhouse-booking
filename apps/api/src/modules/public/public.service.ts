@@ -489,19 +489,55 @@ export class PublicService {
     };
   }
 
-  track(user: AuthUser | undefined, dto: TrackEventDto) {
-    this.logger.log(
-      JSON.stringify({
-        event: dto.event,
-        userId: user?.userId ?? null,
-        shopId: dto.shopId ?? null,
-        themeId: dto.themeId ?? null,
-        slotId: dto.slotId ?? null,
-        orderId: dto.orderId ?? null,
-        source: dto.source ?? null,
-        props: dto.props ?? null,
-      }),
+  /** 关键埋点落 track_event（只追加），失败不静默：授权缺失时由 e2e/告警暴露 */
+  async track(user: AuthUser | undefined, dto: TrackEventDto) {
+    const eventCode = String(dto.event ?? '').trim().slice(0, 40);
+    if (!eventCode) {
+      return { tracked: false };
+    }
+    const source = String(dto.source ?? 'mini').toUpperCase();
+    const appSource = ['MINI', 'STORE', 'OPS', 'STAFF', 'SYSTEM'].includes(source) ? source : 'MINI';
+
+    // 归因对象只取一个主对象，其余 ID 留在 props，避免 object_id 语义漂移
+    let objectType: string | null = null;
+    let objectId: number | null = null;
+    if (dto.slotId) {
+      objectType = 'slot';
+      objectId = Number(dto.slotId);
+    } else if (dto.orderId) {
+      objectType = 'order';
+      objectId = Number(dto.orderId);
+    } else if (dto.themeId) {
+      objectType = 'theme';
+      objectId = Number(dto.themeId);
+    } else if (dto.shopId) {
+      objectType = 'shop';
+      objectId = Number(dto.shopId);
+    }
+
+    const props = JSON.stringify({
+      ...(dto.props ?? {}),
+      shopId: dto.shopId ?? null,
+      themeId: dto.themeId ?? null,
+      slotId: dto.slotId ?? null,
+      orderId: dto.orderId ?? null,
+      source: dto.source ?? 'mini',
+    });
+
+    const result = await this.db.execute(
+      `INSERT INTO track_event
+         (event_code, app_source, shop_id, wx_user_id, object_type, object_id, props, occurred_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NOW(3))`,
+      [
+        eventCode,
+        appSource,
+        dto.shopId ? Number(dto.shopId) : null,
+        user?.wxUserId ? Number(user.wxUserId) : null,
+        objectType,
+        objectId !== null && Number.isFinite(objectId) ? objectId : null,
+        props,
+      ],
     );
-    return { tracked: true };
+    return { tracked: true, eventId: String(result.insertId) };
   }
 }
