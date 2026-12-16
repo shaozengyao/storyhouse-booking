@@ -34,6 +34,9 @@ const copyText = ref('');
 const loading = ref(true);
 const saving = ref(false);
 const aiFailed = ref(false);
+const coverFailed = ref(false);
+const orderCancelled = ref(false);
+const fallbackNeedText = ref('');
 const error = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
@@ -41,9 +44,10 @@ const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-m
 /** 分享卡昵称：当前登录玩家；未登录回落「一位玩家」，不再写死（AC-B25-3-08） */
 const nickname = ref(getUserName() || '一位玩家');
 const title = computed(() => share.value?.title ?? fallback.value?.title ?? '一起来开场');
-const needText = computed(() => landing.value?.needText ?? '');
-const shareable = computed(() => landing.value?.shareable !== false);
+const needText = computed(() => landing.value?.needText || fallbackNeedText.value);
+const shareable = computed(() => landing.value?.shareable !== false && !orderCancelled.value);
 const shopName = computed(() => landing.value?.shop.name ?? '');
+const coverUrl = computed(() => landing.value?.theme.coverUrl ?? '');
 const whenText = computed(() => {
   const startAt = landing.value?.slot.startAt ?? fallbackWhen.value;
   return startAt ? `${dateLabel(startAt)} ${timeOf(startAt)}` : '';
@@ -56,6 +60,19 @@ const shareUrl = computed(
       : `/pages/slots/index?slotId=${slotId.value}`),
 );
 let visitTracked = false;
+
+/** 分享埋点：失败静默，不影响分享主链路 */
+function trackShare(event: string, props?: Record<string, unknown>): void {
+  void api
+    .trackEvent({
+      event,
+      themeId: landing.value?.theme.id,
+      slotId: slotId.value || landing.value?.slot.id,
+      source: 'mini',
+      props: { shareNo: shareNo.value || null, ...(props ?? {}) },
+    })
+    .catch(() => undefined);
+}
 
 /** 分享打开归因：写 share_visit（免登录也能记），失败静默 */
 async function trackVisit(no: string): Promise<void> {
@@ -86,8 +103,15 @@ async function loadFallback(): Promise<void> {
     const startAt = detail.order.slotStartAt ?? detail.slot?.startAt ?? '';
     fallbackWhen.value = startAt;
     const need = detail.slot ? Math.max(0, detail.slot.minPlayers - detail.slot.soldSeats) : 0;
+    const status = detail.slot?.status ?? '';
+    orderCancelled.value = status === 'CANCELLED' || status === 'DONE';
+    fallbackNeedText.value = orderCancelled.value
+      ? '本场已取消'
+      : need > 0
+        ? `还差 ${need} 人`
+        : '已成局，等你入场';
     fallback.value = {
-      title: need > 0 ? `还差 ${need} 人成局` : '已成局，等你入场',
+      title: orderCancelled.value ? '本场已取消' : need > 0 ? `还差 ${need} 人成局` : '已成局，等你入场',
       copy: `${detail.order.themeName ?? detail.slot?.themeName ?? '本场主题'} · ${nickname.value} 邀请你一起开场`,
     };
   } catch {
@@ -187,17 +211,19 @@ function savePoster(): void {
   }
   saving.value = true;
   try {
-    // Q-14：没有真实小程序码，海报改画「场次信息块」，不绘制占位二维码
+    // Q-14：没有真实小程序码，海报不绘制任何二维码图形，改为「小程序搜：戏舍」
     const svg = buildPosterSvg({
       title: title.value,
       copy: copyText.value,
       shareNo: shareNo.value || slotId.value,
-      footer: '微信搜索「戏舍」小程序',
+      footer: '小程序搜：戏舍',
       shopName: shopName.value,
       whenText: whenText.value,
       needText: needText.value,
+      coverUrl: coverUrl.value || undefined,
     });
     const downloaded = downloadPoster(svg, `storyhouse-${shareNo.value || slotId.value}.svg`);
+    trackShare('share_poster_save', { saved: downloaded });
     uni.showToast({
       title: downloaded ? '海报已保存，去微信分享吧' : '保存失败，可长按图片保存',
       icon: 'none',
@@ -207,6 +233,17 @@ function savePoster(): void {
   } finally {
     saving.value = false;
   }
+}
+
+/** 分享落地出口：进主题详情（不被强制送回首页），保留 shareNo 归因 */
+function openLanding(): void {
+  const themeId = landing.value?.theme.id;
+  if (!themeId) {
+    goBack();
+    return;
+  }
+  trackShare('share_click', { channel: 'landing' });
+  uni.navigateTo({ url: `/pages/theme/index?id=${themeId}&entryScene=share` });
 }
 
 function copyInvite(): void {
@@ -262,6 +299,13 @@ onLoad((options) => {
 
       <template v-else>
         <view class="poster">
+          <image
+            v-if="coverUrl && !coverFailed"
+            class="poster__cover"
+            :src="coverUrl"
+            mode="aspectFill"
+            @error="coverFailed = true"
+          />
           <view class="poster__shade" />
           <view class="poster__content">
             <view>
@@ -274,7 +318,7 @@ onLoad((options) => {
               <view class="info-block__shop">{{ shopName || '戏舍门店' }}</view>
               <view v-if="whenText" class="info-block__when">{{ whenText }}</view>
               <view v-if="needText" class="info-block__need">{{ needText }}</view>
-              <view class="info-block__note">体验版海报不含小程序码，请在小程序内搜索「戏舍」</view>
+              <view class="info-block__note">暂未接入小程序码，请在小程序内搜「戏舍」</view>
             </view>
           </view>
         </view>
@@ -300,7 +344,8 @@ onLoad((options) => {
         </view>
 
         <view class="actions">
-          <button class="sh-btn" open-type="share" :disabled="!shareable">分享给好友</button>
+          <button class="sh-btn" open-type="share" :disabled="!shareable" @tap="trackShare('share_click', { channel: 'friend' })">分享给好友</button>
+          <view v-if="landing" class="sh-btn sh-btn--ghost" @tap="openLanding">进入这场戏</view>
           <view
             class="sh-btn sh-btn--ghost"
             :class="{ 'sh-btn--disabled': saving || !shareable }"
@@ -340,6 +385,13 @@ onLoad((options) => {
     radial-gradient(120% 90% at 80% 0%, rgba(63, 209, 180, 0.3), transparent 60%),
     linear-gradient(140deg, #0a0e10 0%, #111a1c 55%, #1b2622 100%);
   animation: sh-rise 800ms $e-out both;
+}
+
+.poster__cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .poster__shade {

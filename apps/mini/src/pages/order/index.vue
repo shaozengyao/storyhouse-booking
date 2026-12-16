@@ -6,6 +6,8 @@ import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { money, timeOf, dateLabel } from '@/utils/format';
 import { resolveShopContext } from '@/utils/shop-context';
+import { contentSummary, resolveContentFlags } from '@/utils/content-flags';
+import ContentNoticeSheet from '@/components/ContentNoticeSheet.vue';
 
 const slotId = ref('');
 const themeId = ref('1');
@@ -24,6 +26,7 @@ const savedContact = uni.getStorageSync('sh_contact') as
 const contactName = ref(savedContact ? savedContact.name ?? '' : '');
 const contactPhone = ref(savedContact ? savedContact.phone ?? '' : '');
 const rulesAccepted = ref(false);
+const noticeOpen = ref(false);
 const submitting = ref(false);
 const loading = ref(true);
 const error = ref('');
@@ -32,6 +35,23 @@ const fieldErrors = ref<{ name: string; phone: string }>({ name: '', phone: '' }
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 const total = computed(() => (slot.value ? (slot.value.seatPrice ?? 0) * seats.value : 0));
+/** 内容提示与适龄提示合并进现有唯一勾选，不新增勾选框（P0-4） */
+const contentFlags = computed(() => resolveContentFlags(theme.value?.ageNotice));
+const noticeSummary = computed(() => contentSummary(contentFlags.value));
+
+function openContentNotice(): void {
+  noticeOpen.value = true;
+  void api
+    .trackEvent({
+      event: 'content_notice_open',
+      themeId: themeId.value,
+      shopId: theme.value?.shopId,
+      slotId: slotId.value,
+      source: 'mini',
+      props: { code: contentFlags.value.map((flag) => flag.code) },
+    })
+    .catch(() => undefined);
+}
 
 function goBack(): void {
   uni.navigateBack();
@@ -259,10 +279,15 @@ onLoad(async (options) => {
         <view class="ai-entry__tag">AI</view>
       </view>
 
+      <view v-if="contentFlags.length" class="notice-line" @tap="openContentNotice">
+        <text class="notice-line__text">本场含 {{ noticeSummary }}</text>
+        <text class="notice-line__more">查看全部 ›</text>
+      </view>
+
       <view class="rules" :class="{ 'rules--on': rulesAccepted }" @tap="rulesAccepted = !rulesAccepted">
         <view class="rules__box">{{ rulesAccepted ? '✓' : '' }}</view>
         <view class="rules__text">
-          我已阅读并同意适龄提示、开场前 4 小时退改规则与拼场未成局自动退款说明
+          我已阅读并同意适龄提示、开场前 4 小时退改规则与拼场未成局自动退款说明<template v-if="noticeSummary">；本场含 {{ noticeSummary }}，已了解内容提示</template>
         </view>
       </view>
 
@@ -275,6 +300,13 @@ onLoad(async (options) => {
           {{ submitting ? '提交中…' : '确认支付' }}
         </view>
       </view>
+
+      <ContentNoticeSheet
+        :visible="noticeOpen"
+        :flags="contentFlags"
+        :age-notice="theme.ageNotice"
+        @close="noticeOpen = false"
+      />
     </template>
   </view>
 </template>
@@ -456,9 +488,27 @@ onLoad(async (options) => {
   font-size: 18rpx;
 }
 
-.rules {
-  margin-top: 26rpx;
+.notice-line {
+  margin-top: 24rpx;
   display: flex;
+  align-items: center;
+  gap: 10rpx;
+  color: $m-amber;
+  font-size: 24rpx;
+}
+
+.notice-line__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.notice-line__more {
+  color: $m-amber;
+  font-size: 22rpx;
+}
+
+.rules {
+  margin-top: 18rpx;  display: flex;
   gap: 14rpx;
   padding: 18rpx;
   border: 1rpx solid $m-line;
