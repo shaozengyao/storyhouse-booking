@@ -449,6 +449,58 @@ describe('B2.7-3 线上预订加购、到店付款 (e2e)', () => {
     expect(Number((await loadOrder(orderId)).addonAmount)).toBe(3000);
   });
 
+  it('连续改价以原价快照为基准，不被复利放大；审计保留原价/前后价/原因', async () => {
+    const { slotId } = await createSlot(30);
+    const orderId = await createOrder(slotId);
+    await reserve(orderId, [{ skuId: String(MAKEUP_SKU), qty: 1 }], 'reprice-2');
+    const [addon] = await loadAddonRows(orderId);
+    const reprice = (unitPrice: number, expectStatus = 201) =>
+      http()
+        .post(`/api/store/cashier/orders/${orderId}/addons/${addon.id}/reprice`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({ unitPrice, reason: `连续改价校验 ${unitPrice}` })
+        .expect(expectStatus);
+
+    // 原价 5800 → 120% 上限 6960 允许
+    const first = await reprice(6960);
+    const firstAddon = (first.body.data as { addons: Array<Record<string, unknown>> }).addons[0];
+    expect(firstAddon.unitPrice).toBe(6960);
+    expect(firstAddon.originalUnitPrice).toBe(5800);
+    expect(firstAddon.amount).toBe(6960);
+
+    // 若以改后价 6960 为基准，再 ×120%=8352 会通过；按原价快照必须 422
+    await reprice(8352, 422);
+
+    // 第二次仍在原价 50%–120% 内：允许二次调价
+    const second = await reprice(6000);
+    const secondAddon = (second.body.data as { addons: Array<Record<string, unknown>> }).addons[0];
+    expect(secondAddon.unitPrice).toBe(6000);
+    expect(secondAddon.amount).toBe(6000);
+    // 仍以 5800 为基准：7000 超 120% 继续拒绝
+    await reprice(7000, 422);
+    expect(Number((await loadOrder(orderId)).addonAmount)).toBe(6000);
+
+    const audits = (await adminExecute(
+      `SELECT before_data AS beforeData, after_data AS afterData, reason
+         FROM audit_log
+        WHERE action = 'ADDON_REPRICE' AND object_id = ?
+        ORDER BY id DESC LIMIT 1`,
+      [addon.id],
+    )) as Array<{ beforeData: unknown; afterData: unknown; reason: string }>;
+    const audit = audits[0];
+    expect(audit).toBeTruthy();
+    const before = (
+      typeof audit.beforeData === 'string' ? JSON.parse(audit.beforeData) : audit.beforeData
+    ) as Record<string, unknown>;
+    const after = (
+      typeof audit.afterData === 'string' ? JSON.parse(audit.afterData) : audit.afterData
+    ) as Record<string, unknown>;
+    expect(Number(before.unitPrice)).toBe(6960);
+    expect(Number(after.unitPrice)).toBe(6000);
+    expect(Number(after.originalUnitPrice)).toBe(5800);
+    expect(audit.reason).toBe('连续改价校验 6000');
+  });
+
   it('玩家取消未付款预订：释放容量、冲减应收、不生成退款单，重复取消 422', async () => {
     const { slotId } = await createSlot(30);
     const orderId = await createOrder(slotId);

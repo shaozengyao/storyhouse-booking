@@ -56,6 +56,12 @@ BEGIN
   END IF;
   IF EXISTS (
     SELECT 1 FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = 'order_addon' AND column_name = 'original_unit_price'
+  ) THEN
+    ALTER TABLE `order_addon` DROP COLUMN `original_unit_price`;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
      WHERE table_schema = DATABASE() AND table_name = 'order_addon' AND column_name = 'note'
   ) THEN
     ALTER TABLE `order_addon` DROP COLUMN `note`;

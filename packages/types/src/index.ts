@@ -125,6 +125,8 @@ export interface OrderAddonItem {
   /** B2.7-3：玩家备注（门店可见） */
   note?: string;
   unitPrice: number;
+  /** B2.7-3 改价基准原单价（分）：门店连续改价均按该值校验 50%–120% */
+  originalUnitPrice?: number;
   amount: number;
   depositAmount: number;
   paidAmount: number;

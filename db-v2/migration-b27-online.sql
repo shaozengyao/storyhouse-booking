@@ -86,6 +86,13 @@ CALL `sp_b27o_add_column`(
   'VARCHAR(20) NOT NULL DEFAULT '''' COMMENT ''玩家选择的尺码（B2.7-3），无尺码服务为空'' AFTER `qty`'
 );
 
+-- 改价基准快照：开单/预订时的原单价，后续每次改价都按原价 50%–120% 校验，避免连续改价复利
+CALL `sp_b27o_add_column`(
+  'order_addon',
+  'original_unit_price',
+  'INT NOT NULL DEFAULT 0 COMMENT ''改价基准原单价（分，B2.7-3），0 表示未回填'' AFTER `unit_price`'
+);
+
 -- 玩家备注（到店沟通用，门店可见）
 CALL `sp_b27o_add_column`(
   'order_addon',
@@ -121,6 +128,9 @@ CALL `sp_b27o_add_index`(
 
 DROP PROCEDURE IF EXISTS `sp_b27o_add_column`;
 DROP PROCEDURE IF EXISTS `sp_b27o_add_index`;
+
+-- 历史数据回填：以当前单价作为原价快照（未改过价的项与原价一致）
+UPDATE `order_addon` SET `original_unit_price` = `unit_price` WHERE `original_unit_price` = 0;
 
 -- -----------------------------------------------------------------------------
 -- 2. 自检：状态枚举必须已含 RESERVED，开关字段必须存在（返回 0 行才算通过）

@@ -528,9 +528,9 @@ export class AddonsService {
           const inserted = (await runner.query(
             `INSERT INTO order_addon
              (shop_id, order_id, slot_id, sku_id, sku_type, sku_name, qty, unit_price,
-              deposit_amount, amount, refund_rule_code, status, active_flag,
+              original_unit_price, deposit_amount, amount, refund_rule_code, status, active_flag,
               service_start_at, service_end_at, resource_id, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 1, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 1, ?, ?, ?, ?)`,
             [
               order.shopId,
               order.orderId,
@@ -539,6 +539,7 @@ export class AddonsService {
               sku.skuType,
               sku.name,
               dto.qty,
+              sku.price,
               sku.price,
               sku.depositAmount * dto.qty,
               deltaAmount,
@@ -865,13 +866,15 @@ export class AddonsService {
       id: number;
       qty: number;
       unitPrice: number;
+      originalUnitPrice: number;
       amount: number;
       paidAmount: number;
       status: string;
       activeFlag: number | null;
       skuName: string;
     }>(
-      `SELECT id, qty, unit_price AS unitPrice, amount, paid_amount AS paidAmount,
+      `SELECT id, qty, unit_price AS unitPrice, original_unit_price AS originalUnitPrice,
+              amount, paid_amount AS paidAmount,
               status, active_flag AS activeFlag, sku_name AS skuName
          FROM order_addon WHERE id = ? AND order_id = ?`,
       [Number(addonId), order.orderId],
@@ -895,8 +898,13 @@ export class AddonsService {
       });
     }
     const qty = Number(addon.qty);
+    // 改价以原价快照为基准（每次都在原价 50%–120% 内），避免连续改价以改后价复利突破区间
+    const originalUnitPrice =
+      Number(addon.originalUnitPrice) > 0
+        ? Number(addon.originalUnitPrice)
+        : Number(addon.unitPrice);
     const check = validatePriceOverride({
-      pricingAmount: Number(addon.unitPrice) * qty,
+      pricingAmount: originalUnitPrice * qty,
       overrideAmount: dto.unitPrice * qty,
       overrideReason: dto.reason,
       canOverride: true,
@@ -933,8 +941,17 @@ export class AddonsService {
       objectType: 'order_addon',
       objectId: Number(addonId),
       reason: dto.reason.trim(),
-      before: { unitPrice: Number(addon.unitPrice), amount: Number(addon.amount) },
-      after: { unitPrice: dto.unitPrice, amount: nextAmount, skuName: addon.skuName },
+      before: {
+        unitPrice: Number(addon.unitPrice),
+        amount: Number(addon.amount),
+        originalUnitPrice,
+      },
+      after: {
+        unitPrice: dto.unitPrice,
+        amount: nextAmount,
+        originalUnitPrice,
+        skuName: addon.skuName,
+      },
     });
     return this.getCashierOrderAddons(user, String(order.orderId));
   }
@@ -1555,9 +1572,9 @@ export class AddonsService {
           const inserted = (await runner.query(
             `INSERT INTO order_addon
                (shop_id, order_id, slot_id, sku_id, sku_type, sku_name, qty, size, note,
-                unit_price, deposit_amount, amount, refund_rule_code, status, source, active_flag,
+                unit_price, original_unit_price, deposit_amount, amount, refund_rule_code, status, source, active_flag,
                 service_start_at, service_end_at, reserve_expire_at, resource_id, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RESERVED', 'ONLINE', 1, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RESERVED', 'ONLINE', 1, ?, ?, ?, ?, ?)`,
             [
               order.shopId,
               order.orderId,
@@ -1568,6 +1585,7 @@ export class AddonsService {
               qty,
               entry.size,
               entry.note,
+              sku.price,
               sku.price,
               sku.depositAmount * qty,
               sku.price * qty,
@@ -1801,7 +1819,9 @@ export class AddonsService {
   private async loadOrderAddonRows(orderId: number) {
     return this.db.query<Record<string, unknown>>(
       `SELECT a.id, a.sku_id AS skuId, a.sku_type AS skuType, a.sku_name AS skuName, a.qty,
-              a.size, a.note, a.unit_price AS unitPrice, a.amount, a.deposit_amount AS depositAmount,
+              a.size, a.note, a.unit_price AS unitPrice,
+              a.original_unit_price AS originalUnitPrice,
+              a.amount, a.deposit_amount AS depositAmount,
               a.paid_amount AS paidAmount, a.refunded_amount AS refundedAmount,
               a.refund_rule_code AS refundRuleCode, a.status, a.source, a.active_flag AS activeFlag,
               a.service_start_at AS serviceStartAt, a.service_end_at AS serviceEndAt,
@@ -1833,6 +1853,7 @@ export class AddonsService {
       size: String(row.size ?? ''),
       note: String(row.note ?? ''),
       unitPrice: Number(row.unitPrice ?? 0),
+      originalUnitPrice: Number(row.originalUnitPrice ?? row.unitPrice ?? 0),
       amount: Number(row.amount ?? 0),
       depositAmount: Number(row.depositAmount ?? 0),
       paidAmount: Number(row.paidAmount ?? 0),
