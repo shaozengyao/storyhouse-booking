@@ -9,9 +9,22 @@ import {
   counterColumnOf,
   creditLevel,
   isOnTime,
+  nextScore,
   ON_TIME_GRACE_MIN,
   type CreditEvent,
 } from './staff-credit.util';
+
+export interface CreditApplyResult {
+  /** 是否真正写入流水并改分；false 可能是重复事件或记分失败（看 error） */
+  applied: boolean;
+  /** true = 该 ref+event 之前已经记过（幂等命中） */
+  duplicate: boolean;
+  scoreBefore: number | null;
+  scoreAfter: number | null;
+  delta: number;
+  /** 仅 applyQuiet 失败时出现 */
+  error?: string;
+}
 
 export interface CreditView {
   staffId: number;
@@ -97,86 +110,68 @@ export class StaffCreditService {
   }
 
   /**
-   * 记一次信用变动：唯一键（ref_type + ref_id + event）保证幂等。
-   * 返回 applied=false 表示该事件已经记过（重复调用不重复加减分）。
+   * 记一次信用变动（只追加流水，不 UPDATE 旧行）：
+   * - 事务内 `SELECT ... FOR UPDATE` 取当前分，算出 score_before/score_after 后**一次 INSERT** 流水；
+   * - 流水唯一键（ref_type + ref_id + event）冲突 = 该事件已记过，返回 applied=false（不重复加减分）；
+   * - 失败**不再静默**：抛出原始异常，由 applyQuiet 记 error 日志 + 审计失败记录，或由调用方直接感知。
    */
-  async apply(
-    input: CreditApplyInput,
-  ): Promise<{ applied: boolean; score: number; delta: number }> {
+  async apply(input: CreditApplyInput): Promise<CreditApplyResult> {
     const delta = CREDIT_DELTA[input.event];
     if (!this.db.enabled) {
-      return { applied: false, score: CREDIT_DEFAULT, delta };
+      throw new Error('数据库未启用，信用记分未执行');
     }
 
-    let scoreAfter = CREDIT_DEFAULT;
-    let applied = false;
-    try {
-      applied = await this.db.transaction(async (runner) => {
-        await runner.query(
-          `INSERT INTO staff_credit (staff_id, shop_id) VALUES (?, ?)
-             ON DUPLICATE KEY UPDATE staff_id = staff_id`,
-          [input.staffId, input.shopId],
-        );
+    const result = await this.db.transaction(async (runner) => {
+      await runner.query(
+        `INSERT INTO staff_credit (staff_id, shop_id) VALUES (?, ?)
+           ON DUPLICATE KEY UPDATE staff_id = staff_id`,
+        [input.staffId, input.shopId],
+      );
+      const current = (await runner.query(
+        'SELECT score FROM staff_credit WHERE staff_id = ? FOR UPDATE',
+        [input.staffId],
+      )) as Array<{ score: number }>;
+      const scoreBefore = Number(current[0]?.score ?? CREDIT_DEFAULT);
+      const scoreAfter = nextScore(scoreBefore, input.event);
 
-        // 先落流水占位，唯一键冲突即视为已记过，直接结束（不重复加减分）
-        try {
-          await runner.query(
-            `INSERT INTO staff_credit_log
-               (staff_id, shop_id, task_id, ref_type, ref_id, event, delta, score_after, reason)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-              input.staffId,
-              input.shopId,
-              input.taskId ?? null,
-              input.refType,
-              input.refId,
-              input.event,
-              delta,
-              CREDIT_DEFAULT,
-              input.reason?.slice(0, 200) ?? CREDIT_EVENT_LABEL[input.event],
-            ],
-          );
-        } catch (error) {
-          if (this.isDuplicate(error)) {
-            return false;
-          }
-          throw error;
+      try {
+        await runner.query(
+          `INSERT INTO staff_credit_log
+             (staff_id, shop_id, task_id, ref_type, ref_id, event, delta, score_before, score_after, reason)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            input.staffId,
+            input.shopId,
+            input.taskId ?? null,
+            input.refType,
+            input.refId,
+            input.event,
+            delta,
+            scoreBefore,
+            scoreAfter,
+            input.reason?.slice(0, 200) ?? CREDIT_EVENT_LABEL[input.event],
+          ],
+        );
+      } catch (error) {
+        if (this.isDuplicate(error)) {
+          return { applied: false, scoreBefore, scoreAfter, duplicate: true };
         }
+        throw error;
+      }
 
-        const counter = counterColumnOf(input.event);
-        const counterSql = counter ? `, ${counter} = ${counter} + 1` : '';
-        const attendSql =
-          input.event === 'ON_TIME' || input.event === 'LATE'
-            ? ', last_attend_at = NOW()'
-            : '';
-        await runner.query(
-          `UPDATE staff_credit
-              SET score = LEAST(GREATEST(score + ?, 0), 120)${counterSql}${attendSql}
-            WHERE staff_id = ?`,
-          [delta, input.staffId],
-        );
+      const counter = counterColumnOf(input.event);
+      const counterSql = counter ? `, ${counter} = ${counter} + 1` : '';
+      const attendSql =
+        input.event === 'ON_TIME' || input.event === 'LATE' ? ', last_attend_at = NOW()' : '';
+      await runner.query(
+        `UPDATE staff_credit SET score = ?${counterSql}${attendSql} WHERE staff_id = ?`,
+        [scoreAfter, input.staffId],
+      );
 
-        const row = (await runner.query(
-          'SELECT score FROM staff_credit WHERE staff_id = ?',
-          [input.staffId],
-        )) as Array<{ score: number }>;
-        scoreAfter = Number(row[0]?.score ?? CREDIT_DEFAULT);
+      return { applied: true, scoreBefore, scoreAfter, duplicate: false };
+    });
 
-        await runner.query(
-          `UPDATE staff_credit_log
-              SET score_after = ?
-            WHERE ref_type = ? AND ref_id = ? AND event = ?`,
-          [scoreAfter, input.refType, input.refId, input.event],
-        );
-        return true;
-      });
-    } catch (error) {
-      // 记分失败不影响接单/拒绝主流程，由日志兜底
-      this.logger.warn(`信用记分失败：${(error as Error).message}`);
-      return { applied: false, score: CREDIT_DEFAULT, delta };
-    }
-
-    if (applied) {
+    if (result.applied) {
       await this.audit.write({
         shopId: input.shopId,
         actor: input.actor ?? null,
@@ -185,10 +180,11 @@ export class StaffCreditService {
         objectType: 'staff_credit',
         objectId: input.staffId,
         reason: input.reason ?? CREDIT_EVENT_LABEL[input.event],
+        before: { score: result.scoreBefore },
         after: {
+          score: result.scoreAfter,
           event: input.event,
           delta,
-          scoreAfter,
           taskId: input.taskId ?? null,
           refType: input.refType,
           refId: input.refId,
@@ -196,7 +192,46 @@ export class StaffCreditService {
       });
     }
 
-    return { applied, score: scoreAfter, delta };
+    return { ...result, delta };
+  }
+
+  /**
+   * 非关键路径（打卡、接单、拒单、爽约扫描）的记分入口：
+   * 记分失败不影响主流程，但必须**留下 error 日志与审计失败记录**，并把错误回传调用方。
+   */
+  async applyQuiet(input: CreditApplyInput): Promise<CreditApplyResult> {
+    try {
+      return await this.apply(input);
+    } catch (error) {
+      const message = (error as Error).message;
+      this.logger.error(
+        `信用记分失败 staff=${input.staffId} event=${input.event} ref=${input.refType}:${input.refId} → ${message}`,
+        (error as Error).stack,
+      );
+      await this.audit.write({
+        shopId: input.shopId,
+        actor: input.actor ?? null,
+        appSource: input.actor ? undefined : 'SYSTEM',
+        action: 'STAFF_CREDIT_FAILED',
+        objectType: 'staff_credit',
+        objectId: input.staffId,
+        reason: message.slice(0, 190),
+        after: {
+          event: input.event,
+          refType: input.refType,
+          refId: input.refId,
+          taskId: input.taskId ?? null,
+        },
+      });
+      return {
+        applied: false,
+        duplicate: false,
+        scoreBefore: null,
+        scoreAfter: null,
+        delta: CREDIT_DELTA[input.event],
+        error: message,
+      };
+    }
   }
 
   /** 到岗记分：准时 +2 / 迟到 −1；无法判定时间时跳过（不臆造） */
@@ -207,13 +242,14 @@ export class StaffCreditService {
     arrivedAt: string;
     callTime: string | null;
     actor?: AuthUser | null;
-  }): Promise<{ event: CreditEvent | null; score: number }> {
+  }): Promise<{ event: CreditEvent | null; score: number | null; error?: string }> {
     const onTime = isOnTime(input.arrivedAt, input.callTime);
     if (onTime === null) {
-      return { event: null, score: CREDIT_DEFAULT };
+      return { event: null, score: null };
     }
     const event: CreditEvent = onTime ? 'ON_TIME' : 'LATE';
-    const result = await this.apply({
+    // 到岗记分不阻断打卡：失败写 error 日志 + 审计失败记录，并把错误回传
+    const result = await this.applyQuiet({
       staffId: input.staffId,
       shopId: input.shopId,
       event,
@@ -226,7 +262,7 @@ export class StaffCreditService {
           : `迟到到岗（call time ${input.callTime ?? '—'}）`,
       actor: input.actor ?? null,
     });
-    return { event, score: result.score };
+    return { event, score: result.scoreAfter, error: result.error };
   }
 
   private emptyView(staffId: number): CreditView {

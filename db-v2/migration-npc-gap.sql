@@ -103,6 +103,7 @@ SELECT s.id, s.home_shop_id FROM `staff` s
 
 -- =============================================================================
 -- 4. staff_credit_log：信用变动流水（AC-NPC-07 每次变动写审计且可追溯到 task）
+--    只追加：不 UPDATE 旧行，score_before/score_after 一次写全，应用账号只需 SELECT/INSERT。
 --    唯一键 (ref_type, ref_id, event) 保证同一任务/同一邀请的同一事件只记一次，
 --    爽约扫描、重复打卡等重放场景天然幂等。
 -- =============================================================================
@@ -116,6 +117,7 @@ CREATE TABLE IF NOT EXISTS `staff_credit_log` (
   `ref_id`      BIGINT UNSIGNED NOT NULL COMMENT 'ref_type 对应的主键',
   `event`       ENUM('ACCEPT','DECLINE','NO_SHOW','ON_TIME','LATE') NOT NULL,
   `delta`       INT NOT NULL COMMENT '本次变动值（正负）',
+  `score_before` INT NOT NULL COMMENT '变动前信用分',
   `score_after` INT NOT NULL COMMENT '变动后信用分',
   `reason`      VARCHAR(200) NULL,
   `created_at`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
