@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import type { FormInstance, FormRules } from 'element-plus';
 import { shopsApi, type ThemeFormPayload } from '@/api/shops';
+import CharacterCostumeDrawer from './CharacterCostumeDrawer.vue';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -22,6 +23,7 @@ const errorCount = ref(0);
 const currentThemeId = ref<string | null>(null);
 const reviewStatus = ref('DRAFT');
 const lastRejectReason = ref('');
+const charactersOpen = ref(false);
 
 const form = reactive({
   name: '',
@@ -423,10 +425,20 @@ watch(
       <div class="drawer-footer">
         <span class="small muted">新建主题为草稿；提交审核后才对玩家展示。</span>
         <div class="spacer" />
+        <el-button v-if="currentThemeId" size="small" plain @click="charactersOpen = true">
+          角色与服装
+        </el-button>
         <el-button size="small" @click="emit('update:modelValue', false)">取消</el-button>
         <el-button type="primary" size="small" :loading="saving" @click="save">保存</el-button>
       </div>
     </template>
+
+    <CharacterCostumeDrawer
+      v-if="currentThemeId"
+      v-model="charactersOpen"
+      :theme-id="currentThemeId"
+      :theme-name="form.name"
+    />
   </el-drawer>
 </template>
 

@@ -1,0 +1,79 @@
+[
+  {
+    "width": 320,
+    "checks": {
+      "characterCards": 3,
+      "tryonBadges": 3,
+      "bottomBarTryon": 1,
+      "characterSheet": true,
+      "characterTryonButton": 1,
+      "costumeSheet": true,
+      "card": true,
+      "cardButtons": 3,
+      "cardHasQrImage": 0,
+      "registeredTags": 3,
+      "intentSheetOpened": true,
+      "selectedRanks": 3
+    },
+    "overflow": false,
+    "forbiddenText": [],
+    "consoleErrors": [],
+    "generationCalls": [],
+    "shots": [
+      "theme-characters-320.png",
+      "character-sheet-320.png",
+      "costume-sheet-320.png",
+      "tryon-card-320.png",
+      "character-intent-sheet-320.png",
+      "my-characters-320.png"
+    ]
+  },
+  {
+    "width": 375,
+    "checks": {
+      "characterCards": 3,
+      "tryonBadges": 3,
+      "bottomBarTryon": 1,
+      "characterSheet": true,
+      "characterTryonButton": 1,
+      "costumeSheet": true,
+      "card": true,
+      "cardButtons": 3,
+      "cardHasQrImage": 0,
+      "registeredTags": 3,
+      "intentSheetOpened": true,
+      "selectedRanks": 3
+    },
+    "overflow": false,
+    "forbiddenText": [],
+    "consoleErrors": [],
+    "generationCalls": [],
+    "shots": [
+      "theme-characters-375.png",
+      "character-sheet-375.png",
+      "costume-sheet-375.png",
+      "tryon-card-375.png",
+      "character-intent-sheet-375.png",
+      "my-characters-375.png"
+    ]
+  },
+  {
+    "surface": "store",
+    "viewport": "1440x900",
+    "checks": {
+      "characterDrawerOpened": true,
+      "characters": 3,
+      "costumeRowsPerCharacter": [
+        2,
+        1,
+        1
+      ],
+      "costumeIncludedDefault": false,
+      "costumeIncludedSwitchVisible": true
+    },
+    "shots": [
+      "store-character-editor-1440.png",
+      "store-costume-included-1440.png"
+    ]
+  }
+]

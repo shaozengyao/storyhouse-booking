@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
-import type { Shop, Theme } from '@storyhouse/types';
+import type { Shop, Theme, ThemeCharacter } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { money, timeOf, dateLabel } from '@/utils/format';
 import { contentSummary, resolveContentFlags, type ContentFlag } from '@/utils/content-flags';
 import ContentNoticeSheet from '@/components/ContentNoticeSheet.vue';
 import GalleryStrip from '@/components/GalleryStrip.vue';
+import CharacterSheet from '@/components/CharacterSheet.vue';
 
 const TYPE_LABELS: Record<string, string> = {
   SCRIPT: '剧本杀',
@@ -52,6 +53,12 @@ const hasContentNotice = computed(
   () => contentFlags.value.length > 0 || Boolean(theme.value?.ageNotice),
 );
 const castCount = computed(() => Number(theme.value?.castSummary?.count ?? 0));
+const characters = computed<ThemeCharacter[]>(() => theme.value?.characters ?? []);
+const tryonableCharacters = computed(() => characters.value.filter((item) => item.tryonable));
+const costumeIncluded = computed(() => theme.value?.costumeIncluded === true);
+const activeCharacter = ref<ThemeCharacter | null>(null);
+const characterSheetOpen = ref(false);
+const failedPortraits = ref<string[]>([]);
 const filingNo = computed(() =>
   theme.value?.filingStatus === 'FILED' ? (theme.value.filingNo ?? '') : '',
 );
@@ -134,6 +141,47 @@ function togglePreShow(): void {
 
 function onGalleryView(index: number): void {
   track('gallery_view', { index });
+}
+
+function markPortraitFailed(id: string): void {
+  if (!failedPortraits.value.includes(id)) {
+    failedPortraits.value = [...failedPortraits.value, id];
+  }
+}
+
+function openCharacter(character: ThemeCharacter): void {
+  activeCharacter.value = character;
+  characterSheetOpen.value = true;
+  track('character_view', { characterId: character.id });
+}
+
+/** 无脸模板试装：只在本地合成概念卡，不上传照片、不调用生成接口 */
+function openTryon(characterId?: string, costumeId?: string): void {
+  const target = characterId || tryonableCharacters.value[0]?.id;
+  if (!target) {
+    uni.showToast({ title: '该主题暂无可试装的角色', icon: 'none' });
+    return;
+  }
+  track('tryon_entry', { characterId: target });
+  characterSheetOpen.value = false;
+  const costumeQuery = costumeId ? `&costumeId=${costumeId}` : '';
+  uni.navigateTo({
+    url: `/pages/tryon/index?themeId=${themeId.value}&characterId=${target}${costumeQuery}`,
+  });
+}
+
+function openMyCharacters(): void {
+  uni.navigateTo({
+    url: `/pages/my-characters/index?themeId=${themeId.value}&themeName=${encodeURIComponent(String(theme.value?.name ?? ''))}`,
+  });
+}
+
+function openCharacterSlots(characterId: string): void {
+  characterSheetOpen.value = false;
+  track('theme_slot_click', { position: 'character', characterId });
+  uni.navigateTo({
+    url: `/pages/slots/index?themeId=${themeId.value}&entryScene=${entryScene.value}&characterId=${characterId}`,
+  });
 }
 
 function callShop(): void {
@@ -247,6 +295,48 @@ onLoad((options) => {
         <GalleryStrip :images="gallery" @view="onGalleryView" />
       </view>
 
+      <view v-if="characters.length" class="section enter" style="animation-delay: 126ms">
+        <view class="section__head">
+          <text class="section__title">角色与服装</text>
+          <text class="section__more" @tap="openMyCharacters">角色意愿 ›</text>
+        </view>
+        <scroll-view scroll-x class="cast-strip">
+          <view
+            v-for="character in characters"
+            :key="character.id"
+            class="cast-card"
+            @tap="openCharacter(character)"
+          >
+            <view class="cast-card__visual">
+              <image
+                v-if="character.portraitUrl && !failedPortraits.includes(character.id)"
+                class="cast-card__img"
+                :src="character.portraitUrl"
+                mode="aspectFill"
+                @error="markPortraitFailed(character.id)"
+              />
+              <view v-else class="cast-card__mono">{{ character.name.slice(0, 1) }}</view>
+              <view v-if="character.tryonable" class="cast-card__badge">可试装</view>
+            </view>
+            <view class="cast-card__body">
+              <view class="cast-card__name">{{ character.name }}</view>
+              <view class="cast-card__role">{{ character.archetype || '角色' }}</view>
+              <view class="cast-card__meta">{{ character.costumeCount }} 套服装</view>
+            </view>
+            <view
+              class="cast-card__tryon"
+              :class="{ 'cast-card__tryon--off': !character.tryonable }"
+              @tap.stop="character.tryonable && openTryon(character.id)"
+            >
+              {{ character.tryonable ? '试装' : '待上架' }}
+            </view>
+          </view>
+        </scroll-view>
+        <view class="cast-note">
+          <text v-if="costumeIncluded">本场含基础换装 · </text>试装为模板示意，现场以门店服装为准
+        </view>
+      </view>
+
       <view class="section enter" style="animation-delay: 210ms">
         <view class="section__head">
           <text class="section__title">近期场次</text>
@@ -289,13 +379,24 @@ onLoad((options) => {
         </view>
       </view>
 
-      <view class="sh-bottom-bar">
+      <view class="sh-bottom-bar detail-bar">
         <view class="price">
           <view class="price__label">拼场起</view>
           <view class="price__value sh-mono">{{ money(theme.priceSeat) }}<text class="unit">/人</text></view>
+          <view class="price__note">{{ costumeIncluded ? '含基础换装' : '服装到店可选' }}</view>
         </view>
-        <view class="sh-btn flex1" @tap="openSlots('bottom')">选择场次</view>
+        <view v-if="tryonableCharacters.length" class="bar-tryon" @tap="openTryon()">试装</view>
+        <view class="sh-btn bar-cta" @tap="openSlots('bottom')">选择场次</view>
       </view>
+
+      <CharacterSheet
+        :visible="characterSheetOpen"
+        :character="activeCharacter"
+        :theme-name="theme.name"
+        @close="characterSheetOpen = false"
+        @tryon="openTryon"
+        @slots="openCharacterSlots"
+      />
 
       <ContentNoticeSheet
         :visible="noticeOpen"
@@ -458,6 +559,135 @@ onLoad((options) => {
   border-radius: 999rpx;
   color: $m-ink2;
   font-size: 22rpx;
+}
+
+.cast-strip {
+  margin-top: 14rpx;
+  white-space: nowrap;
+}
+
+.cast-card {
+  position: relative;
+  display: inline-block;
+  width: 260rpx;
+  margin-right: 18rpx;
+  vertical-align: top;
+  border: 1rpx solid $m-line;
+  border-radius: 24rpx;
+  background: $m-card;
+  overflow: hidden;
+}
+
+.cast-card__visual {
+  position: relative;
+  height: 240rpx;
+  background: linear-gradient(150deg, #1b2b28, #0d1416 62%, #1a1712);
+}
+
+.cast-card__img {
+  width: 100%;
+  height: 100%;
+}
+
+.cast-card__mono {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: $m-brand;
+  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
+  font-size: 80rpx;
+  opacity: 0.75;
+}
+
+.cast-card__badge {
+  position: absolute;
+  top: 12rpx;
+  left: 12rpx;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid $m-goldline;
+  background: $m-gold-bg;
+  color: $m-gold;
+  font-size: 18rpx;
+}
+
+.cast-card__body {
+  padding: 12rpx 16rpx 4rpx;
+}
+
+.cast-card__name {
+  color: $m-ink;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.cast-card__role {
+  margin-top: 2rpx;
+  color: $m-muted;
+  font-size: 20rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cast-card__meta {
+  margin-top: 2rpx;
+  color: $m-faint;
+  font-size: 19rpx;
+}
+
+.cast-card__tryon {
+  margin: 8rpx 16rpx 14rpx;
+  height: 56rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid $m-goldline;
+  background: $m-gold-bg;
+  color: $m-gold;
+  font-size: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cast-card__tryon--off {
+  border-color: $m-line;
+  background: $m-card-2;
+  color: $m-faint;
+}
+
+.cast-note {
+  margin-top: 10rpx;
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.detail-bar {
+  justify-content: space-between;
+  gap: 14rpx;
+}
+
+.price__note {
+  margin-top: 2rpx;
+  color: $m-muted;
+  font-size: 18rpx;
+}
+
+.bar-tryon {
+  width: 104rpx;
+  height: 96rpx;
+  border-radius: 22rpx;
+  border: 1rpx solid $m-goldline;
+  background: $m-gold-bg;
+  color: $m-gold;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.bar-cta {
+  flex: 1;
 }
 
 .notice-line {
@@ -666,6 +896,14 @@ onLoad((options) => {
 
   .desc {
     font-size: 28rpx;
+  }
+
+  .cast-card {
+    width: 220rpx;
+  }
+
+  .cast-card__visual {
+    height: 200rpx;
   }
 }
 </style>
