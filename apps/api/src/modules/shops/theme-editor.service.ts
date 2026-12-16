@@ -91,7 +91,8 @@ export class ThemeEditorService {
 
     const assets = await this.db.query<{ assetType: string; url: string; sortNo: number }>(
       `SELECT asset_type AS assetType, url, sort_no AS sortNo
-         FROM theme_asset WHERE theme_id = ? ORDER BY asset_type, sort_no, id`,
+         FROM theme_asset WHERE theme_id = ? AND deleted_at IS NULL
+        ORDER BY asset_type, sort_no, id`,
       [Number(themeId)],
     );
     const lastReview = await this.db.queryOne<{
@@ -687,9 +688,12 @@ export class ThemeEditorService {
     coverUrl: string | null,
     galleryUrls: string[],
   ): Promise<void> {
+    // 应用账号 sh_app 无 DELETE 权限（deploy/sql/least-privilege-grants.sql）：
+    // 旧素材以 deleted_at 软删，读取侧统一过滤 deleted_at IS NULL。
     await runner.query(
-      `DELETE FROM theme_asset WHERE theme_id = ? AND asset_type IN ('COVER','GALLERY')`,
-      [themeId],
+      `UPDATE theme_asset SET deleted_at = ?
+        WHERE theme_id = ? AND asset_type IN ('COVER','GALLERY') AND deleted_at IS NULL`,
+      [nowLocal(), themeId],
     );
     if (coverUrl) {
       await runner.query(
@@ -710,12 +714,17 @@ export class ThemeEditorService {
     roomId: number,
     themeIds: number[],
   ): Promise<void> {
-    await runner.query('DELETE FROM room_theme WHERE room_id = ?', [roomId]);
+    // 同上：先软删该场地未删除的主题关系，再按本次选择复活/新增（复合主键 upsert）。
+    await runner.query(
+      `UPDATE room_theme SET deleted_at = ? WHERE room_id = ? AND deleted_at IS NULL`,
+      [nowLocal(), roomId],
+    );
     for (const themeId of themeIds) {
-      await runner.query('INSERT INTO room_theme (room_id, theme_id) VALUES (?, ?)', [
-        roomId,
-        themeId,
-      ]);
+      await runner.query(
+        `INSERT INTO room_theme (room_id, theme_id, deleted_at) VALUES (?, ?, NULL)
+         ON DUPLICATE KEY UPDATE deleted_at = NULL`,
+        [roomId, themeId],
+      );
     }
   }
 

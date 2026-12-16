@@ -232,11 +232,13 @@ export class ShopsService {
       ids,
     );
     const rooms = await this.db.query<{ themeId: number; roomId: number }>(
-      `SELECT theme_id AS themeId, room_id AS roomId FROM room_theme WHERE theme_id IN (${placeholders})`,
+      `SELECT theme_id AS themeId, room_id AS roomId FROM room_theme
+        WHERE deleted_at IS NULL AND theme_id IN (${placeholders})`,
       ids,
     );
     const covers = await this.db.query<{ themeId: number; url: string }>(
-      `SELECT theme_id AS themeId, url FROM theme_asset WHERE asset_type = 'COVER' AND theme_id IN (${placeholders})`,
+      `SELECT theme_id AS themeId, url FROM theme_asset
+        WHERE asset_type = 'COVER' AND deleted_at IS NULL AND theme_id IN (${placeholders})`,
       ids,
     );
 
@@ -293,7 +295,8 @@ export class ShopsService {
       }
 
       const cover = (await runner.query(
-        `SELECT id FROM theme_asset WHERE theme_id = ? AND asset_type = 'COVER' LIMIT 1`,
+        `SELECT id FROM theme_asset
+          WHERE theme_id = ? AND asset_type = 'COVER' AND deleted_at IS NULL LIMIT 1`,
         [Number(themeId)],
       )) as Array<{ id: number }>;
       if (!cover.length) {
@@ -371,7 +374,8 @@ export class ShopsService {
     }
     const ids = rooms.map((room) => Number(room.id));
     const relations = await this.db.query<{ roomId: number; themeId: number }>(
-      `SELECT room_id AS roomId, theme_id AS themeId FROM room_theme WHERE room_id IN (${ids.map(() => '?').join(',')})`,
+      `SELECT room_id AS roomId, theme_id AS themeId FROM room_theme
+        WHERE deleted_at IS NULL AND room_id IN (${ids.map(() => '?').join(',')})`,
       ids,
     );
     return rooms.map((room) => ({

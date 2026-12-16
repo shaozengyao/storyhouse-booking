@@ -127,7 +127,8 @@ async function main(): Promise<void> {
          UNION ALL SELECT 3, 'https://images.storyhouse.example/themes/3/cover.jpg'
        ) seed
       WHERE NOT EXISTS (
-        SELECT 1 FROM theme_asset a WHERE a.theme_id = seed.theme_id AND a.asset_type = 'COVER'
+        SELECT 1 FROM theme_asset a
+         WHERE a.theme_id = seed.theme_id AND a.asset_type = 'COVER' AND a.deleted_at IS NULL
       )`,
   );
   await connection.query(

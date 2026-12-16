@@ -376,6 +376,15 @@ describe('B2.5 块④ 供给上新线上化 (e2e)', () => {
     expect(detail.body.data.diffFields).toEqual([]);
     expect(detail.body.data.snapshot.name).toBe(updatedName);
 
+    // 应用账号无 DELETE：旧封面/图集必须软删，读取只看到新素材
+    const assets = await db.query<{ assetType: string; deletedAt: string | null }>(
+      `SELECT asset_type AS assetType, deleted_at AS deletedAt
+         FROM theme_asset WHERE theme_id = ? ORDER BY id`,
+      [themeId],
+    );
+    expect(assets.filter((item) => item.deletedAt === null)).toHaveLength(2);
+    expect(assets.filter((item) => item.deletedAt !== null)).toHaveLength(2);
+
     await request(app.getHttpServer())
       .post(`/api/ops/themes/reviews/${reReviewId}/decide`)
       .set('Authorization', `Bearer ${opsToken}`)
@@ -464,6 +473,15 @@ describe('B2.5 块④ 供给上新线上化 (e2e)', () => {
     );
     expect(saved?.status).toBe('MAINTENANCE');
     expect(Number(saved?.capacity)).toBe(2);
+
+    // 场地主题关系同样是软删 + 复合主键 upsert，不应产生重复有效行
+    const mapping = await db.queryOne<{ total: number; active: number }>(
+      `SELECT COUNT(*) AS total, SUM(deleted_at IS NULL) AS active
+         FROM room_theme WHERE room_id = ?`,
+      [roomId],
+    );
+    expect(Number(mapping?.total)).toBe(1);
+    expect(Number(mapping?.active)).toBe(1);
   });
 
   it('运营接口权限收敛：玩家与运营的分工边界', async () => {
