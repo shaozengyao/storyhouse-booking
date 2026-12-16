@@ -1,6 +1,6 @@
 # 数据库基线（B3-0 / 闸门 G1）
 
-> 目标：全新环境 **一条命令** 建出与 `preview/v1.2-integration` 一致的库（104 个对象），
+> 目标：全新环境 **一条命令** 建出与 `preview/v1.2-integration` 一致的库（105 个对象），
 > 并把可复现的建库链路随代码一起版本化。
 >
 > 基线来源：`release/deploy-hardening-20261216 @ c5b5472` 的 `db-v2/{schema.sql,migration.sql,seed.sql,rollback.sql,bootstrap.sh,SHA256SUMS}`；
@@ -47,8 +47,9 @@ db-v2/bootstrap.sh
 | 17 | `migration-b27-addon.sql` | 94 / 9 |
 | 18 | `migration-b27-refund.sql` | 95 / 9 |
 | 19 | `migration-b27-online.sql` | 95 / 9 |
-| 20 | `deploy/sql/least-privilege-grants.sql`（模板渲染后执行） | 95 / 9 |
-| 21 | `npm run seed`（`ALLOW_DEMO_SEED=1`，可用 `--skip-demo-seed` 跳过） | 95 / 9 |
+| 20 | `migration-b3-2-finance.sql` | 96 / 9 |
+| 21 | `deploy/sql/least-privilege-grants.sql`（模板渲染后执行） | 96 / 9 |
+| 22 | `npm run seed`（`ALLOW_DEMO_SEED=1`，可用 `--skip-demo-seed` 跳过） | 96 / 9 |
 
 > **关于 `migration-npc-gap.sql`**：它是预览库 104 个对象的必要组成。
 > `staff_credit`、`staff_credit_log`、`gap_invite` 来自该脚本，且第 20 步授权模板的
@@ -56,7 +57,7 @@ db-v2/bootstrap.sh
 > 授权步骤报 `ERROR 1644 ... 缺 3 个表/视图` 并以 exit 1 中止。
 > 顺序必须位于 `migration-npc-p0.sql` 之后、`migration-b26-role.sql` 之前。
 
-最终基线：**95 张表 + 9 个视图 = 104 个对象**。
+最终基线：**96 张表 + 9 个视图 = 105 个对象**（B3-2 新增 `export_task` 1 张表）。
 
 ## 3. 全新库验证
 
@@ -73,7 +74,7 @@ db-v2/verify-fresh-db.sh --recreate
 1. `--recreate` 会 DROP 专用验证库；拒绝 `storyhouse`/`mysql`/`sys`/`performance_schema`/`information_schema`；
 2. 第 1 次空库跑完整 bootstrap，逐步骤记录 exit code、表数、视图数、耗时；
 3. 第 2 次在同一库重跑，验证增量迁移幂等、对象数不漂移（`--runs 1` 可只跑一次）；
-4. 断言 95 表 / 9 视图 / 104 对象，以及关键表/视图/列/枚举/授权；
+4. 断言 96 表 / 9 视图 / 105 对象，以及关键表/视图/列/枚举/索引/触发器/授权；
 5. 输出可复制的复核命令与期望值；退出码 0 才算通过。
 
 ### 3.1 关键对象清单
@@ -81,21 +82,30 @@ db-v2/verify-fresh-db.sh --recreate
 表：`refund_item`、`order_addon`、`addon_payment`、`addon_sku`、`addon_resource`、
 `addon_slot_capacity`、`addon_resource_capacity`、`slot_character_cast`、`theme_character`、
 `theme_costume`、`theme_character_intent`、`staff_credit`、`staff_credit_log`、`gap_invite`、
-`task_time_log`、`staff_shift_request`、`customer_favorite`。
+`task_time_log`、`staff_shift_request`、`customer_favorite`、`export_task`、
+`payment_reconcile`、`payment_reconcile_diff`。
 
-视图：`v_finance_daily`（B2.7-1 口径：票款 + 加购应收）、`v_staff_income`。
+视图：`v_finance_daily`（B2.7-1 口径：票款 + 加购应收，B3-2 不改）、`v_staff_income`。
 
 关键列：`booking_order.addon_amount`、`refund_record.item_mode`、`refund_record.refunded_amount`、
 `slot_character_cast.notified_at`、`slot_character_cast.change_reject_reason`、
 `shop_rule_config.costume_included`、`shop_rule_config.addon_online_enabled`、
-`theme_asset.deleted_at`、`room_theme.deleted_at`；`order_addon.status` 含 `RESERVED`。
+`theme_asset.deleted_at`、`room_theme.deleted_at`、`refund_record.shop_id`、
+`payment_reconcile.ticket_fen/addon_fen/refund_fen/ledger_fen`、
+`payment_reconcile_diff.biz_type/resolution_code`、`export_task.export_type`；
+`order_addon.status` 含 `RESERVED`，`payment_reconcile.status` 含 `PARTIAL`、
+`payment_reconcile.provider` 含 `OFFLINE`。
 
-### 3.2 实测结果（MySQL 8.0.43，Linux x86_64，utf8mb4_0900_ai_ci）
+索引：`booking_order(shop_id,paid_at)`、`refund_record(shop_id,finished_at)`、
+`order_addon(order_id,status)`（基线已有 `idx_addon_order`，按列签名判重跳过）；
+触发器：`trg_refund_record_shop_bi`（refund_record.shop_id 兜底回填）。
+
+### 3.2 实测结果（MySQL 8.4.13 LTS，Linux x86_64，utf8mb4_0900_ai_ci；语法兼容 MySQL 8.0.12+）
 
 | 运行 | 结果 | 对象数 | 耗时 |
 | --- | --- | --- | --- |
-| 第 1 次（空库） | 21/21 步 exit 0 | 95 表 + 9 视图 = 104 | 12s |
-| 第 2 次（幂等） | 21/21 步 exit 0 | 95 表 + 9 视图 = 104 | 4s |
+| 第 1 次（空库） | 22/22 步 exit 0 | 96 表 + 9 视图 = 105 | 11s |
+| 第 2 次（幂等） | 22/22 步 exit 0 | 96 表 + 9 视图 = 105 | 4s |
 
 - 第 1 次最慢为 `migration.sql`（4s），其余单步 0~2s；
 - 第 2 次索引步骤输出 `SKIP ... index already exists`，属预期幂等行为；
@@ -109,7 +119,8 @@ db-v2/verify-fresh-db.sh --recreate
 
 ## 5. 校验与变更边界
 
-- `SHA256SUMS` 覆盖 6 个基线文件（schema/migration/seed/rollback/b0 及 b0 回滚）；
+- `SHA256SUMS` 覆盖 8 个文件（schema/migration/seed/rollback/b0 及 b0 回滚，
+  以及 B3-2 的 `migration-b3-2-finance.sql` / `rollback-b3-finance.sql`）；
   bootstrap 第 0 步会校验，任一文件被改动即失败。
 - 预览增量脚本（b2-1 / b25 / npc / b26 / b27）随预览分支版本化，不覆盖、不改名。
 - 本文档与 `db-v2/` 之外不改业务代码；库结构变更仍走独立迁移脚本。

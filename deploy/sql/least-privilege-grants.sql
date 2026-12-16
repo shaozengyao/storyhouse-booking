@@ -6,6 +6,7 @@
 --       migration-b2-1-staff.sql、migration-b2-1-fix.sql、migration-b25-block1.sql、
 --       migration-npc-p0.sql、migration-npc-gap.sql、migration-b26-role.sql、
 --       migration-b26-cast.sql、migration-b27-addon.sql、migration-b27-refund.sql
+--       、migration-b3-2-finance.sql
 --       全部执行完之后运行（v_finance_daily 由 migration-b25-block1.sql 创建，
 --       并在 migration-b27-addon.sql 中被视图替换为「票款 + 加购应收」口径）。
 --       MySQL 对不存在的表执行 GRANT 会报 1146 并中断，导致后面的授权整段丢失
@@ -251,6 +252,54 @@ CALL sp_grant_preflight_b31();
 DROP PROCEDURE IF EXISTS `sp_grant_preflight_b31`;
 
 
+-- -----------------------------------------------------------------------------
+-- 0.7 前置守卫：B3-2 账实一致（export_task + 复用 payment_reconcile*）必须已由迁移创建，
+--     否则在任何 GRANT 之前中止（避免导出中心 / 日终对账 1142）
+-- -----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b32`;
+
+DELIMITER $$
+CREATE PROCEDURE `sp_grant_preflight_b32`()
+BEGIN
+  DECLARE v_missing TEXT DEFAULT NULL;
+  DECLARE v_msg TEXT DEFAULT NULL;
+  DECLARE v_count INT DEFAULT 0;
+  SELECT GROUP_CONCAT(t.name ORDER BY t.name SEPARATOR ',') INTO v_missing
+    FROM (SELECT 'export_task' AS name
+          UNION ALL SELECT 'payment_reconcile'
+          UNION ALL SELECT 'payment_reconcile_diff') t
+   WHERE NOT EXISTS (
+     SELECT 1 FROM information_schema.tables
+      WHERE table_schema = 'storyhouse' AND table_name = t.name
+   );
+  IF v_missing IS NOT NULL THEN
+    SET v_count = CHAR_LENGTH(v_missing) - CHAR_LENGTH(REPLACE(v_missing, ',', '')) + 1;
+    SELECT v_missing AS missing_b32_tables;
+    SET v_msg = CONCAT('B3-2 授权中止（未授权）：缺 ', v_count, ' 张表，名单见上一行');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+  -- 表在但列缺失同样是半迁移：日终对账会读新指标列，退款导出按 shop_id 过滤
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'storyhouse'
+       AND table_name = 'payment_reconcile'
+       AND column_name = 'ticket_fen'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'storyhouse'
+       AND table_name = 'refund_record'
+       AND column_name = 'shop_id'
+  ) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'B3-2 授权中止（未授权）：payment_reconcile 缺 ticket_fen 或 refund_record 缺 shop_id';
+  END IF;
+END$$
+DELIMITER ;
+
+CALL sp_grant_preflight_b32();
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b32`;
+
+
 -- 业务主数据：读写（无 DELETE）
 GRANT SELECT, INSERT, UPDATE ON storyhouse.shop TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.shop_rule_config TO 'sh_app'@'10.20.%';
@@ -386,6 +435,12 @@ GRANT SELECT, INSERT ON storyhouse.shop_inspection_item TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.promo_banner TO 'sh_app'@'10.20.%';
 -- B3-1b 巡检模板：读 dict_item(inspection_item) 的 12 项文案；历史上该表零授权会导致 1142
 GRANT SELECT ON storyhouse.dict_item TO 'sh_app'@'10.20.%';
+
+-- B3-2 账实一致：导出任务需要状态流转（PENDING→RUNNING→SUCCESS/PARTIAL/FAILED/EXPIRED），
+-- 对账批次与差异队列需要结案写回；三类表均无 DELETE（证据只追加/改状态，不物理删除）。
+GRANT SELECT, INSERT, UPDATE ON storyhouse.export_task TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.payment_reconcile TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.payment_reconcile_diff TO 'sh_app'@'10.20.%';
 
 FLUSH PRIVILEGES;
 
@@ -537,5 +592,35 @@ SELECT p.table_name AS b31_unexpected_delete, p.privilege_type
  WHERE p.table_schema = 'storyhouse'
    AND p.table_name IN ('ops_user','ops_role','ops_role_permission','shop_inspection',
                         'shop_inspection_item','promo_banner','dict_item')
+   AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+   AND p.privilege_type = 'DELETE';
+
+-- B3-2 自检 1：导出/对账三表必须同时具备 SELECT / INSERT / UPDATE，返回 0 行才算通过
+SELECT t.table_name AS b32_table, p.privilege_type AS missing_privilege
+  FROM information_schema.tables t
+  JOIN (SELECT 'export_task' AS table_name, 'SELECT' AS privilege_type
+        UNION ALL SELECT 'export_task', 'INSERT'
+        UNION ALL SELECT 'export_task', 'UPDATE'
+        UNION ALL SELECT 'payment_reconcile', 'SELECT'
+        UNION ALL SELECT 'payment_reconcile', 'INSERT'
+        UNION ALL SELECT 'payment_reconcile', 'UPDATE'
+        UNION ALL SELECT 'payment_reconcile_diff', 'SELECT'
+        UNION ALL SELECT 'payment_reconcile_diff', 'INSERT'
+        UNION ALL SELECT 'payment_reconcile_diff', 'UPDATE') p
+ WHERE t.table_schema = 'storyhouse'
+   AND t.table_name = p.table_name
+   AND NOT EXISTS (
+     SELECT 1 FROM information_schema.table_privileges tp
+      WHERE tp.table_schema = t.table_schema
+        AND tp.table_name = t.table_name
+        AND tp.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+        AND tp.privilege_type = p.privilege_type
+   );
+
+-- B3-2 自检 2：导出/对账三表不得出现 DELETE，返回 0 行才算通过
+SELECT p.table_name AS b32_unexpected_delete, p.privilege_type
+  FROM information_schema.table_privileges p
+ WHERE p.table_schema = 'storyhouse'
+   AND p.table_name IN ('export_task','payment_reconcile','payment_reconcile_diff')
    AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
    AND p.privilege_type = 'DELETE';

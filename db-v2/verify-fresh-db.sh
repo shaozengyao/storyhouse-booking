@@ -14,7 +14,7 @@
 #      performance_schema/information_schema），未加 --recreate 且库非空则直接失败；
 #   2. 第 1 次：空库跑完整 bootstrap，逐步骤记录 exit code / 表数 / 视图数 / 耗时；
 #   3. 第 2 次：同一库再跑 bootstrap，验证增量迁移幂等且对象数不漂移；
-#   4. 断言最终对象数 = 95 表 + 9 视图 = 104，且关键表/视图/列/枚举/授权齐全；
+#   4. 断言最终对象数 = 96 表 + 9 视图 = 105，且关键表/视图/列/枚举/索引/授权齐全；
 #   5. 输出可复制的复核命令与期望值，退出码 0 表示通过。
 #
 # 退出码：0 通过；1 环境/执行失败；2 断言失败。
@@ -46,9 +46,9 @@ DB_PORT="${DB_PORT:-3306}"
 DB_DATABASE="${DB_DATABASE:-storyhouse_verify}"
 LOG_DIR="${LOG_DIR:-/tmp/storyhouse-verify}"
 
-EXPECTED_TABLES=95
+EXPECTED_TABLES=96
 EXPECTED_VIEWS=9
-EXPECTED_TOTAL=104
+EXPECTED_TOTAL=105
 # 基线阶段对象数（来自 release/deploy-hardening-20261216 @ c5b5472 与 v1.2 增量）
 EXPECTED_SCHEMA_TABLES=33
 EXPECTED_SCHEMA_VIEWS=3
@@ -173,13 +173,16 @@ SELECT m.name AS missing_object
         UNION ALL SELECT 'gap_invite'
         UNION ALL SELECT 'task_time_log'
         UNION ALL SELECT 'staff_shift_request'
-        UNION ALL SELECT 'customer_favorite') m
+        UNION ALL SELECT 'customer_favorite'
+        UNION ALL SELECT 'export_task'
+        UNION ALL SELECT 'payment_reconcile'
+        UNION ALL SELECT 'payment_reconcile_diff') m
  WHERE NOT EXISTS (
    SELECT 1 FROM information_schema.tables t
     WHERE t.table_schema='${DB_DATABASE}' AND t.table_name=m.name)"
 MISSING_OBJECTS=$(scalar "$KEY_OBJECTS_SQL")
 [ -z "$MISSING_OBJECTS" ] || fail "缺少关键对象：$(echo "$MISSING_OBJECTS" | tr '\n' ' ')"
-ok "关键对象断言通过（19 个表/视图）"
+ok "关键对象断言通过（22 个表/视图）"
 
 KEY_COLUMNS_SQL="
 SELECT CONCAT(m.tbl, '.', m.col) AS missing_column
@@ -191,13 +194,21 @@ SELECT CONCAT(m.tbl, '.', m.col) AS missing_column
         UNION ALL SELECT 'shop_rule_config', 'costume_included'
         UNION ALL SELECT 'shop_rule_config', 'addon_online_enabled'
         UNION ALL SELECT 'theme_asset', 'deleted_at'
-        UNION ALL SELECT 'room_theme', 'deleted_at') m
+        UNION ALL SELECT 'room_theme', 'deleted_at'
+        UNION ALL SELECT 'refund_record', 'shop_id'
+        UNION ALL SELECT 'payment_reconcile', 'ticket_fen'
+        UNION ALL SELECT 'payment_reconcile', 'addon_fen'
+        UNION ALL SELECT 'payment_reconcile', 'refund_fen'
+        UNION ALL SELECT 'payment_reconcile', 'ledger_fen'
+        UNION ALL SELECT 'payment_reconcile_diff', 'biz_type'
+        UNION ALL SELECT 'payment_reconcile_diff', 'resolution_code'
+        UNION ALL SELECT 'export_task', 'export_type') m
  WHERE NOT EXISTS (
    SELECT 1 FROM information_schema.columns c
     WHERE c.table_schema='${DB_DATABASE}' AND c.table_name=m.tbl AND c.column_name=m.col)"
 MISSING_COLUMNS=$(scalar "$KEY_COLUMNS_SQL")
 [ -z "$MISSING_COLUMNS" ] || fail "缺少关键列：$(echo "$MISSING_COLUMNS" | tr '\n' ' ')"
-ok "关键列断言通过（9 列）"
+ok "关键列断言通过（16 列）"
 
 ORDER_ADDON_STATUS=$(scalar "
 SELECT column_type FROM information_schema.columns
@@ -205,6 +216,49 @@ SELECT column_type FROM information_schema.columns
 printf '%s' "$ORDER_ADDON_STATUS" | grep -q 'RESERVED' \
   || fail "order_addon.status 缺 RESERVED 枚举：${ORDER_ADDON_STATUS}"
 ok "order_addon.status 含 RESERVED"
+
+# ---------- 4.1 B3-2 账实一致：枚举 / 索引 / 触发器 ----------
+RECONCILE_STATUS=$(scalar "
+SELECT column_type FROM information_schema.columns
+ WHERE table_schema='${DB_DATABASE}' AND table_name='payment_reconcile' AND column_name='status'")
+printf '%s' "$RECONCILE_STATUS" | grep -q 'PARTIAL' \
+  || fail "payment_reconcile.status 缺 PARTIAL 枚举：${RECONCILE_STATUS}"
+RECONCILE_PROVIDER=$(scalar "
+SELECT column_type FROM information_schema.columns
+ WHERE table_schema='${DB_DATABASE}' AND table_name='payment_reconcile' AND column_name='provider'")
+printf '%s' "$RECONCILE_PROVIDER" | grep -q 'OFFLINE' \
+  || fail "payment_reconcile.provider 缺 OFFLINE 枚举：${RECONCILE_PROVIDER}"
+ok "payment_reconcile 枚举含 PARTIAL / OFFLINE"
+
+B32_INDEXES_SQL="
+SELECT m.tbl AS tbl, m.idx AS idx
+  FROM (SELECT 'booking_order' AS tbl, 'idx_order_shop_paid' AS idx, 'shop_id,paid_at' AS cols
+        UNION ALL SELECT 'refund_record', 'idx_refund_shop_finished', 'shop_id,finished_at'
+        UNION ALL SELECT 'order_addon', 'idx_addon_order_status', 'order_id,status') m
+ WHERE NOT EXISTS (
+   SELECT 1 FROM (
+     SELECT table_name, index_name,
+            GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ',') AS cols
+       FROM information_schema.statistics
+      WHERE table_schema='${DB_DATABASE}' AND table_name=m.tbl
+      GROUP BY table_name, index_name
+   ) s
+    WHERE s.table_name=m.tbl AND s.cols=m.cols)"
+MISSING_B32_INDEXES=$(scalar "$B32_INDEXES_SQL")
+[ -z "$MISSING_B32_INDEXES" ] || fail "B3-2 索引缺失：$(echo "$MISSING_B32_INDEXES" | tr '\n' ' ')"
+ok "B3-2 索引断言通过（3 组，按列签名匹配）"
+
+REFUND_TRIGGER=$(scalar "
+SELECT COUNT(*) FROM information_schema.triggers
+ WHERE trigger_schema='${DB_DATABASE}' AND trigger_name='trg_refund_record_shop_bi'")
+[ "$REFUND_TRIGGER" -ge 1 ] || fail "缺少触发器 trg_refund_record_shop_bi（refund_record.shop_id 兜底回填）"
+ok "refund_record.shop_id 触发器存在"
+
+NULL_REFUND_SHOP=$(scalar "
+SELECT COUNT(*) FROM \`${DB_DATABASE}\`.refund_record r
+  JOIN \`${DB_DATABASE}\`.booking_order o ON o.id=r.order_id WHERE r.shop_id IS NULL")
+[ "$NULL_REFUND_SHOP" -eq 0 ] || fail "refund_record.shop_id 回填不完整：${NULL_REFUND_SHOP} 行"
+ok "refund_record.shop_id 回填完整（0 行 NULL）"
 
 DUP_VIEWS=$(scalar "
 SELECT GROUP_CONCAT(table_name ORDER BY table_name) FROM information_schema.views
@@ -224,8 +278,26 @@ SELECT COUNT(*) FROM information_schema.table_privileges
  WHERE table_schema='${DB_DATABASE}' AND grantee=${GRANTEE}
    AND privilege_type='DELETE'
    AND table_name IN ('theme_character','theme_costume','theme_character_intent',
-                      'slot_character_cast','refund_item','order_addon')")
+                      'slot_character_cast','refund_item','order_addon',
+                      'export_task','payment_reconcile','payment_reconcile_diff')")
 [ "$DELETE_GRANTS" -eq 0 ] || fail "sh_app 被误授 DELETE（${DELETE_GRANTS} 条）"
+B32_MISSING_GRANTS=$(scalar "
+SELECT CONCAT(m.tbl, ':', m.priv) AS missing_grant
+  FROM (SELECT 'export_task' AS tbl, 'SELECT' AS priv
+        UNION ALL SELECT 'export_task', 'INSERT'
+        UNION ALL SELECT 'export_task', 'UPDATE'
+        UNION ALL SELECT 'payment_reconcile', 'SELECT'
+        UNION ALL SELECT 'payment_reconcile', 'INSERT'
+        UNION ALL SELECT 'payment_reconcile', 'UPDATE'
+        UNION ALL SELECT 'payment_reconcile_diff', 'SELECT'
+        UNION ALL SELECT 'payment_reconcile_diff', 'INSERT'
+        UNION ALL SELECT 'payment_reconcile_diff', 'UPDATE') m
+ WHERE NOT EXISTS (
+   SELECT 1 FROM information_schema.table_privileges p
+    WHERE p.table_schema='${DB_DATABASE}' AND p.table_name=m.tbl
+      AND p.grantee=${GRANTEE} AND p.privilege_type=m.priv)")
+[ -z "$B32_MISSING_GRANTS" ] || fail "B3-2 授权缺失：$(echo "$B32_MISSING_GRANTS" | tr '\n' ' ')"
+ok "B3-2 授权断言通过（3 表 × SELECT/INSERT/UPDATE，无 DELETE）"
 GRANT_TOTAL=$(scalar "
 SELECT COUNT(*) FROM information_schema.table_privileges
  WHERE table_schema='${DB_DATABASE}' AND grantee=${GRANTEE}")
@@ -248,7 +320,7 @@ fi
 echo
 echo "可复制的复核命令与期望值："
 cat <<EOF
-# 1) 对象数（期望 95 / 9 / 104）
+# 1) 对象数（期望 96 / 9 / 105）
 MYSQL_PWD='***' mysql -h${DB_HOST} -P${DB_PORT} -u${DB_ADMIN_USERNAME} -N -B -e \\
   "SELECT SUM(table_type='BASE TABLE') AS tables, SUM(table_type='VIEW') AS views, COUNT(*) AS total \\
      FROM information_schema.tables WHERE table_schema='${DB_DATABASE}'"
@@ -257,7 +329,7 @@ MYSQL_PWD='***' mysql -h${DB_HOST} -P${DB_PORT} -u${DB_ADMIN_USERNAME} -N -B -e 
 MYSQL_PWD='***' mysql -h${DB_HOST} -P${DB_PORT} -u${DB_ADMIN_USERNAME} -N -B -e \\
   "$KEY_OBJECTS_SQL"
 
-# 3) 重跑幂等（对象数应保持 95 / 9 / 104）
+# 3) 重跑幂等（对象数应保持 96 / 9 / 105）
 DB_HOST=${DB_HOST} DB_PORT=${DB_PORT} DB_DATABASE=${DB_DATABASE} \\
 DB_ADMIN_USERNAME=${DB_ADMIN_USERNAME} DB_ADMIN_PASSWORD='***' \\
 APP_DB_HOST=${APP_DB_HOST} APP_DB_PASSWORD='***' \\
