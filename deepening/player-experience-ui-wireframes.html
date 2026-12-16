@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>StoryHouse 玩家端 · 详情页与 COS 试装 · 线框探索 v0.1</title>
+<style>
+  :root{
+    --bg:#05090a; --page:#080c0e; --card:#111a1c; --card2:#0d1416;
+    --ink:#edf4f1; --ink2:#c4d1cc; --muted:#96a49f; --faint:#7b8984;
+    --line:#1f2a2c; --line2:#182224;
+    --brand:#3fd1b4; --tint:#0e2a26; --brandline:#1e4a43; --onbrand:#061512;
+    --amber:#f0b45f; --amberbg:#241c12; --amberline:#44341e;
+    --gold:#d9b678; --goldbg:#241e12; --goldline:#463a22;
+    --red:#f2796f; --redbg:#261414; --redline:#4e2727;
+    --blue:#8faeff; --bluebg:#131b2c; --blueline:#283758;
+    --green:#5bd69b; --greenbg:#0e2418; --greenline:#1f5338;
+    --r-card:14px; --r-btn:10px;
+    --sans:'PingFang SC','Noto Sans CJK SC','Source Han Sans SC',-apple-system,sans-serif;
+    --serif:'Noto Serif CJK SC','Songti SC','Source Han Serif SC',serif;
+    --mono:'SF Mono','JetBrains Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;background:
+      radial-gradient(900px 500px at 82% -10%,rgba(63,209,180,.10),transparent 70%),
+      radial-gradient(700px 500px at 8% 105%,rgba(217,182,120,.05),transparent 70%),
+      var(--bg);
+    color:var(--ink);font-family:var(--sans);line-height:1.5;padding:40px 32px 80px;
+  }
+  .doc-head{max-width:1500px;margin:0 auto 36px}
+  .doc-tag{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border:1px solid var(--goldline);
+    border-radius:999px;color:var(--gold);font-size:11px;letter-spacing:.12em;font-family:var(--mono)}
+  h1{font-family:var(--serif);font-weight:600;font-size:34px;letter-spacing:.04em;margin:14px 0 8px}
+  .doc-sub{color:var(--muted);font-size:13px;max-width:940px;line-height:1.8}
+  .doc-sub b{color:var(--ink2);font-weight:600}
+  .legend{display:flex;gap:22px;flex-wrap:wrap;margin-top:18px;padding-top:16px;border-top:1px solid var(--line);
+    color:var(--faint);font-size:12px}
+  .legend span b{color:var(--brand);font-weight:600}
+  .section-title{max-width:1500px;margin:52px auto 6px;font-family:var(--serif);font-size:22px;
+    letter-spacing:.05em;display:flex;align-items:baseline;gap:14px}
+  .section-title em{font-style:normal;font-family:var(--mono);font-size:11px;color:var(--brand);letter-spacing:.16em}
+  .section-desc{max-width:1100px;margin:0 auto 26px;color:var(--muted);font-size:12.5px;line-height:1.8}
+  .row{max-width:1500px;margin:0 auto;display:flex;gap:30px;flex-wrap:wrap;align-items:flex-start}
+  .item{display:flex;flex-direction:column;gap:10px}
+  .cap{font-size:11.5px;color:var(--faint);letter-spacing:.04em}
+  .cap b{color:var(--ink2);font-size:12.5px;font-weight:600}
+  .phone{position:relative;width:375px;height:812px;border-radius:38px;border:1px solid #243033;
+    background:var(--page);box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 6px #0b1012;overflow:hidden;flex:0 0 auto}
+  .phone.tall{height:1120px}
+  .phone.sm{width:320px;height:640px;border-radius:32px}
+  .statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;
+    font-family:var(--mono);font-size:10px;color:var(--muted);position:relative;z-index:5}
+  .screen{position:absolute;inset:30px 0 0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;
+    display:flex;flex-direction:column;
+    background:radial-gradient(420px 320px at 78% -6%,rgba(63,209,180,.13),transparent 65%),
+    radial-gradient(520px 360px at 15% 105%,rgba(217,182,120,.07),transparent 70%),var(--page)}
+  .screen::-webkit-scrollbar{display:none}
+  .screen > *{flex-shrink:0}
+  .screen.sm-pad{padding-bottom:96px}
+  .homebar{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);width:120px;height:4px;
+    border-radius:4px;background:#2a3638;z-index:20}
+  /* 通用组件 */
+  .nav{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 4px}
+  .icon-btn{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:rgba(8,12,14,.6);
+    display:flex;align-items:center;justify-content:center;color:var(--ink);font-size:16px;text-decoration:none}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .chip{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;border:1px solid var(--line);
+    background:var(--card2);color:var(--muted);font-size:11px;white-space:nowrap}
+  .chip.on{border-color:var(--brandline);background:var(--tint);color:var(--brand)}
+  .chip.gold{border-color:var(--goldline);background:var(--goldbg);color:var(--gold)}
+  .btn{height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+    background:var(--brand);color:var(--onbrand);font-size:14px;font-weight:650;text-decoration:none}
+  .btn.ghost{background:var(--tint);border:1px solid var(--brandline);color:var(--brand)}
+  .btn.gold{background:linear-gradient(120deg,rgba(217,182,120,.22),rgba(217,182,120,.08));
+    border:1px solid var(--goldline);color:var(--gold)}
+  .btn.sm{height:32px;border-radius:16px;font-size:11px;font-weight:600;padding:0 14px}
+  .sec{padding:0 16px;margin-top:22px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+  .sec-title{font-size:15px;font-weight:650;color:var(--ink)}
+  .sec-more{font-size:11px;color:var(--muted)}
+  .card{border:1px solid var(--line);border-radius:var(--r-card);background:var(--card)}
+  .muted{color:var(--muted)}
+  .faint{color:var(--faint);font-size:10.5px}
+  .note{border:1px solid var(--amberline);background:var(--amberbg);color:var(--amber);
+    border-radius:9px;padding:8px 10px;font-size:11px;line-height:1.6}
+  .bottom{position:sticky;bottom:0;z-index:30;display:flex;align-items:center;gap:10px;padding:9px 16px 16px;
+    margin-top:auto;background:rgba(12,18,20,.96);border-top:1px solid var(--line);backdrop-filter:blur(10px)}
+  .price{flex:0 0 36%}
+  .price .lab{font-size:10px;color:var(--muted)}
+  .price .val{font-family:var(--mono);color:var(--amber);font-size:17px;font-weight:650}
+  .price .val small{font-size:10px;color:var(--muted);font-weight:400}
+  .flex1{flex:1}
+  /* 标注 */
+  .anno{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;
+    border-radius:4px;background:rgba(63,209,180,.14);border:1px solid var(--brandline);color:var(--brand);
+    font-family:var(--mono);font-size:9.5px;vertical-align:middle;margin-right:6px}
+  .anno.gold{background:rgba(217,182,120,.12);border-color:var(--goldline);color:var(--gold)}
+  .anno.red{background:rgba(242,121,111,.1);border-color:var(--redline);color:var(--red)}
+  .legend-list{max-width:1500px;margin:12px auto 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));
+    gap:6px 20px;color:var(--faint);font-size:11px;line-height:1.6}
+  .legend-list b{color:var(--ink2);font-weight:600}
+  .grid3{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+  .flow-wrap{display:flex;flex-wrap:wrap;gap:26px 24px;padding:4px 0 20px;max-width:1500px;margin:0 auto}
+  .flow-wrap .item{width:380px;flex:0 0 380px}
+  .flow-wrap.tight{gap:22px 16px}
+  .flow-wrap.tight .item{width:340px;flex:0 0 340px}
+  .flow-wrap .item{width:375px}
+  .flow-wrap .phone{width:340px;height:700px;border-radius:32px;box-shadow:0 16px 40px rgba(0,0,0,.45),0 0 0 5px #0b1012}
+  .flow-wrap .caption{font-size:11px;color:var(--muted);min-height:32px}
+  .flow-wrap .caption b{color:var(--ink2)}
+  /* A 海报 */
+  .hero{position:relative;height:300px;margin:0 16px;border-radius:16px;overflow:hidden;
+    border:1px solid var(--brandline);background:
+    radial-gradient(240px 220px at 78% 12%,rgba(63,209,180,.34),transparent 66%),
+    radial-gradient(180px 180px at 18% 82%,rgba(217,182,120,.2),transparent 70%),
+    linear-gradient(150deg,#1b2b28,#0d1416 58%,#1a1712)}
+  .hero .grain{position:absolute;inset:0;background:
+    repeating-linear-gradient(115deg,rgba(255,255,255,.028) 0 1px,transparent 1px 7px);opacity:.7}
+  .hero .veil{position:absolute;inset:auto 0 0;height:66%;background:linear-gradient(180deg,transparent,rgba(8,12,14,.95))}
+  .hero .top{position:absolute;top:12px;left:14px;right:14px;display:flex;justify-content:space-between}
+  .hero .kind{font-family:var(--mono);color:var(--gold);font-size:9.5px;letter-spacing:.16em}
+  .hero h2{position:absolute;left:16px;bottom:56px;margin:0;font-family:var(--serif);font-size:34px;
+    letter-spacing:.06em;font-weight:600;text-shadow:0 6px 18px rgba(0,0,0,.6)}
+  .hero .hook{position:absolute;left:16px;bottom:36px;color:var(--ink2);font-size:12px}
+  .hero .tags{position:absolute;left:16px;bottom:12px;display:flex;gap:6px}
+  .bars{display:grid;grid-template-columns:repeat(4,1fr);margin:11px 16px 0;border:1px solid var(--line);
+    border-radius:13px;background:var(--card);padding:11px 0}
+  .bar-item{text-align:center;border-right:1px solid var(--line2)}
+  .bar-item:last-child{border-right:0}
+  .bar-item .v{font-family:var(--mono);font-size:14px;font-weight:650;color:var(--ink)}
+  .bar-item .l{font-size:10px;color:var(--muted);margin-top:1px}
+  .dots{display:inline-flex;gap:2px;vertical-align:middle;margin-left:4px}
+  .dots i{width:5px;height:5px;border-radius:50%;background:#25312f}
+  .dots i.on{background:var(--amber)}
+  .notice-line{margin:8px 16px 0;display:flex;align-items:center;gap:6px;color:var(--amber);font-size:11px}
+  .notice-line b{font-weight:600}
+  .tabs{position:sticky;top:0;z-index:15;display:flex;gap:18px;padding:12px 16px 0;margin-top:10px;
+    background:rgba(8,12,14,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{position:relative;padding:0 0 10px;color:var(--muted);font-size:12.5px;white-space:nowrap;text-decoration:none}
+  .tab.on{color:var(--brand);font-weight:600}
+  .tab.on::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--brand)}
+  .syn{font-size:13px;line-height:1.78;color:var(--ink2);margin:0}
+  .syn .more{color:var(--brand);font-size:11px;margin-left:4px}
+  .still-row{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:2px;scrollbar-width:none}
+  .still-row::-webkit-scrollbar{display:none}
+  .still{flex:0 0 156px;height:98px;border-radius:10px;border:1px solid var(--line);position:relative;overflow:hidden;
+    background:linear-gradient(145deg,#1c2a28,#0f1719)}
+  .still:nth-child(2){background:linear-gradient(145deg,#2b2233,#11131c)}
+  .still:nth-child(3){background:linear-gradient(145deg,#2a2a1d,#101511)}
+  .still span{position:absolute;left:8px;bottom:6px;font-family:var(--mono);font-size:9px;
+    color:rgba(237,244,241,.55);letter-spacing:.1em}
+  .rail{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .rail::-webkit-scrollbar{display:none}
+  .char{flex:0 0 132px;border:1px solid var(--line);border-radius:13px;background:var(--card);overflow:hidden}
+  .char .pic{height:118px;position:relative;background:
+    radial-gradient(90px 90px at 60% 30%,rgba(63,209,180,.28),transparent 70%),
+    linear-gradient(155deg,#22312d,#0e1618)}
+  .char:nth-child(2) .pic{background:radial-gradient(90px 90px at 55% 35%,rgba(217,182,120,.3),transparent 70%),linear-gradient(155deg,#2b2418,#14110c)}
+  .char:nth-child(3) .pic{background:radial-gradient(90px 90px at 60% 30%,rgba(143,174,255,.24),transparent 70%),linear-gradient(155deg,#1c2437,#0e1218)}
+  .char .pic .silo{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);width:62px;height:96px;
+    border-radius:40px 40px 10px 10px;background:linear-gradient(180deg,rgba(237,244,241,.16),rgba(237,244,241,.04));
+    border:1px solid rgba(237,244,241,.1)}
+  .char .pic .tag{position:absolute;top:8px;left:8px;font-family:var(--mono);font-size:8.5px;
+    color:var(--gold);background:rgba(3,6,7,.55);border:1px solid var(--goldline);border-radius:4px;padding:1px 5px}
+  .char .body{padding:8px 9px 9px}
+  .char .name{font-size:13px;font-weight:650}
+  .char .role{font-size:10px;color:var(--muted);margin-top:1px}
+  .char .row2{display:flex;align-items:center;justify-content:space-between;margin-top:7px}
+  .char .cost{font-size:9.5px;color:var(--faint)}
+  .mini-gold{height:24px;padding:0 9px;border-radius:12px;border:1px solid var(--goldline);
+    background:var(--goldbg);color:var(--gold);font-size:10px;display:flex;align-items:center;text-decoration:none}
+  .mission{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:11px 12px;margin-top:8px}
+  .mission .mh{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600}
+  .mission .md{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.6}
+  .mission.lock{opacity:.9}
+  .mission.lock .mh{color:var(--muted)}
+  .npc{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line2)}
+  .npc:last-child{border-bottom:0}
+  .avatar{width:36px;height:36px;border-radius:50%;flex:0 0 36px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--serif);font-size:15px;color:var(--gold);border:1px solid var(--goldline);background:var(--goldbg)}
+  .npc .nm{font-size:12.5px;font-weight:600}
+  .npc .sub{font-size:10px;color:var(--muted)}
+  .slot{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);
+    border-radius:12px;background:var(--card);margin-top:7px}
+  .slot .t{font-family:var(--mono);color:var(--brand);font-size:14px;font-weight:600;flex:0 0 44px}
+  .slot .nm{font-size:11.5px;color:var(--ink2)}
+  .slot .mt{font-size:9.5px;color:var(--muted)}
+  .slot .p{font-family:var(--mono);color:var(--amber);font-size:12px}
+  .slot .go{font-size:10px;color:var(--brand);border:1px solid var(--brandline);border-radius:10px;padding:3px 7px;text-decoration:none}
+  .venue{font-size:11.5px;color:var(--muted);line-height:1.9}
+  .venue b{color:var(--ink2);font-weight:600}
+  /* 章节方案 */
+  .chapter-hero{height:230px;position:relative;margin:0 16px;border-radius:14px;overflow:hidden;
+    border:1px solid var(--line);background:radial-gradient(200px 160px at 70% 10%,rgba(63,209,180,.26),transparent 70%),linear-gradient(150deg,#1a2926,#0d1416)}
+  .chapter-hero .veil{position:absolute;inset:auto 0 0;height:75%;background:linear-gradient(180deg,transparent,rgba(8,12,14,.94))}
+  .chapter-hero h2{position:absolute;left:14px;bottom:40px;margin:0;font-family:var(--serif);font-size:27px}
+  .chapter-hero .hook{position:absolute;left:14px;bottom:18px;font-size:11px;color:var(--ink2)}
+  .quick{display:flex;gap:6px;margin:10px 16px 0;flex-wrap:wrap}
+  .anchor-nav{display:flex;gap:14px;padding:11px 16px;margin-top:12px;border-top:1px solid var(--line);
+    border-bottom:1px solid var(--line);background:rgba(8,12,14,.94);overflow-x:auto;scrollbar-width:none;
+    position:sticky;top:0;z-index:10}
+  .anchor-nav::-webkit-scrollbar{display:none}
+  .act{display:flex;gap:12px;margin-top:18px;padding:0 16px}
+  .act .num{flex:0 0 22px;font-family:var(--mono);color:var(--gold);font-size:11px;padding-top:2px}
+  .act .line{position:relative;flex:0 0 1px;background:var(--line);margin-left:-8px}
+  .act .line::before{content:'';position:absolute;top:2px;left:-3px;width:7px;height:7px;border-radius:50%;
+    background:var(--page);border:1px solid var(--gold)}
+  .act .body{flex:1;padding-bottom:6px}
+  .act h3{margin:0 0 6px;font-family:var(--serif);font-size:17px;font-weight:600}
+  .act p{margin:0;font-size:12px;line-height:1.75;color:var(--ink2)}
+  .act .still{width:100%;height:120px;margin-top:8px;flex:none}
+  .act .cast{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .bigchar{display:flex;gap:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:9px;margin-top:8px}
+  .bigchar .pic{flex:0 0 76px;height:100px;border-radius:9px;background:linear-gradient(155deg,#22312d,#0e1618);position:relative;overflow:hidden}
+  .bigchar .pic .silo{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);width:40px;height:66px;border-radius:26px 26px 6px 6px;background:rgba(237,244,241,.14)}
+  .bigchar .info{flex:1;padding-top:2px}
+  .bigchar .info .nm{font-size:14px;font-weight:650}
+  .bigchar .info .ds{font-size:10.5px;color:var(--muted);line-height:1.65;margin-top:3px}
+  .bigchar .acts{display:flex;gap:6px;margin-top:8px}
+  /* 选角方案 */
+  .cast-top{margin:0 16px;display:flex;align-items:center;justify-content:space-between;
+    border-bottom:1px solid var(--line);padding-bottom:10px}
+  .cast-top .meta{font-size:10px;color:var(--muted);margin-top:2px}
+  .wall{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px 16px 0}
+  .wall .char{flex:none;width:auto}
+  .wall .char .pic{height:150px}
+  .wall .char .pic .silo{width:74px;height:118px}
+  .about{display:flex;align-items:center;justify-content:space-between;margin:14px 16px 0;padding:11px 12px;
+    border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:12px;color:var(--ink2)}
+  .about span{color:var(--muted);font-size:11px}
+  /* 试装流程通用 */
+  .step-head{display:flex;align-items:center;gap:10px;padding:10px 16px 6px}
+  .step-head .back{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--ink);text-decoration:none;font-size:15px}
+  .step-head .ttl{font-size:14px;font-weight:600}
+  .step-head .ind{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--muted)}
+  .steps{display:flex;gap:4px;padding:0 16px 10px}
+  .steps i{height:3px;border-radius:3px;background:var(--line);flex:1}
+  .steps i.on{background:var(--brand)}
+  .steps i.gold{background:var(--gold)}
+  .intro{padding:6px 16px 0}
+  .intro h3{margin:6px 0 4px;font-family:var(--serif);font-size:22px;font-weight:600;line-height:1.35}
+  .intro p{margin:0;color:var(--muted);font-size:11.5px;line-height:1.7}
+  .option{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:11px 12px;margin-top:9px;display:flex;align-items:center;gap:10px}
+  .option.on{border-color:var(--goldline);background:linear-gradient(120deg,rgba(217,182,120,.1),rgba(17,26,28,.9))}
+  .option .pic{width:52px;height:68px;border-radius:8px;flex:0 0 52px;background:linear-gradient(155deg,#22312d,#0e1618);position:relative;overflow:hidden}
+  .option .pic .silo{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);width:28px;height:48px;border-radius:18px 18px 4px 4px;background:rgba(237,244,241,.14)}
+  .option .nm{font-size:13px;font-weight:600}
+  .option .ds{font-size:10px;color:var(--muted);margin-top:2px}
+  .option .right{margin-left:auto;text-align:right}
+  .check{width:20px;height:20px;border-radius:6px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--onbrand)}
+  .check.on{background:var(--brand);border-color:var(--brand)}
+  .upload{margin:0 16px;height:250px;border:1px dashed var(--line);border-radius:14px;
+    background:linear-gradient(150deg,#131c1d,#0b1113);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+  .upload .ph{width:64px;height:64px;border-radius:18px;border:1px solid var(--goldline);color:var(--gold);
+    font-family:var(--serif);font-size:26px;display:flex;align-items:center;justify-content:center}
+  .upload .t{font-size:12px;color:var(--ink2)}
+  .upload .s{font-size:10px;color:var(--faint)}
+  .tips{display:flex;gap:6px;padding:8px 16px 0}
+  .tip{flex:1;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:9.5px;color:var(--muted);text-align:center}
+  .consent{display:flex;gap:9px;padding:11px 12px;margin:9px 16px 0;border:1px solid var(--line);border-radius:11px;background:var(--card2)}
+  .consent.on{border-color:var(--brandline);background:var(--tint)}
+  .consent .check{flex:0 0 20px;margin-top:1px}
+  .consent .tx{font-size:10.5px;color:var(--muted);line-height:1.6}
+  .consent .tx b{color:var(--ink2);font-weight:600}
+  .gen{display:flex;flex-direction:column;align-items:center;padding:34px 16px 10px;text-align:center}
+  .pulse{width:86px;height:86px;border-radius:50%;background:radial-gradient(circle,rgba(217,182,120,.5),transparent 68%);
+    animation:pulse 1.6s ease-in-out infinite alternate;margin-bottom:16px}
+  @keyframes pulse{from{transform:scale(.92);opacity:.55}to{transform:scale(1.06);opacity:1}}
+  .gen .t{font-size:13px;color:var(--ink)}
+  .gen .s{font-size:10px;color:var(--faint);margin-top:4px}
+  .sk-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 16px}
+  .sk{height:210px;border-radius:11px;background:#0f1719;position:relative;overflow:hidden}
+  .sk::after{content:'';position:absolute;inset:0;width:60%;background:linear-gradient(90deg,transparent,rgba(232,240,237,.06),transparent);animation:sheen 1.5s ease-in-out infinite}
+  @keyframes sheen{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+  .res-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 16px 0}
+  .res{position:relative;height:210px;border-radius:11px;overflow:hidden;border:1px solid var(--line);
+    background:radial-gradient(110px 110px at 55% 32%,rgba(217,182,120,.35),transparent 70%),linear-gradient(160deg,#26302b,#0e1517)}
+  .res .silo{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);width:92px;height:170px;
+    border-radius:48px 48px 8px 8px;background:linear-gradient(180deg,rgba(237,244,241,.2),rgba(237,244,241,.05));border:1px solid rgba(237,244,241,.1)}
+  .res .wm{position:absolute;left:6px;bottom:6px;font-size:8px;color:var(--gold);background:rgba(3,6,7,.6);padding:1px 5px;border-radius:4px}
+  .res .badge{position:absolute;top:6px;right:6px;font-size:8px;color:var(--gold);border:1px solid var(--goldline);background:rgba(3,6,7,.5);padding:1px 5px;border-radius:999px}
+  .res-meta{display:flex;justify-content:space-between;align-items:center;padding:10px 16px 0;font-size:11.5px}
+  .res-meta b{font-size:13px}
+  .fine{padding:8px 16px 0;font-size:9.5px;color:var(--faint)}
+  .mini-note{margin:12px 16px 0;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card2);font-size:10.5px;color:var(--muted);line-height:1.6}
+  .share-card{margin:8px 16px 0;aspect-ratio:3/4;border-radius:14px;border:1px solid var(--goldline);position:relative;overflow:hidden;
+    background:radial-gradient(160px 160px at 70% 18%,rgba(217,182,120,.3),transparent 70%),linear-gradient(160deg,#1d2622,#0a0e10)}
+  .share-card .brand{position:absolute;top:12px;left:12px;font-family:var(--mono);font-size:8px;color:var(--gold);letter-spacing:.24em}
+  .share-card .big{position:absolute;left:12px;bottom:54px;font-family:var(--serif);font-size:22px;line-height:1.35}
+  .share-card .small{position:absolute;left:12px;bottom:34px;font-size:9.5px;color:var(--ink2)}
+  .share-card .foot{position:absolute;left:12px;right:12px;bottom:10px;display:flex;align-items:center;gap:8px}
+  .share-card .qr{width:38px;height:38px;border-radius:5px;background:#f4f8f6;display:grid;grid-template-columns:repeat(5,1fr);gap:1px;padding:3px}
+  .share-card .qr i{background:#0a0e10}
+  .share-card .foot .h{font-size:8.5px;color:var(--muted);line-height:1.5}
+  /* 状态 */
+  .err-box{margin:12px 16px 0;border:1px solid var(--redline);background:var(--redbg);border-radius:12px;padding:12px}
+  .err-box .t{color:var(--red);font-size:12px;font-weight:600}
+  .err-box .d{color:var(--red);font-size:10.5px;margin-top:4px;line-height:1.6;opacity:.9}
+  .warn-box{margin:12px 16px 0;border:1px solid var(--amberline);background:var(--amberbg);border-radius:12px;padding:12px;color:var(--amber);font-size:10.5px;line-height:1.7}
+  .sheet{margin:12px 16px 0;border:1px solid var(--line);border-radius:16px;background:var(--card);padding:14px}
+  .sheet h4{margin:0 0 6px;font-size:13px}
+  .sheet p{margin:0 0 8px;font-size:10.5px;color:var(--muted);line-height:1.7}
+  .sheet ul{margin:0;padding-left:16px;color:var(--muted);font-size:10.5px;line-height:1.8}
+  .disabled{background:#16211f!important;color:#6e7c76!important;border-color:transparent!important}
+  /* 令牌速查 */
+  .tokens{max-width:1500px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+  .tok{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px}
+  .tok h4{margin:0 0 8px;font-size:12px;color:var(--ink2);font-weight:600}
+  .sw{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:5px}
+  .sw i{width:14px;height:14px;border-radius:4px;border:1px solid rgba(255,255,255,.08)}
+  .typescale div{display:flex;align-items:baseline;gap:10px;margin-top:5px}
+  .typescale span{color:var(--faint);font-family:var(--mono);font-size:9.5px;width:72px}
+  .foot{max-width:1500px;margin:46px auto 0;padding-top:18px;border-top:1px solid var(--line);color:var(--faint);font-size:11px;line-height:1.8}
+  @media(max-width:760px){
+    body{padding:22px 14px 60px}
+    h1{font-size:26px}
+    .row{gap:22px}
+    .phone{transform-origin:top left}
+  }
+</style>
+</head>
+<body>
+
+<header class="doc-head">
+  <div class="doc-tag">WIREFRAME v0.1 · 非生产代码 · 数据为示例</div>
+  <h1>主题/场次详情 + COSPLAY 试装 · 视觉与交互探索</h1>
+  <p class="doc-sub">
+    基于 <b>暗夜令牌</b>（<span class="mono">#080C0E / #3FD1B4 / #D9B678</span>）与 <b>apps/mini</b> 现有页面语言的线框探索。
+    目标：把「场次介绍、角色/服装、任务、NPC、难度/恐怖度、内容提示、剧照/评价、场次与价格」装进一条 3 秒可读的决策链路，
+    并把 COSPLAY 从一条横幅升级为 6 步的到店理由。配套文字规格见
+    <span class="mono">deepening/player-experience-ui.md</span>。
+  </p>
+  <div class="legend">
+    <span><b>01–07</b> 模块标注（对应文档 §2.2 信息优先级）</span>
+    <span><b>金色</b> 仅用于 COS/AI，不与品牌青绿混用</span>
+    <span><b>评分/金额/角色</b> 均为示例文案</span>
+    <span><b>可点击</b> 顶部分段与「试装」会跳到对应区块</span>
+  </div>
+</header>
+
+<div class="section-title"><em>PLAN A</em> 剧场海报（默认推荐）</div>
+<p class="section-desc">首屏先回答「什么戏、吓不吓人、难不难、多久几人」；角色区用横滑卡承载「我演谁」，试装与选场同屏。素材不足时自动降级为渐变海报，不出现空白块。</p>
+
+<div class="row">
+  <div class="item">
+    <div class="cap"><b>A · 375 全页</b>（可滚动）</div>
+    <div class="phone tall">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen">
+        <div class="hero">
+          <div class="grain"></div>
+          <div class="veil"></div>
+          <div class="top">
+            <div class="kind">SCRIPT · 民国 · 悬疑</div>
+            <a class="icon-btn" href="#" aria-label="分享">⇪</a>
+          </div>
+          <h2>雾港谜案</h2>
+          <div class="hook">一桩失踪案，三方各怀秘密</div>
+          <div class="tags"><span class="chip on">悬疑</span><span class="chip on">机制</span><span class="chip on">阵营</span></div>
+        </div>
+
+        <div class="bars">
+          <div class="bar-item"><div class="v">120</div><div class="l">分钟</div></div>
+          <div class="bar-item"><div class="v">4–8</div><div class="l">人数</div></div>
+          <div class="bar-item"><div class="v">微恐<span class="dots"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></div><div class="l">恐怖度</div></div>
+          <div class="bar-item"><div class="v">4/5<span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div><div class="l">推理难度</div></div>
+        </div>
+        <div class="notice-line"><b>16+</b><span>含 黑暗 · 枪声 · 单人任务</span><span style="margin-left:auto;color:var(--brand)">查看全部 ›</span></div>
+
+        <nav class="tabs">
+          <a class="tab on" href="#a-syn">剧情</a>
+          <a class="tab" href="#a-char">角色 6</a>
+          <a class="tab" href="#a-mission">任务</a>
+          <a class="tab" href="#a-npc">NPC</a>
+          <a class="tab" href="#a-notice">须知</a>
+          <a class="tab" href="#a-slot">场次</a>
+        </nav>
+
+        <section class="sec" id="a-syn">
+          <div class="sec-head"><span class="sec-title"><span class="anno">01</span>剧情简介</span><span class="sec-more">展开全文 ›</span></div>
+          <p class="syn">民国二十三年，雾港码头。一艘货轮在靠岸前夜失踪，港务局、警署与报社三方各执一词。你被卷进这场审讯——每个人都有要保护的人，也都有不能说的事。<span class="more">…</span></p>
+          <div class="still-row">
+            <div class="still"><span>STILL 01 · 码头</span></div>
+            <div class="still"><span>STILL 02 · 审讯室</span></div>
+            <div class="still"><span>STILL 03 · 货舱</span></div>
+          </div>
+        </section>
+
+        <section class="sec" id="a-char">
+          <div class="sec-head"><span class="sec-title"><span class="anno gold">02</span>角色与服装 <span class="faint" style="font-weight:400">6 个角色 · 4 位玩家可选</span></span><span class="sec-more">全部 ›</span></div>
+          <div class="rail">
+            <div class="char">
+              <div class="pic"><span class="tag">3 套服装</span><div class="silo"></div></div>
+              <div class="body">
+                <div class="name">沈砚</div>
+                <div class="role">港务局稽查 · 男</div>
+                <div class="row2"><span class="cost">难度 4/5</span><a class="mini-gold" href="#flow">试装</a></div>
+              </div>
+            </div>
+            <div class="char">
+              <div class="pic"><span class="tag">2 套服装</span><div class="silo"></div></div>
+              <div class="body">
+                <div class="name">林望</div>
+                <div class="role">报社记者 · 女</div>
+                <div class="row2"><span class="cost">难度 3/5</span><a class="mini-gold" href="#flow">试装</a></div>
+              </div>
+            </div>
+            <div class="char">
+              <div class="pic"><span class="tag">2 套服装</span><div class="silo"></div></div>
+              <div class="body">
+                <div class="name">周渡</div>
+                <div class="role">警署探长 · 男</div>
+                <div class="row2"><span class="cost">难度 2/5</span><a class="mini-gold" href="#flow">试装</a></div>
+              </div>
+            </div>
+          </div>
+          <div class="faint" style="margin-top:6px">服装为门店实拍，现场以实际尺码为准</div>
+        </section>
+
+        <section class="sec" id="a-mission">
+          <div class="sec-head"><span class="sec-title"><span class="anno">03</span>任务</span><span class="sec-more">任务卡开场前 10 分钟发放</span></div>
+          <div class="mission">
+            <div class="mh">▸ 主线 · 查清货轮去向</div>
+            <div class="md">在第三幕结束前，指认你认定的主谋，并给出至少两条证据。</div>
+          </div>
+          <div class="mission lock">
+            <div class="mh">🔒 隐藏任务 · 到店解锁</div>
+            <div class="md">有一个只有你会收到的信封。是否打开，由你决定。</div>
+          </div>
+        </section>
+
+        <section class="sec" id="a-npc">
+          <div class="sec-head"><span class="sec-title"><span class="anno">04</span>NPC</span><span class="sec-more">2 位演员</span></div>
+          <div class="card" style="padding:4px 12px">
+            <div class="npc"><div class="avatar">陈</div><div><div class="nm">陈伯 · 码头守夜人</div><div class="sub">演员 阿杰 · 可对话 · 出场 一/三幕</div></div><span class="chip" style="margin-left:auto">线索型</span></div>
+            <div class="npc"><div class="avatar">鸢</div><div><div class="nm">阿鸢 · 神秘货主</div><div class="sub">演员 小雨 · 强互动 · 出场 二幕</div></div><span class="chip" style="margin-left:auto">压迫型</span></div>
+          </div>
+        </section>
+
+        <section class="sec" id="a-notice">
+          <div class="sec-head"><span class="sec-title"><span class="anno red">05</span>内容提示</span><span class="sec-more">查看全部 ›</span></div>
+          <div class="note">本主题含悬疑推理与轻微惊悚；有黑暗、枪声、密闭空间与单人任务环节，无血腥画面。建议 16 岁以上体验，未成年人需监护人陪同。</div>
+        </section>
+
+        <section class="sec" id="a-slot">
+          <div class="sec-head"><span class="sec-title"><span class="anno">06</span>场次与价格</span><span class="sec-more">全部场次 ›</span></div>
+          <div class="still-row" style="margin-top:0">
+            <span class="chip on">今天 12/16</span><span class="chip">周四 12/17</span><span class="chip">周五 12/18</span><span class="chip">周六 12/19</span>
+          </div>
+          <div class="slot"><div class="t">19:00</div><div><div class="nm">旅店大厅 · 已拼 6/8</div><div class="mt">还差 2 人成局 · 18:30 截止</div></div><div style="margin-left:auto;text-align:right"><div class="p">¥168</div><a class="go" href="#">选这场</a></div></div>
+          <div class="slot"><div class="t">21:30</div><div><div class="nm">旅店大厅 · 已拼 8/8</div><div class="mt">已成局 · 可候补</div></div><div style="margin-left:auto;text-align:right"><div class="p">¥168</div><a class="go" href="#">候补</a></div></div>
+          <div class="slot"><div class="t">14:00</div><div><div class="nm">2 号房 · 包场</div><div class="mt">整场 8 人 · 含主持</div></div><div style="margin-left:auto;text-align:right"><div class="p">¥1288</div><a class="go" href="#">包场</a></div></div>
+        </section>
+
+        <section class="sec">
+          <div class="sec-head"><span class="sec-title"><span class="anno">07</span>剧场与到店</span></div>
+          <div class="venue"><b>星栖剧场 · 静安店</b><br/>愚园路 88 号 3F · 10:00–23:30<br/>有换装间与存包柜 · 建议提前 15 分钟到店</div>
+        </section>
+
+        <div class="bottom">
+          <div class="price"><div class="lab">拼场起 · 含服装</div><div class="val">¥168<small>/人</small></div></div>
+          <a class="btn gold" style="flex:0 0 88px;font-size:13px" href="#flow">试装</a>
+          <a class="btn flex1" href="#a-slot">选场次</a>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="item" style="max-width:420px">
+    <div class="cap"><b>模块标注</b></div>
+    <div class="legend-list" style="margin:0;display:block">
+      <div style="margin-bottom:8px"><b>01 剧情</b>　3 行折叠 + 钩子 + 剧照横滑；无剧照时只留文案，不留空框。</div>
+      <div style="margin-bottom:8px"><b>02 角色/服装</b>　玩家口径：姓名、定位、服装套数、难度；「试装」是本页第二主行动。</div>
+      <div style="margin-bottom:8px"><b>03 任务</b>　主线可见、隐藏锁定；默认折叠，防剧透。</div>
+      <div style="margin-bottom:8px"><b>04 NPC</b>　演员卡：角色名/演员/互动方式/出场幕。</div>
+      <div style="margin-bottom:8px"><b>05 内容提示</b>　摘要一行 + 半屏详情；下单前与适龄合并成 1 个勾选。</div>
+      <div style="margin-bottom:8px"><b>06 场次</b>　日期条 + 成局/余位/包场；点击开半屏，不整页跳。</div>
+      <div style="margin-bottom:8px"><b>07 到店</b>　换装间/存包/提前到店；把 cosplay 的「到店理由」补全。</div>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--faint)">
+        评审关注：首屏是否仍能 3 秒识别？——海报标题 + 钩子 + 4 格决策条在 640rpx 内完成，价格不参与首屏竞争。
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section-title"><em>PLAN B</em> 章节叙事（内容型演绎本）</div>
+<p class="section-desc">用「幕」组织剧情、剧照与出场角色，适合有作者文案的演绎本；首屏必须保留速览条，否则 3 秒识别不足。无 ≥3 幕文案时自动降级 A。</p>
+
+<div class="row">
+  <div class="item">
+    <div class="cap"><b>B · 375</b>（可滚动）</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen sm-pad">
+        <div class="chapter-hero">
+          <div class="veil"></div>
+          <div class="kind" style="position:absolute;top:12px;left:14px;font-family:var(--mono);font-size:9px;color:var(--gold);letter-spacing:.16em">IMMERSIVE · 三幕</div>
+          <h2>雾港谜案</h2>
+          <div class="hook">你不是在看故事，你在被审问</div>
+        </div>
+        <div class="quick">
+          <span class="chip">120 分钟</span><span class="chip">4–8 人</span>
+          <span class="chip" style="border-color:var(--amberline);background:var(--amberbg);color:var(--amber)">微恐</span>
+          <span class="chip">难度 4/5</span><span class="chip">16+</span>
+        </div>
+        <nav class="anchor-nav">
+          <a class="tab on" href="#">序</a><a class="tab" href="#">第一幕</a><a class="tab" href="#">第二幕</a><a class="tab" href="#">第三幕</a><a class="tab" href="#">你的角色</a>
+        </nav>
+
+        <div class="act">
+          <div class="num">01</div><div class="line"></div>
+          <div class="body">
+            <h3>第一幕 · 潮汐之前</h3>
+            <p>货轮应在子夜靠岸，却提前两小时熄了灯。港务局封了码头，警署的人来得比记者还快。你被叫进值班室时，桌上摆着三份互相矛盾的证词。</p>
+            <div class="still"><span>STILL · 值班室</span></div>
+            <div class="cast"><span class="chip">出场 沈砚</span><span class="chip">出场 林望</span><span class="chip">出场 陈伯</span></div>
+          </div>
+        </div>
+
+        <div class="act">
+          <div class="num">02</div><div class="line"></div>
+          <div class="body">
+            <h3>第二幕 · 失踪的货轮</h3>
+            <p>货舱里没有货，只有一排被割断的缆绳。有人在说谎，而说谎的人正站在你身后。</p>
+            <div class="cast"><span class="chip">出场 周渡</span><span class="chip">出场 阿鸢</span></div>
+          </div>
+        </div>
+
+        <section class="sec" style="margin-top:18px">
+          <div class="sec-head"><span class="sec-title"><span class="anno gold">02</span>你的角色</span><span class="sec-more">换一个 ›</span></div>
+          <div class="bigchar">
+            <div class="pic"><div class="silo"></div></div>
+            <div class="info">
+              <div class="nm">林望 · 报社记者</div>
+              <div class="ds">你带着一台相机和一张没过期的工作证。你比任何人都想知道真相，也比任何人都怕它被登出来。</div>
+              <div class="acts"><a class="mini-gold" href="#flow">试装 TA</a><span class="chip">2 套服装</span></div>
+            </div>
+          </div>
+          <div class="mission"><div class="mh">▸ 你的主线</div><div class="md">拿到货轮舱单的原件，并在第三幕前决定是否公开。</div></div>
+          <div class="mission lock"><div class="mh">🔒 隐藏任务</div><div class="md">到店后由 DM 单独发放。</div></div>
+        </section>
+
+        <section class="sec">
+          <div class="sec-head"><span class="sec-title"><span class="anno red">05</span>内容提示</span></div>
+          <div class="note">含黑暗、枪声、密闭空间、单人任务；无血腥。16+，未成年人需监护人陪同。</div>
+        </section>
+
+        <div class="bottom">
+          <div class="price"><div class="lab">拼场起</div><div class="val">¥168<small>/人</small></div></div>
+          <a class="btn gold" style="flex:0 0 88px;font-size:13px" href="#flow">试装</a>
+          <a class="btn flex1" href="#">选场次</a>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="item" style="max-width:400px">
+    <div class="cap"><b>B 的关键取舍</b></div>
+    <div class="legend-list" style="margin:0;display:block">
+      <div style="margin-bottom:8px"><b>速览条不可省</b>　剧照缩短到 480rpx，但 5 枚 chip 必须留在首屏。</div>
+      <div style="margin-bottom:8px"><b>角色内联在幕</b>　「出场角色」小卡可点开半屏；避免长页里找不到角色。</div>
+      <div style="margin-bottom:8px"><b>任务后置</b>　统一放「你的角色」之后，按幕拆会剧透。</div>
+      <div style="margin-bottom:8px"><b>降级规则</b>　少于 3 幕文案 → 自动回 A，不允许空章节。</div>
+      <div style="color:var(--faint);margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+        适用：有作者分幕文案的演绎本。风险：素材成本高、剧透边界需产品定义。
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section-title"><em>PLAN C</em> 选角驱动（COSPLAY / NPC 互动馆）</div>
+<p class="section-desc">首屏就是角色墙，试装路径最短。前提是产品确认「角色可指定」与「每角色至少 1 张服装实拍」；否则只能做试装，不能承诺「选 TA」。</p>
+
+<div class="row">
+  <div class="item">
+    <div class="cap"><b>C · 375</b></div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen sm-pad">
+        <div class="nav"><a class="icon-btn" href="#">‹</a><div style="font-size:13px;font-weight:600">雾港谜案</div><a class="icon-btn" href="#">⇪</a></div>
+        <div class="cast-top">
+          <div>
+            <div style="font-size:12.5px;font-weight:600">选一个你想成为的人</div>
+            <div class="meta">6 个角色 · 微恐 · 16+ · 120 分钟</div>
+          </div>
+          <span class="chip gold">可试装</span>
+        </div>
+        <div class="wall">
+          <div class="char">
+            <div class="pic"><span class="tag">3 套</span><div class="silo"></div></div>
+            <div class="body"><div class="name">沈砚</div><div class="role">稽查 · 难度 4/5</div>
+              <div class="row2"><span class="cost">长衫 / 制服</span><a class="mini-gold" href="#flow">试装</a></div></div>
+          </div>
+          <div class="char">
+            <div class="pic"><span class="tag">2 套</span><div class="silo"></div></div>
+            <div class="body"><div class="name">林望</div><div class="role">记者 · 难度 3/5</div>
+              <div class="row2"><span class="cost">旗袍 / 风衣</span><a class="mini-gold" href="#flow">试装</a></div></div>
+          </div>
+          <div class="char">
+            <div class="pic"><span class="tag">2 套</span><div class="silo"></div></div>
+            <div class="body"><div class="name">周渡</div><div class="role">探长 · 难度 2/5</div>
+              <div class="row2"><span class="cost">警服 / 便装</span><a class="mini-gold" href="#flow">试装</a></div></div>
+          </div>
+          <div class="char">
+            <div class="pic"><span class="tag">1 套</span><div class="silo"></div></div>
+            <div class="body"><div class="name">阿蘅</div><div class="role">账房 · 难度 3/5</div>
+              <div class="row2"><span class="cost">工装</span><a class="mini-gold" href="#flow">试装</a></div></div>
+          </div>
+        </div>
+        <div class="about"><div>关于这部剧 <span>· 剧情 / 任务 / 提示</span></div><span>›</span></div>
+        <div class="mini-note">角色是否可指定以门店排期为准；拼场时由 DM 协调。点角色可看完整介绍与服装。</div>
+
+        <div class="bottom">
+          <div class="price"><div class="lab">拼场起</div><div class="val">¥168<small>/人</small></div></div>
+          <a class="btn flex1" href="#">查看场次</a>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="cap"><b>C · 角色半屏</b>（点角色卡后）</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen" style="background:rgba(5,9,10,.6)">
+        <div style="height:150px"></div>
+        <div style="background:var(--card);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:16px 16px 96px;min-height:560px">
+          <div style="width:36px;height:4px;border-radius:4px;background:#2a3638;margin:0 auto 14px"></div>
+          <div style="display:flex;gap:12px">
+            <div style="flex:0 0 96px;height:128px;border-radius:10px;background:linear-gradient(155deg,#2b2418,#14110c);position:relative;overflow:hidden">
+              <div class="silo" style="position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);width:52px;height:96px;border-radius:30px 30px 6px 6px;background:rgba(237,244,241,.16)"></div>
+            </div>
+            <div style="flex:1">
+              <div style="font-family:var(--serif);font-size:20px">林望</div>
+              <div class="faint" style="margin-top:2px">报社记者 · 女 · 难度 3/5</div>
+              <div class="faint" style="margin-top:8px;line-height:1.6">适合喜欢套话、写笔记、在关键时刻做选择的你。</div>
+              <div style="display:flex;gap:6px;margin-top:8px"><span class="chip">旗袍</span><span class="chip">风衣</span></div>
+            </div>
+          </div>
+          <div class="mini-note" style="margin:12px 0 0">任务提示：你比任何人都想知道真相，也比任何人都怕它被登出来。</div>
+          <div style="margin-top:12px;display:flex;gap:8px"><a class="btn gold flex1" style="height:42px" href="#flow">试装 TA</a><a class="btn ghost" style="flex:0 0 118px;height:42px;font-size:12px" href="#">TA 的场次</a></div>
+          <div class="faint" style="text-align:center;margin-top:10px">角色由门店按场次协调，试装不代表可指定</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+</div>
+
+<div class="section-title"><em>FLOW</em> COSPLAY 试装：选角色 → 选服装 → 照片与授权 → 生成 → 结果 → 分享/预订</div>
+<p class="section-desc">入口在详情页角色卡、底栏次按钮、支付成功与订单详情；生成必须登录，但浏览与选角不需要。失败不阻断下单，AI 关闭时全站不渲染入口。</p>
+
+<div class="flow-wrap" id="flow">
+  <div class="item" id="s1">
+    <div class="caption"><b>S1 选角色</b><br/>从详情页带入的角色直接高亮</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen">
+        <div class="step-head"><a class="back" href="#flow">‹</a><div class="ttl">选择角色</div><div class="ind">1 / 3</div></div>
+        <div class="steps"><i class="gold"></i><i></i><i></i></div>
+        <div class="intro"><h3>先选一个你想成为的人</h3><p>试装只还原风格，现场服装以门店实拍为准。</p></div>
+        <div style="padding:0 16px">
+          <div class="option on"><div class="pic"><div class="silo"></div></div><div><div class="nm">林望</div><div class="ds">报社记者 · 2 套服装</div></div><div class="right"><div class="check on">✓</div></div></div>
+          <div class="option"><div class="pic"><div class="silo"></div></div><div><div class="nm">沈砚</div><div class="ds">稽查 · 3 套服装</div></div><div class="right"><div class="check"></div></div></div>
+          <div class="option"><div class="pic"><div class="silo"></div></div><div><div class="nm">周渡</div><div class="ds">探长 · 2 套服装</div></div><div class="right"><div class="check"></div></div></div>
+          <div class="option" style="opacity:.55"><div class="pic"><div class="silo"></div></div><div><div class="nm">阿鸢（NPC）</div><div class="ds">不可试装</div></div><div class="right"><span class="chip">演员角色</span></div></div>
+        </div>
+        <div class="mini-note">没有合适的？<span style="color:var(--brand)">先看场次 ›</span></div>
+        <div class="bottom"><a class="btn flex1" href="#s2">下一步 · 选服装</a></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="item" id="s2">
+    <div class="caption"><b>S2 选服装</b><br/>无第二套时跳过，步骤条变 4 步</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen">
+        <div class="step-head"><a class="back" href="#flow">‹</a><div class="ttl">选择服装</div><div class="ind">2 / 3</div></div>
+        <div class="steps"><i class="gold"></i><i class="gold"></i><i></i></div>
+        <div class="intro"><h3>林望的 2 套衣服</h3><p>门店实拍。含配饰；尺码与租赁以到店为准。</p></div>
+        <div style="padding:0 16px">
+          <div class="option on"><div class="pic" style="background:linear-gradient(155deg,#2b2418,#14110c)"><div class="silo"></div></div>
+            <div><div class="nm">墨绿暗纹旗袍</div><div class="ds">含披肩与发饰 · 可租 · S–L</div></div><div class="right"><div class="check on">✓</div></div></div>
+          <div class="option"><div class="pic" style="background:linear-gradient(155deg,#1d2430,#0e1218)"><div class="silo"></div></div>
+            <div><div class="nm">记者风衣</div><div class="ds">含相机道具 · 不可租 · M–XL</div></div><div class="right"><div class="check"></div></div></div>
+        </div>
+        <div class="mini-note">服装还原的是风格，不保证与照片完全一致。</div>
+        <div class="bottom"><a class="btn flex1" href="#s3">下一步 · 上传照片</a></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="item" id="s3">
+    <div class="caption"><b>S3 照片与授权</b><br/>两条勾选独立；未勾选可点并定位</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen">
+        <div class="step-head"><a class="back" href="#flow">‹</a><div class="ttl">上传照片</div><div class="ind">3 / 3</div></div>
+        <div class="steps"><i class="gold"></i><i class="gold"></i><i class="gold"></i></div>
+        <div class="upload"><div class="ph">＋</div><div class="t">上传一张正脸照</div><div class="s">JPG / PNG · 建议光线均匀、无遮挡</div></div>
+        <div class="tips"><div class="tip">正脸</div><div class="tip">光线均匀</div><div class="tip">不戴帽子</div></div>
+        <div class="consent on"><div class="check on">✓</div><div class="tx">我已年满 18 岁，或已获得监护人同意。</div></div>
+        <div class="consent on"><div class="check on">✓</div><div class="tx">同意将照片用于本次生成；<b>原图 24 小时内删除，结果保留 7 天</b>，可随时删除，不用于模型训练。<span style="color:var(--brand)">《服务说明》</span></div></div>
+        <div class="mini-note">未成年人可使用「模板试装」，无需上传本人照片。<span style="color:var(--brand)">去模板 ›</span></div>
+        <div class="bottom"><a class="btn flex1" href="#s4">生成定妆照 · 首次免费</a></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="item" id="s4">
+    <div class="caption"><b>S4 生成中</b><br/>不承诺耗时；可后台，不显示假百分比</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen">
+        <div class="step-head"><a class="back" href="#flow">‹</a><div class="ttl">生成中</div><div class="ind">约 1 分钟</div></div>
+        <div class="gen"><div class="pulse"></div><div class="t">正在读剧本、试衣服、打光…</div><div class="s">可以返回，完成后在「我的-定妆照」查看</div></div>
+        <div class="sk-grid"><div class="sk"></div><div class="sk"></div></div>
+        <div class="mini-note" style="margin-top:4px">生成失败不扣次数；如 1 分钟未完成可重试。</div>
+        <div class="bottom"><a class="btn ghost flex1" href="#flow">返回详情</a></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="item" id="s5">
+    <div class="caption"><b>S5 结果</b><br/>带走 + 来店同屏；水印不可关</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen">
+        <div class="step-head"><a class="back" href="#flow">‹</a><div class="ttl">你的定妆照</div><div class="ind">2 张</div></div>
+        <div class="res-grid">
+          <div class="res"><div class="silo"></div><div class="badge">AI 生成</div><div class="wm">戏舍 · 林望</div></div>
+          <div class="res" style="background:radial-gradient(110px 110px at 45% 30%,rgba(63,209,180,.3),transparent 70%),linear-gradient(160deg,#1c2a28,#0e1517)"><div class="silo"></div><div class="badge">AI 生成</div><div class="wm">戏舍 · 林望</div></div>
+        </div>
+        <div class="res-meta"><b>林望 · 墨绿暗纹旗袍</b><span class="chip gold">剩 1 次</span></div>
+        <div class="fine">AI 生成，非真实着装效果；水印不可去除。</div>
+        <div style="display:flex;gap:8px;padding:12px 16px 0">
+          <a class="btn ghost flex1" style="height:38px;font-size:12px" href="#s6">保存</a>
+          <a class="btn ghost flex1" style="height:38px;font-size:12px" href="#s6">分享</a>
+          <a class="btn ghost flex1" style="height:38px;font-size:12px" href="#s4">再生成</a>
+        </div>
+        <div class="mini-note" style="border-color:var(--brandline);background:var(--tint);color:var(--brand)">
+          本角色最近可约：周六 19:00 · 余 3 位
+        </div>
+        <div class="bottom"><a class="btn flex1" href="#">选场次预订</a></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="item" id="s6">
+    <div class="caption"><b>S6 分享</b><br/>定妆卡 / 场次邀请卡；露脸二次确认</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen">
+        <div class="step-head"><a class="back" href="#flow">‹</a><div class="ttl">分享</div><div class="ind">模板</div></div>
+        <div style="display:flex;gap:6px;padding:0 16px"><span class="chip on">我的定妆卡</span><span class="chip">场次邀请卡</span></div>
+        <div class="share-card">
+          <div class="brand">STORYHOUSE</div>
+          <div class="big">我把这场戏<br/>穿在身上了</div>
+          <div class="small">雾港谜案 · 林望 · 墨绿暗纹旗袍</div>
+          <div class="foot"><div class="qr"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="h">扫码看场次<br/>周六 19:00 余 3 位</div></div>
+        </div>
+        <div class="consent on" style="margin-top:10px"><div class="check on">✓</div><div class="tx">这张卡露出我的脸（可关闭，关闭后使用侧脸/遮罩版本）</div></div>
+        <div class="consent"><div class="check"></div><div class="tx">显示我的昵称「小满」</div></div>
+        <div class="mini-note">分享卡含真实小程序码后上线；当前为示意。邀请进入落在详情页，不强制回首页。</div>
+        <div class="bottom"><a class="btn flex1" href="#">分享给好友</a><a class="btn ghost" style="flex:0 0 92px;font-size:12px" href="#">保存</a></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+</div>
+
+<div class="section-title" id="states"><em>STATES</em> 异常、隐私与未成年人（试装流程必须有的四张脸）</div>
+<p class="section-desc">失败给「下一步」而不是一句报错；隐私说明用半屏而不是跳长文；未成年人默认走模板试装；额度用尽时仍保留「选场次」出口。</p>
+
+<div class="flow-wrap tight">
+  <div class="item">
+    <div class="caption"><b>F1 人脸不通过</b><br/>说明原因 + 重拍/换模板</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen">
+        <div class="step-head"><a class="back" href="#s3">‹</a><div class="ttl">上传照片</div><div class="ind">3 / 3</div></div>
+        <div class="steps"><i class="gold"></i><i class="gold"></i><i class="gold"></i></div>
+        <div class="upload" style="border-color:var(--redline);background:linear-gradient(150deg,#1c1414,#0f1011)">
+          <div class="ph" style="border-color:var(--redline);color:var(--red)">!</div>
+          <div class="t" style="color:var(--red)">没认出你的正脸</div>
+          <div class="s">换一张光线均匀、无遮挡的正脸照试试</div>
+        </div>
+        <div class="err-box"><div class="t">可能是这些原因</div><div class="d">侧脸角度过大 · 口罩/刘海遮挡 · 光线过暗 · 照片里有多个人</div></div>
+        <div class="mini-note">重拍不扣次数。也可以跳过照片，用模板试装看服装风格。</div>
+        <div class="bottom"><a class="btn flex1" href="#s3">重新上传</a><a class="btn ghost" style="flex:0 0 108px;font-size:12px" href="#s3">模板试装</a></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="caption"><b>F2 隐私说明</b><br/>半屏，逐条可读，不跳长文</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen" style="background:rgba(5,9,10,.65)">
+        <div style="height:170px"></div>
+        <div style="background:var(--card);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:16px 16px 96px;min-height:540px">
+          <div style="width:36px;height:4px;border-radius:4px;background:#2a3638;margin:0 auto 14px"></div>
+          <div style="font-size:15px;font-weight:650">照片会怎么被使用</div>
+          <div class="sheet" style="margin:12px 0 0;padding:0;border:0">
+            <p style="margin-bottom:10px"><b style="color:var(--ink2)">用途</b>　仅用于生成本次「林望 · 墨绿暗纹旗袍」的定妆照。</p>
+            <p style="margin-bottom:10px"><b style="color:var(--ink2)">保存</b>　原图 24 小时内删除；生成结果保留 7 天，可在「我的-定妆照」随时删除。</p>
+            <p style="margin-bottom:10px"><b style="color:var(--ink2)">训练</b>　不会用于模型训练，不会提供给其他用户。</p>
+            <p style="margin-bottom:10px"><b style="color:var(--ink2)">分享</b>　只有你主动分享时才会公开；分享前可选择是否露脸。</p>
+            <p style="margin-bottom:0"><b style="color:var(--ink2)">撤回</b>　删除后同步清除生成记录；已保存到相册的图片需自行删除。</p>
+          </div>
+          <div class="warn-box" style="margin:12px 0 0">以上时限与范围以最终《服务说明》为准（法务口径待确认）。</div>
+          <div class="bottom" style="position:static;margin-top:16px;background:none;border:0;padding:0"><a class="btn flex1" href="#s3">我知道了</a></div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="caption"><b>F3 未成年人</b><br/>默认不用本人照片，给模板出路</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen">
+        <div class="step-head"><a class="back" href="#flow">‹</a><div class="ttl">上传照片</div><div class="ind">3 / 3</div></div>
+        <div class="steps"><i class="gold"></i><i class="gold"></i><i class="gold"></i></div>
+        <div class="warn-box" style="margin-top:14px"><b>未满 18 岁需监护人同意</b><br/>为保护未成年人，上传本人照片前需完成监护人授权；也可以直接用模板试装。</div>
+        <div class="consent" style="opacity:.55"><div class="check"></div><div class="tx">我已年满 18 岁，或已获得监护人同意（需监护人完成验证）</div></div>
+        <div class="consent on"><div class="check on">✓</div><div class="tx">使用示例模特 + 我选的角色服装做模板试装，不上传本人照片</div></div>
+        <div class="mini-note">模板试装只能看服装风格，不会生成你的脸。</div>
+        <div class="bottom"><a class="btn flex1" href="#s4">用模板试装</a><a class="btn ghost" style="flex:0 0 108px;font-size:12px" href="#flow">返回</a></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="caption"><b>F4 额度用尽</b><br/>不阻断预订，给替代动作</div>
+    <div class="phone">
+      <div class="statusbar"><span>19:24</span><span>5G ▮▮▮</span></div>
+      <div class="screen">
+        <div class="step-head"><a class="back" href="#flow">‹</a><div class="ttl">你的定妆照</div><div class="ind">2 张</div></div>
+        <div class="res-grid">
+          <div class="res"><div class="silo"></div><div class="badge">AI 生成</div><div class="wm">戏舍 · 林望</div></div>
+          <div class="res" style="background:radial-gradient(110px 110px at 45% 30%,rgba(63,209,180,.3),transparent 70%),linear-gradient(160deg,#1c2a28,#0e1517)"><div class="silo"></div><div class="badge">AI 生成</div><div class="wm">戏舍 · 林望</div></div>
+        </div>
+        <div class="warn-box" style="margin-top:14px">本单的免费试装次数已用完。生成失败不扣次数；如需更多，可到店后找店员咨询。</div>
+        <div class="res-meta"><b>林望 · 墨绿暗纹旗袍</b><span class="chip">已保存 2 张</span></div>
+        <div class="mini-note" style="border-color:var(--brandline);background:var(--tint);color:var(--brand)">本角色最近可约：周六 19:00 · 余 3 位</div>
+        <div class="bottom"><a class="btn ghost" style="flex:0 0 88px;font-size:12px" href="#s6">分享</a><a class="btn flex1" href="#">选场次预订</a></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+</div>
+
+<div class="section-title" id="adapt"><em>ADAPT</em> 320 / 375 适配</div>
+<p class="section-desc">320 下 20rpx 只有 8.5px，正文不得小于 28rpx；决策条改 2×2，角色卡缩到 220×300rpx，底栏「试装」收成 88rpx 图标态，热区不变。</p>
+
+<div class="row">
+  <div class="item">
+    <div class="cap"><b>320 · 方案 A 首屏</b></div>
+    <div class="phone sm">
+      <div class="statusbar" style="padding:0 16px"><span>19:24</span><span>5G ▮▮</span></div>
+      <div class="screen">
+        <div class="hero" style="height:240px;margin:0 14px;border-radius:14px">
+          <div class="grain"></div><div class="veil"></div>
+          <div class="top"><div class="kind">SCRIPT · 民国 · 悬疑</div><a class="icon-btn" style="width:28px;height:28px;font-size:14px" href="#">⇪</a></div>
+          <h2 style="font-size:27px;left:14px;bottom:50px">雾港谜案</h2>
+          <div class="hook" style="left:14px;bottom:32px;font-size:11px">一桩失踪案，三方各怀秘密</div>
+          <div class="tags" style="left:14px;bottom:10px"><span class="chip on">悬疑</span><span class="chip on">机制</span><span class="chip on">阵营</span></div>
+        </div>
+        <div class="bars" style="grid-template-columns:1fr 1fr;gap:0;margin:9px 14px 0;padding:8px 0">
+          <div class="bar-item" style="padding:3px 0"><div class="v" style="font-size:13px">120 分钟</div><div class="l">时长</div></div>
+          <div class="bar-item" style="padding:3px 0"><div class="v" style="font-size:13px">4–8 人</div><div class="l">人数</div></div>
+          <div class="bar-item" style="padding:3px 0;border-top:1px solid var(--line2)"><div class="v" style="font-size:13px">微恐<span class="dots"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></div><div class="l">恐怖度</div></div>
+          <div class="bar-item" style="padding:3px 0;border-top:1px solid var(--line2)"><div class="v" style="font-size:13px">4/5<span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div><div class="l">推理难度</div></div>
+        </div>
+        <div class="notice-line" style="margin:7px 14px 0;font-size:10.5px"><b>16+</b><span>含 黑暗 · 枪声 · 单人任务</span></div>
+        <nav class="tabs" style="gap:14px;padding:10px 14px 0"><a class="tab on" href="#a-syn">剧情</a><a class="tab" href="#">角色 6</a><a class="tab" href="#">任务</a><a class="tab" href="#">NPC</a><a class="tab" href="#">须知</a></nav>
+        <section class="sec" style="padding:0 14px;margin-top:14px">
+          <div class="sec-head"><span class="sec-title" style="font-size:14px"><span class="anno">01</span>剧情简介</span><span class="sec-more">展开 ›</span></div>
+          <p class="syn" style="font-size:12.5px">民国二十三年，雾港码头。一艘货轮在靠岸前夜失踪，港务局、警署与报社三方各执一词。你被卷进这场审讯……</p>
+        </section>
+        <section class="sec" style="padding:0 14px">
+          <div class="sec-head"><span class="sec-title" style="font-size:14px"><span class="anno gold">02</span>角色与服装</span><span class="sec-more">全部 ›</span></div>
+          <div class="rail" style="gap:7px">
+            <div class="char" style="flex:0 0 112px"><div class="pic" style="height:100px"><span class="tag">3 套</span><div class="silo" style="width:52px;height:80px"></div></div>
+              <div class="body" style="padding:7px"><div class="name" style="font-size:12px">沈砚</div><div class="role" style="font-size:9.5px">稽查 · 难度 4/5</div>
+                <div class="row2"><span class="cost" style="font-size:9px">长衫/制服</span><a class="mini-gold" style="height:22px;padding:0 7px;font-size:9px" href="#flow">试装</a></div></div></div>
+            <div class="char" style="flex:0 0 112px"><div class="pic" style="height:100px"><span class="tag">2 套</span><div class="silo" style="width:52px;height:80px"></div></div>
+              <div class="body" style="padding:7px"><div class="name" style="font-size:12px">林望</div><div class="role" style="font-size:9.5px">记者 · 难度 3/5</div>
+                <div class="row2"><span class="cost" style="font-size:9px">旗袍/风衣</span><a class="mini-gold" style="height:22px;padding:0 7px;font-size:9px" href="#flow">试装</a></div></div></div>
+          </div>
+        </section>
+        <div class="bottom" style="padding:8px 14px 14px;gap:8px">
+          <div class="price" style="flex:0 0 34%"><div class="lab">拼场起</div><div class="val" style="font-size:15px">¥168<small>/人</small></div></div>
+          <a class="btn gold" style="flex:0 0 44px;height:44px;border-radius:10px;font-size:10px" href="#flow">试装</a>
+          <a class="btn flex1" href="#" style="font-size:13px">选场次</a>
+        </div>
+      </div>
+      <div class="homebar" style="width:100px"></div>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="cap"><b>320 · 试装上传步</b></div>
+    <div class="phone sm">
+      <div class="statusbar" style="padding:0 16px"><span>19:24</span><span>5G ▮▮</span></div>
+      <div class="screen">
+        <div class="step-head" style="padding:8px 14px 4px"><a class="back" href="#flow">‹</a><div class="ttl" style="font-size:13px">上传照片</div><div class="ind">3 / 3</div></div>
+        <div class="steps" style="padding:0 14px 8px"><i class="gold"></i><i class="gold"></i><i class="gold"></i></div>
+        <div class="upload" style="margin:0 14px;height:180px">
+          <div class="ph" style="width:54px;height:54px;font-size:22px">＋</div>
+          <div class="t" style="font-size:11.5px">上传一张正脸照</div>
+          <div class="s" style="font-size:9.5px">JPG / PNG · 光线均匀</div>
+        </div>
+        <div class="tips" style="padding:6px 14px 0"><div class="tip" style="font-size:9px">正脸</div><div class="tip" style="font-size:9px">光线均匀</div><div class="tip" style="font-size:9px">不戴帽子</div></div>
+        <div class="consent" style="margin:7px 14px 0;padding:9px;gap:7px"><div class="check" style="width:18px;height:18px;flex:0 0 18px"></div><div class="tx" style="font-size:10px">我已年满 18 岁，或已获得监护人同意。</div></div>
+        <div class="consent" style="margin:7px 14px 0;padding:9px;gap:7px"><div class="check" style="width:18px;height:18px;flex:0 0 18px"></div><div class="tx" style="font-size:10px">同意照片仅用于本次生成，原图 24 小时内删除，结果保留 7 天。</div></div>
+        <div class="mini-note" style="margin:8px 14px 0;font-size:10px">未满 18 岁可使用模板试装。</div>
+        <div class="bottom" style="padding:8px 14px 14px"><a class="btn flex1" href="#s4" style="font-size:13px">生成定妆照</a></div>
+      </div>
+      <div class="homebar" style="width:100px"></div>
+    </div>
+  </div>
+
+  <div class="item" style="max-width:360px">
+    <div class="cap"><b>适配规则摘要</b></div>
+    <div class="legend-list" style="margin:0;display:block">
+      <div style="margin-bottom:7px"><b>字号下限</b>　正文 28rpx（320≈11.9px）、说明 24rpx、关键数字 32rpx 起。</div>
+      <div style="margin-bottom:7px"><b>决策条</b>　375 四列 → 320 2×2，必须仍在首屏。</div>
+      <div style="margin-bottom:7px"><b>角色卡</b>　260×360 → 220×300rpx，右侧露 24rpx 提示可滑。</div>
+      <div style="margin-bottom:7px"><b>底栏</b>　价格 ≤38%，试装 88rpx 图标态，CTA 自适应；热区仍 88rpx。</div>
+      <div style="margin-bottom:7px"><b>高度</b>　固定 height 改 min-height，字体放大不裁切。</div>
+      <div><b>横滑</b>　所有横滑容器留末卡右侧 32rpx，禁止负 margin 撑破。</div>
+    </div>
+  </div>
+</div>
+
+<div class="section-title" id="tokens"><em>TOKENS</em> 沿用暗夜令牌（不新增色相）</div>
+<p class="section-desc">详情与试装只消费现有 <span class="mono">$m-*</span>：青绿=可行动，金色=AI/COS，琥珀=价格与提示，红=错误；不引入新的品牌色。装饰不能压过状态：关键状态同时有文字/图标。</p>
+
+<div class="tokens">
+  <div class="tok"><h4>背景与层级</h4>
+    <div class="sw"><i style="background:#080c0e"></i>m-bg #080C0E</div>
+    <div class="sw"><i style="background:#0d1416"></i>m-card-2 #0D1416</div>
+    <div class="sw"><i style="background:#111a1c"></i>m-card #111A1C</div>
+    <div class="sw"><i style="background:#1f2a2c"></i>m-line #1F2A2C</div>
+  </div>
+  <div class="tok"><h4>文字</h4>
+    <div class="sw"><i style="background:#edf4f1"></i>m-ink #EDF4F1</div>
+    <div class="sw"><i style="background:#c4d1cc"></i>m-ink2 #C4D1CC</div>
+    <div class="sw"><i style="background:#96a49f"></i>m-muted #96A49F</div>
+    <div class="sw"><i style="background:#7b8984"></i>m-faint #7B8984（仅说明）</div>
+  </div>
+  <div class="tok"><h4>语义色</h4>
+    <div class="sw"><i style="background:#3fd1b4"></i>brand 青绿 · 主行动</div>
+    <div class="sw"><i style="background:#d9b678"></i>gold 金 · AI/COS</div>
+    <div class="sw"><i style="background:#f0b45f"></i>amber 琥珀 · 价格/提示</div>
+    <div class="sw"><i style="background:#f2796f"></i>red 红 · 错误/强提示</div>
+  </div>
+  <div class="tok typescale"><h4>字阶（375 / 320）</h4>
+    <div><span>serif 64rpx</span><b style="font-family:var(--serif);font-size:26px">雾港谜案</b></div>
+    <div><span>28rpx 正文</span><span style="font-size:14px;color:var(--ink2)">你被卷进这场审讯</span></div>
+    <div><span>24rpx 说明</span><span style="font-size:12px;color:var(--muted)">含黑暗、枪声、单人任务</span></div>
+    <div><span>20rpx</span><span style="font-size:11px;color:var(--faint)">仅限非关键说明（下限）</span></div>
+  </div>
+  <div class="tok"><h4>圆角 / 间距 / 触控</h4>
+    <div class="sw">卡片 28rpx · 按钮 24rpx · 标签 999rpx</div>
+    <div class="sw">页面左右 32rpx（320 用 28rpx）</div>
+    <div class="sw">点击热区 ≥88rpx（44px）</div>
+    <div class="sw">吸底 112rpx + 安全区</div>
+  </div>
+  <div class="tok"><h4>动效</h4>
+    <div class="sw">入场 500ms / stagger 42ms / 最多 6 块</div>
+    <div class="sw">按压 120ms scale .98</div>
+    <div class="sw">出图 360ms 淡入 + 12rpx 上移</div>
+    <div class="sw">reduce-motion：全部关闭，骨架静态</div>
+  </div>
+</div>
+
+<div class="foot">
+  线框用途：评审用静态示意，非最终视觉、非生产代码；所有图片为 CSS 占位，金额/评分/角色/服装为示例。<br/>
+  配套规格：<span class="mono">deepening/player-experience-ui.md</span>（信息层级、三方案、试装 6 步、组件与状态、320/375、跨页衔接、依赖矩阵）。<br/>
+  依赖提示：角色/服装/任务/NPC 内容模型、照片试装、异步任务、内容安全、未成年人授权、每单次数与评价口径均未定；恐怖度/难度/卖点/剧照已有库表基础但公开接口未下发。
+</div>
+
+<script>
+  // 仅用于线框预览：同页锚点在滚动容器内平滑滚动
+  document.querySelectorAll('a[href^="#"]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      var id = a.getAttribute('href').slice(1);
+      var target = id ? document.getElementById(id) : null;
+      if (!target) { e.preventDefault(); return; }
+      e.preventDefault();
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+</script>
+</body>
+</html>
