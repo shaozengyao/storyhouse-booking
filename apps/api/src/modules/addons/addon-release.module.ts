@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AddonMigrationService } from './addon-migration.service';
 import { AddonReleaseService } from './addon-release.service';
 
 /**
@@ -7,7 +8,7 @@ import { AddonReleaseService } from './addon-release.service';
  * 只依赖全局的 DatabaseService/AuditService，避免与 OrdersModule 形成循环依赖。
  */
 @Module({
-  providers: [AddonReleaseService],
-  exports: [AddonReleaseService],
+  providers: [AddonReleaseService, AddonMigrationService],
+  exports: [AddonReleaseService, AddonMigrationService],
 })
 export class AddonReleaseModule {}

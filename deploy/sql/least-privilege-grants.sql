@@ -172,6 +172,44 @@ CALL sp_grant_preflight_b27();
 DROP PROCEDURE IF EXISTS `sp_grant_preflight_b27`;
 
 
+-- -----------------------------------------------------------------------------
+-- 0.4 前置守卫：B2.7-2 分项退款（refund_item + refund_record 两列）必须已由迁移创建，
+--     否则在任何 GRANT 之前中止（避免退款队列 1142）
+-- -----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b27_2`;
+
+DELIMITER $$
+CREATE PROCEDURE `sp_grant_preflight_b27_2`()
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.tables
+     WHERE table_schema = 'storyhouse' AND table_name = 'refund_item'
+  ) THEN
+    SELECT 'refund_item' AS missing_b27_2_tables;
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'B2.7-2 授权中止（未授权）：缺 refund_item，请先执行 migration-b27-refund.sql';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'storyhouse'
+       AND table_name = 'refund_record'
+       AND column_name = 'item_mode'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'storyhouse'
+       AND table_name = 'refund_record'
+       AND column_name = 'refunded_amount'
+  ) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'B2.7-2 授权中止（未授权）：refund_record 缺 item_mode/refunded_amount 列';
+  END IF;
+END$$
+DELIMITER ;
+
+CALL sp_grant_preflight_b27_2();
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b27_2`;
+
+
 -- 业务主数据：读写（无 DELETE）
 GRANT SELECT, INSERT, UPDATE ON storyhouse.shop TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.shop_rule_config TO 'sh_app'@'10.20.%';
@@ -272,6 +310,10 @@ GRANT SELECT, INSERT, UPDATE ON storyhouse.addon_slot_capacity TO 'sh_app'@'10.2
 GRANT SELECT, INSERT, UPDATE ON storyhouse.addon_resource_capacity TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.order_addon TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.addon_payment TO 'sh_app'@'10.20.%';
+
+-- B2.7-2 分项退款：逐项审批/执行只做状态流转（status），不物理删除，
+-- 因此只给 SELECT / INSERT / UPDATE，不放开 DELETE。
+GRANT SELECT, INSERT, UPDATE ON storyhouse.refund_item TO 'sh_app'@'10.20.%';
 
 -- 统计视图：只读（B1-3 归因矩阵 / 看板实收同源）
 GRANT SELECT ON storyhouse.v_slot_role_coverage TO 'sh_app'@'10.20.%';
@@ -376,5 +418,29 @@ SELECT p.table_name AS b27_unexpected_delete, p.privilege_type
  WHERE p.table_schema = 'storyhouse'
    AND p.table_name IN ('addon_sku','addon_resource','addon_slot_capacity',
                         'addon_resource_capacity','order_addon','addon_payment')
+   AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+   AND p.privilege_type = 'DELETE';
+
+-- B2.7-2 自检 1：refund_item 必须同时具备 SELECT / INSERT / UPDATE，返回 0 行才算通过
+SELECT t.table_name AS b27_2_table, p.privilege_type AS missing_privilege
+  FROM information_schema.tables t
+  JOIN (SELECT 'SELECT' AS privilege_type
+        UNION ALL SELECT 'INSERT'
+        UNION ALL SELECT 'UPDATE') p
+ WHERE t.table_schema = 'storyhouse'
+   AND t.table_name = 'refund_item'
+   AND NOT EXISTS (
+     SELECT 1 FROM information_schema.table_privileges tp
+      WHERE tp.table_schema = t.table_schema
+        AND tp.table_name = t.table_name
+        AND tp.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+        AND tp.privilege_type = p.privilege_type
+   );
+
+-- B2.7-2 自检 2：refund_item 不得出现 DELETE，返回 0 行才算通过
+SELECT p.table_name AS b27_2_unexpected_delete, p.privilege_type
+  FROM information_schema.table_privileges p
+ WHERE p.table_schema = 'storyhouse'
+   AND p.table_name = 'refund_item'
    AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
    AND p.privilege_type = 'DELETE';

@@ -23,7 +23,25 @@ const error = ref('');
 const notice = ref('');
 const activeDate = ref('');
 const selected = ref<Candidate | null>(null);
-const quote = ref<{ diff: number; diffType: 'PAY' | 'REFUND' | 'NONE'; notice: string } | null>(null);
+interface AddonMigrationPreview {
+  migratable: Array<{ addonId: string; name: string; qty: number }>;
+  cancelled: Array<{
+    addonId: number;
+    name: string;
+    qty: number;
+    refundAmount: number;
+    ruleText: string;
+    reason: string;
+  }>;
+  blockedReason: string | null;
+}
+
+const quote = ref<{
+  diff: number;
+  diffType: 'PAY' | 'REFUND' | 'NONE';
+  notice: string;
+  addons?: AddonMigrationPreview;
+} | null>(null);
 const quoting = ref(false);
 const submitting = ref(false);
 
@@ -92,6 +110,11 @@ function closeSheet(): void {
 
 async function confirm(): Promise<void> {
   if (!selected.value || !quote.value) return;
+  // AC-CP-13：已开始服务的加购项不允许改签
+  if (quote.value.addons?.blockedReason) {
+    uni.showToast({ title: quote.value.addons.blockedReason, icon: 'none' });
+    return;
+  }
   const target = selected.value;
   const tip = quote.value.notice;
   uni.showModal({
@@ -200,6 +223,22 @@ onLoad(async (options) => {
         <view class="sheet__rule">
           {{ quote?.diffType === 'REFUND' ? '降差需门店确认后原路退回，通常 1–3 个工作日到账' : quote?.diffType === 'PAY' ? '升差到店登记补差，线上不收款' : '同价改签，无需补差' }}
         </view>
+        <view v-if="quote?.addons?.blockedReason" class="sheet__rule sheet__rule--warn">
+          {{ quote.addons.blockedReason }}
+        </view>
+        <view v-if="quote?.addons?.cancelled.length" class="sheet__addons">
+          <view class="sheet__addons-title">以下加购项新场次放不下，确认后将取消并退款</view>
+          <view v-for="item in quote.addons.cancelled" :key="item.addonId" class="sheet__addon">
+            <text class="sheet__addon-name">{{ item.name }} × {{ item.qty }}</text>
+            <text class="sheet__addon-refund sh-mono">
+              {{ item.refundAmount > 0 ? `退 ${money(item.refundAmount)}` : '不可退' }}
+            </text>
+          </view>
+          <view class="sheet__addons-rule">按退款规则：{{ quote.addons.cancelled[0]?.ruleText }}</view>
+        </view>
+        <view v-else-if="quote?.addons?.migratable.length" class="sheet__rule">
+          已预订的 {{ quote.addons.migratable.length }} 项加购将自动迁移到新场次
+        </view>
         <view class="sh-btn" :class="{ 'sh-btn--loading': quoting || submitting }" @tap="confirm">
           {{ submitting ? '提交中…' : '确认改签' }}
         </view>
@@ -241,6 +280,39 @@ onLoad(async (options) => {
   color: $m-brand;
   font-size: 22rpx;
   line-height: 1.6;
+}
+
+.sheet__addons {
+  margin-top: 16rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx dashed $m-line;
+}
+
+.sheet__addons-title {
+  color: $m-ink;
+  font-size: 23rpx;
+}
+
+.sheet__addon {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8rpx;
+  color: $m-muted;
+  font-size: 22rpx;
+}
+
+.sheet__addon-refund {
+  color: $m-brand;
+}
+
+.sheet__addons-rule {
+  margin-top: 8rpx;
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.sheet__rule--warn {
+  color: #b26a00;
 }
 
 .dates {

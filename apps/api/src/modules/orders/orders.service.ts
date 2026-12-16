@@ -18,7 +18,16 @@ import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
 import { toPlayerOrderStatus, toPlayerRefundStatus } from '../../common/utils/order-status';
 import { AddonReleaseService } from '../addons/addon-release.service';
-import { settleRefundSuccess } from '../../common/utils/refund-settlement';
+import { AddonMigrationService } from '../addons/addon-migration.service';
+import {
+  insertDiffRefundItem,
+  insertFullOrderRefundItems,
+  mapRefundItems,
+  refreshRefundRecordAmount,
+  REFUND_ITEM_STATUS_TEXT,
+  settleRefundRecordSuccess,
+  type RefundItemStatus,
+} from '../../common/utils/refund-item';
 import { appSourceOf } from '../../common/utils/app-source';
 import {
   addDays,
@@ -103,6 +112,7 @@ export class OrdersService {
     private readonly notifications: NotificationsService,
     private readonly configService: ConfigService<AppConfiguration, true>,
     private readonly addonRelease: AddonReleaseService,
+    private readonly addonMigration: AddonMigrationService,
   ) {}
 
   // ---------------------------------------------------------------- 查询
@@ -245,10 +255,36 @@ export class OrdersService {
       `SELECT id, refund_no AS refundNo, amount, reason, status, retry_count AS retryCount,
               requested_at AS requestedAt, approved_at AS approvedAt,
               reject_reason AS rejectReason, request_source AS requestSource,
-              finished_at AS finishedAt
+              finished_at AS finishedAt, item_mode AS itemMode,
+              refunded_amount AS recordRefundedAmount
          FROM refund_record WHERE order_id = ? ORDER BY id DESC`,
       [order.orderId],
     );
+    const refundItemRows = await this.db.query<Record<string, unknown>>(
+      `SELECT id, refund_id AS refundId, item_type AS itemType, ref_id AS refId,
+              sku_type AS skuType, item_name AS itemName, rule_code AS ruleCode,
+              rule_text AS ruleText, base_amount AS baseAmount, amount, status,
+              reject_reason AS rejectReason, fail_reason AS failReason,
+              approved_at AS approvedAt, finished_at AS finishedAt
+         FROM refund_item WHERE order_id = ? ORDER BY id`,
+      [order.orderId],
+    );
+    const itemsOf = (refundId: unknown): Record<string, unknown>[] =>
+      refundItemRows.filter((item) => Number(item.refundId) === Number(refundId));
+    const playerItems = (refundId: unknown) =>
+      itemsOf(refundId).map((item) => ({
+        id: String(item.id),
+        itemName: String(item.itemName ?? ''),
+        itemTypeLabel:
+          item.itemType === 'TICKET' ? '票款' : item.itemType === 'DEPOSIT' ? '押金' : '加购服务',
+        ruleText: String(item.ruleText ?? ''),
+        amount: Number(item.amount ?? 0),
+        statusText: REFUND_ITEM_STATUS_TEXT[String(item.status) as RefundItemStatus] ?? '处理中',
+        rejectReason:
+          String(item.status) === 'EXCLUDED'
+            ? ((item.rejectReason as string | null) ?? '按规则不可退')
+            : ((item.rejectReason as string | null) ?? null),
+      }));
     const slot = await this.slotsService.loadSlot(order.slotId).catch(() => null);
 
     return {
@@ -272,6 +308,14 @@ export class OrdersService {
             ...item,
             amount: showAmounts ? item.amount : null,
             finishedAt: toIso(item.finishedAt as string),
+            items: mapRefundItems(
+              itemsOf(item.id).map((row) => ({
+                ...row,
+                approvedAt: toIso(row.approvedAt as string | null),
+                finishedAt: toIso(row.finishedAt as string | null),
+              })),
+              { player: false },
+            ),
           };
         }
         const mapped = toPlayerRefundStatus(String(item.status));
@@ -281,6 +325,7 @@ export class OrdersService {
           statusText: mapped.statusText,
           amount: showAmounts ? item.amount : null,
           finishedAt: toIso(item.finishedAt as string),
+          items: playerItems(item.id),
         };
       }),
       slot: slot
@@ -609,11 +654,18 @@ export class OrdersService {
         if (Number(updated.affectedRows ?? 0) !== 1) {
           throw new ConflictException({ code: 40900, message: '订单状态已变化，请刷新后重试' });
         }
-        await ensureRefundRecord(runner, {
+        const ensured = await ensureRefundRecord(runner, {
           orderId: order.orderId,
           amount: Number(locked.paidAmount),
           reason,
           requestedBy: Number(user.userId),
+        });
+        // B2.7-2：取消即整单退款，按分项规则拆分（票款全退、加购按时间窗）
+        await insertFullOrderRefundItems(runner, {
+          refundId: ensured.refundId,
+          orderId: order.orderId,
+          now,
+          itemStatus: 'APPROVED',
         });
       } else {
         const updated = (await runner.query(
@@ -710,18 +762,36 @@ export class OrdersService {
     const totalAmount =
       order.mode === 'PACKAGE' ? target.packagePrice : target.seatPrice * order.seats;
     const diff = totalAmount - order.totalAmount;
+    // AC-CP-12：改签确认页前置列出将取消的加购项与退款金额
+    const addonPreview = await this.addonMigration.previewForOrder({
+      orderId: order.orderId,
+      fromSlotStartAt: order.slotStartAt,
+      target: { slotId: target.slotId, startAt: target.startAt, endAt: target.endAt },
+      now: nowLocal(),
+    });
+    const cancelText = addonPreview.cancelled.length
+      ? `将取消 ${addonPreview.cancelled.length} 项加购，预计退款 ${(
+          addonPreview.cancelled.reduce((sum, item) => sum + item.refundAmount, 0) / 100
+        ).toFixed(2)} 元`
+      : '';
     return {
       orderId: String(order.orderId),
       targetSlotId: String(target.slotId),
       diff,
       diffType: diff > 0 ? 'PAY' : diff < 0 ? 'REFUND' : 'NONE',
       depositAmount: target.depositAmount,
-      notice:
+      addons: addonPreview,
+      notice: [
         diff > 0
           ? `需到店补差价 ${(diff / 100).toFixed(2)} 元`
           : diff < 0
             ? `降差 ${(-diff / 100).toFixed(2)} 元将原路退回（需门店确认）`
             : '无需补差',
+        addonPreview.blockedReason ?? '',
+        cancelText,
+      ]
+        .filter(Boolean)
+        .join('；'),
     };
   }
 
@@ -922,13 +992,19 @@ export class OrdersService {
         order.orderId,
       ]);
 
-      // B2.7-1：改期与容量释放同事务——原场次的加购项就地取消并释放容量，
-      // 自动迁移到新场次属 B2.7-2，本期不静默迁移。
-      await this.addonRelease.releaseSupersededForOrder(
-        runner,
-        order.orderId,
-        '订单已改期，加购项需到店重新加购',
-      );
+      // B2.7-2：改期时加购项优先迁移到新场次（同 SKU / 同资源位有余量）；
+      // 无余量或时间窗不成立的项在同一事务内取消、释放原容量并按规则退款，不静默丢。
+      const migration = await this.addonMigration.migrateForReschedule(runner, {
+        orderId: order.orderId,
+        shopId: order.shopId,
+        fromSlotId: order.slotId,
+        fromSlotStartAt: order.slotStartAt,
+        target: { slotId: target.slotId, startAt: target.startAt, endAt: target.endAt },
+        now,
+        requestSource: isPlayer ? 'PLAYER' : 'SHOP',
+        operatorId: Number(user.userId),
+        reason: '订单改期，加购项迁移失败自动退款',
+      });
 
       let paymentId: number | null = null;
       let refundId: number | null = null;
@@ -972,8 +1048,8 @@ export class OrdersService {
         const refund = await runner.query(
           `INSERT INTO refund_record
              (order_id, refund_no, amount, reason, status, requested_by, approved_by,
-              approved_at, finished_at, request_source)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              approved_at, finished_at, request_source, item_mode)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'DIFF')`,
           [
             order.orderId,
             refundNo,
@@ -988,6 +1064,13 @@ export class OrdersService {
           ],
         );
         refundId = Number(refund.insertId);
+        // 退差分项留痕：票款单分项，不释放座位/角色
+        await insertDiffRefundItem(runner, {
+          refundId,
+          orderId: order.orderId,
+          amount,
+          status: isPlayer ? 'REQUESTED' : 'SUCCESS',
+        });
         if (isPlayer) {
           await runner.query(
             `UPDATE booking_order SET refund_status = 'PENDING'
@@ -1036,7 +1119,7 @@ export class OrdersService {
       if (nextStatus === 'CONFIRMED') {
         await this.slotsService.setConfirmed(target.slotId, runner);
       }
-      return { outTradeNo, refundNo, settlementNotice };
+      return { outTradeNo, refundNo, settlementNotice, migration };
     });
 
     await this.audit.write({
@@ -1070,6 +1153,16 @@ export class OrdersService {
         paymentNo: settlement.outTradeNo,
         refundNo: settlement.refundNo,
         notice: settlement.settlementNotice,
+        addonMigration: {
+          migrated: settlement.migration.migrated.map((item) => ({
+            addonId: String(item.addonId),
+            name: item.name,
+            qty: item.qty,
+          })),
+          cancelled: settlement.migration.cancelled,
+          refundNo: settlement.migration.refundNo,
+          refundAmount: settlement.migration.refundAmount,
+        },
         settledAt: toIso(now),
       },
     };
@@ -1492,62 +1585,86 @@ export class OrdersService {
     if (order.paidAmount <= 0) {
       throw new UnprocessableEntityException({ code: 42200, message: '该订单没有已支付金额' });
     }
-    const amount = dto.amount ?? order.paidAmount - order.refundedAmount;
-    if (amount <= 0 || amount > order.paidAmount - order.refundedAmount) {
-      throw new UnprocessableEntityException({ code: 42200, message: '退款金额超出可退范围' });
-    }
 
     const reason = dto.reason?.trim() || '门店退款';
     const now = nowLocal();
 
-    await this.db.transaction(async (runner) => {
-      const pendingRefund = await runner.query(
-        `SELECT id FROM refund_record WHERE order_id = ? AND status IN ('PENDING','PROCESSING','FAILED') LIMIT 1`,
+    // B2.7-2：整单退款按分项执行——票款全退、加购按规则退、押金只展示；
+    // 只有票款分项成功才把订单置 REFUNDED 并释放座位/角色。
+    const settlement = await this.db.transaction(async (runner) => {
+      const lockedRows = (await runner.query(
+        `SELECT id, status, paid_amount AS paidAmount, refunded_amount AS refundedAmount
+           FROM booking_order WHERE id = ? FOR UPDATE`,
         [order.orderId],
-      );
-      if (pendingRefund.length) {
+      )) as Array<{ id: number; status: string; paidAmount: number; refundedAmount: number }>;
+      const locked = lockedRows[0];
+      if (!locked) {
+        throw new NotFoundException({ code: 40400, message: '订单不存在' });
+      }
+      if (String(locked.status) === 'REFUNDED') {
+        throw new UnprocessableEntityException({ code: 42200, message: '该订单已退款完成' });
+      }
+
+      let refundId = 0;
+      const pending = (await runner.query(
+        `SELECT id FROM refund_record
+          WHERE order_id = ? AND status IN ('REQUESTED','PENDING','PROCESSING','FAILED')
+          ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+        [order.orderId],
+      )) as Array<{ id: number }>;
+      if (pending.length) {
+        refundId = Number(pending[0].id);
         await runner.query(
-          `UPDATE refund_record
-              SET status = 'SUCCESS', finished_at = ?, provider_refund_id = ?, approved_by = ?
+          `UPDATE refund_record SET status = 'PENDING', item_mode = 'FULL', reason = ?
             WHERE id = ?`,
-          [now, `MOCK${Date.now()}`, Number(user.userId), Number(pendingRefund[0].id)],
+          [reason, refundId],
         );
       } else {
-        await runner.query(
+        const inserted = (await runner.query(
           `INSERT INTO refund_record
-             (order_id, refund_no, amount, reason, status, provider_refund_id, requested_by,
-              approved_by, finished_at)
-           VALUES (?, ?, ?, ?, 'SUCCESS', ?, ?, ?, ?)`,
+             (order_id, refund_no, amount, reason, status, requested_by, approved_by, item_mode)
+           VALUES (?, ?, 1, ?, 'PENDING', ?, ?, 'FULL')`,
           [
             order.orderId,
             `RF${Date.now()}${order.orderId}`,
-            amount,
             reason,
-            `MOCK${Date.now()}`,
             Number(user.userId),
             Number(user.userId),
-            now,
           ],
-        );
+        )) as { insertId?: number };
+        refundId = Number(inserted.insertId ?? 0);
       }
 
-      if (!['REFUNDING', 'CANCELLED', 'REFUNDED'].includes(order.status)) {
-        await runner.query(
-          `UPDATE booking_order SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?, cancel_by = 'SHOP'
-            WHERE id = ?`,
-          [now, reason, order.orderId],
-        );
-        await this.slotsService.releaseSeats(order.slotId, order.seats, runner);
+      await insertFullOrderRefundItems(runner, {
+        refundId,
+        orderId: order.orderId,
+        now,
+        itemStatus: 'APPROVED',
+      });
+      const expected = await refreshRefundRecordAmount(runner, refundId);
+      if (expected <= 0) {
+        throw new UnprocessableEntityException({ code: 42200, message: '该订单已没有可退金额' });
       }
-
+      if (dto.amount !== undefined && Number(dto.amount) !== Number(expected)) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: `退款金额需等于规则可退金额 ${(expected / 100).toFixed(2)} 元，逐项处理请走退款队列`,
+        });
+      }
       await runner.query(
-        `UPDATE booking_order SET status = 'REFUNDED', refund_status = 'SUCCESS',
-                refunded_amount = refunded_amount + ? WHERE id = ?`,
-        [amount, order.orderId],
+        `UPDATE refund_item SET status = 'APPROVED', approved_by = ?, approved_at = ?
+          WHERE refund_id = ? AND status = 'REQUESTED'`,
+        [Number(user.userId), now, refundId],
       );
 
-      // B2.7-1：退款与容量释放同事务（已取消/已释放的不会重复扣减）
-      await this.addonRelease.releaseForOrder(runner, order.orderId, '订单已退款，加购项自动释放');
+      return settleRefundRecordSuccess(runner, this.slotsService, {
+        refundId,
+        orderId: order.orderId,
+        now,
+        cancelReason: reason,
+        cancelBy: 'SHOP',
+        approvedBy: Number(user.userId),
+      });
     });
 
     await this.audit.write({
@@ -1558,7 +1675,11 @@ export class OrdersService {
       objectId: order.orderId,
       reason,
       before: { paidAmount: order.paidAmount, refundedAmount: order.refundedAmount },
-      after: { refunded: amount, status: 'REFUNDED' },
+      after: {
+        refunded: settlement.refundedThisTime,
+        status: settlement.orderStatus,
+        itemMode: settlement.itemMode,
+      },
     });
 
     // 退款结果通知（N-07）：订阅消息为主，站内 + 短信兜底（D-11）
@@ -1569,8 +1690,8 @@ export class OrdersService {
       phone: order.contactPhone ?? undefined,
       orderId: order.orderId,
       slotId: order.slotId,
-      bizKey: `refund-result-${order.orderId}-${amount}`,
-      data: { orderId: order.orderId, amount, reason, status: 'SUCCESS' },
+      bizKey: `refund-result-${order.orderId}-${settlement.refundedThisTime}`,
+      data: { orderId: order.orderId, amount: settlement.refundedThisTime, reason, status: 'SUCCESS' },
     });
 
     return this.detail(user, String(order.orderId));
@@ -1628,7 +1749,7 @@ export class OrdersService {
     this.assertPlayer(user);
     const order = await this.loadOrder(Number(orderId), user);
     const refund = await this.db.queryOne<Record<string, unknown>>(
-      `SELECT refund_no AS refundNo, amount, status, requested_at AS requestedAt,
+      `SELECT id, refund_no AS refundNo, amount, status, requested_at AS requestedAt,
               approved_at AS approvedAt, finished_at AS finishedAt, reject_reason AS rejectReason
          FROM refund_record WHERE order_id = ? ORDER BY id DESC LIMIT 1`,
       [order.orderId],
@@ -1643,8 +1764,15 @@ export class OrdersService {
         approvedAt: null,
         finishedAt: null,
         rejectReason: null,
+        items: [],
       };
     }
+    const refundItemRows = await this.db.query<Record<string, unknown>>(
+      `SELECT item_type AS itemType, item_name AS itemName, rule_text AS ruleText, amount,
+              status, reject_reason AS rejectReason
+         FROM refund_item WHERE refund_id = ? ORDER BY id`,
+      [refund.id],
+    );
     const mapped = toPlayerRefundStatus(String(refund.status));
     return {
       orderId: String(order.orderId),
@@ -1656,6 +1784,19 @@ export class OrdersService {
       approvedAt: toIso(refund.approvedAt as string | null),
       finishedAt: toIso(refund.finishedAt as string | null),
       rejectReason: refund.rejectReason ?? null,
+      // 玩家端按项展示中文，不暴露 item_type / status 内部枚举
+      items: refundItemRows.map((item) => ({
+        itemName: String(item.itemName ?? ''),
+        itemTypeLabel:
+          item.itemType === 'TICKET' ? '票款' : item.itemType === 'DEPOSIT' ? '押金' : '加购服务',
+        ruleText: String(item.ruleText ?? ''),
+        amount: Number(item.amount ?? 0),
+        statusText: REFUND_ITEM_STATUS_TEXT[String(item.status) as RefundItemStatus] ?? '处理中',
+        rejectReason:
+          String(item.status) === 'EXCLUDED'
+            ? ((item.rejectReason as string | null) ?? '按规则不可退')
+            : ((item.rejectReason as string | null) ?? null),
+      })),
     };
   }
 
@@ -1685,6 +1826,12 @@ export class OrdersService {
       if (Number(updated.affectedRows ?? 0) !== 1) {
         throw new ConflictException({ code: 40900, message: '退款申请已被处理，请刷新后重试' });
       }
+      // B2.7-2：撤回申请同时驳回其分项，避免留下待审批分项
+      await runner.query(
+        `UPDATE refund_item SET status = 'REJECTED', reject_reason = '玩家撤回申请'
+          WHERE refund_id = ? AND status IN ('REQUESTED','APPROVED')`,
+        [refund.id],
+      );
       await runner.query(
         `UPDATE booking_order SET refund_status = 'NONE' WHERE id = ? AND status = 'CONFIRMED'`,
         [order.orderId],
@@ -1716,12 +1863,12 @@ export class OrdersService {
     order: OrderRow,
     reason: string,
   ): Promise<{ refundNo: string; amount: number }> {
-    const amount = order.paidAmount - order.refundedAmount;
-    if (amount <= 0) {
+    const availableAmount = order.paidAmount - order.refundedAmount;
+    if (availableAmount <= 0) {
       throw new UnprocessableEntityException({ code: 42200, message: '该订单没有可退金额' });
     }
 
-    const refundNo = await this.db.transaction(async (runner) => {
+    const created = await this.db.transaction(async (runner) => {
       const lockedRows = (await runner.query(
         `SELECT id, status, paid_amount AS paidAmount, refunded_amount AS refundedAmount
            FROM booking_order WHERE id = ? FOR UPDATE`,
@@ -1756,18 +1903,33 @@ export class OrdersService {
       }
 
       const no = `RF${Date.now()}${order.orderId}P`.slice(0, 32);
-      await runner.query(
+      const inserted = (await runner.query(
         `INSERT INTO refund_record
-           (order_id, refund_no, amount, reason, status, requested_by, request_source)
-         VALUES (?, ?, ?, ?, 'REQUESTED', ?, 'PLAYER')`,
-        [order.orderId, no, Math.min(amount, Number(locked.paidAmount) - Number(locked.refundedAmount)), reason, Number(user.userId)],
-      );
+           (order_id, refund_no, amount, reason, status, requested_by, request_source, item_mode)
+         VALUES (?, ?, 1, ?, 'REQUESTED', ?, 'PLAYER', 'FULL')`,
+        [order.orderId, no, reason, Number(user.userId)],
+      )) as { insertId?: number };
+      const refundId = Number(inserted.insertId ?? 0);
+      await insertFullOrderRefundItems(runner, {
+        refundId,
+        orderId: order.orderId,
+        now: nowLocal(),
+        itemStatus: 'REQUESTED',
+      });
+      const amount = await refreshRefundRecordAmount(runner, refundId);
+      if (amount <= 0) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '按退款规则当前没有可退金额，请联系门店',
+        });
+      }
       await runner.query(
         `UPDATE booking_order SET refund_status = 'PENDING' WHERE id = ? AND status = 'CONFIRMED'`,
         [order.orderId],
       );
-      return no;
+      return { refundNo: no, amount };
     });
+    const { refundNo, amount } = created;
 
     await this.audit.write({
       shopId: order.shopId,
@@ -1972,6 +2134,8 @@ export class OrdersService {
       }
 
       await this.slotsService.releaseSeats(Number(order.slotId), Number(order.seats), runner);
+      // B2.7-1 收尾：支付超时关单同样释放加购容量，避免场次容量被死单占用
+      await this.addonRelease.releaseForOrder(runner, orderId, '支付超时关单，加购项自动释放');
       return {
         shopId: Number(order.shopId),
         slotId: Number(order.slotId),
@@ -2091,10 +2255,16 @@ export class OrdersService {
           if (Number(updated.affectedRows ?? 0) !== 1) {
             throw new ConflictException({ code: 40900, message: '订单状态已变化，流局已取消' });
           }
-          await ensureRefundRecord(runner, {
+          const ensured = await ensureRefundRecord(runner, {
             orderId: Number(order.id),
             amount: Number(order.paidAmount),
             reason,
+          });
+          await insertFullOrderRefundItems(runner, {
+            refundId: ensured.refundId,
+            orderId: Number(order.id),
+            now,
+            itemStatus: 'APPROVED',
           });
         } else {
           const updated = (await runner.query(
@@ -2106,6 +2276,8 @@ export class OrdersService {
           if (Number(updated.affectedRows ?? 0) !== 1) {
             throw new ConflictException({ code: 40900, message: '订单状态已变化，流局已取消' });
           }
+          // B2.7-1 收尾：流局未付款订单同样释放加购容量
+          await this.addonRelease.releaseForOrder(runner, Number(order.id), reason);
         }
       }
 
@@ -2184,11 +2356,14 @@ export class OrdersService {
     const retryLimit = this.configService.get('refund.retryLimit', { infer: true });
     const mockFailTimes = this.configService.get('refund.mockFailTimes', { infer: true });
     const candidates = await this.db.query<{ id: number }>(
-      `SELECT id FROM refund_record
-        WHERE (status = 'PENDING'
-               OR (status = 'FAILED' AND retry_count < ? AND next_retry_at IS NOT NULL
-                   AND next_retry_at <= ?))
-        ORDER BY id LIMIT 20`,
+      `SELECT r.id FROM refund_record r
+        WHERE (r.status = 'PENDING'
+               OR (r.status = 'FAILED' AND r.retry_count < ? AND r.next_retry_at IS NOT NULL
+                   AND r.next_retry_at <= ?))
+          AND NOT EXISTS (
+            SELECT 1 FROM refund_item i WHERE i.refund_id = r.id AND i.status = 'REQUESTED'
+          )
+        ORDER BY r.id LIMIT 20`,
       [retryLimit, now],
     );
 
@@ -2196,12 +2371,26 @@ export class OrdersService {
     for (const candidate of candidates) {
       const outcome = await this.db.transaction(async (runner) => {
         const rows = (await runner.query(
-          `SELECT id, order_id AS orderId, amount, retry_count AS retryCount
+          `SELECT id, order_id AS orderId, amount, retry_count AS retryCount, status
              FROM refund_record WHERE id = ? FOR UPDATE`,
           [Number(candidate.id)],
-        )) as Array<{ id: number; orderId: number; amount: number; retryCount: number }>;
+        )) as Array<{
+          id: number;
+          orderId: number;
+          amount: number;
+          retryCount: number;
+          status: string;
+        }>;
         const refund = rows[0];
-        if (!refund) {
+        if (!refund || !['PENDING', 'FAILED'].includes(String(refund.status))) {
+          return null;
+        }
+        // 仍有待审批分项：不自动执行，等门店逐项确认
+        const pendingItems = (await runner.query(
+          `SELECT id FROM refund_item WHERE refund_id = ? AND status = 'REQUESTED' LIMIT 1`,
+          [refund.id],
+        )) as Array<{ id: number }>;
+        if (pendingItems.length) {
           return null;
         }
         const retryCount = Number(refund.retryCount);
@@ -2223,28 +2412,19 @@ export class OrdersService {
           return { success: false as const, orderId: Number(refund.orderId) };
         }
 
-        const updated = (await runner.query(
-          `UPDATE refund_record
-              SET status = 'SUCCESS', provider_refund_id = ?, finished_at = ?
-            WHERE id = ? AND status IN ('PENDING','FAILED')`,
-          [`MOCKREF${refund.id}${Date.now()}`, now, refund.id],
-        )) as { affectedRows?: number };
-        if (Number(updated.affectedRows ?? 0) !== 1) {
-          return null;
-        }
-
-        const settled = await settleRefundSuccess(runner, this.slotsService, {
+        const settled = await settleRefundRecordSuccess(runner, this.slotsService, {
+          refundId: Number(refund.id),
           orderId: Number(refund.orderId),
-          amount: Number(refund.amount),
           now,
           cancelReason: '退款完成',
           cancelBy: 'SYSTEM',
+          providerRefundId: `MOCKREF${refund.id}${Date.now()}`,
         });
 
         return {
           success: true as const,
           orderId: Number(refund.orderId),
-          amount: Number(refund.amount),
+          amount: settled.refundedThisTime,
           shopId: settled.shopId,
           userId: settled.userId,
           contactPhone: settled.contactPhone,

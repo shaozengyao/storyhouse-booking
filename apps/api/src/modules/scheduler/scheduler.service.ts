@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfiguration } from '../../config/configuration';
+import { IdempotencyService } from '../../common/idempotency/idempotency.service';
 import { nowLocal, todayLocal } from '../../common/utils/datetime';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrdersService } from '../orders/orders.service';
@@ -34,6 +35,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     private readonly notifications: NotificationsService,
     private readonly staffTasks: StaffTasksService,
     private readonly staffAttendance: StaffAttendanceService,
+    private readonly idempotency: IdempotencyService,
     private readonly configService: ConfigService<AppConfiguration, true>,
   ) {}
 
@@ -85,6 +87,12 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         this.logger.warn(
           `退款滞留：待处理退款单 ${backlog.pending} 条，REFUNDING 超时订单 ${backlog.stuckOrders} 条`,
         );
+      }
+
+      // 幂等记录兜底：PROCESSING 超时置 FAILED，避免进程崩溃后同 Key 永久 409
+      const staleKeys = await this.idempotency.cleanupStaleProcessing(30);
+      if (staleKeys > 0) {
+        this.logger.log(`清理超时幂等记录 ${staleKeys} 条`);
       }
 
       // 员工冲突挂起到期释放（OPEN + conflict_hold=PENDING → RELEASED）

@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh } from '@element-plus/icons-vue';
-import { refundsApi, type RefundDetailResult, type RefundRow } from '@/api/refunds';
+import { refundsApi, type RefundDetailResult, type RefundItemView, type RefundRow } from '@/api/refunds';
 import { useShopStore } from '@/stores/shop';
 import { dateTime, money, timeOf } from '@/utils/format';
 
@@ -24,6 +24,10 @@ const detailLoading = ref(false);
 const rejectOpen = ref(false);
 const rejectTarget = ref<RefundRow | null>(null);
 const rejectReason = ref('');
+
+const itemRejectOpen = ref(false);
+const itemRejectTarget = ref<{ refundId: string; item: RefundItemView } | null>(null);
+const itemRejectReason = ref('');
 
 const manualOpen = ref(false);
 const manualTarget = ref<RefundRow | null>(null);
@@ -56,6 +60,58 @@ function waitingText(minutes: number): string {
 
 function sourceText(source: string): string {
   return source === 'PLAYER' ? '玩家申请' : source === 'SYSTEM' ? '系统' : '门店发起';
+}
+
+const itemStatusText: Record<string, string> = {
+  REQUESTED: '待审批',
+  APPROVED: '已批准',
+  SUCCESS: '已退款',
+  FAILED: '退款失败',
+  REJECTED: '已驳回',
+  EXCLUDED: '不可退',
+};
+
+function canHandleItem(item: RefundItemView): boolean {
+  const status = String(detail.value?.refund.status ?? '');
+  return !['SUCCESS', 'REJECTED'].includes(status) && ['REQUESTED', 'APPROVED'].includes(item.status);
+}
+
+async function approveItem(item: RefundItemView): Promise<void> {
+  const refundId = String(detail.value?.refund.refundId ?? '');
+  if (!refundId) return;
+  try {
+    detail.value = await refundsApi.approveItem(refundId, item.id);
+    ElMessage.success(`已批准「${item.itemName}」`);
+    await load();
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
+}
+
+function openItemReject(item: RefundItemView): void {
+  itemRejectTarget.value = { refundId: String(detail.value?.refund.refundId ?? ''), item };
+  itemRejectReason.value = '';
+  itemRejectOpen.value = true;
+}
+
+async function submitItemReject(): Promise<void> {
+  if (!itemRejectTarget.value) return;
+  if (itemRejectReason.value.trim().length < 5) {
+    ElMessage.warning('请填写驳回原因（至少 5 个字）');
+    return;
+  }
+  try {
+    detail.value = await refundsApi.rejectItem(
+      itemRejectTarget.value.refundId,
+      itemRejectTarget.value.item.id,
+      itemRejectReason.value.trim(),
+    );
+    ElMessage.success('该分项已驳回，玩家会看到原因');
+    itemRejectOpen.value = false;
+    await load();
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
 }
 
 async function load(): Promise<void> {
@@ -262,6 +318,7 @@ onMounted(async () => {
           <template #default="{ row }">
             <div class="strong">{{ row.refundNo }}</div>
             <div class="small muted">{{ row.orderNo }} · {{ row.themeName }}</div>
+            <div v-if="row.itemNames" class="small muted item-names">{{ row.itemNames }}</div>
           </template>
         </el-table-column>
         <el-table-column label="金额" width="110">
@@ -338,6 +395,35 @@ onMounted(async () => {
         <div class="section">退款原因</div>
         <div class="small">{{ detail.refund.reason || '—' }}</div>
 
+        <div class="section">退款分项（票款 / 加购 / 押金）</div>
+        <div v-if="!detail.items?.length" class="small muted">历史退款单未拆项，按整单金额结算</div>
+        <div v-for="item in detail.items" :key="item.id" class="item-row">
+          <div class="item-main">
+            <div class="item-name">
+              {{ item.itemName }}
+              <span class="item-type">{{ item.itemTypeLabel }}</span>
+            </div>
+            <div class="small muted">{{ item.ruleText }}</div>
+            <div v-if="item.rejectReason" class="small warn-text">{{ item.rejectReason }}</div>
+          </div>
+          <div class="item-side">
+            <div class="mono">{{ money(item.amount) }}</div>
+            <el-tag
+              size="small"
+              effect="plain"
+              :type="item.status === 'REJECTED' || item.status === 'EXCLUDED' ? 'info' : item.status === 'SUCCESS' ? 'success' : 'warning'"
+            >
+              {{ item.statusText || itemStatusText[item.status] || item.status }}
+            </el-tag>
+            <div v-if="canHandleItem(item)" class="item-actions">
+              <el-button v-if="item.status === 'REQUESTED'" size="small" type="primary" @click="approveItem(item)">
+                批准
+              </el-button>
+              <el-button size="small" @click="openItemReject(item)">驳回</el-button>
+            </div>
+          </div>
+        </div>
+
         <div class="section">退款历史</div>
         <div v-for="item in detail.refundHistory" :key="String(item.id)" class="row-item">
           <span>{{ item.refundNo }}</span>
@@ -361,6 +447,17 @@ onMounted(async () => {
       <template #footer>
         <el-button @click="rejectOpen = false">取消</el-button>
         <el-button type="danger" @click="submitReject">确认驳回</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="itemRejectOpen" title="驳回退款分项" width="420px">
+      <div v-if="itemRejectTarget" class="small muted mb">
+        {{ itemRejectTarget.item.itemName }} · {{ money(itemRejectTarget.item.amount) }}
+      </div>
+      <el-input v-model="itemRejectReason" type="textarea" :rows="3" maxlength="200" show-word-limit placeholder="例：已开始服务，按规则不可退" />
+      <template #footer>
+        <el-button @click="itemRejectOpen = false">取消</el-button>
+        <el-button type="danger" @click="submitItemReject">确认驳回</el-button>
       </template>
     </el-dialog>
 
@@ -481,6 +578,54 @@ onMounted(async () => {
   padding: 5px 0;
   border-bottom: 1px dashed var(--line-2);
   font-size: 12px;
+}
+
+.item-names {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.item-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--line-2);
+}
+
+.item-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.item-name {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.item-type {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.item-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.item-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.warn-text {
+  color: var(--amber);
 }
 
 .pager {

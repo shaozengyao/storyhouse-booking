@@ -585,6 +585,20 @@ onShow(() => {
             <text class="row__value">{{ refund.rejectReason }}</text>
           </view>
         </view>
+        <view v-if="refund.items?.length" class="refund-items">
+          <view class="refund-items__title">退款明细</view>
+          <view v-for="(item, index) in refund.items" :key="item.id ?? index" class="refund-item">
+            <view class="refund-item__head">
+              <text class="refund-item__name">{{ item.itemName }}</text>
+              <text class="refund-item__amount sh-mono">{{ money(item.amount) }}</text>
+            </view>
+            <view class="refund-item__meta">
+              <text>{{ item.statusText }}</text>
+              <text v-if="item.ruleText"> · {{ item.ruleText }}</text>
+            </view>
+            <view v-if="item.rejectReason" class="refund-item__reason">{{ item.rejectReason }}</view>
+          </view>
+        </view>
       </view>
 
       <view v-if="order.status === 'FINISHED'" id="reorder" class="section reorder">
@@ -904,6 +918,59 @@ onShow(() => {
   border: 1rpx solid $m-line;
   border-radius: 26rpx;
   background: $m-card;
+}
+
+/* B2.7-2 退款分项：票款/加购/押金逐项中文展示 */
+.refund-items {
+  margin-top: 14rpx;
+  padding: 16rpx 26rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 22rpx;
+  background: $m-card;
+}
+
+.refund-items__title {
+  color: $m-ink;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.refund-item {
+  padding: 12rpx 0;
+  border-bottom: 1rpx dashed $m-line;
+}
+
+.refund-item:last-child {
+  border-bottom: none;
+}
+
+.refund-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.refund-item__name {
+  color: $m-ink;
+  font-size: 24rpx;
+}
+
+.refund-item__amount {
+  color: $m-brand;
+  font-size: 24rpx;
+}
+
+.refund-item__meta {
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.refund-item__reason {
+  margin-top: 4rpx;
+  color: #b26a00;
+  font-size: 21rpx;
 }
 
 /* B2.7-1 加购服务（只读） */

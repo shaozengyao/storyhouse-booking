@@ -779,7 +779,7 @@ watch(page, load);
 
     <CheckinDesk v-else variant="desktop" />
 
-    <el-drawer v-model="drawerOpen" size="560px" :with-header="false" destroy-on-close>
+    <el-drawer v-model="drawerOpen" size="560px" :with-header="false" destroy-on-close class="order-detail-drawer">
       <div v-if="detail" class="detail">
         <div class="detail-head">
           <div>
@@ -1254,5 +1254,12 @@ watch(page, load);
 .strike {
   margin-left: 6px;
   text-decoration: line-through;
+}
+</style>
+
+<style>
+/* 订单详情抽屉在窄屏（320/375）铺满视口，避免加购面板被 560px 固定宽度裁切 */
+.order-detail-drawer {
+  max-width: 100vw;
 }
 </style>

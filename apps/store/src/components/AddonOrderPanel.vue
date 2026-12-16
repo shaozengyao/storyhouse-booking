@@ -2,10 +2,14 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { addonsApi, type CashierAddonResult, type CashierAddonOption } from '@/api/addons';
+import { refundsApi } from '@/api/refunds';
+import { useAuthStore } from '@/stores/auth';
 import { dateTime, money, timeOf } from '@/utils/format';
 
 const props = defineProps<{ orderId: string; canManage: boolean }>();
 const emit = defineEmits<{ refresh: [] }>();
+const auth = useAuthStore();
+const canRefund = computed(() => auth.user?.roles.includes('SHOP_MANAGER') ?? false);
 
 const loading = ref(false);
 const submitting = ref(false);
@@ -79,6 +83,8 @@ async function submitAdd(): Promise<void> {
     addForm.qty = 1;
     emit('refresh');
   } catch (err) {
+    // B2.7-1 收尾：加购失败后换幂等键，避免同键复用失败结果导致无法重试
+    resetIdempotencyKey();
     ElMessage.error((err as Error).message);
   } finally {
     submitting.value = false;
@@ -160,8 +166,7 @@ async function changeStatus(
   }
 }
 
-const STATUS_TAG: Record<string, 'success' | 'warning' | 'info' | 'danger'> = {
-  PENDING: 'warning',
+const STATUS_TAG: Record<string, 'success' | 'warning' | 'info' | 'danger'> = {  PENDING: 'warning',
   PAID: 'success',
   IN_SERVICE: 'success',
   DONE: 'info',
@@ -169,7 +174,48 @@ const STATUS_TAG: Record<string, 'success' | 'warning' | 'info' | 'danger'> = {
   REFUNDED: 'danger',
 };
 
+/** B2.7-2：只退这一项加购（票款与角色不受影响），进入退款队列待审批 */
+async function refundAddon(addon: CashierAddonResult['addons'][number]): Promise<void> {
+  let reason = '';
+  try {
+    const result = await ElMessageBox.prompt(
+      `退「${addon.skuName}」已收 ${money(addon.paidAmount)}，审核后原路退回。退款原因（玩家可见）`,
+      '申请退款',
+      {
+        inputValue: '顾客取消该加购项',
+        inputPattern: /^.{5,}$/,
+        inputErrorMessage: '请填写至少 5 个字的原因',
+        confirmButtonText: '提交退款',
+        cancelButtonText: '返回',
+      },
+    );
+    reason = result.value.trim();
+  } catch {
+    return;
+  }
+  submitting.value = true;
+  try {
+    await refundsApi.createItemized({
+      orderId: props.orderId,
+      scope: 'ADDON',
+      addonIds: [addon.id],
+      reason,
+    });
+    ElMessage.success('已提交退款，请在退款队列逐项审批');
+    emit('refresh');
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    submitting.value = false;
+  }
+}
+
 watch(() => props.orderId, load, { immediate: true });
+// 改 SKU / 数量 / 收款方式后必须换幂等键：同键不同请求体会被后端判 422
+watch(
+  () => [addForm.skuId, addForm.qty, addForm.collectMode],
+  () => resetIdempotencyKey(),
+);
 </script>
 
 <template>
@@ -248,6 +294,16 @@ watch(() => props.orderId, load, { immediate: true });
               @click="changeStatus(addon, 'CANCELLED')"
             >
               取消
+            </el-button>
+            <el-button
+              v-if="canRefund && addon.active && addon.paidAmount > 0 && (addon.refundedAmount ?? 0) < addon.paidAmount"
+              link
+              type="warning"
+              size="small"
+              :loading="submitting"
+              @click="refundAddon(addon)"
+            >
+              退款
             </el-button>
           </div>
         </div>

@@ -491,8 +491,18 @@ export interface Order {
   shopName?: string | null;
 }
 
-export interface OrderDetail {
-  order: Order;
+/** B2.7-2 退款分项（玩家侧只给中文，门店侧另有内部枚举） */
+export interface OrderRefundItem {
+  id?: string;
+  itemName: string;
+  itemTypeLabel: string;
+  ruleText: string;
+  amount: number;
+  statusText: string;
+  rejectReason?: string | null;
+}
+
+export interface OrderDetail {  order: Order;
   participants: Array<{
     id: number;
     name: string;
@@ -522,6 +532,8 @@ export interface OrderDetail {
     approvedAt?: string | null;
     retryCount?: number;
     finishedAt?: string | null;
+    /** B2.7-2 分项退款：玩家侧已是中文文案，不含内部枚举 */
+    items?: OrderRefundItem[];
   }>;
   slot: {
     id: string;

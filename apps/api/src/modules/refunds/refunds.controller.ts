@@ -5,6 +5,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/enums/role.enum';
 import {
   ApproveRefundDto,
+  CreateItemizedRefundDto,
   ManualRefundDto,
   RejectRefundDto,
   RetryRefundDto,
@@ -35,6 +36,39 @@ export class RefundsController {
   @Get(':refundId')
   detail(@CurrentUser() user: AuthUser, @Param('refundId') refundId: string) {
     return this.refundsService.detail(user, refundId);
+  }
+
+  /** B2.7-2 门店新建分项退款：整单（票款 + 可退加购）或只退指定加购项 */
+  @Post()
+  @Roles(Role.SHOP_MANAGER)
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: CreateItemizedRefundDto,
+  ) {
+    return this.refundsService.createItemized(user, dto);
+  }
+
+  /** B2.7-2 分项审批 / 驳回（逐项处理） */
+  @Post(':refundId/items/:itemId/approve')
+  @Roles(Role.SHOP_MANAGER)
+  approveItem(
+    @CurrentUser() user: AuthUser,
+    @Param('refundId') refundId: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: ApproveRefundDto,
+  ) {
+    return this.refundsService.approveItem(user, refundId, itemId, dto);
+  }
+
+  @Post(':refundId/items/:itemId/reject')
+  @Roles(Role.SHOP_MANAGER)
+  rejectItem(
+    @CurrentUser() user: AuthUser,
+    @Param('refundId') refundId: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: RejectRefundDto,
+  ) {
+    return this.refundsService.rejectItem(user, refundId, itemId, dto);
   }
 
   @Post(':refundId/approve')
