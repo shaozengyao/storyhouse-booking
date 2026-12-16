@@ -101,6 +101,9 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     EXPORT_TTL_HOURS: Joi.number().integer().min(1).max(720).default(168),
     EXPORT_AUDIT_MAX_ROWS: Joi.number().integer().min(1).max(50000).default(5000),
     EXPORT_TIMEOUT_MS: Joi.number().integer().min(1000).max(600000).default(60000),
+
+    // B3-2b 日终对账：每日 00:10 后自动对昨日营业门店执行；测试可关闭以保证确定性
+    RECONCILE_DAILY_ENABLED: Joi.boolean().truthy('true').falsy('false').default(true),
   });
 
   const { error, value } = schema.validate(config, {

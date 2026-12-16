@@ -2,8 +2,9 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import type { AppConfiguration } from '../../config/configuration';
 import { IdempotencyService } from '../../common/idempotency/idempotency.service';
-import { nowLocal, todayLocal } from '../../common/utils/datetime';
+import { addDays, nowLocal, todayLocal } from '../../common/utils/datetime';
 import { AddonReleaseService } from '../addons/addon-release.service';
+import { ReconcileRunsService } from '../finance/reconcile-runs.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrdersService } from '../orders/orders.service';
 import { StaffAttendanceService } from '../staff/staff-attendance.service';
@@ -29,6 +30,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   private running = false;
   /** 员工缺下班卡日结的已处理日期（每日 00:10 后跑一次） */
   private lastAttendanceSettleDate = '';
+  /** 日终对账的已处理日期（每日 00:10 后对昨日跑一次） */
+  private lastReconcileDate = '';
   /** 已执行 N-18 扫描的日期（YYYY-MM-DD），保证每日只跑一次 */
   private favoriteScanDay: string | null = null;
 
@@ -40,6 +43,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     private readonly idempotency: IdempotencyService,
     private readonly staffGap: StaffGapService,
     private readonly addonRelease: AddonReleaseService,
+    private readonly reconcileRuns: ReconcileRunsService,
     private readonly configService: ConfigService<AppConfiguration, true>,
   ) {}
 
@@ -120,6 +124,9 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       // 员工缺下班卡日结：每日 00:10 后跑一次
       await this.settleStaffAttendance();
 
+      // B3-2b 日终对账：每日 00:10 后对昨日全部营业门店跑一次（心跳由批次推导）
+      await this.settleDailyReconcile();
+
       // B2.5 ⑤：爽约记分（只改 attendance_status，不改 task.status）+ 完成记分 + 开场前 2h 缺口汇总
       const noShows = await this.staffGap.scanNoShow();
       if (noShows > 0) {
@@ -154,6 +161,30 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     this.lastAttendanceSettleDate = today;
     if (settled > 0) {
       this.logger.log(`员工缺下班卡日结 ${settled} 条`);
+    }
+  }
+
+  /**
+   * B3-2b 日终对账：每日 00:10 后对昨日全部营业门店执行一次。
+   * 单店失败不影响其他店（整体 PARTIAL），失败由 ReconcileRunsService 写审计告警；
+   * 页面通过批次推导的心跳判断任务是否滞后。RECONCILE_DAILY_ENABLED=false 时关闭。
+   */
+  private async settleDailyReconcile(): Promise<void> {
+    if (!this.configService.get('reconcile.dailyEnabled', { infer: true })) {
+      return;
+    }
+    const today = todayLocal();
+    if (this.lastReconcileDate === today) {
+      return;
+    }
+    if (nowLocal() < `${today} 00:10:00`) {
+      return;
+    }
+    this.lastReconcileDate = today;
+    const bizDate = addDays(today, -1).slice(0, 10);
+    const summary = await this.reconcileRuns.runDaily(bizDate);
+    if (summary.failedShops.length === 0) {
+      this.logger.log(`日终对账完成 ${summary.results.length} 家门店（${bizDate}）`);
     }
   }
 

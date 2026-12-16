@@ -49,6 +49,10 @@ export interface AppConfiguration {
     auditMaxRows: number;
     timeoutMs: number;
   };
+  /** B3-2b 日终对账：每日 00:10 后对全部营业门店跑昨日对账 */
+  reconcile: {
+    dailyEnabled: boolean;
+  };
 }
 
 const toInt = (value: string | undefined, fallback: number): number => {
@@ -111,5 +115,8 @@ export default (): AppConfiguration => ({
     ttlHours: toInt(process.env.EXPORT_TTL_HOURS, 168),
     auditMaxRows: toInt(process.env.EXPORT_AUDIT_MAX_ROWS, 5000),
     timeoutMs: toInt(process.env.EXPORT_TIMEOUT_MS, 60000),
+  },
+  reconcile: {
+    dailyEnabled: process.env.RECONCILE_DAILY_ENABLED !== 'false',
   },
 });
