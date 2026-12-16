@@ -77,6 +77,7 @@ async function main(): Promise<void> {
        (2, '13800000002', '前台小周', 'STAFF'),
        (3, '13800000003', 'DM阿杰', 'STAFF'),
        (4, '13800000004', 'NPC小雨', 'STAFF'),
+       (5, '13800000005', '区域运营·林', 'STAFF'),
        (6, '13800000006', 'DM苏芮', 'STAFF')`,
   );
   // 演示玩家账号统一为 13900000001：已存在则复用，不写死自增 ID
@@ -94,6 +95,7 @@ async function main(): Promise<void> {
        (1, 2, 'FRONT_DESK'),
        (1, 3, 'DM'),
        (1, 4, 'NPC'),
+       (1, 5, 'REGIONAL_OPS'),
        (1, 6, 'DM')`,
   );
 
@@ -114,6 +116,19 @@ async function main(): Promise<void> {
   await connection.query(
     `INSERT IGNORE INTO theme_tag (theme_id, tag) VALUES
        (1, '悬疑'), (1, '机制'), (2, '古风'), (2, '沉浸'), (3, '欢乐'), (3, '亲子')`,
+  );
+  // B2.5 块④：提交审核要求至少 1 张封面，种子主题补齐封面素材（可重复执行）
+  await connection.query(
+    `INSERT INTO theme_asset (theme_id, asset_type, url, sort_no)
+     SELECT seed.theme_id, 'COVER', seed.url, 0
+       FROM (
+         SELECT 1 AS theme_id, 'https://images.storyhouse.example/themes/1/cover.jpg' AS url
+         UNION ALL SELECT 2, 'https://images.storyhouse.example/themes/2/cover.jpg'
+         UNION ALL SELECT 3, 'https://images.storyhouse.example/themes/3/cover.jpg'
+       ) seed
+      WHERE NOT EXISTS (
+        SELECT 1 FROM theme_asset a WHERE a.theme_id = seed.theme_id AND a.asset_type = 'COVER'
+      )`,
   );
   await connection.query(
     `INSERT IGNORE INTO theme_role_requirement (theme_id, role_type, role_count, difficulty) VALUES

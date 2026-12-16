@@ -10,6 +10,8 @@ import { AuditService } from '../../common/audit/audit.service';
 import { nowLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import type { UpdateShopConfigDto } from './dto/update-shop-config.dto';
+import { ThemeEditorService } from './theme-editor.service';
+import { buildThemeSnapshot } from './theme-review.util';
 
 export interface ShopRule {
   depositRate: number;
@@ -60,6 +62,7 @@ export class ShopsService {
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
+    private readonly themeEditor: ThemeEditorService,
   ) {}
 
   async listVisibleShops(user: AuthUser) {
@@ -199,7 +202,10 @@ export class ShopsService {
               t.deposit_type AS depositType, t.deposit_value AS depositValue,
               t.min_deposit_per_person AS minDepositPerPerson, t.description,
               t.age_notice AS ageNotice, t.filing_status AS filingStatus, t.filing_no AS filingNo,
-              t.content_review_status AS contentReviewStatus, t.status
+              t.content_review_status AS contentReviewStatus, t.review_status AS reviewStatus,
+              t.horror_level AS horrorLevel, t.difficulty_level AS difficultyLevel,
+              t.selling_points AS sellingPoints, t.ai_enabled AS aiEnabled,
+              t.published_at AS publishedAt, t.status
          FROM theme t WHERE t.shop_id = ?${statusSql} ORDER BY t.id`,
       params,
     );
@@ -249,8 +255,8 @@ export class ShopsService {
   }
 
   /**
-   * 主题提交审核：唯一允许把 review_status 从 DRAFT/REJECTED 写成 PENDING 的门店路径。
-   * 放行仍走受控脚本 deploy/sql/theme-review-approve.sql，不在门店端开放。
+   * 主题提交审核：门店把 DRAFT/REJECTED 写成 PENDING，并落最新 24h AI-08 预检。
+   * 放行/下线由运营端 /ops/themes/reviews 完成，不再依赖受控 SQL 脚本。
    */
   async submitThemeReview(user: AuthUser, themeId: string) {
     const existing = await this.db.queryOne<{ id: number; shopId: number }>(
@@ -264,9 +270,13 @@ export class ShopsService {
 
     const result = await this.db.transaction(async (runner) => {
       const rows = (await runner.query(
-        `SELECT id, shop_id AS shopId, name, price_package AS pricePackage,
-                price_seat AS priceSeat, description, age_min AS ageMin,
-                horror_level AS horrorLevel, filing_status AS filingStatus,
+        `SELECT id, shop_id AS shopId, name, type, duration_min AS durationMin,
+                buffer_min AS bufferMin, min_players AS minPlayers, max_players AS maxPlayers,
+                age_min AS ageMin, horror_level AS horrorLevel, difficulty_level AS difficultyLevel,
+                selling_points AS sellingPoints, price_package AS pricePackage,
+                price_seat AS priceSeat, deposit_type AS depositType, deposit_value AS depositValue,
+                description, age_notice AS ageNotice,
+                filing_status AS filingStatus, filing_no AS filingNo,
                 content_review_status AS contentReviewStatus, review_status AS reviewStatus
            FROM theme WHERE id = ? AND shop_id = ? FOR UPDATE`,
         [Number(themeId), existing.shopId],
@@ -278,7 +288,18 @@ export class ShopsService {
       if (!['DRAFT', 'REJECTED'].includes(String(theme.reviewStatus))) {
         throw new UnprocessableEntityException({
           code: 42200,
-          message: '仅草稿或已驳回主题可提交审核，请刷新后重试',
+          message: '审核中，请等待结果',
+        });
+      }
+
+      const cover = (await runner.query(
+        `SELECT id FROM theme_asset WHERE theme_id = ? AND asset_type = 'COVER' LIMIT 1`,
+        [Number(themeId)],
+      )) as Array<{ id: number }>;
+      if (!cover.length) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '请至少上传 1 张封面后再提交审核',
         });
       }
 
@@ -297,22 +318,22 @@ export class ShopsService {
       )) as Array<{ submitNo: number }>;
       const submitNo = Number(seqRows[0]?.submitNo ?? 1);
 
-      const snapshot = {
-        name: theme.name,
-        pricePackage: theme.pricePackage,
-        priceSeat: theme.priceSeat,
-        description: theme.description,
-        ageMin: theme.ageMin,
-        horrorLevel: theme.horrorLevel,
-        filingStatus: theme.filingStatus,
-        contentReviewStatus: theme.contentReviewStatus,
-      };
+      const precheck = await this.themeEditor.latestPrecheck(runner, Number(themeId));
+      const snapshot = buildThemeSnapshot(theme);
       await runner.query(
-        `INSERT INTO theme_review (theme_id, submit_no, snapshot, status, submitted_by)
-         VALUES (?, ?, ?, 'SUBMITTED', ?)`,
-        [Number(themeId), submitNo, JSON.stringify(snapshot), Number(user.userId)],
+        `INSERT INTO theme_review
+           (theme_id, submit_no, ai_request_id, ai_risk_level, snapshot, status, submitted_by)
+         VALUES (?, ?, ?, ?, ?, 'SUBMITTED', ?)`,
+        [
+          Number(themeId),
+          submitNo,
+          precheck?.requestLogId ?? null,
+          precheck?.riskLevel ?? 'UNKNOWN',
+          JSON.stringify(snapshot),
+          Number(user.userId),
+        ],
       );
-      return { submitNo, snapshot };
+      return { submitNo, snapshot, riskLevel: precheck?.riskLevel ?? 'UNKNOWN' };
     });
 
     await this.audit.write({
@@ -322,13 +343,18 @@ export class ShopsService {
       objectType: 'theme',
       objectId: Number(themeId),
       reason: '门店提交主题审核',
-      after: { submitNo: result.submitNo, status: 'PENDING' },
+      after: {
+        submitNo: result.submitNo,
+        status: 'PENDING',
+        riskLevel: result.riskLevel,
+      },
     });
 
     return {
       themeId: String(themeId),
       reviewStatus: 'PENDING',
       submitNo: result.submitNo,
+      riskLevel: result.riskLevel,
     };
   }
 
