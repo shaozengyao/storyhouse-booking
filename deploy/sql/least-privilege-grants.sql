@@ -2,10 +2,52 @@
 -- 应用账号最小权限（B0-4）
 -- 用法：由 DBA 在目标库执行；__APP_DB_PASSWORD__ 由密钥管理替换，禁止入库。
 -- 原则：不 GRANT ALL、不使用 '%'、审计/同意/核销流水只允许 SELECT+INSERT。
+-- 顺序：本脚本必须在 db-v2/migration.sql、migration-b0-notification.sql、
+--       migration-b2-1-staff.sql、migration-b2-1-fix.sql 全部执行完之后运行。
+--       MySQL 对不存在的表执行 GRANT 会报 1146 并中断，导致后面的授权整段丢失
+--       （历史上因此出现过 B2-1 五张表零授权、应用侧 1142）。脚本开头有前置守卫，
+--       缺表时直接中止且不做任何授权，执行尾部有自检查询（返回 0 行才算通过）。
 -- 旧账号保留一个发布周期灰度回退，确认无 1142 后再 DROP USER。
 -- =============================================================================
 
 CREATE USER IF NOT EXISTS 'sh_app'@'10.20.%' IDENTIFIED BY '__APP_DB_PASSWORD__';
+
+-- -----------------------------------------------------------------------------
+-- 0. 前置守卫：B2-1 依赖表必须已由迁移创建，否则立即中止（不留半授权状态）
+-- -----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_grant_preflight`;
+
+DELIMITER $$
+CREATE PROCEDURE `sp_grant_preflight`()
+BEGIN
+  DECLARE v_missing TEXT DEFAULT NULL;
+  DECLARE v_msg TEXT DEFAULT NULL;
+  DECLARE v_count INT DEFAULT 0;
+  SELECT GROUP_CONCAT(t.name ORDER BY t.name SEPARATOR ',') INTO v_missing
+    FROM (SELECT 'shop_attendance_site' AS name
+          UNION ALL SELECT 'staff_attendance'
+          UNION ALL SELECT 'staff_makeup_request'
+          UNION ALL SELECT 'staff_leave'
+          UNION ALL SELECT 'staff_wechat_bind'
+          UNION ALL SELECT 'ops_ticket'
+          UNION ALL SELECT 'ops_ticket_action') t
+   WHERE NOT EXISTS (
+     SELECT 1 FROM information_schema.tables
+      WHERE table_schema = 'storyhouse' AND table_name = t.name
+   );
+  IF v_missing IS NOT NULL THEN
+    -- MESSAGE_TEXT 上限 128 字节：缺多张表时先单独输出名单，再用短消息中止（避免 1648 丢名单）
+    SET v_count = CHAR_LENGTH(v_missing) - CHAR_LENGTH(REPLACE(v_missing, ',', '')) + 1;
+    SELECT v_missing AS missing_b2_1_tables;
+    SET v_msg = CONCAT('B2-1 授权中止（未授权）：缺 ', v_count, ' 张表，名单见上一行');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+END$$
+DELIMITER ;
+
+CALL sp_grant_preflight();
+DROP PROCEDURE IF EXISTS `sp_grant_preflight`;
+
 
 -- 业务主数据：读写（无 DELETE）
 GRANT SELECT, INSERT, UPDATE ON storyhouse.shop TO 'sh_app'@'10.20.%';
@@ -65,10 +107,23 @@ GRANT SELECT, INSERT ON storyhouse.checkin_record TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT ON storyhouse.order_change_log TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT ON storyhouse.track_event TO 'sh_app'@'10.20.%';
 
+-- B2-1 员工自助：打卡/补卡/请假/绑定为读写（无 DELETE）；
+-- 打卡点当前仅被读取（无管理接口），按实际查询只给 SELECT。
+GRANT SELECT ON storyhouse.shop_attendance_site TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_attendance TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_makeup_request TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_leave TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_wechat_bind TO 'sh_app'@'10.20.%';
+
+-- B2-1 修复：唯一店长本人请假的平台确认工单（创建/关闭 + 处理留痕），仍无 DELETE
+GRANT SELECT, INSERT, UPDATE ON storyhouse.ops_ticket TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT ON storyhouse.ops_ticket_action TO 'sh_app'@'10.20.%';
+
 -- 统计视图：只读（B1-3 归因矩阵 / 看板实收同源）
 GRANT SELECT ON storyhouse.v_slot_role_coverage TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.v_order_attribution TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.v_revenue_ledger TO 'sh_app'@'10.20.%';
+GRANT SELECT ON storyhouse.v_staff_income TO 'sh_app'@'10.20.%';
 
 -- 平台/运营：只读
 GRANT SELECT ON storyhouse.tenant TO 'sh_app'@'10.20.%';
@@ -76,3 +131,19 @@ GRANT SELECT ON storyhouse.tenant_plan TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.ops_user TO 'sh_app'@'10.20.%';
 
 FLUSH PRIVILEGES;
+
+-- -----------------------------------------------------------------------------
+-- 尾置自检：以下查询应返回 0 行；有输出即为缺授权的表（按表名核对上面 GRANT）
+-- -----------------------------------------------------------------------------
+SELECT t.table_name AS missing_table
+  FROM information_schema.tables t
+ WHERE t.table_schema = 'storyhouse'
+   AND t.table_name IN ('shop_attendance_site','staff_attendance','staff_makeup_request',
+                        'staff_leave','staff_wechat_bind','ops_ticket','ops_ticket_action')
+   AND NOT EXISTS (
+     SELECT 1 FROM information_schema.table_privileges p
+      WHERE p.table_schema = t.table_schema
+        AND p.table_name = t.table_name
+        AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+        AND p.privilege_type = 'SELECT'
+   );

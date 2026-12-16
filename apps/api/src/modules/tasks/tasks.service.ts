@@ -25,6 +25,8 @@ interface TaskRow {
   slotEndAt: string;
   themeName: string;
   roomName: string;
+  conflictHold: string;
+  holdByStaffId: number | null;
 }
 
 @Injectable()
@@ -52,7 +54,7 @@ export class TasksService {
     } else {
       const shopIds = user.shopIds.map((id) => Number(id)).filter(Number.isFinite);
       if (!shopIds.length) {
-        return { list: [], summary: { pending: 0, confirmed: 0, declined: 0 } };
+        return { list: [], summary: { pending: 0, confirmed: 0, declined: 0, held: 0 } };
       }
       filters.push(`k.shop_id IN (${shopIds.map(() => '?').join(',')})`);
       params.push(...shopIds);
@@ -86,10 +88,13 @@ export class TasksService {
               k.fee_type AS feeType, k.fee_amount AS feeAmount, k.status,
               k.confirm_at AS confirmAt, k.checkin_at AS checkinAt, k.decline_reason AS declineReason,
               k.note, k.created_at AS createdAt,
+              k.conflict_hold AS conflictHold, k.hold_by_staff_id AS holdByStaffId,
+              k.hold_expires_at AS holdExpiresAt, hb.name AS holdByStaffName,
               s.start_at AS slotStartAt, s.end_at AS slotEndAt, s.status AS slotStatus,
               t.name AS themeName, t.type AS themeType, r.name AS roomName
          FROM task k
          JOIN staff st ON st.id = k.staff_id
+         LEFT JOIN staff hb ON hb.id = k.hold_by_staff_id
          JOIN slot s ON s.id = k.slot_id
          JOIN theme t ON t.id = s.theme_id
          JOIN room r ON r.id = s.room_id
@@ -111,6 +116,10 @@ export class TasksService {
       feeType: row.feeType,
       feeAmount: Number(row.feeAmount),
       status: row.status,
+      conflictHold: row.conflictHold ?? 'NONE',
+      holdByStaffId: row.holdByStaffId === null ? null : String(row.holdByStaffId),
+      holdByStaffName: row.holdByStaffName ?? null,
+      holdExpiresAt: toIso(row.holdExpiresAt as string),
       confirmAt: toIso(row.confirmAt as string),
       checkinAt: toIso(row.checkinAt as string),
       declineReason: row.declineReason,
@@ -130,6 +139,7 @@ export class TasksService {
         pending: list.filter((item) => String(item.status) === 'PENDING').length,
         confirmed: list.filter((item) => ['CONFIRMED', 'CHECKED_IN'].includes(String(item.status))).length,
         declined: list.filter((item) => String(item.status) === 'DECLINED').length,
+        held: list.filter((item) => item.conflictHold === 'PENDING').length,
       },
     };
   }
@@ -240,11 +250,91 @@ export class TasksService {
     return { taskId: String(task.id), status: 'CHECKED_IN' };
   }
 
+  /** 店长确认冲突挂起（PS-08）：任务转 ACCEPTED，承接人 = 挂起发起人，清空子态 */
+  async confirmHold(user: AuthUser, taskId: string) {
+    const task = await this.loadTask(Number(taskId), user);
+    if (task.conflictHold !== 'PENDING') {
+      throw new UnprocessableEntityException({ code: 42200, message: '该任务没有待确认的冲突接单' });
+    }
+    const holder = task.holdByStaffId ?? task.staffId;
+    const updated = await this.db.execute(
+      `UPDATE task
+          SET status = 'CONFIRMED', staff_id = ?, confirm_at = ?,
+              conflict_hold = 'NONE', hold_by_staff_id = NULL, conflict_with_task_id = NULL,
+              hold_expires_at = NULL
+        WHERE id = ? AND conflict_hold = 'PENDING'`,
+      [holder, nowLocal(), task.id],
+    );
+    if (updated.affectedRows === 0) {
+      throw new UnprocessableEntityException({ code: 42200, message: '该任务已处理，请刷新' });
+    }
+    await this.audit.write({
+      shopId: task.shopId,
+      actor: user,
+      action: 'TASK_HOLD_CONFIRM',
+      objectType: 'task',
+      objectId: task.id,
+      after: { status: 'CONFIRMED', staffId: holder, conflictHold: 'NONE' },
+    });
+    return { taskId: String(task.id), status: 'CONFIRMED', staffId: String(holder) };
+  }
+
+  /** 店长改派（PS-08）：原任务转待改派，生成新的 OPEN 任务；原挂起人未获确认 */
+  async reassignHold(user: AuthUser, taskId: string) {
+    const task = await this.loadTask(Number(taskId), user);
+    if (task.conflictHold !== 'PENDING') {
+      throw new UnprocessableEntityException({ code: 42200, message: '该任务没有待确认的冲突接单' });
+    }
+    const replacementTaskId = await this.db.transaction(async (runner) => {
+      const updated = await runner.query(
+        `UPDATE task
+            SET status = 'DECLINED', decline_reason = '冲突待确认未获店长同意，已改派',
+                conflict_hold = 'RELEASED', hold_by_staff_id = NULL,
+                conflict_with_task_id = NULL, hold_expires_at = NULL
+          WHERE id = ? AND conflict_hold = 'PENDING'`,
+        [task.id],
+      );
+      if (Number((updated as { affectedRows?: number }).affectedRows ?? 0) === 0) {
+        throw new UnprocessableEntityException({ code: 42200, message: '该任务已处理，请刷新' });
+      }
+      const inserted = await runner.query(
+        `INSERT INTO task
+           (shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount,
+            status, substitute_for_task_id, note)
+         SELECT shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount,
+                'OPEN', id, '冲突待确认未获同意，待重新改派'
+           FROM task WHERE id = ?`,
+        [task.id],
+      );
+      return Number((inserted as { insertId?: number }).insertId ?? 0);
+    });
+    await this.audit.write({
+      shopId: task.shopId,
+      actor: user,
+      action: 'TASK_HOLD_REASSIGN',
+      objectType: 'task',
+      objectId: task.id,
+      reason: '冲突待确认未获店长同意',
+      after: {
+        status: 'DECLINED',
+        conflictHold: 'RELEASED',
+        holdByStaffId: task.holdByStaffId,
+        replacementTaskId,
+      },
+    });
+    return {
+      taskId: String(task.id),
+      status: 'PENDING_REASSIGN',
+      replacementTaskId: String(replacementTaskId),
+    };
+  }
+
   private async loadTask(taskId: number, user: AuthUser): Promise<TaskRow> {
     const row = await this.db.queryOne<Record<string, unknown>>(
       `SELECT k.id, k.shop_id AS shopId, k.slot_id AS slotId, k.staff_id AS staffId,
               st.user_id AS staffUserId, k.status,
               st.name AS staffName, k.role_type AS roleType,
+              k.conflict_hold AS conflictHold, k.hold_by_staff_id AS holdByStaffId,
               s.start_at AS slotStartAt, s.end_at AS slotEndAt,
               t.name AS themeName, r.name AS roomName
          FROM task k
@@ -272,6 +362,8 @@ export class TasksService {
       slotEndAt: String(row.slotEndAt),
       themeName: String(row.themeName),
       roomName: String(row.roomName),
+      conflictHold: String(row.conflictHold ?? 'NONE'),
+      holdByStaffId: row.holdByStaffId === null ? null : Number(row.holdByStaffId),
     };
 
     const isOperator = [Role.SHOP_MANAGER, Role.FRONT_DESK].some((role) => user.roles.includes(role));

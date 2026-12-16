@@ -62,6 +62,17 @@ const router = createRouter({
           meta: { title: 'NPC 派单', summary: '待派任务、候选人与接单确认', prd: 'S-05' },
         },
         {
+          path: 'staff-code',
+          name: 'staff-code',
+          component: () => import('@/views/StaffCodeView.vue'),
+          meta: {
+            title: '员工打卡码',
+            summary: '按日轮换的员工打卡二维码',
+            prd: 'AC-13',
+            roles: ['SHOP_MANAGER'],
+          },
+        },
+        {
           path: 'checklist',
           name: 'checklist',
           component: () => import('@/views/ChecklistView.vue'),

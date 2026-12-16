@@ -40,8 +40,17 @@ mysql -uroot -p < /path/to/db-v2/seed.sql
 mysql -uroot -p storyhouse < db-v2/migration-b0-notification.sql
 # 回滚：mysql -uroot -p storyhouse < db-v2/rollback-b0-notification.sql
 #
-# 说明：完成 2 → 2.1 → 2.2 → 5（npm run seed）即为完整初始化顺序。
-#       seed 会把演示主题直接写为 主题 1/2 = APPROVED、主题 3 = PENDING（未审核拦截用）。
+# 2.3 应用 B2-1 增量：员工自助 3 表 + 补列 + 收入视图 + 冲突挂起/缺卡/平台工单（可重复执行）
+mysql -uroot -p storyhouse < db-v2/migration-b2-1-staff.sql
+mysql -uroot -p storyhouse < db-v2/migration-b2-1-fix.sql
+# 回滚（先 fix 后 staff；存在 STAFF 门店成员时脚本会先中止并提示，不会半回滚）
+# mysql -uroot -p storyhouse < db-v2/rollback-b2-1-fix.sql
+# mysql -uroot -p storyhouse < db-v2/rollback-b2-1-staff.sql
+#
+# 说明：完成 2 → 2.1 → 2.2 → 2.3 → 5（npm run seed）即为完整初始化顺序。
+#      步骤 3 的授权脚本必须在 2.3 之后执行：缺表时它会先中止（不做任何授权），
+#      避免 MySQL 因 1146 中断而只授了一半表（历史上出现过 B2-1 五表零授权 → 1142）。
+#      授权脚本末尾自带自检 SQL，返回 0 行才表示 B2-1 相关表权限齐全。
 
 # 3. 创建应用账号（最小权限；替换 __APP_DB_PASSWORD__ 为强口令后执行）
 #    ├─ 生产网段：脚本内 host 为 '10.20.%'，按实际网段调整后再执行

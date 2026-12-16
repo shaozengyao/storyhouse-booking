@@ -90,6 +90,9 @@ export class AuthService {
       roles: user.roles,
       shopIds: user.shopIds,
       ...(user.wxUserId ? { wxUserId: user.wxUserId } : {}),
+      ...(user.scope ? { scope: user.scope } : {}),
+      ...(user.staffId ? { staffId: user.staffId } : {}),
+      ...(user.staffShopId ? { staffShopId: user.staffShopId } : {}),
     };
     return this.jwtService.signAsync(payload, {
       expiresIn: expiresIn ?? this.configService.get('jwt.expiresIn', { infer: true }),
@@ -209,6 +212,7 @@ export class AuthService {
       phone: account.phone,
       roles: [Role.PLAYER],
       shopIds: [],
+      scope: 'player',
     };
   }
 }

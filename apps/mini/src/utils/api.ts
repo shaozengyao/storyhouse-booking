@@ -10,6 +10,7 @@ if (import.meta.env.VITE_API_BASE_URL) {
   BASE_URL = import.meta.env.VITE_API_BASE_URL;
 }
 BASE_URL = BASE_URL.replace(/\/$/, '');
+export const API_BASE_URL = BASE_URL;
 const TOKEN_KEY = 'sh_mini_token';
 
 function buildUrl(path: string, query?: ApiRequestOptions['query']): string {

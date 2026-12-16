@@ -1,8 +1,11 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfiguration } from '../../config/configuration';
+import { nowLocal, todayLocal } from '../../common/utils/datetime';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrdersService } from '../orders/orders.service';
+import { StaffAttendanceService } from '../staff/staff-attendance.service';
+import { StaffTasksService } from '../staff/staff-tasks.service';
 
 const SWEEP_INTERVAL_MS = 30_000;
 
@@ -19,10 +22,14 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('Scheduler');
   private timer?: NodeJS.Timeout;
   private running = false;
+  /** 员工缺下班卡日结的已处理日期（每日 00:10 后跑一次） */
+  private lastAttendanceSettleDate = '';
 
   constructor(
     private readonly ordersService: OrdersService,
     private readonly notifications: NotificationsService,
+    private readonly staffTasks: StaffTasksService,
+    private readonly staffAttendance: StaffAttendanceService,
     private readonly configService: ConfigService<AppConfiguration, true>,
   ) {}
 
@@ -75,10 +82,34 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
           `退款滞留：待处理退款单 ${backlog.pending} 条，REFUNDING 超时订单 ${backlog.stuckOrders} 条`,
         );
       }
+
+      // 员工冲突挂起到期释放（OPEN + conflict_hold=PENDING → RELEASED）
+      const released = await this.staffTasks.releaseExpiredHolds();
+      if (released > 0) {
+        this.logger.log(`冲突挂起到期释放 ${released} 条`);
+      }
+
+      // 员工缺下班卡日结：每日 00:10 后跑一次
+      await this.settleStaffAttendance();
     } catch (error) {
       this.logger.warn(`到期清理失败：${(error as Error).message}`);
     } finally {
       this.running = false;
+    }
+  }
+
+  private async settleStaffAttendance(): Promise<void> {
+    const today = todayLocal();
+    if (this.lastAttendanceSettleDate === today) {
+      return;
+    }
+    if (nowLocal() < `${today} 00:10:00`) {
+      return;
+    }
+    const settled = await this.staffAttendance.settleMissingOuts();
+    this.lastAttendanceSettleDate = today;
+    if (settled > 0) {
+      this.logger.log(`员工缺下班卡日结 ${settled} 条`);
     }
   }
 }
