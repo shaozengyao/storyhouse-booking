@@ -6,7 +6,12 @@ import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { money, timeOf, dateLabel } from '@/utils/format';
 import { resolveShopContext } from '@/utils/shop-context';
-import { orderModeOf, packageDepositPreview, packageSeats, type OrderMode } from '@/utils/order-pricing';
+import {
+  orderModeOf,
+  packageDepositPreview,
+  packageSeats,
+  type OrderMode,
+} from '@/utils/order-pricing';
 import { contentSummary, resolveContentFlags } from '@/utils/content-flags';
 import ContentNoticeSheet from '@/components/ContentNoticeSheet.vue';
 
@@ -21,11 +26,9 @@ const qrCodeId = ref('');
 const theme = ref<Theme | null>(null);
 const slot = ref<PublicSlot | null>(null);
 const seats = ref(2);
-const savedContact = uni.getStorageSync('sh_contact') as
-  | { name?: string; phone?: string }
-  | '';
-const contactName = ref(savedContact ? savedContact.name ?? '' : '');
-const contactPhone = ref(savedContact ? savedContact.phone ?? '' : '');
+const savedContact = uni.getStorageSync('sh_contact') as { name?: string; phone?: string } | '';
+const contactName = ref(savedContact ? (savedContact.name ?? '') : '');
+const contactPhone = ref(savedContact ? (savedContact.phone ?? '') : '');
 const rulesAccepted = ref(false);
 const noticeOpen = ref(false);
 const submitting = ref(false);
@@ -37,10 +40,14 @@ const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 const isPackage = computed(() => mode.value === 'PACKAGE');
 /** C-07：包场固定满员且不可改人数，金额取包场价 */
-const orderSeats = computed(() => (slot.value && isPackage.value ? packageSeats(slot.value) : seats.value));
+const orderSeats = computed(() =>
+  slot.value && isPackage.value ? packageSeats(slot.value) : seats.value,
+);
 const total = computed(() => {
   if (!slot.value) return 0;
-  return isPackage.value ? (slot.value.packagePrice ?? 0) : (slot.value.seatPrice ?? 0) * seats.value;
+  return isPackage.value
+    ? (slot.value.packagePrice ?? 0)
+    : (slot.value.seatPrice ?? 0) * seats.value;
 });
 /** 包场定金按包场价与定金比例展示；拼场沿用现有全额定金口径 */
 const deposit = computed(() => {
@@ -51,10 +58,16 @@ const deposit = computed(() => {
 const contentFlags = computed(() => resolveContentFlags(theme.value?.ageNotice));
 const noticeSummary = computed(() => contentSummary(contentFlags.value));
 
-/** B2.7-1 本场可加购项（只读）：显示余量、建议到场时间与售罄说明，不提供购买入口 */
+/** B2.7 本场可加购项：开关开启时可在线预订（不预付，到店付款）；关闭时只读展示 */
 const slotAddons = ref<ThemeSlotAddon[]>([]);
 const addonNotice = ref('');
 const addonOnlineEnabled = ref(false);
+interface AddonPick {
+  qty: number;
+  size: string;
+  note: string;
+}
+const addonPicks = ref<Record<string, AddonPick>>({});
 
 async function loadSlotAddons(): Promise<void> {
   if (!slotId.value) return;
@@ -63,10 +76,62 @@ async function loadSlotAddons(): Promise<void> {
     slotAddons.value = res.data.addons ?? [];
     addonNotice.value = res.data.notice ?? '';
     addonOnlineEnabled.value = res.data.onlinePurchaseEnabled === true;
+    const picks: Record<string, AddonPick> = {};
+    for (const addon of slotAddons.value) {
+      picks[addon.id] = { qty: 0, size: addon.sizes?.[0] ?? '', note: '' };
+    }
+    addonPicks.value = picks;
   } catch {
     slotAddons.value = [];
   }
 }
+
+function pickOf(addon: ThemeSlotAddon): AddonPick {
+  if (!addonPicks.value[addon.id]) {
+    addonPicks.value[addon.id] = { qty: 0, size: addon.sizes?.[0] ?? '', note: '' };
+  }
+  return addonPicks.value[addon.id];
+}
+
+function addonSelectable(addon: ThemeSlotAddon): boolean {
+  return (
+    addonOnlineEnabled.value &&
+    addon.onlineReservable === true &&
+    !addon.soldOut &&
+    !addon.blockedReason
+  );
+}
+
+function changeAddonQty(addon: ThemeSlotAddon, delta: number): void {
+  if (!addonSelectable(addon)) return;
+  const pick = pickOf(addon);
+  const max = Math.max(1, Math.min(20, addon.remaining));
+  pick.qty = Math.min(max, Math.max(0, pick.qty + delta));
+}
+
+/** 加购合计只做展示，不计入票款支付；到店付款 */
+const addonTotal = computed(() =>
+  slotAddons.value.reduce(
+    (sum, addon) => sum + (addonPicks.value[addon.id]?.qty ?? 0) * addon.price,
+    0,
+  ),
+);
+
+const addonItems = computed(() =>
+  slotAddons.value
+    .map((addon) => ({ addon, pick: addonPicks.value[addon.id] }))
+    .filter((item) => (item.pick?.qty ?? 0) > 0)
+    .map((item) => ({
+      skuId: item.addon.id,
+      qty: item.pick!.qty,
+      size: item.pick!.size || undefined,
+      note: item.pick!.note.trim() || undefined,
+    })),
+);
+
+const addonSelectedText = computed(() =>
+  addonItems.value.length ? `另到店付款 ${money(addonTotal.value)}` : '',
+);
 
 function openContentNotice(): void {
   noticeOpen.value = true;
@@ -132,6 +197,24 @@ async function submit(): Promise<void> {
       name: contactName.value.trim(),
       phone: contactPhone.value.trim(),
     });
+
+    // B2.7-3：票款下单成功后提交加购预订（只占容量、不预付，到店付款）。
+    // 预订失败不回滚票款订单，提示后可到订单详情重试或到店加购。
+    if (addonItems.value.length) {
+      try {
+        await api.reserveAddons(
+          created.data.orderId,
+          addonItems.value,
+          `mini-addon-${created.data.orderId}-${Date.now()}`,
+        );
+      } catch (addonError) {
+        uni.showToast({
+          title: `加购预订未成功：${(addonError as Error).message}`,
+          icon: 'none',
+          duration: 2500,
+        });
+      }
+    }
 
     // 演示模式：由服务端模拟支付并回写订单状态；客户端不直接调用回调、不自行宣布成功
     if (DEMO_MODE) {
@@ -221,7 +304,9 @@ onLoad(async (options) => {
     <template v-else-if="theme && slot">
       <view class="card enter">
         <view class="card__title">{{ theme.name }}</view>
-        <view class="card__meta">{{ dateLabel(slot.startAt) }} · {{ timeOf(slot.startAt) }} · {{ slot.roomName }}</view>
+        <view class="card__meta"
+          >{{ dateLabel(slot.startAt) }} · {{ timeOf(slot.startAt) }} · {{ slot.roomName }}</view
+        >
         <view class="card__tags">
           <text class="sh-chip sh-chip--on">{{ isPackage ? '包场' : '拼场' }}</text>
           <template v-if="isPackage">
@@ -257,7 +342,10 @@ onLoad(async (options) => {
             <input
               v-model="contactName"
               class="field__input"
-              :class="{ 'field__input--focus': focusedField === 'name', 'field__input--error': !!fieldErrors.name }"
+              :class="{
+                'field__input--focus': focusedField === 'name',
+                'field__input--error': !!fieldErrors.name,
+              }"
               placeholder="用于现场核对"
               placeholder-class="input-placeholder"
               :cursor-spacing="20"
@@ -274,7 +362,10 @@ onLoad(async (options) => {
             <input
               v-model="contactPhone"
               class="field__input sh-mono"
-              :class="{ 'field__input--focus': focusedField === 'phone', 'field__input--error': !!fieldErrors.phone }"
+              :class="{
+                'field__input--focus': focusedField === 'phone',
+                'field__input--error': !!fieldErrors.phone,
+              }"
               type="number"
               maxlength="11"
               placeholder="接收成局通知"
@@ -292,7 +383,9 @@ onLoad(async (options) => {
       <view v-if="slotAddons.length" class="section addons">
         <view class="section__head">
           <text class="section__title">本场可加购</text>
-          <text class="section__more">到店加购</text>
+          <text class="section__more">{{
+            addonOnlineEnabled ? '在线预订 · 到店付款' : '到店加购'
+          }}</text>
         </view>
         <view
           v-for="addon in slotAddons"
@@ -307,20 +400,59 @@ onLoad(async (options) => {
             </view>
             <view class="addon__meta">
               <text v-if="addon.durationMin > 0">{{ addon.durationMin }} 分钟</text>
-              <text v-if="addon.suggestArriveAt">建议 {{ timeOf(addon.suggestArriveAt) }} 到店</text>
-              <text v-if="addon.depositAmount > 0">押金 {{ money(addon.depositAmount) }}（另计）</text>
+              <text v-if="addon.suggestArriveAt"
+                >建议 {{ timeOf(addon.suggestArriveAt) }} 到店</text
+              >
+              <text v-if="addon.depositAmount > 0"
+                >押金 {{ money(addon.depositAmount) }}（另计）</text
+              >
             </view>
             <view class="addon__rule">{{ addon.refundRuleText }}</view>
+
+            <template v-if="addonSelectable(addon) && pickOf(addon).qty > 0">
+              <view v-if="addon.sizes && addon.sizes.length" class="addon__sizes">
+                <text
+                  v-for="size in addon.sizes"
+                  :key="size"
+                  class="addon-size"
+                  :class="{ 'addon-size--on': pickOf(addon).size === size }"
+                  @tap="pickOf(addon).size = size"
+                >
+                  {{ size }}
+                </text>
+              </view>
+              <input
+                v-model="addonPicks[addon.id].note"
+                class="addon__note-input"
+                placeholder="备注（如过敏、发长、拍摄偏好；选填）"
+                placeholder-class="input-placeholder"
+                :maxlength="60"
+                :cursor-spacing="20"
+                adjust-position
+              />
+            </template>
           </view>
           <view class="addon__side">
             <text class="addon__price sh-mono">{{ money(addon.price) }}</text>
-            <text v-if="addon.soldOut" class="addon__state addon__state--off">{{ addon.soldOutText }}</text>
-            <text v-else-if="addon.blockedReason" class="addon__state addon__state--off">{{ addon.blockedReason }}</text>
+            <text v-if="addon.soldOut" class="addon__state addon__state--off">{{
+              addon.soldOutText
+            }}</text>
+            <text v-else-if="addon.blockedReason" class="addon__state addon__state--off">{{
+              addon.blockedReason
+            }}</text>
+            <template v-else-if="addonSelectable(addon)">
+              <view class="addon__stepper">
+                <view class="addon__step" @tap.stop="changeAddonQty(addon, -1)">−</view>
+                <text class="addon__qty sh-mono">{{ pickOf(addon).qty }}</text>
+                <view class="addon__step" @tap.stop="changeAddonQty(addon, 1)">+</view>
+              </view>
+              <text class="addon__state">余 {{ addon.remaining }} 位</text>
+            </template>
             <text v-else class="addon__state sh-mono">余 {{ addon.remaining }} 位</text>
           </view>
         </view>
         <view class="addon__note">
-          {{ addonOnlineEnabled ? '加购服务到店在前台办理' : addonNotice }}
+          {{ addonOnlineEnabled ? '在线预订不预付，到店付款；最终以门店确认为准' : addonNotice }}
         </view>
       </view>
 
@@ -333,8 +465,17 @@ onLoad(async (options) => {
           <text>{{ isPackage ? '线上定金（预计）' : '线上定金' }}</text>
           <text class="sh-mono">{{ money(deposit) }}</text>
         </view>
+        <view v-if="addonItems.length" class="fee__row fee__row--addon">
+          <text>加购（{{ addonItems.length }} 项 · 到店付款）</text>
+          <text class="sh-mono">{{ money(addonTotal) }}</text>
+        </view>
         <view class="fee__tip">
-          {{ isPackage ? '包场锁定整场名额，开场前 4 小时可退；定金与尾款以支付页和门店规则为准。' : '未成局自动原路退款；到店尾款以门店规则为准。' }}
+          {{
+            isPackage
+              ? '包场锁定整场名额，开场前 4 小时可退；定金与尾款以支付页和门店规则为准。'
+              : '未成局自动原路退款；到店尾款以门店规则为准。'
+          }}
+          <template v-if="addonItems.length">加购服务不预付，到店付款并以门店确认为准。</template>
         </view>
       </view>
 
@@ -343,10 +484,18 @@ onLoad(async (options) => {
         <text class="notice-line__more">查看全部 ›</text>
       </view>
 
-      <view class="rules" :class="{ 'rules--on': rulesAccepted }" @tap="rulesAccepted = !rulesAccepted">
+      <view
+        class="rules"
+        :class="{ 'rules--on': rulesAccepted }"
+        @tap="rulesAccepted = !rulesAccepted"
+      >
         <view class="rules__box">{{ rulesAccepted ? '✓' : '' }}</view>
         <view class="rules__text">
-          {{ isPackage ? '我已阅读并同意适龄提示、开场前 4 小时退改规则与包场订单退款说明' : '我已阅读并同意适龄提示、开场前 4 小时退改规则与拼场未成局自动退款说明' }}<template v-if="noticeSummary">；本场含 {{ noticeSummary }}，已了解内容提示</template>
+          {{
+            isPackage
+              ? '我已阅读并同意适龄提示、开场前 4 小时退改规则与包场订单退款说明'
+              : '我已阅读并同意适龄提示、开场前 4 小时退改规则与拼场未成局自动退款说明'
+          }}<template v-if="noticeSummary">；本场含 {{ noticeSummary }}，已了解内容提示</template>
         </view>
       </view>
 
@@ -354,8 +503,13 @@ onLoad(async (options) => {
         <view>
           <view class="price__label">合计</view>
           <view class="price__value sh-mono">{{ money(total) }}</view>
+          <view v-if="addonSelectedText" class="price__addon">{{ addonSelectedText }}</view>
         </view>
-        <view class="sh-btn flex1" :class="{ 'sh-btn--disabled': !rulesAccepted || submitting }" @tap="submit">
+        <view
+          class="sh-btn flex1"
+          :class="{ 'sh-btn--disabled': !rulesAccepted || submitting }"
+          @tap="submit"
+        >
           {{ submitting ? '提交中…' : '确认支付' }}
         </view>
       </view>
@@ -485,7 +639,7 @@ onLoad(async (options) => {
   padding: 0 28rpx;
   border: 1rpx solid $m-line;
   border-radius: 20rpx;
-  background-color: #0D1416;
+  background-color: #0d1416;
   color: $m-ink;
   font-size: 28rpx;
   line-height: 96rpx;
@@ -604,6 +758,81 @@ onLoad(async (options) => {
   font-size: 20rpx;
 }
 
+/* B2.7-3 线上预订：尺码、备注与数量步进 */
+.addon__sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 10rpx;
+}
+
+.addon-size {
+  min-width: 56rpx;
+  padding: 6rpx 14rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 10rpx;
+  color: $m-muted;
+  font-size: 20rpx;
+  text-align: center;
+}
+
+.addon-size--on {
+  border-color: $m-brand;
+  color: $m-brand;
+  background: $m-tint;
+}
+
+.addon__note-input {
+  margin-top: 10rpx;
+  width: 100%;
+  height: 64rpx;
+  padding: 0 16rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 12rpx;
+  background-color: #0d1416;
+  color: $m-ink;
+  font-size: 22rpx;
+  line-height: 64rpx;
+  box-sizing: border-box;
+}
+
+.addon__stepper {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  margin-top: 4rpx;
+}
+
+.addon__step {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 10rpx;
+  border: 1rpx solid $m-line;
+  background: $m-card;
+  color: $m-ink;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.addon__qty {
+  min-width: 36rpx;
+  text-align: center;
+  color: $m-ink;
+  font-size: 24rpx;
+}
+
+.fee__row--addon {
+  color: $m-amber;
+}
+
+.price__addon {
+  margin-top: 2rpx;
+  color: $m-muted;
+  font-size: 20rpx;
+}
+
 .fee__row {
   display: flex;
   justify-content: space-between;
@@ -638,7 +867,8 @@ onLoad(async (options) => {
 }
 
 .rules {
-  margin-top: 18rpx;  display: flex;
+  margin-top: 18rpx;
+  display: flex;
   gap: 14rpx;
   padding: 18rpx;
   border: 1rpx solid $m-line;

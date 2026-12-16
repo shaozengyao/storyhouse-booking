@@ -9,7 +9,7 @@ import {
   settleRefundRecordSuccess,
 } from '../../common/utils/refund-item';
 import { DatabaseService } from '../../database/database.service';
-import { planServiceWindow, resourceCapacityFor } from './addon-plan';
+import { planServiceWindow, reservationExpireAt, resourceCapacityFor } from './addon-plan';
 
 interface ActiveAddonRow {
   id: number;
@@ -175,9 +175,16 @@ export class AddonMigrationService {
       if (!failReason && plan.ok) {
         const updated = (await runner.query(
           `UPDATE order_addon
-              SET slot_id = ?, service_start_at = ?, service_end_at = ?
+              SET slot_id = ?, service_start_at = ?, service_end_at = ?,
+                  reserve_expire_at = CASE WHEN reserve_expire_at IS NULL THEN NULL ELSE ? END
             WHERE id = ? AND active_flag = 1`,
-          [input.target.slotId, plan.serviceStartAt, plan.serviceEndAt, addon.id],
+          [
+            input.target.slotId,
+            plan.serviceStartAt,
+            plan.serviceEndAt,
+            reservationExpireAt(input.target.startAt),
+            addon.id,
+          ],
         )) as { affectedRows?: number };
         if (Number(updated.affectedRows ?? 0) === 1) {
           await releaseAddonCapacity(runner, addon.slotId, addon.skuId, addon.qty);
@@ -247,9 +254,7 @@ export class AddonMigrationService {
       const addon = addons.find((row) => row.id === item.addonId);
       if (!addon) continue;
       const cancelReason =
-        item.refundAmount > 0
-          ? 'RESCHEDULE_NO_CAPACITY'
-          : 'RESCHEDULE_NO_CAPACITY_ZERO_REFUND';
+        item.refundAmount > 0 ? 'RESCHEDULE_NO_CAPACITY' : 'RESCHEDULE_NO_CAPACITY_ZERO_REFUND';
       const updated = (await runner.query(
         `UPDATE order_addon
             SET status = 'CANCELLED', active_flag = NULL, cancel_reason = ?

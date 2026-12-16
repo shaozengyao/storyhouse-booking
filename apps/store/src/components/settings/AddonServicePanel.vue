@@ -43,6 +43,8 @@ const error = ref('');
 const config = ref<AddonConfigResult | null>(null);
 const skus = ref<SkuDraft[]>([]);
 const resources = ref<ResourceDraft[]>([]);
+/** B2.7-3 线上预订开关：只做预订、到店付款；不接线上预付 */
+const onlineEnabled = ref(false);
 
 const skuTypes = computed(() => config.value?.meta.skuTypes ?? []);
 const resourceTypes = computed(() => config.value?.meta.resourceTypes ?? []);
@@ -60,6 +62,7 @@ function toFen(yuan: number): number {
 
 function applyConfig(data: AddonConfigResult): void {
   config.value = data;
+  onlineEnabled.value = data.onlinePurchaseEnabled === true;
   skus.value = data.skus.map((sku) => ({
     id: sku.id,
     name: sku.name,
@@ -165,6 +168,7 @@ async function save(): Promise<void> {
   try {
     const payload: SaveAddonConfigPayload = {
       shopId: props.shopId,
+      addonOnlineEnabled: onlineEnabled.value,
       skus: skus.value.map((sku, index) => ({
         id: sku.id,
         name: sku.name.trim(),
@@ -210,16 +214,25 @@ onMounted(load);
 <template>
   <div class="addon-config">
     <div class="hint-bar">
-      加购项只做「到店加购 + 收银台收款」：玩家端只读展示价格与退改规则，不出现线上支付入口。
-      下架用开关，不删除历史；同类型每场容量之和不得超过资源位上限。
+      加购项支持「到店加购 +
+      收银台收款」与「玩家线上预订、到店付款」两条路径：线上只占容量、不预付，
+      门店确认后转为待收款；下架用开关，不删除历史；同类型每场容量之和不得超过资源位上限。
     </div>
     <div v-if="config" class="switch-line">
-      <span class="switch-line__label">线上加购</span>
-      <el-tag size="small" type="info">
-        {{ config.onlinePurchaseEnabled ? '已开启' : '未开放' }}
-      </el-tag>
+      <span class="switch-line__label">线上预订加购</span>
+      <el-switch
+        v-model="onlineEnabled"
+        size="small"
+        :disabled="!canEdit"
+        active-text="开启"
+        inactive-text="关闭"
+      />
       <span class="small muted">
-        {{ config.onlineSwitchLocked ? '本期只做到店加购，线上购买通道接入支付后再开放（B2.7-3），门店无需也无法自行开启' : '' }}
+        {{
+          canEdit
+            ? '开启后玩家可在主题/场次/下单/订单详情在线预订，到店付款；平台不代收、不做线上预付'
+            : '仅店长可修改线上预订开关'
+        }}
       </span>
     </div>
 
@@ -276,7 +289,13 @@ onMounted(load);
         </el-table-column>
         <el-table-column label="操作" width="80">
           <template #default="{ $index }">
-            <el-button link type="danger" size="small" :disabled="!canEdit" @click="removeResource($index)">
+            <el-button
+              link
+              type="danger"
+              size="small"
+              :disabled="!canEdit"
+              @click="removeResource($index)"
+            >
               移除
             </el-button>
           </template>
@@ -284,7 +303,12 @@ onMounted(load);
       </el-table>
 
       <div class="limit-line">
-        <span v-for="item in limits" :key="item.resourceType" class="limit-chip" :class="{ over: item.overflow }">
+        <span
+          v-for="item in limits"
+          :key="item.resourceType"
+          class="limit-chip"
+          :class="{ over: item.overflow }"
+        >
           {{ item.label }}：资源上限 {{ item.limit }} · 已配置 {{ item.used
           }}{{ item.overflow ? '（超出，需调整）' : '' }}
         </span>
@@ -302,7 +326,13 @@ onMounted(load);
       <el-table :data="skus" size="small" empty-text="尚未配置加购服务">
         <el-table-column label="名称" min-width="160">
           <template #default="{ row }">
-            <el-input v-model="row.name" size="small" maxlength="30" placeholder="玩家可见名称" :disabled="!canEdit" />
+            <el-input
+              v-model="row.name"
+              size="small"
+              maxlength="30"
+              placeholder="玩家可见名称"
+              :disabled="!canEdit"
+            />
             <el-input
               v-model="row.subtitle"
               size="small"
@@ -315,8 +345,18 @@ onMounted(load);
         </el-table-column>
         <el-table-column label="类型" width="128">
           <template #default="{ row }">
-            <el-select v-model="row.skuType" size="small" :disabled="!canEdit" @change="syncResourceType(row as SkuDraft)">
-              <el-option v-for="item in skuTypes" :key="item.value" :label="item.label" :value="item.value" />
+            <el-select
+              v-model="row.skuType"
+              size="small"
+              :disabled="!canEdit"
+              @change="syncResourceType(row as SkuDraft)"
+            >
+              <el-option
+                v-for="item in skuTypes"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
             </el-select>
           </template>
         </el-table-column>
@@ -345,32 +385,72 @@ onMounted(load);
         </el-table-column>
         <el-table-column label="时长′" width="96">
           <template #default="{ row }">
-            <el-input-number v-model="row.durationMin" size="small" :min="0" :max="600" :step="5" :disabled="!canEdit" />
+            <el-input-number
+              v-model="row.durationMin"
+              size="small"
+              :min="0"
+              :max="600"
+              :step="5"
+              :disabled="!canEdit"
+            />
           </template>
         </el-table-column>
         <el-table-column label="每场容量" width="104">
           <template #default="{ row }">
-            <el-input-number v-model="row.capacityPerSlot" size="small" :min="0" :max="99" :disabled="!canEdit" />
+            <el-input-number
+              v-model="row.capacityPerSlot"
+              size="small"
+              :min="0"
+              :max="99"
+              :disabled="!canEdit"
+            />
           </template>
         </el-table-column>
         <el-table-column label="资源位" width="120">
           <template #default="{ row }">
-            <el-select v-model="row.resourceType" size="small" clearable placeholder="不占资源" :disabled="!canEdit">
-              <el-option v-for="item in resourceTypes" :key="item.value" :label="item.label" :value="item.value" />
+            <el-select
+              v-model="row.resourceType"
+              size="small"
+              clearable
+              placeholder="不占资源"
+              :disabled="!canEdit"
+            >
+              <el-option
+                v-for="item in resourceTypes"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
             </el-select>
           </template>
         </el-table-column>
         <el-table-column label="退款规则" width="170">
           <template #default="{ row }">
             <el-select v-model="row.refundRuleCode" size="small" :disabled="!canEdit">
-              <el-option v-for="item in refundRules" :key="item.value" :label="item.label" :value="item.value" />
+              <el-option
+                v-for="item in refundRules"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
             </el-select>
           </template>
         </el-table-column>
         <el-table-column label="适用主题" width="130">
           <template #default="{ row }">
-            <el-select v-model="row.themeId" size="small" clearable placeholder="全店通用" :disabled="!canEdit">
-              <el-option v-for="theme in themes" :key="theme.id" :label="theme.name" :value="theme.id" />
+            <el-select
+              v-model="row.themeId"
+              size="small"
+              clearable
+              placeholder="全店通用"
+              :disabled="!canEdit"
+            >
+              <el-option
+                v-for="theme in themes"
+                :key="theme.id"
+                :label="theme.name"
+                :value="theme.id"
+              />
             </el-select>
           </template>
         </el-table-column>
@@ -386,7 +466,13 @@ onMounted(load);
         </el-table-column>
         <el-table-column label="操作" width="72" fixed="right">
           <template #default="{ $index }">
-            <el-button link type="danger" size="small" :disabled="!canEdit" @click="removeSku($index)">
+            <el-button
+              link
+              type="danger"
+              size="small"
+              :disabled="!canEdit"
+              @click="removeSku($index)"
+            >
               移除
             </el-button>
           </template>
@@ -395,8 +481,13 @@ onMounted(load);
 
       <div class="foot">
         <span class="small muted">
-          当前已上架 {{ skus.filter((sku) => sku.status === 'ONLINE').length }} 项 ·
-          应收参考：{{ money(skus.filter((sku) => sku.status === 'ONLINE').reduce((sum, sku) => sum + toFen(sku.priceYuan), 0)) }}
+          当前已上架 {{ skus.filter((sku) => sku.status === 'ONLINE').length }} 项 · 应收参考：{{
+            money(
+              skus
+                .filter((sku) => sku.status === 'ONLINE')
+                .reduce((sum, sku) => sum + toFen(sku.priceYuan), 0),
+            )
+          }}
         </span>
         <el-button type="primary" size="small" :loading="saving" :disabled="!canEdit" @click="save">
           保存加购配置

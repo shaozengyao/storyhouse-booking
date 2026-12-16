@@ -13,7 +13,7 @@ import { IdempotencyService } from '../../common/idempotency/idempotency.service
 import { Role } from '../../common/enums/role.enum';
 import { addMinutes, nowLocal, toIso } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
-import { providerOf } from '../cashier/cashier-pricing';
+import { providerOf, validatePriceOverride } from '../cashier/cashier-pricing';
 import { OrdersService } from '../orders/orders.service';
 import { AddonReleaseService } from './addon-release.service';
 import {
@@ -27,6 +27,7 @@ import {
   isBeforeShowType,
   planServiceWindow,
   referenceResourceCapacity,
+  reservationExpireAt,
   resourceCapacityFor,
   SUGGEST_BUFFER_MINUTES,
   type AddonResourceType,
@@ -37,13 +38,18 @@ import type {
   AddAddonDto,
   AddonPaymentDto,
   AddonStatusDto,
+  RepriceAddonDto,
+  ReserveAddonItemDto,
+  ReserveAddonsDto,
   SaveAddonConfigDto,
 } from './dto/addon.dto';
 
 /** 订单不允许再加购/收款的状态（加购不改订单主状态机，只做闸门） */
 const ADDON_LOCKED_ORDER_STATUS = ['CANCELLED', 'REFUNDED', 'REFUNDING', 'COMPLETED', 'NO_SHOW'];
-/** 可登记加购收款的状态 */
-const ADDON_PAYABLE_STATUS = ['PENDING', 'PAID'];
+/** 可登记加购收款的状态（RESERVED：玩家线上预订未付款，收款即视为门店确认） */
+const ADDON_PAYABLE_STATUS = ['RESERVED', 'PENDING', 'PAID'];
+/** 玩家可线上预订加购的订单状态：待支付 / 拼场中 / 已确认均可在开场前预订 */
+const RESERVABLE_ORDER_STATUS = ['PENDING_PAY', 'PENDING_GROUP', 'CONFIRMED'];
 
 interface ShopSkuRow {
   id: number;
@@ -130,9 +136,10 @@ export class AddonsService {
       resources,
       skus,
       limits: this.buildLimitView(resources, skus),
-      /** 线上加购总开关：本期固定关闭，且不提供开启入口（B2.7-3 接支付后再放开） */
+      /** 线上预订开关：B2.7-3 起由门店自行开启；只做预订，不接线上预付 */
       onlinePurchaseEnabled: await this.getOnlineAddonEnabled(shopId),
-      onlineSwitchLocked: true,
+      onlineSwitchLocked: false,
+      onlineSwitchText: '开启后玩家可在线预订妆造/跟拍/租赁，到店付款；平台不代收、不做线上预付',
       themes: themes.map((row) => ({ id: String(row.id), name: String(row.name ?? '') })),
       meta: {
         skuTypes: ADDON_SKU_TYPES.map((type) => ({ value: type, label: SKU_TYPE_LABELS[type] })),
@@ -191,7 +198,10 @@ export class AddonsService {
       const found = new Set(rows.map((row) => Number(row.id)));
       const missing = themeIds.find((id) => !found.has(Number(id)));
       if (missing) {
-        throw new UnprocessableEntityException({ code: 42200, message: '绑定的主题不存在或不属于本店' });
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '绑定的主题不存在或不属于本店',
+        });
       }
     }
 
@@ -308,6 +318,15 @@ export class AddonsService {
       );
     });
 
+    // B2.7-3 线上预订开关：只控制玩家端预订入口，不涉及支付通道；默认关
+    if (dto.addonOnlineEnabled !== undefined) {
+      await this.db.execute(
+        `INSERT INTO shop_rule_config (shop_id, addon_online_enabled) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE addon_online_enabled = VALUES(addon_online_enabled)`,
+        [shopId, dto.addonOnlineEnabled ? 1 : 0],
+      );
+    }
+
     await this.audit.write({
       shopId,
       actor: user,
@@ -319,6 +338,7 @@ export class AddonsService {
         skuCount: dto.skus.length,
         onlineSkuCount: dto.skus.filter((item) => (item.status ?? 'ONLINE') === 'ONLINE').length,
         resourceCount: resources.length,
+        addonOnlineEnabled: dto.addonOnlineEnabled ?? null,
       },
     });
 
@@ -447,77 +467,107 @@ export class AddonsService {
       });
     }
 
-    const result = await this.db.transaction(async (runner) => {
-      await this.consumeSkuCapacity(runner, order.shopId, order.slotId, sku, dto.qty);
-      if (sku.resourceType) {
-        await this.consumeResourceCapacity(runner, order.shopId, order.slotId, sku, dto.qty, slot);
-      }
-      const resourceId = sku.resourceType
-        ? await this.pickResource(runner, order.shopId, sku.resourceType)
-        : null;
+    const result = await this.db
+      .transaction(async (runner) => {
+        await this.consumeSkuCapacity(runner, order.shopId, order.slotId, sku, dto.qty);
+        if (sku.resourceType) {
+          await this.consumeResourceCapacity(
+            runner,
+            order.shopId,
+            order.slotId,
+            sku,
+            dto.qty,
+            slot,
+          );
+        }
+        const resourceId = sku.resourceType
+          ? await this.pickResource(runner, order.shopId, sku.resourceType)
+          : null;
 
-      const existing = await runner.query(
-        `SELECT id, qty, unit_price AS unitPrice, paid_amount AS paidAmount, amount
+        const existing = (await runner.query(
+          `SELECT id, qty, unit_price AS unitPrice, paid_amount AS paidAmount, amount
            FROM order_addon WHERE order_id = ? AND sku_id = ? AND active_flag = 1 FOR UPDATE`,
-        [order.orderId, sku.id],
-      ) as Array<{ id: number; qty: number; unitPrice: number; paidAmount: number; amount: number }>;
-      const current = existing[0];
-      const deltaAmount = sku.price * dto.qty;
-      let addonId: number;
-      if (current) {
-        const qty = Number(current.qty) + dto.qty;
-        const amount = Number(current.unitPrice) * qty;
-        addonId = Number(current.id);
-        await runner.query(
-          `UPDATE order_addon
+          [order.orderId, sku.id],
+        )) as Array<{
+          id: number;
+          qty: number;
+          unitPrice: number;
+          paidAmount: number;
+          amount: number;
+        }>;
+        const current = existing[0];
+        const deltaAmount = sku.price * dto.qty;
+        let addonId: number;
+        if (current) {
+          const qty = Number(current.qty) + dto.qty;
+          const amount = Number(current.unitPrice) * qty;
+          addonId = Number(current.id);
+          // B2.7-3：门店到店加购同一 SKU 视为已确认，待确认预订转为待收款
+          await runner.query(
+            `UPDATE order_addon
               SET qty = ?, amount = ?, deposit_amount = ?, service_start_at = ?, service_end_at = ?,
-                  status = CASE WHEN paid_amount >= ? THEN 'PAID' ELSE status END
+                  confirmed_at = CASE WHEN status = 'RESERVED' THEN COALESCE(confirmed_at, ?) ELSE confirmed_at END,
+                  confirmed_by = CASE WHEN status = 'RESERVED' THEN COALESCE(confirmed_by, ?) ELSE confirmed_by END,
+                  status = CASE WHEN paid_amount >= ? THEN 'PAID'
+                                WHEN status = 'RESERVED' THEN 'PENDING'
+                                ELSE status END
             WHERE id = ? AND active_flag = 1`,
-          [qty, amount, sku.depositAmount * qty, plan.serviceStartAt, plan.serviceEndAt, amount, addonId],
-        );
-      } else {
-        const inserted = (await runner.query(
-          `INSERT INTO order_addon
+            [
+              qty,
+              amount,
+              sku.depositAmount * qty,
+              plan.serviceStartAt,
+              plan.serviceEndAt,
+              nowLocal(),
+              Number(user.userId),
+              amount,
+              addonId,
+            ],
+          );
+        } else {
+          const inserted = (await runner.query(
+            `INSERT INTO order_addon
              (shop_id, order_id, slot_id, sku_id, sku_type, sku_name, qty, unit_price,
               deposit_amount, amount, refund_rule_code, status, active_flag,
               service_start_at, service_end_at, resource_id, created_by)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 1, ?, ?, ?, ?)`,
-          [
-            order.shopId,
-            order.orderId,
-            order.slotId,
-            sku.id,
-            sku.skuType,
-            sku.name,
-            dto.qty,
-            sku.price,
-            sku.depositAmount * dto.qty,
-            deltaAmount,
-            sku.refundRuleCode,
-            plan.serviceStartAt,
-            plan.serviceEndAt,
-            resourceId,
-            Number(user.userId),
-          ],
-        )) as { insertId?: number };
-        addonId = Number(inserted.insertId ?? 0);
-      }
+            [
+              order.shopId,
+              order.orderId,
+              order.slotId,
+              sku.id,
+              sku.skuType,
+              sku.name,
+              dto.qty,
+              sku.price,
+              sku.depositAmount * dto.qty,
+              deltaAmount,
+              sku.refundRuleCode,
+              plan.serviceStartAt,
+              plan.serviceEndAt,
+              resourceId,
+              Number(user.userId),
+            ],
+          )) as { insertId?: number };
+          addonId = Number(inserted.insertId ?? 0);
+        }
 
-      await runner.query('UPDATE booking_order SET addon_amount = addon_amount + ? WHERE id = ?', [
-        deltaAmount,
-        order.orderId,
-      ]);
+        await runner.query(
+          'UPDATE booking_order SET addon_amount = addon_amount + ? WHERE id = ?',
+          [deltaAmount, order.orderId],
+        );
 
-      return { addonId, deltaAmount };
-    }).catch((error) => {
-      if (this.isDuplicateKey(error)) {
-        throw new ConflictException({
-          code: 40900,
-          message: '该加购项正在被其他操作修改，请刷新后重试',
-        });
-      }
-      throw error;
-    });
+        return { addonId, deltaAmount };
+      })
+      .catch((error) => {
+        if (this.isDuplicateKey(error)) {
+          throw new ConflictException({
+            code: 40900,
+            message: '该加购项正在被其他操作修改，请刷新后重试',
+          });
+        }
+        throw error;
+      });
 
     await this.audit.write({
       shopId: order.shopId,
@@ -641,7 +691,10 @@ export class AddonsService {
 
     const now = nowLocal();
     const provider = providerOf(dto.payMethod);
-    const outTradeNo = `ADN${Date.now()}${order.orderId}${Math.floor(Math.random() * 100)}`.slice(0, 32);
+    const outTradeNo = `ADN${Date.now()}${order.orderId}${Math.floor(Math.random() * 100)}`.slice(
+      0,
+      32,
+    );
 
     const result = await this.db.transaction(async (runner) => {
       const locked = (await runner.query(
@@ -690,10 +743,14 @@ export class AddonsService {
 
       const updatedAddon = (await runner.query(
         `UPDATE order_addon
-            SET paid_amount = paid_amount + ?,
-                status = CASE WHEN paid_amount + ? >= amount THEN 'PAID' ELSE status END
+            SET confirmed_at = CASE WHEN status = 'RESERVED' THEN COALESCE(confirmed_at, ?) ELSE confirmed_at END,
+                confirmed_by = CASE WHEN status = 'RESERVED' THEN COALESCE(confirmed_by, ?) ELSE confirmed_by END,
+                status = CASE WHEN paid_amount + ? >= amount THEN 'PAID'
+                              WHEN status = 'RESERVED' THEN 'PENDING'
+                              ELSE status END,
+                paid_amount = paid_amount + ?
           WHERE id = ? AND active_flag = 1 AND paid_amount + ? <= amount`,
-        [dto.amount, dto.amount, Number(addonId), dto.amount],
+        [now, Number(user.userId), dto.amount, dto.amount, Number(addonId), dto.amount],
       )) as { affectedRows?: number };
       if (Number(updatedAddon.affectedRows ?? 0) !== 1) {
         throw new ConflictException({ code: 40900, message: '该加购项金额已变化，本次收款未入账' });
@@ -743,7 +800,146 @@ export class AddonsService {
     return this.getCashierOrderAddons(user, String(order.orderId));
   }
 
-  /** 履约状态流转：PENDING/PAID → IN_SERVICE → DONE；取消释放容量（不可跳步） */
+  /**
+   * 门店确认线上预订：RESERVED → PENDING（待收款）。
+   * 已确认/已收款原样返回（幂等），已取消/退款 422。
+   */
+  async confirmOnlineAddon(user: AuthUser, orderId: string, addonId: string) {
+    const order = await this.orders.loadOrder(Number(orderId), user);
+    assertShopAccess(user, order.shopId);
+    const addon = await this.db.queryOne<{
+      id: number;
+      status: string;
+      activeFlag: number | null;
+      paidAmount: number;
+      skuName: string;
+    }>(
+      `SELECT id, status, active_flag AS activeFlag, paid_amount AS paidAmount, sku_name AS skuName
+         FROM order_addon WHERE id = ? AND order_id = ?`,
+      [Number(addonId), order.orderId],
+    );
+    if (!addon) {
+      throw new NotFoundException({ code: 40400, message: '加购项不存在' });
+    }
+    if (addon.activeFlag !== 1 || ['CANCELLED', 'REFUNDED'].includes(String(addon.status))) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该加购项已取消或已退款，无法确认',
+      });
+    }
+    if (String(addon.status) === 'RESERVED') {
+      const now = nowLocal();
+      const updated = (await this.db.execute(
+        `UPDATE order_addon
+            SET status = 'PENDING', confirmed_at = ?, confirmed_by = ?
+          WHERE id = ? AND order_id = ? AND status = 'RESERVED' AND active_flag = 1`,
+        [now, Number(user.userId), Number(addonId), order.orderId],
+      )) as { affectedRows?: number };
+      if (Number(updated.affectedRows ?? 0) !== 1) {
+        throw new ConflictException({ code: 40900, message: '预订状态已变化，请刷新后重试' });
+      }
+      await this.audit.write({
+        shopId: order.shopId,
+        actor: user,
+        action: 'ADDON_CONFIRM',
+        objectType: 'order_addon',
+        objectId: Number(addonId),
+        before: { status: 'RESERVED', paidAmount: Number(addon.paidAmount) },
+        after: { status: 'PENDING', skuName: addon.skuName, confirmedAt: now },
+      });
+    }
+    return this.getCashierOrderAddons(user, String(order.orderId));
+  }
+
+  /**
+   * 门店改价（未收款的预订/挂账）：沿用 50%–120% 幅度、原因 ≥5 字、仅店长。
+   * 改价只动单价与应收，不动押金；已部分收款的项不允许改价。
+   */
+  async repriceAddon(user: AuthUser, orderId: string, addonId: string, dto: RepriceAddonDto) {
+    const order = await this.orders.loadOrder(Number(orderId), user);
+    assertShopAccess(user, order.shopId);
+    if (!user.roles.includes(Role.SHOP_MANAGER)) {
+      throw new ForbiddenException({ code: 40300, message: '仅店长可修改加购价格' });
+    }
+    const addon = await this.db.queryOne<{
+      id: number;
+      qty: number;
+      unitPrice: number;
+      amount: number;
+      paidAmount: number;
+      status: string;
+      activeFlag: number | null;
+      skuName: string;
+    }>(
+      `SELECT id, qty, unit_price AS unitPrice, amount, paid_amount AS paidAmount,
+              status, active_flag AS activeFlag, sku_name AS skuName
+         FROM order_addon WHERE id = ? AND order_id = ?`,
+      [Number(addonId), order.orderId],
+    );
+    if (!addon) {
+      throw new NotFoundException({ code: 40400, message: '加购项不存在' });
+    }
+    if (
+      addon.activeFlag !== 1 ||
+      ['CANCELLED', 'REFUNDED', 'DONE', 'IN_SERVICE'].includes(String(addon.status))
+    ) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该加购项当前状态不可改价',
+      });
+    }
+    if (Number(addon.paidAmount) > 0) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该加购项已登记收款，如需调整请先处理退款',
+      });
+    }
+    const qty = Number(addon.qty);
+    const check = validatePriceOverride({
+      pricingAmount: Number(addon.unitPrice) * qty,
+      overrideAmount: dto.unitPrice * qty,
+      overrideReason: dto.reason,
+      canOverride: true,
+    });
+    if (!check.ok) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: check.message ?? '改价不合法',
+      });
+    }
+    const nextAmount = dto.unitPrice * qty;
+    const delta = nextAmount - Number(addon.amount);
+    await this.db.transaction(async (runner) => {
+      const updated = (await runner.query(
+        `UPDATE order_addon
+            SET unit_price = ?, amount = ?
+          WHERE id = ? AND order_id = ? AND active_flag = 1 AND paid_amount = 0`,
+        [dto.unitPrice, nextAmount, Number(addonId), order.orderId],
+      )) as { affectedRows?: number };
+      if (Number(updated.affectedRows ?? 0) !== 1) {
+        throw new ConflictException({ code: 40900, message: '加购项金额已变化，请刷新后重试' });
+      }
+      if (delta !== 0) {
+        await runner.query(
+          'UPDATE booking_order SET addon_amount = GREATEST(addon_amount + ?, 0) WHERE id = ?',
+          [delta, order.orderId],
+        );
+      }
+    });
+    await this.audit.write({
+      shopId: order.shopId,
+      actor: user,
+      action: 'ADDON_REPRICE',
+      objectType: 'order_addon',
+      objectId: Number(addonId),
+      reason: dto.reason.trim(),
+      before: { unitPrice: Number(addon.unitPrice), amount: Number(addon.amount) },
+      after: { unitPrice: dto.unitPrice, amount: nextAmount, skuName: addon.skuName },
+    });
+    return this.getCashierOrderAddons(user, String(order.orderId));
+  }
+
+  /** 履约状态流转：RESERVED/PENDING/PAID → IN_SERVICE → DONE；取消释放容量（不可跳步） */
   async updateAddonStatus(user: AuthUser, orderId: string, addonId: string, dto: AddonStatusDto) {
     const order = await this.orders.loadOrder(Number(orderId), user);
     assertShopAccess(user, order.shopId);
@@ -814,7 +1010,13 @@ export class AddonsService {
         if (Number(updated.affectedRows ?? 0) !== 1) {
           throw new ConflictException({ code: 40900, message: '加购项状态已变化，请刷新后重试' });
         }
-        await this.releaseCapacity(runner, order.shopId, Number(addon.slotId), Number(addon.skuId), Number(addon.qty));
+        await this.releaseCapacity(
+          runner,
+          order.shopId,
+          Number(addon.slotId),
+          Number(addon.skuId),
+          Number(addon.qty),
+        );
         // 未收款的取消才冲减应收；已收款的等 B2.7-2 分项退款冲减
         if (Number(addon.paidAmount) === 0) {
           await runner.query(
@@ -845,7 +1047,7 @@ export class AddonsService {
 
   // ---------------------------------------------------------------- 玩家端
 
-  /** 订单加购项（玩家只读，含退款规则说明与建议到场时间） */
+  /** 订单加购项（玩家）：已购/已预订展示 + 线上预订入口状态；不预付，到店付款 */
   async getPlayerOrderAddons(user: AuthUser, orderId: string) {
     const wxUserId = Number(user.wxUserId ?? 0);
     if (!wxUserId) {
@@ -857,33 +1059,196 @@ export class AddonsService {
     }
     await this.releaseInvalidOrderAddons(order.orderId);
     const addonRows = await this.loadOrderAddonRows(order.orderId);
+    const onlineEnabled = await this.getOnlineAddonEnabled(order.shopId);
     const addons = addonRows.map((row) => {
       const mapped = this.mapOrderAddon(row);
+      const reserved = mapped.status === 'RESERVED';
       return {
         ...mapped,
+        /** 玩家视角文案：未收款预订不写「待收款」，避免误解为线上要付钱 */
+        statusText: reserved ? '已预订 · 待到店付款' : mapped.statusText,
         refundRuleText: REFUND_RULE_LABELS[mapped.refundRuleCode] ?? '',
         suggestArriveAt:
           isBeforeShowType(mapped.skuType) && mapped.serviceStartAt
             ? toIso(addMinutes(String(mapped.serviceStartAt).slice(0, 19), -SUGGEST_BUFFER_MINUTES))
             : null,
+        /** 仅「待确认」的线上预订可由玩家自行取消；门店确认后需联系门店 */
+        canCancel: reserved && mapped.active && mapped.paidAmount === 0,
+        cancelHint: reserved ? '门店确认前可取消，取消不产生退款' : '',
       };
     });
+    const reservable = this.reservableState(order.status, order.slotStartAt, onlineEnabled);
+    const [slotWindow, sellableSkus] = await Promise.all([
+      this.loadSlotWindow(order.slotId),
+      this.loadSellableSkus(order.shopId, order.themeId, order.slotId),
+    ]);
     return {
       orderId: String(order.orderId),
       orderNo: order.orderNo,
       slotStartAt: toIso(order.slotStartAt),
       addons,
+      /** 可预订项：供订单详情直接选择，避免再取一次主题接口 */
+      skuOptions: sellableSkus.map((sku) => {
+        const option = this.mapSkuOption(sku, order, slotWindow);
+        return {
+          ...option,
+          onlineReservable: reservable.ok && option.selectable,
+          onlineBlockedReason: reservable.ok ? option.blockedReason : reservable.message,
+        };
+      }),
       summary: {
-        addonAmount: addons.filter((item) => item.active).reduce((sum, item) => sum + item.amount, 0),
-        addonPaid: addons.filter((item) => item.active).reduce((sum, item) => sum + item.paidAmount, 0),
+        addonAmount: addons
+          .filter((item) => item.active)
+          .reduce((sum, item) => sum + item.amount, 0),
+        addonPaid: addons
+          .filter((item) => item.active)
+          .reduce((sum, item) => sum + item.paidAmount, 0),
       },
-      /** 到店加购口径：本期不提供线上购买入口 */
-      onlinePurchasable: false,
-      notice: '加购服务到店前台办理，本页仅展示可加购项与已购内容',
+      /** B2.7-3：线上预订开关 + 订单状态双闸门，任一不满足则不出现预订入口 */
+      onlinePurchasable: reservable.ok,
+      onlineReserveBlockedReason: reservable.message,
+      onlineNotice: reservable.ok
+        ? '在线预订不预付，到店付款；最终以门店确认为准'
+        : onlineEnabled
+          ? '本单当前不可在线预订，可到店前台加购'
+          : '加购服务到店前台办理，本页仅展示可加购项与已购内容',
+      notice: onlineEnabled
+        ? '在线预订不预付，到店付款；最终以门店确认为准'
+        : '加购服务到店前台办理，本页仅展示可加购项与已购内容',
     };
   }
 
-  /** 主题详情：可加购 SKU（只读，玩家端不承诺线上购买） */
+  /**
+   * 玩家线上预订加购（C 路径）：只占容量与金额，不收款。
+   * - 开关关闭 → 422；订单非本人/状态不允许/已开场 → 403/422；
+   * - 幂等键防重复提交：同 Key 同请求体回放首次结果，不同请求体 422；
+   * - 容量双闸门与到店加购共用，失败整单回滚，不产生半单。
+   */
+  async reserveOnlineAddons(
+    user: AuthUser,
+    orderId: string,
+    dto: ReserveAddonsDto,
+    idempotencyKey?: string,
+  ) {
+    const order = await this.orders.loadOrder(Number(orderId), user);
+    if (!order.userId || String(order.userId) !== user.userId) {
+      throw new ForbiddenException({ code: 40300, message: '只能为自己的订单预订加购' });
+    }
+    const enabled = await this.getOnlineAddonEnabled(order.shopId);
+    if (!enabled) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '门店暂未开放在线预订加购，可到店前台选购',
+      });
+    }
+    const key = (idempotencyKey ?? '').trim();
+    if (!key) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '缺少 Idempotency-Key，请刷新页面后重试',
+      });
+    }
+    const items = this.normalizeReserveItems(dto.items);
+    return this.idempotency.run(
+      `POST:/api/mini/orders/${order.orderId}/addons`,
+      key,
+      { orderId: String(order.orderId), userId: user.userId, items },
+      () => this.createOnlineReservations(user, order.orderId, items),
+      async () => {
+        const replayed = await this.orders.loadOrder(order.orderId, user);
+        if (!replayed.userId || String(replayed.userId) !== user.userId) {
+          throw new ForbiddenException({ code: 40300, message: '只能查看自己的订单' });
+        }
+      },
+      { resourceType: 'order_addon' },
+    );
+  }
+
+  /** 玩家取消未确认的线上预订：释放容量、不生成退款单（未收款） */
+  async cancelOnlineAddon(user: AuthUser, orderId: string, addonId: string) {
+    const order = await this.orders.loadOrder(Number(orderId), user);
+    if (!order.userId || String(order.userId) !== user.userId) {
+      throw new ForbiddenException({ code: 40300, message: '只能取消自己订单的预订' });
+    }
+    const addon = await this.db.queryOne<{
+      id: number;
+      qty: number;
+      amount: number;
+      paidAmount: number;
+      status: string;
+      activeFlag: number | null;
+      skuId: number;
+      slotId: number;
+    }>(
+      `SELECT id, qty, amount, paid_amount AS paidAmount, status, active_flag AS activeFlag,
+              sku_id AS skuId, slot_id AS slotId
+         FROM order_addon WHERE id = ? AND order_id = ?`,
+      [Number(addonId), order.orderId],
+    );
+    if (!addon) {
+      throw new NotFoundException({ code: 40400, message: '加购项不存在' });
+    }
+    if (addon.activeFlag !== 1) {
+      throw new UnprocessableEntityException({ code: 42200, message: '该预订已取消' });
+    }
+    if (addon.status !== 'RESERVED') {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message:
+          addon.status === 'PENDING' || addon.status === 'PAID'
+            ? '门店已确认该预订，如需取消请联系门店'
+            : '该加购项当前不可取消',
+      });
+    }
+
+    await this.db.transaction(async (runner) => {
+      const updated = (await runner.query(
+        `UPDATE order_addon
+            SET status = 'CANCELLED', active_flag = NULL, cancel_reason = '玩家取消预订'
+          WHERE id = ? AND order_id = ? AND status = 'RESERVED' AND active_flag = 1`,
+        [Number(addonId), order.orderId],
+      )) as { affectedRows?: number };
+      if (Number(updated.affectedRows ?? 0) !== 1) {
+        throw new ConflictException({ code: 40900, message: '预订状态已变化，请刷新后重试' });
+      }
+      await this.releaseCapacity(
+        runner,
+        order.shopId,
+        Number(addon.slotId),
+        Number(addon.skuId),
+        Number(addon.qty),
+      );
+      // 未收款：只冲减应收，不生成退款单
+      await runner.query(
+        'UPDATE booking_order SET addon_amount = GREATEST(addon_amount - ?, 0) WHERE id = ?',
+        [Number(addon.amount), order.orderId],
+      );
+    });
+
+    await this.audit.write({
+      shopId: order.shopId,
+      actor: user,
+      action: 'ADDON_STATUS_CHANGE',
+      objectType: 'order_addon',
+      objectId: Number(addonId),
+      reason: '玩家取消预订',
+      before: { status: 'RESERVED', paidAmount: Number(addon.paidAmount) },
+      after: { status: 'CANCELLED', releaseCause: 'PLAYER_RESERVED_CANCEL', refundAmount: 0 },
+    });
+
+    return this.getPlayerOrderAddons(user, String(order.orderId));
+  }
+
+  /** 线上预订开关：shop_rule_config.addon_online_enabled，默认 0=关闭 */
+  async getOnlineAddonEnabled(shopId: number): Promise<boolean> {
+    const row = await this.db.queryOne<{ enabled: number }>(
+      'SELECT addon_online_enabled AS enabled FROM shop_rule_config WHERE shop_id = ?',
+      [shopId],
+    );
+    return Number(row?.enabled ?? 0) === 1;
+  }
+
+  /** 主题详情：可加购 SKU（有线上开关时标记「可线上预订」，仍不预付） */
   async listPublicThemeAddons(themeId: number, shopId: number) {
     const rows = await this.db.query<Record<string, unknown>>(
       `SELECT ${SKU_COLUMNS} FROM addon_sku s
@@ -892,8 +1257,10 @@ export class AddonsService {
         ORDER BY s.sort_no, s.id`,
       [shopId, themeId],
     );
+    const onlineEnabled = await this.getOnlineAddonEnabled(shopId);
     return rows.map((row) => {
       const sku = this.mapStoreSku(row);
+      const onlineReservable = onlineEnabled;
       return {
         id: sku.id,
         name: sku.name,
@@ -908,15 +1275,16 @@ export class AddonsService {
         photosIncluded: sku.photosIncluded,
         refundRuleCode: sku.refundRuleCode,
         refundRuleText: REFUND_RULE_LABELS[sku.refundRuleCode] ?? '',
-        buyMode: 'ONSITE' as const,
-        buyModeText: '到店加购',
+        onlineReservable,
+        buyMode: onlineReservable ? ('ONLINE' as const) : ('ONSITE' as const),
+        buyModeText: onlineReservable ? '在线预订 · 到店付款' : '到店加购',
       };
     });
   }
 
   /**
-   * 下单页：某场次的可加购项（只读）。
-   * 显示本场余量、建议到场时间与售罄说明，玩家端不出现任何可点购买入口。
+   * 下单页：某场次的可加购项（带余量与建议到场时间）。
+   * 开关开启时标记「可线上预订」，仍不预付、不接真实支付。
    */
   async listPublicSlotAddons(themeId: number, shopId: number, slotIdRaw: string) {
     const slotId = Number(slotIdRaw);
@@ -925,6 +1293,7 @@ export class AddonsService {
     }
     const slot = await this.loadSlotWindow(slotId);
     const skus = await this.loadSellableSkus(shopId, themeId, slotId);
+    const onlineEnabled = await this.getOnlineAddonEnabled(shopId);
     return {
       slotId: String(slotId),
       slotStartAt: toIso(slot.startAt),
@@ -937,6 +1306,7 @@ export class AddonsService {
           slotEndAt: slot.endAt,
         });
         const remaining = Math.max(0, sku.capacityPerSlot - sku.sold);
+        const onlineReservable = onlineEnabled && plan.ok && remaining > 0;
         return {
           id: sku.id,
           name: sku.name,
@@ -947,6 +1317,7 @@ export class AddonsService {
           depositAmount: sku.depositAmount,
           durationMin: sku.durationMin,
           capacityPerSlot: sku.capacityPerSlot,
+          sizes: sku.sizes,
           remaining,
           soldOut: remaining <= 0,
           /** 售罄不隐藏：保留说明文案灰显（AC-CP-17） */
@@ -957,29 +1328,315 @@ export class AddonsService {
           blockedReason: plan.ok ? null : plan.message,
           refundRuleCode: sku.refundRuleCode,
           refundRuleText: REFUND_RULE_LABELS[sku.refundRuleCode] ?? '',
-          buyMode: 'ONSITE' as const,
-          buyModeText: '到店加购',
+          onlineReservable,
+          buyMode: onlineReservable ? ('ONLINE' as const) : ('ONSITE' as const),
+          buyModeText: onlineReservable ? '在线预订 · 到店付款' : '到店加购',
         };
       }),
-      onlinePurchaseEnabled: await this.getOnlineAddonEnabled(shopId),
-      notice: '加购服务到店在前台办理，本页只做展示，不线上收款',
+      onlinePurchaseEnabled: onlineEnabled,
+      notice: onlineEnabled
+        ? '在线预订不预付，到店付款；最终以门店确认为准'
+        : '加购服务到店在前台办理，本页只做展示，不线上收款',
     };
-  }
-
-  /** 线上加购开关：B2.7-1 固定 0（字段先落库，B2.7-3 接支付后再放开） */
-  async getOnlineAddonEnabled(shopId: number): Promise<boolean> {
-    const row = await this.db.queryOne<{ enabled: number }>(
-      'SELECT addon_online_enabled AS enabled FROM shop_rule_config WHERE shop_id = ?',
-      [shopId],
-    );
-    return Number(row?.enabled ?? 0) === 1;
   }
 
   // ---------------------------------------------------------------- 内部：查询与映射
 
+  /** 玩家预订入参归一：同 SKU 合并数量；尺码/备注冲突不静默覆盖 */
+  private normalizeReserveItems(items: ReserveAddonItemDto[]) {
+    if (!items?.length) {
+      throw new UnprocessableEntityException({ code: 42200, message: '请选择要预订的加购项' });
+    }
+    const merged = new Map<number, { qty: number; size: string; note: string }>();
+    for (const item of items) {
+      const skuId = Number(item.skuId);
+      if (!Number.isInteger(skuId) || skuId <= 0) {
+        throw new UnprocessableEntityException({ code: 42200, message: '加购项参数不合法' });
+      }
+      const size = (item.size ?? '').trim();
+      const note = (item.note ?? '').trim();
+      const current = merged.get(skuId);
+      if (!current) {
+        merged.set(skuId, { qty: item.qty, size, note });
+        continue;
+      }
+      if (
+        (size && current.size && size !== current.size) ||
+        (note && current.note && note !== current.note)
+      ) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '同一加购项的尺码或备注不一致，请合并为一条提交',
+        });
+      }
+      current.qty += item.qty;
+      current.size = current.size || size;
+      current.note = current.note || note;
+    }
+    return [...merged.entries()].map(([skuId, value]) => {
+      if (value.qty > 20) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '单项加购数量不超过 20，请分开下单或到店咨询',
+        });
+      }
+      return { skuId, qty: value.qty, size: value.size, note: value.note };
+    });
+  }
+
+  /** 线上预订状态闸门：开关、订单状态、场次是否已开场三重校验 */
+  private reservableState(orderStatus: string, slotStartAt: string, onlineEnabled: boolean) {
+    if (!onlineEnabled) {
+      return { ok: false, message: '门店暂未开放在线预订加购' };
+    }
+    if (!RESERVABLE_ORDER_STATUS.includes(String(orderStatus))) {
+      return { ok: false, message: '该订单当前状态不可预订加购，可到店前台咨询' };
+    }
+    if (String(slotStartAt).slice(0, 19) <= nowLocal()) {
+      return { ok: false, message: '该场次已开场，无法在线预订加购' };
+    }
+    return { ok: true, message: '' };
+  }
+
+  /** 线上预订写入：容量双闸门 + 同单同 SKU 累加，整单同事务（失败不留半单） */
+  private async createOnlineReservations(
+    user: AuthUser,
+    orderId: number,
+    items: Array<{ skuId: number; qty: number; size: string; note: string }>,
+  ) {
+    const order = await this.orders.loadOrder(orderId, user);
+    if (!order.userId || String(order.userId) !== user.userId) {
+      throw new ForbiddenException({ code: 40300, message: '只能为自己的订单预订加购' });
+    }
+    const enabled = await this.getOnlineAddonEnabled(order.shopId);
+    const state = this.reservableState(order.status, order.slotStartAt, enabled);
+    if (!state.ok) {
+      throw new UnprocessableEntityException({ code: 42200, message: state.message });
+    }
+    const slot = await this.loadSlotWindow(order.slotId);
+    if (slot.startAt <= nowLocal()) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该场次已开场，无法在线预订加购',
+      });
+    }
+
+    // 先做无副作用校验：SKU 可见、主题匹配、尺码合法、时间窗成立
+    const planned: Array<{
+      sku: ShopSkuRow;
+      qty: number;
+      size: string;
+      note: string;
+      plan: ReturnType<typeof planServiceWindow>;
+    }> = [];
+    for (const item of items) {
+      const sku = await this.loadSku(order.shopId, String(item.skuId));
+      if (!sku) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '加购项不存在或已下架，请刷新后重试',
+        });
+      }
+      if (sku.themeId !== null && sku.themeId !== order.themeId) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: `「${sku.name}」不适用于本场主题，请选择其他服务`,
+        });
+      }
+      if (sku.capacityPerSlot <= 0) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: `「${sku.name}」本场未开放，请选择其他服务`,
+        });
+      }
+      const sizes = this.parseSizes(sku.sizes);
+      if (sizes.length && !item.size) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: `请选择「${sku.name}」的尺码`,
+        });
+      }
+      if (sizes.length && item.size && !sizes.includes(item.size)) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: `「${sku.name}」暂不提供该尺码，请重新选择`,
+        });
+      }
+      const plan = planServiceWindow({
+        skuType: sku.skuType,
+        durationMin: sku.durationMin,
+        slotStartAt: slot.startAt,
+        slotEndAt: slot.endAt,
+      });
+      if (!plan.ok) {
+        throw new UnprocessableEntityException({ code: 42200, message: plan.message });
+      }
+      planned.push({ sku, qty: item.qty, size: item.size, note: item.note, plan });
+    }
+
+    const reserved = await this.db
+      .transaction(async (runner) => {
+        const created: Array<{
+          addonId: number;
+          sku: ShopSkuRow;
+          qty: number;
+          deltaAmount: number;
+          size: string;
+          note: string;
+        }> = [];
+        for (const entry of planned) {
+          const { sku, qty, plan } = entry;
+          await this.consumeSkuCapacity(runner, order.shopId, order.slotId, sku, qty);
+          if (sku.resourceType) {
+            await this.consumeResourceCapacity(runner, order.shopId, order.slotId, sku, qty, slot);
+          }
+          const resourceId = sku.resourceType
+            ? await this.pickResource(runner, order.shopId, sku.resourceType)
+            : null;
+
+          const existing = (await runner.query(
+            `SELECT id, qty, unit_price AS unitPrice, paid_amount AS paidAmount, amount, status
+               FROM order_addon WHERE order_id = ? AND sku_id = ? AND active_flag = 1 FOR UPDATE`,
+            [order.orderId, sku.id],
+          )) as Array<{
+            id: number;
+            qty: number;
+            unitPrice: number;
+            paidAmount: number;
+            amount: number;
+            status: string;
+          }>;
+          const current = existing[0];
+          if (current) {
+            if (!['RESERVED', 'PENDING'].includes(String(current.status))) {
+              throw new UnprocessableEntityException({
+                code: 42200,
+                message: `「${sku.name}」已收款或已开始服务，请在到店时加购`,
+              });
+            }
+            if (Number(current.paidAmount) > 0) {
+              throw new UnprocessableEntityException({
+                code: 42200,
+                message: `「${sku.name}」已登记部分收款，变更数量请联系门店`,
+              });
+            }
+            const nextQty = Math.min(20, Number(current.qty) + qty);
+            const nextAmount = Number(current.unitPrice) * nextQty;
+            await runner.query(
+              `UPDATE order_addon
+                  SET qty = ?, amount = ?, deposit_amount = ?, service_start_at = ?, service_end_at = ?,
+                      reserve_expire_at = ?,
+                      size = CASE WHEN size = '' THEN ? ELSE size END,
+                      note = CASE WHEN note = '' THEN ? ELSE note END
+                WHERE id = ? AND active_flag = 1`,
+              [
+                nextQty,
+                nextAmount,
+                sku.depositAmount * nextQty,
+                plan.serviceStartAt,
+                plan.serviceEndAt,
+                reservationExpireAt(slot.startAt),
+                entry.size,
+                entry.note,
+                Number(current.id),
+              ],
+            );
+            created.push({
+              addonId: Number(current.id),
+              sku,
+              qty,
+              deltaAmount: nextAmount - Number(current.amount),
+              size: entry.size,
+              note: entry.note,
+            });
+            continue;
+          }
+
+          const inserted = (await runner.query(
+            `INSERT INTO order_addon
+               (shop_id, order_id, slot_id, sku_id, sku_type, sku_name, qty, size, note,
+                unit_price, deposit_amount, amount, refund_rule_code, status, source, active_flag,
+                service_start_at, service_end_at, reserve_expire_at, resource_id, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RESERVED', 'ONLINE', 1, ?, ?, ?, ?, ?)`,
+            [
+              order.shopId,
+              order.orderId,
+              order.slotId,
+              sku.id,
+              sku.skuType,
+              sku.name,
+              qty,
+              entry.size,
+              entry.note,
+              sku.price,
+              sku.depositAmount * qty,
+              sku.price * qty,
+              sku.refundRuleCode,
+              plan.serviceStartAt,
+              plan.serviceEndAt,
+              reservationExpireAt(slot.startAt),
+              resourceId,
+              Number(user.userId),
+            ],
+          )) as { insertId?: number };
+          created.push({
+            addonId: Number(inserted.insertId ?? 0),
+            sku,
+            qty,
+            deltaAmount: sku.price * qty,
+            size: entry.size,
+            note: entry.note,
+          });
+        }
+
+        const totalDelta = created.reduce((sum, item) => sum + item.deltaAmount, 0);
+        if (totalDelta !== 0) {
+          await runner.query(
+            'UPDATE booking_order SET addon_amount = GREATEST(addon_amount + ?, 0) WHERE id = ?',
+            [totalDelta, order.orderId],
+          );
+        }
+        return created;
+      })
+      .catch((error) => {
+        if (this.isDuplicateKey(error)) {
+          throw new ConflictException({
+            code: 40900,
+            message: '该加购项正在被其他操作修改，请刷新后重试',
+          });
+        }
+        throw error;
+      });
+
+    for (const item of reserved) {
+      await this.audit.write({
+        shopId: order.shopId,
+        actor: user,
+        action: 'ADDON_RESERVE',
+        objectType: 'order_addon',
+        objectId: item.addonId,
+        after: {
+          orderId: String(order.orderId),
+          skuId: String(item.sku.id),
+          skuName: item.sku.name,
+          qty: item.qty,
+          size: item.size,
+          note: item.note,
+          amount: item.deltaAmount,
+          source: 'ONLINE',
+          reserveExpireAt: reservationExpireAt(slot.startAt),
+        },
+      });
+    }
+
+    return this.getPlayerOrderAddons(user, String(order.orderId));
+  }
+
   private mapStoreSku(row: Record<string, unknown>) {
     const skuType = String(row.skuType) as AddonSkuType;
-    const refundRuleCode = String(row.refundRuleCode ?? defaultRefundRule(skuType)) as RefundRuleCode;
+    const refundRuleCode = String(
+      row.refundRuleCode ?? defaultRefundRule(skuType),
+    ) as RefundRuleCode;
     return {
       id: String(row.id),
       themeId: row.themeId === null || row.themeId === undefined ? null : String(row.themeId),
@@ -1116,11 +1773,7 @@ export class AddonsService {
       remaining,
       soldOut: remaining <= 0,
       selectable: plan.ok && remaining > 0 && !ADDON_LOCKED_ORDER_STATUS.includes(order.status),
-      blockedReason: plan.ok
-        ? remaining <= 0
-          ? '本场已约满，可到店咨询'
-          : null
-        : plan.message,
+      blockedReason: plan.ok ? (remaining <= 0 ? '本场已约满，可到店咨询' : null) : plan.message,
       serviceStartAt: toIso(plan.serviceStartAt),
       serviceEndAt: toIso(plan.serviceEndAt),
       suggestArriveAt: toIso(plan.suggestArriveAt),
@@ -1128,10 +1781,12 @@ export class AddonsService {
   }
 
   private async loadSlotWindow(slotId: number) {
-    const row = await this.db.queryOne<{ id: number; startAt: string; endAt: string; status: string }>(
-      `SELECT id, start_at AS startAt, end_at AS endAt, status FROM slot WHERE id = ?`,
-      [slotId],
-    );
+    const row = await this.db.queryOne<{
+      id: number;
+      startAt: string;
+      endAt: string;
+      status: string;
+    }>(`SELECT id, start_at AS startAt, end_at AS endAt, status FROM slot WHERE id = ?`, [slotId]);
     if (!row) {
       throw new NotFoundException({ code: 40400, message: '场次不存在' });
     }
@@ -1146,10 +1801,12 @@ export class AddonsService {
   private async loadOrderAddonRows(orderId: number) {
     return this.db.query<Record<string, unknown>>(
       `SELECT a.id, a.sku_id AS skuId, a.sku_type AS skuType, a.sku_name AS skuName, a.qty,
-              a.unit_price AS unitPrice, a.amount, a.deposit_amount AS depositAmount,
+              a.size, a.note, a.unit_price AS unitPrice, a.amount, a.deposit_amount AS depositAmount,
               a.paid_amount AS paidAmount, a.refunded_amount AS refundedAmount,
-              a.refund_rule_code AS refundRuleCode, a.status, a.active_flag AS activeFlag,
+              a.refund_rule_code AS refundRuleCode, a.status, a.source, a.active_flag AS activeFlag,
               a.service_start_at AS serviceStartAt, a.service_end_at AS serviceEndAt,
+              a.reserve_expire_at AS reserveExpireAt,
+              a.confirmed_at AS confirmedAt, a.confirmed_by AS confirmedBy,
               a.resource_id AS resourceId, a.cancel_reason AS cancelReason,
               a.fulfilled_at AS fulfilledAt, a.created_at AS createdAt,
               r.name AS resourceName,
@@ -1165,6 +1822,7 @@ export class AddonsService {
 
   private mapOrderAddon(row: Record<string, unknown>) {
     const skuStatus = String(row.skuStatus ?? 'OFFLINE');
+    const status = String(row.status ?? 'PENDING');
     return {
       id: String(row.id),
       skuId: String(row.skuId),
@@ -1172,6 +1830,8 @@ export class AddonsService {
       skuTypeLabel: SKU_TYPE_LABELS[String(row.skuType) as AddonSkuType] ?? '',
       skuName: String(row.skuName ?? ''),
       qty: Number(row.qty ?? 0),
+      size: String(row.size ?? ''),
+      note: String(row.note ?? ''),
       unitPrice: Number(row.unitPrice ?? 0),
       amount: Number(row.amount ?? 0),
       depositAmount: Number(row.depositAmount ?? 0),
@@ -1180,12 +1840,22 @@ export class AddonsService {
       refundRuleCode: String(row.refundRuleCode ?? 'R_TICKET') as RefundRuleCode,
       refundRuleText:
         REFUND_RULE_LABELS[String(row.refundRuleCode ?? 'R_TICKET') as RefundRuleCode] ?? '',
-      status: String(row.status ?? 'PENDING'),
-      statusText: ADDON_STATUS_LABELS[String(row.status)] ?? String(row.status),
+      status,
+      statusText: ADDON_STATUS_LABELS[status] ?? status,
+      /** 来源：ONLINE=玩家线上预订（未收款），ONSITE=门店到店加购 */
+      source: String(row.source ?? 'ONSITE'),
+      onlineReserved: String(row.source ?? 'ONSITE') === 'ONLINE',
+      /** 门店面板：待确认（RESERVED）需要先确认再收款 */
+      needsConfirm: status === 'RESERVED',
       active: row.activeFlag === 1,
       serviceStartAt: toIso(row.serviceStartAt as string | null),
       serviceEndAt: toIso(row.serviceEndAt as string | null),
-      resourceId: row.resourceId === null || row.resourceId === undefined ? null : String(row.resourceId),
+      reserveExpireAt: toIso(row.reserveExpireAt as string | null),
+      confirmedAt: toIso(row.confirmedAt as string | null),
+      confirmedBy:
+        row.confirmedBy === null || row.confirmedBy === undefined ? null : String(row.confirmedBy),
+      resourceId:
+        row.resourceId === null || row.resourceId === undefined ? null : String(row.resourceId),
       resourceName: String(row.resourceName ?? ''),
       cancelReason: String(row.cancelReason ?? ''),
       fulfilledAt: toIso(row.fulfilledAt as string | null),
@@ -1235,11 +1905,10 @@ export class AddonsService {
        VALUES (?, ?, ?, ?, 0)`,
       [shopId, slotId, sku.id, sku.capacityPerSlot],
     );
-    await runner.query('UPDATE addon_slot_capacity SET capacity = ? WHERE slot_id = ? AND sku_id = ?', [
-      sku.capacityPerSlot,
-      slotId,
-      sku.id,
-    ]);
+    await runner.query(
+      'UPDATE addon_slot_capacity SET capacity = ? WHERE slot_id = ? AND sku_id = ?',
+      [sku.capacityPerSlot, slotId, sku.id],
+    );
     const reserved = (await runner.query(
       `UPDATE addon_slot_capacity
           SET sold = sold + ?
@@ -1247,10 +1916,10 @@ export class AddonsService {
       [qty, slotId, sku.id, qty],
     )) as { affectedRows?: number };
     if (Number(reserved.affectedRows ?? 0) !== 1) {
-      const rest = await runner.query(
+      const rest = (await runner.query(
         'SELECT capacity, sold FROM addon_slot_capacity WHERE slot_id = ? AND sku_id = ?',
         [slotId, sku.id],
-      ) as Array<{ capacity: number; sold: number }>;
+      )) as Array<{ capacity: number; sold: number }>;
       const remaining = Math.max(0, Number(rest[0]?.capacity ?? 0) - Number(rest[0]?.sold ?? 0));
       throw new ConflictException({
         code: 40900,
@@ -1272,11 +1941,11 @@ export class AddonsService {
     if (!resourceType) {
       return;
     }
-    const resource = await runner.query(
+    const resource = (await runner.query(
       `SELECT COALESCE(SUM(capacity), 0) AS total FROM addon_resource
         WHERE shop_id = ? AND resource_type = ? AND status = 'ACTIVE'`,
       [shopId, resourceType],
-    ) as Array<{ total: number }>;
+    )) as Array<{ total: number }>;
     const totalCapacity = Number(resource[0]?.total ?? 0);
     const slotDurationMin = Math.max(
       0,
@@ -1330,10 +1999,10 @@ export class AddonsService {
         WHERE slot_id = ? AND sku_id = ?`,
       [qty, slotId, skuId],
     );
-    const rows = await runner.query(
+    const rows = (await runner.query(
       'SELECT resource_type AS resourceType FROM addon_sku WHERE id = ? AND shop_id = ?',
       [skuId, shopId],
-    ) as Array<{ resourceType: string | null }>;
+    )) as Array<{ resourceType: string | null }>;
     const resourceType = rows[0]?.resourceType;
     if (resourceType) {
       await runner.query(
@@ -1349,12 +2018,12 @@ export class AddonsService {
     shopId: number,
     resourceType: AddonResourceType,
   ): Promise<number | null> {
-    const rows = await runner.query(
+    const rows = (await runner.query(
       `SELECT id FROM addon_resource
         WHERE shop_id = ? AND resource_type = ? AND status = 'ACTIVE'
         ORDER BY sort_no, id LIMIT 1`,
       [shopId, resourceType],
-    ) as Array<{ id: number }>;
+    )) as Array<{ id: number }>;
     return rows[0] ? Number(rows[0].id) : null;
   }
 
@@ -1395,6 +2064,7 @@ const SKU_COLUMNS = `s.id, s.shop_id AS shopId, s.theme_id AS themeId, s.sku_typ
     s.photos_included AS photosIncluded, s.status, s.sort_no AS sortNo`;
 
 export const ADDON_STATUS_LABELS: Record<string, string> = {
+  RESERVED: '待确认',
   PENDING: '待收款',
   PAID: '已收款',
   IN_SERVICE: '服务中',

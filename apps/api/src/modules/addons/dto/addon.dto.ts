@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -13,11 +14,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import {
-  ADDON_RESOURCE_TYPES,
-  ADDON_SKU_TYPES,
-  REFUND_RULE_CODES,
-} from '../addon-plan';
+import { ADDON_RESOURCE_TYPES, ADDON_SKU_TYPES, REFUND_RULE_CODES } from '../addon-plan';
 
 const SKU_TYPES = ADDON_SKU_TYPES as unknown as string[];
 const RESOURCE_TYPES = ADDON_RESOURCE_TYPES as unknown as string[];
@@ -162,6 +159,11 @@ export class SaveAddonConfigDto {
   @ValidateNested({ each: true })
   @Type(() => AddonResourceConfigDto)
   resources?: AddonResourceConfigDto[];
+
+  /** 线上预订开关（B2.7-3）：默认关；只控制「可预订」入口，不接线上预付 */
+  @IsOptional()
+  @IsBoolean({ message: '线上预订开关必须为布尔值' })
+  addonOnlineEnabled?: boolean;
 }
 
 /** 到店加购：收银台代客开单 */
@@ -206,7 +208,7 @@ export class AddonPaymentDto {
   collectedNote?: string;
 }
 
-/** 加购履约状态：不可跳步（PENDING/PAID → IN_SERVICE → DONE） */
+/** 加购履约状态：不可跳步（RESERVED/PENDING → 收款 PAID → IN_SERVICE → DONE） */
 export class AddonStatusDto {
   @IsIn(['IN_SERVICE', 'DONE', 'CANCELLED'], { message: '状态只能是 IN_SERVICE/DONE/CANCELLED' })
   status!: 'IN_SERVICE' | 'DONE' | 'CANCELLED';
@@ -215,4 +217,50 @@ export class AddonStatusDto {
   @IsString()
   @MaxLength(200, { message: '原因不超过 200 字' })
   reason?: string;
+}
+
+/** 玩家线上预订单项（B2.7-3）：不预付，到店付款 */
+export class ReserveAddonItemDto {
+  @IsString({ message: '请选择加购项' })
+  @Matches(/^\d+$/, { message: '加购项参数不合法' })
+  skuId!: string;
+
+  @IsInt({ message: '数量需为整数' })
+  @Min(1, { message: '数量至少 1' })
+  @Max(20, { message: '单项数量不超过 20' })
+  qty!: number;
+
+  /** 尺码：服装租赁等有尺码的 SKU 必填，其它可空 */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20, { message: '尺码不超过 20 字' })
+  size?: string;
+
+  /** 玩家备注：仅用于到店沟通（如过敏、发长、拍摄偏好） */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100, { message: '备注不超过 100 字' })
+  note?: string;
+}
+
+/** 玩家线上预订（一次可提交多个 SKU，整单同事务） */
+export class ReserveAddonsDto {
+  @IsArray()
+  @ArrayMaxSize(10, { message: '一次最多预订 10 项服务' })
+  @ValidateNested({ each: true })
+  @Type(() => ReserveAddonItemDto)
+  items!: ReserveAddonItemDto[];
+}
+
+/** 门店改价：沿用 50%–120% + 原因 ≥5 字 + 店长权限 */
+export class RepriceAddonDto {
+  @IsInt({ message: '单价需为整数（分）' })
+  @Min(0, { message: '单价不能为负数' })
+  @Max(1000000, { message: '单价超出上限' })
+  unitPrice!: number;
+
+  @IsString({ message: '请填写改价原因' })
+  @MinLength(5, { message: '请填写至少 5 个字的改价原因' })
+  @MaxLength(200, { message: '改价原因不超过 200 字' })
+  reason!: string;
 }

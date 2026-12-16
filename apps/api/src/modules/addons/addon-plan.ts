@@ -44,6 +44,16 @@ export const SUGGEST_ROUND_MINUTES = 5;
 export const MAKEUP_TURNS_PER_RESOURCE = 2;
 /** 换装间每间每场轮次 */
 export const FITTING_TURNS_PER_RESOURCE = 2;
+/**
+ * B2.7-3 线上预订保留宽限：开场后 30 分钟仍未到店/未确认，按未到店释放容量。
+ * 与门店默认 no-show 口径一致；未收款，不生成退款单。
+ */
+export const RESERVATION_GRACE_MINUTES = 30;
+
+/** 线上预订保留截止时间 = 开场 + 宽限（纯函数，便于单测与改期迁移复用） */
+export function reservationExpireAt(slotStartAt: string): string {
+  return addMinutes(String(slotStartAt).slice(0, 19), RESERVATION_GRACE_MINUTES);
+}
 
 export const SKU_TYPE_LABELS: Record<AddonSkuType, string> = {
   COSTUME_BASIC: '基础换装',
@@ -220,7 +230,10 @@ export function resourceCapacityFor(input: {
     return 0;
   }
   if (input.resourceType === 'PHOTOGRAPHER') {
-    const turns = Math.max(1, Math.floor((input.slotDurationMin + PHOTO_WINDOW_AFTER_MINUTES) / 30));
+    const turns = Math.max(
+      1,
+      Math.floor((input.slotDurationMin + PHOTO_WINDOW_AFTER_MINUTES) / 30),
+    );
     return units * turns;
   }
   if (input.resourceType === 'FITTING_ROOM') {

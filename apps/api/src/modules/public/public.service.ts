@@ -105,7 +105,9 @@ export class PublicService {
       difficultyLevel: Number(theme.difficultyLevel ?? 0),
       sellingPoints: this.splitSellingPoints(theme.sellingPoints),
       filingNo: theme.filingStatus === 'FILED' ? ((theme.filingNo as string | null) ?? null) : null,
-      tags: tags.filter((item) => Number(item.themeId) === Number(theme.id)).map((item) => item.tag),
+      tags: tags
+        .filter((item) => Number(item.themeId) === Number(theme.id))
+        .map((item) => item.tag),
       coverUrl: covers.find((item) => Number(item.themeId) === Number(theme.id))?.url ?? null,
       nextSlotAt: toIso(
         nextSlots.find((item) => Number(item.themeId) === Number(theme.id))?.startAt ?? null,
@@ -133,14 +135,18 @@ export class PublicService {
     if (slotId) {
       return this.addons.listPublicSlotAddons(Number(theme.id), Number(theme.shopId), slotId);
     }
+    const onlineEnabled = await this.addons.getOnlineAddonEnabled(Number(theme.shopId));
     return {
       addons: await this.addons.listPublicThemeAddons(Number(theme.id), Number(theme.shopId)),
-      onlinePurchaseEnabled: await this.addons.getOnlineAddonEnabled(Number(theme.shopId)),
-      notice: '加购服务到店在前台办理，本页只做展示，不线上收款',
+      onlinePurchaseEnabled: onlineEnabled,
+      notice: onlineEnabled
+        ? '在线预订不预付，到店付款；最终以门店确认为准'
+        : '加购服务到店在前台办理，本页只做展示，不线上收款',
     };
   }
 
-  async getTheme(themeId: string) {    const row = await this.db.queryOne<Record<string, unknown>>(
+  async getTheme(themeId: string) {
+    const row = await this.db.queryOne<Record<string, unknown>>(
       `SELECT t.id, t.shop_id AS shopId, t.name, t.type, t.duration_min AS durationMin,
               t.min_players AS minPlayers, t.max_players AS maxPlayers, t.age_min AS ageMin,
               t.price_seat AS priceSeat, t.price_package AS pricePackage, t.description,
@@ -157,9 +163,10 @@ export class PublicService {
       throw new NotFoundException({ code: 40400, message: '主题不存在或已停售' });
     }
 
-    const tags = await this.db.query<{ tag: string }>('SELECT tag FROM theme_tag WHERE theme_id = ?', [
-      Number(themeId),
-    ]);
+    const tags = await this.db.query<{ tag: string }>(
+      'SELECT tag FROM theme_tag WHERE theme_id = ?',
+      [Number(themeId)],
+    );
     // 员工排班口径不下发玩家端：只保留「本场共几位演职人员」的数量，供详情页表达阵容规模
     const cast = await this.db.queryOne<Record<string, unknown>>(
       `SELECT COALESCE(SUM(role_count), 0) AS castCount
@@ -175,7 +182,7 @@ export class PublicService {
     // B2.6：角色/服装随详情下发；含服装由门店配置决定，默认 false 不对外承诺
     const characters = await this.characters.loadPublicCharacters(Number(themeId));
     const costumeIncluded = await this.characters.getCostumeIncluded(Number(row.shopId));
-    // B2.7-1：可加购项只读下发（到店加购，不承诺线上购买）；门店未配置时为空数组，前端整块不渲染
+    // B2.7：可加购项下发；开关开启时标记「在线预订 · 到店付款」，关闭时仅到店加购
     const addons = await this.addons.listPublicThemeAddons(Number(themeId), Number(row.shopId));
 
     return {
@@ -432,7 +439,9 @@ export class PublicService {
 
     const rawKey =
       dto.visitorKey?.trim() ||
-      (user?.wxUserId ? `wx:${user.wxUserId}` : `anon:${Date.now()}:${Math.random().toString(36).slice(2)}`);
+      (user?.wxUserId
+        ? `wx:${user.wxUserId}`
+        : `anon:${Date.now()}:${Math.random().toString(36).slice(2)}`);
     const visitorKey = createHash('sha256').update(rawKey).digest('hex');
     const existed = await this.db.queryOne<{ id: number }>(
       'SELECT id FROM share_visit WHERE share_link_id = ? AND visitor_key = ? LIMIT 1',
@@ -480,7 +489,9 @@ export class PublicService {
 
   /** 物料码解析：小程序扫码进入时定位门店/主题并记录来路（PRD 2.6） */
   async resolveQr(dto: QrResolveDto, user?: AuthUser) {
-    const scene = String(dto.scene ?? '').trim().slice(0, 32);
+    const scene = String(dto.scene ?? '')
+      .trim()
+      .slice(0, 32);
     if (!scene) {
       throw new NotFoundException({ code: 40400, message: '二维码参数为空' });
     }
@@ -529,12 +540,16 @@ export class PublicService {
 
   /** 关键埋点落 track_event（只追加），失败不静默：授权缺失时由 e2e/告警暴露 */
   async track(user: AuthUser | undefined, dto: TrackEventDto) {
-    const eventCode = String(dto.event ?? '').trim().slice(0, 40);
+    const eventCode = String(dto.event ?? '')
+      .trim()
+      .slice(0, 40);
     if (!eventCode) {
       return { tracked: false };
     }
     const source = String(dto.source ?? 'mini').toUpperCase();
-    const appSource = ['MINI', 'STORE', 'OPS', 'STAFF', 'SYSTEM'].includes(source) ? source : 'MINI';
+    const appSource = ['MINI', 'STORE', 'OPS', 'STAFF', 'SYSTEM'].includes(source)
+      ? source
+      : 'MINI';
 
     // 归因对象只取一个主对象，其余 ID 留在 props，避免 object_id 语义漂移
     let objectType: string | null = null;

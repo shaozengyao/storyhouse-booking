@@ -94,12 +94,13 @@ export interface ThemeAddonSku {
   photosIncluded: number;
   refundRuleCode: string;
   refundRuleText: string;
-  /** 本期只有到店加购 */
-  buyMode: 'ONSITE';
+  /** B2.7-3：门店开启线上预订后为 ONLINE（在线预订 · 到店付款），否则到店加购 */
+  onlineReservable?: boolean;
+  buyMode: 'ONSITE' | 'ONLINE';
   buyModeText: string;
 }
 
-/** B2.7-1 下单页可加购项（带本场余量与建议到场时间，玩家只读） */
+/** B2.7-1 下单页可加购项（带本场余量与建议到场时间） */
 export interface ThemeSlotAddon extends ThemeAddonSku {
   capacityPerSlot: number;
   remaining: number;
@@ -119,6 +120,10 @@ export interface OrderAddonItem {
   skuTypeLabel: string;
   skuName: string;
   qty: number;
+  /** B2.7-3：玩家选择的尺码（无尺码服务为空串） */
+  size?: string;
+  /** B2.7-3：玩家备注（门店可见） */
+  note?: string;
   unitPrice: number;
   amount: number;
   depositAmount: number;
@@ -127,6 +132,17 @@ export interface OrderAddonItem {
   refundRuleCode: string;
   status: string;
   statusText: string;
+  /** B2.7-3：ONSITE 到店加购 / ONLINE 玩家线上预订 */
+  source?: string;
+  onlineReserved?: boolean;
+  /** 门店面板：RESERVED 需要先确认再收款 */
+  needsConfirm?: boolean;
+  /** 玩家端：未确认的预订可自行取消 */
+  canCancel?: boolean;
+  cancelHint?: string;
+  /** 预订保留截止（默认开场时间） */
+  reserveExpireAt?: string | null;
+  confirmedAt?: string | null;
   active: boolean;
   serviceStartAt: string | null;
   serviceEndAt: string | null;
@@ -141,7 +157,7 @@ export interface OrderAddonItem {
   suggestArriveAt?: string | null;
 }
 
-/** 选角意愿（只登记，不锁座；门店未确认时只显示「已登记」） */export interface CharacterIntentItem {
+/** 选角意愿（只登记，不锁座；门店未确认时只显示「已登记」） */ export interface CharacterIntentItem {
   characterId: string;
   name: string;
   archetype: string;
@@ -189,12 +205,7 @@ export interface CharacterIntentOrder {
 }
 
 /** 玩家端角色 5 态：未登记 / 已登记 / 已分配 / 已更换 / 已释放 */
-export type PlayerCastState =
-  | 'NOT_REGISTERED'
-  | 'REGISTERED'
-  | 'ASSIGNED'
-  | 'CHANGED'
-  | 'RELEASED';
+export type PlayerCastState = 'NOT_REGISTERED' | 'REGISTERED' | 'ASSIGNED' | 'CHANGED' | 'RELEASED';
 
 /** 订单已分配的角色卡 + 更换申请状态 */
 export interface OrderCastCharacter {
@@ -442,15 +453,10 @@ export type OrderStatus =
 
 /** 玩家端对外 7 态（内部 10 态不外泄，PRD v2 §7.2） */
 export type PlayerOrderStatus =
-  | 'TO_PAY'
-  | 'GROUPING'
-  | 'UPCOMING'
-  | 'ONGOING'
-  | 'FINISHED'
-  | 'MISSED'
-  | 'CLOSED';
+  'TO_PAY' | 'GROUPING' | 'UPCOMING' | 'ONGOING' | 'FINISHED' | 'MISSED' | 'CLOSED';
 
-export type PlayerRefundSubStatus = 'NONE' | 'REQUESTED' | 'PENDING' | 'DONE' | 'FAILED' | 'REJECTED';
+export type PlayerRefundSubStatus =
+  'NONE' | 'REQUESTED' | 'PENDING' | 'DONE' | 'FAILED' | 'REJECTED';
 
 export interface Order {
   id: string;
@@ -502,7 +508,8 @@ export interface OrderRefundItem {
   rejectReason?: string | null;
 }
 
-export interface OrderDetail {  order: Order;
+export interface OrderDetail {
+  order: Order;
   participants: Array<{
     id: number;
     name: string;

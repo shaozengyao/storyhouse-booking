@@ -5,6 +5,7 @@ import { DatabaseService } from '../../database/database.service';
 
 interface ActiveAddonRow {
   id: number;
+  orderId: number;
   shopId: number;
   slotId: number;
   skuId: number;
@@ -31,14 +32,11 @@ export class AddonReleaseService {
   ) {}
 
   /** 订单进入不可继续服务的状态：释放该订单所有占用中的加购项（事务内调用） */
-  async releaseForOrder(
-    runner: QueryRunner,
-    orderId: number,
-    reason: string,
-  ): Promise<number> {
+  async releaseForOrder(runner: QueryRunner, orderId: number, reason: string): Promise<number> {
     const rows = (await runner.query(
-      `SELECT a.id, a.shop_id AS shopId, a.slot_id AS slotId, a.sku_id AS skuId, a.qty,
-              a.amount, a.paid_amount AS paidAmount, o.status AS orderStatus, o.slot_id AS orderSlotId
+      `SELECT a.id, a.order_id AS orderId, a.shop_id AS shopId, a.slot_id AS slotId, a.sku_id AS skuId,
+              a.qty, a.amount, a.paid_amount AS paidAmount, o.status AS orderStatus,
+              o.slot_id AS orderSlotId
          FROM order_addon a
          JOIN booking_order o ON o.id = a.order_id
         WHERE a.order_id = ? AND a.active_flag = 1
@@ -55,8 +53,9 @@ export class AddonReleaseService {
     reason: string,
   ): Promise<number> {
     const rows = (await runner.query(
-      `SELECT a.id, a.shop_id AS shopId, a.slot_id AS slotId, a.sku_id AS skuId, a.qty,
-              a.amount, a.paid_amount AS paidAmount, o.status AS orderStatus, o.slot_id AS orderSlotId
+      `SELECT a.id, a.order_id AS orderId, a.shop_id AS shopId, a.slot_id AS slotId, a.sku_id AS skuId,
+              a.qty, a.amount, a.paid_amount AS paidAmount, o.status AS orderStatus,
+              o.slot_id AS orderSlotId
          FROM order_addon a
          JOIN booking_order o ON o.id = a.order_id
         WHERE a.order_id = ? AND a.active_flag = 1 AND o.slot_id <> a.slot_id
@@ -72,8 +71,9 @@ export class AddonReleaseService {
    */
   async releaseLazily(orderId: number): Promise<number> {
     const rows = await this.db.query<ActiveAddonRow>(
-      `SELECT a.id, a.shop_id AS shopId, a.slot_id AS slotId, a.sku_id AS skuId, a.qty,
-              a.amount, a.paid_amount AS paidAmount, o.status AS orderStatus, o.slot_id AS orderSlotId
+      `SELECT a.id, a.order_id AS orderId, a.shop_id AS shopId, a.slot_id AS slotId, a.sku_id AS skuId,
+              a.qty, a.amount, a.paid_amount AS paidAmount, o.status AS orderStatus,
+              o.slot_id AS orderSlotId
          FROM order_addon a
          JOIN booking_order o ON o.id = a.order_id
         WHERE a.order_id = ? AND a.active_flag = 1
@@ -89,18 +89,45 @@ export class AddonReleaseService {
     return released;
   }
 
+  /**
+   * B2.7-3 线上预订过期清扫：开场仍未到店/未确认的 RESERVED 自动取消并释放容量。
+   * 未收款，不生成退款单；按 active_flag 条件更新保证与订单事务互斥、不重复扣减。
+   */
+  async expireOnlineReservations(now: string, limit = 200): Promise<number> {
+    const rows = await this.db.query<ActiveAddonRow>(
+      `SELECT a.id, a.order_id AS orderId, a.shop_id AS shopId, a.slot_id AS slotId, a.sku_id AS skuId,
+              a.qty, a.amount, a.paid_amount AS paidAmount, o.status AS orderStatus,
+              o.slot_id AS orderSlotId
+         FROM order_addon a
+         JOIN booking_order o ON o.id = a.order_id
+        WHERE a.status = 'RESERVED' AND a.active_flag = 1
+          AND a.reserve_expire_at IS NOT NULL AND a.reserve_expire_at <= ?
+        ORDER BY a.id
+        LIMIT ?`,
+      [now, limit],
+    );
+    if (!rows.length) {
+      return 0;
+    }
+    return this.db.transaction((runner) =>
+      this.cancelRows(runner, 0, rows, '预订超时未到店，已自动释放', 'RESERVED_TIMEOUT'),
+    );
+  }
+
   /** 统一取消 + 放容量 + 冲应收；`reason` 为空表示兜底扫描（按订单状态给默认文案） */
   private async cancelRows(
     runner: QueryRunner,
     orderId: number,
     rows: ActiveAddonRow[],
     reason: string | null,
+    releaseCause?: 'RESERVED_TIMEOUT',
   ): Promise<number> {
     let released = 0;
     for (const row of rows) {
       const cancelledByOrder = ['CANCELLED', 'REFUNDED'].includes(String(row.orderStatus));
       const finalReason =
-        reason ?? (cancelledByOrder ? '订单已取消，加购项自动释放' : '订单已改期，加购项需到店重新加购');
+        reason ??
+        (cancelledByOrder ? '订单已取消，加购项自动释放' : '订单已改期，加购项需到店重新加购');
       const updated = (await runner.query(
         `UPDATE order_addon
             SET status = 'CANCELLED', active_flag = NULL, cancel_reason = ?
@@ -131,7 +158,7 @@ export class AddonReleaseService {
       if (Number(row.paidAmount) === 0) {
         await runner.query(
           'UPDATE booking_order SET addon_amount = GREATEST(addon_amount - ?, 0) WHERE id = ?',
-          [Number(row.amount), orderId],
+          [Number(row.amount), Number(row.orderId ?? orderId)],
         );
       }
       released += 1;
@@ -144,7 +171,7 @@ export class AddonReleaseService {
         before: { status: 'ACTIVE' },
         after: {
           status: 'CANCELLED',
-          releaseCause: cancelledByOrder ? 'ORDER' : 'RESCHEDULE',
+          releaseCause: releaseCause ?? (cancelledByOrder ? 'ORDER' : 'RESCHEDULE'),
           capacityReleased: Number(row.qty),
         },
         appSource: 'SYSTEM',

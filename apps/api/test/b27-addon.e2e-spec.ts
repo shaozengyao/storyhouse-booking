@@ -133,7 +133,11 @@ describe('B2.7-1 到店加购 (e2e)', () => {
                          deposit_type, deposit_value, status, mini_visible, group_deadline, sold_seats)
        VALUES (1, 1, 1, ?, ?, 120, 30, 'GROUP', 2, 8, 120000, 12000, 'RATE', 0.3000,
                'PUBLISHED', 1, ?, 0)`,
-      [formatLocal(new Date(start.getTime() + 24 * 3600 * 1000)), formatLocal(new Date(end.getTime() + 24 * 3600 * 1000)), deadline],
+      [
+        formatLocal(new Date(start.getTime() + 24 * 3600 * 1000)),
+        formatLocal(new Date(end.getTime() + 24 * 3600 * 1000)),
+        deadline,
+      ],
     )) as { insertId?: number };
     otherSlotId = Number(other.insertId);
 
@@ -313,7 +317,7 @@ describe('B2.7-1 到店加购 (e2e)', () => {
     expect(board.payments[0].orderAddonId).toBe(photo!.id);
 
     const payments = (await adminExecute(
-      "SELECT pay_type AS payType, provider, amount, status FROM payment_record WHERE order_id = ? ORDER BY id DESC",
+      'SELECT pay_type AS payType, provider, amount, status FROM payment_record WHERE order_id = ? ORDER BY id DESC',
       [orderId],
     )) as Array<{ payType: string; provider: string; amount: number; status: string }>;
     expect(payments[0].payType).toBe('EXTRA');
@@ -379,9 +383,7 @@ describe('B2.7-1 到店加购 (e2e)', () => {
   it('订单改期后原场次加购项自动取消并释放容量', async () => {
     const added = await addAddon(RENTAL_SKU, 1);
     const board = added.body.data as Awaited<ReturnType<typeof addonBoard>>;
-    const rental = board.addons.find(
-      (item) => item.skuId === String(RENTAL_SKU) && item.active,
-    );
+    const rental = board.addons.find((item) => item.skuId === String(RENTAL_SKU) && item.active);
     createdAddonIds.push(Number(rental!.id));
     expect(await soldOf(RENTAL_SKU)).toBe(1);
 
@@ -412,16 +414,18 @@ describe('B2.7-1 到店加购 (e2e)', () => {
     expect(data.addons.some((item) => item.refundRuleText.length > 0)).toBe(true);
 
     const theme = await http().get('/api/public/themes/1').expect(200);
-    const addons = (theme.body.data as {
-      addons: Array<{ name: string; price: number; buyMode: string; buyModeText: string }>;
-    }).addons;
+    const addons = (
+      theme.body.data as {
+        addons: Array<{ name: string; price: number; buyMode: string; buyModeText: string }>;
+      }
+    ).addons;
     expect(addons.length).toBeGreaterThanOrEqual(4);
     expect(addons.every((item) => item.buyMode === 'ONSITE')).toBe(true);
     expect(addons.every((item) => item.buyModeText === '到店加购')).toBe(true);
     expect(addons.every((item) => item.price >= 0)).toBe(true);
   });
 
-  it('下单页只读：本场余量、建议到场时间、售罄说明，线上开关固定关闭', async () => {
+  it('下单页只读：本场余量、建议到场时间、售罄说明，线上开关默认关闭', async () => {
     // 先把本场精妆买到满额，验证售罄不隐藏（改期测试已释放过一次容量，这里重新占满）
     const board = await addonBoard();
     const option = board.skuOptions.find((item) => item.id === String(MAkEUP_SKU));
@@ -430,9 +434,7 @@ describe('B2.7-1 到店加购 (e2e)', () => {
       await addAddon(MAkEUP_SKU, option.remaining, { key: `b27-fill-${Date.now()}` });
     }
 
-    const response = await http()
-      .get(`/api/public/themes/1/addons?slotId=${slotId}`)
-      .expect(200);
+    const response = await http().get(`/api/public/themes/1/addons?slotId=${slotId}`).expect(200);
     const data = response.body.data as {
       onlinePurchaseEnabled: boolean;
       notice: string;
@@ -461,14 +463,15 @@ describe('B2.7-1 到店加购 (e2e)', () => {
       .get('/api/store/addons?shopId=1')
       .set('Authorization', `Bearer ${storeToken}`)
       .expect(200);
-    expect((config.body.data as { onlinePurchaseEnabled: boolean }).onlinePurchaseEnabled).toBe(false);
-    expect((config.body.data as { onlineSwitchLocked: boolean }).onlineSwitchLocked).toBe(true);
+    expect((config.body.data as { onlinePurchaseEnabled: boolean }).onlinePurchaseEnabled).toBe(
+      false,
+    );
+    // B2.7-3：线上预订开关由店长自行开启（默认关），不再锁定
+    expect((config.body.data as { onlineSwitchLocked: boolean }).onlineSwitchLocked).toBe(false);
   });
 
   it('越权与参数校验：未登录 401、缺幂等键 422、已下架 SKU 422', async () => {
-    await http()
-      .get(`/api/store/cashier/orders/${orderId}/addons`)
-      .expect(401);
+    await http().get(`/api/store/cashier/orders/${orderId}/addons`).expect(401);
     await http()
       .post(`/api/store/cashier/orders/${orderId}/addons`)
       .set('Authorization', `Bearer ${frontDeskToken}`)
