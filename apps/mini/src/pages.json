@@ -1,0 +1,73 @@
+{
+  "pages": [
+    {
+      "path": "pages/home/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "戏舍" }
+    },
+    {
+      "path": "pages/today/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "今日可约" }
+    },
+    {
+      "path": "pages/theme/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "主题详情" }
+    },
+    {
+      "path": "pages/slots/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "选择场次" }
+    },
+    {
+      "path": "pages/order/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "确认订单" }
+    },
+    {
+      "path": "pages/orders/index",
+      "style": { "navigationBarTitleText": "我的订单" }
+    },
+    {
+      "path": "pages/order-detail/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "订单详情" }
+    },
+    {
+      "path": "pages/success/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "支付结果" }
+    },
+    {
+      "path": "pages/share/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "邀请同场" }
+    },
+    {
+      "path": "pages/checkin/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "到店验券" }
+    },
+    {
+      "path": "pages/ai/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "AI 定妆照" }
+    },
+    {
+      "path": "pages/profile/index",
+      "style": { "navigationBarTitleText": "我的" }
+    },
+    {
+      "path": "pages/messages/index",
+      "style": { "navigationBarTitleText": "消息中心" }
+    }
+  ],
+  "tabBar": {
+    "color": "#7A8883",
+    "selectedColor": "#3FD1B4",
+    "backgroundColor": "#0D1416",
+    "borderStyle": "black",
+    "list": [
+      { "pagePath": "pages/home/index", "text": "首页" },
+      { "pagePath": "pages/orders/index", "text": "订单" },
+      { "pagePath": "pages/profile/index", "text": "我的" }
+    ]
+  },
+  "globalStyle": {
+    "navigationBarTextStyle": "white",
+    "navigationBarBackgroundColor": "#080C0E",
+    "backgroundColor": "#080C0E",
+    "backgroundTextStyle": "dark"
+  }
+}

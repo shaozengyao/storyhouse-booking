@@ -1,0 +1,92 @@
+import { Body, Controller, Post, Req } from '@nestjs/common';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
+import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../common/decorators/public.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { Role } from '../../common/enums/role.enum';
+import { MiniService } from './mini.service';
+
+class WechatLoginDto {
+  /** 微信 wx.login 返回的 code；mock 环境下只接受受控 code */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  code?: string;
+}
+
+class ConsentDto {
+  @IsIn(['PRIVACY', 'PHONE', 'LOCATION', 'AI_FACE', 'MINOR', 'MARKETING', 'TERMS'])
+  consentType!: 'PRIVACY' | 'PHONE' | 'LOCATION' | 'AI_FACE' | 'MINOR' | 'MARKETING' | 'TERMS';
+
+  @IsString()
+  @MaxLength(20)
+  version!: string;
+
+  @IsBoolean()
+  granted!: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  scene?: string;
+
+  @IsOptional()
+  @Matches(/^\d+$/, { message: '订单 ID 不合法' })
+  orderId?: string;
+}
+
+class SubscribeGrantDto {
+  @IsString()
+  @MaxLength(48)
+  templateCode!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  sceneCode?: string;
+
+  @IsIn(['ONCE', 'LONG'])
+  scope!: 'ONCE' | 'LONG';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  sourcePage?: string;
+}
+
+@Controller('mini')
+export class MiniController {
+  constructor(private readonly miniService: MiniService) {}
+
+  @Public()
+  @Post('auth/login')
+  login(@Body() dto: WechatLoginDto) {
+    return this.miniService.login(dto);
+  }
+
+  /** 隐私/手机号等授权留痕（只追加，可撤回） */
+  @Post('consents')
+  @Roles(Role.PLAYER)
+  consent(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ConsentDto,
+    @Req() req: { ip?: string },
+  ) {
+    return this.miniService.recordConsent(user, dto, req.ip);
+  }
+
+  /** 订阅消息授权留痕（一次性授权，下发前原子消费） */
+  @Post('subscribe-grants')
+  @Roles(Role.PLAYER)
+  subscribeGrant(@CurrentUser() user: AuthUser, @Body() dto: SubscribeGrantDto) {
+    return this.miniService.recordSubscribeGrant(user, dto);
+  }
+}

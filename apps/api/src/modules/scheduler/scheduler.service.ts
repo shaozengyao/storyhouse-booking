@@ -1,0 +1,84 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { AppConfiguration } from '../../config/configuration';
+import { NotificationsService } from '../notifications/notifications.service';
+import { OrdersService } from '../orders/orders.service';
+
+const SWEEP_INTERVAL_MS = 30_000;
+
+/**
+ * V1 单实例轻量调度：定时兜底清理支付超时订单与到期未成局拼场。
+ * 同时订单查询/支付会做惰性回收（OrdersService.expireDueOrders），
+ * 定时任务只负责无人访问时的兜底；扩容前需外置为独立任务调度。
+ *
+ * V2 边界：本模块只负责“时间驱动”，通知发送由 NotificationsModule 承担，
+ * 后续接入消息队列时把 sweep 替换为队列消费者即可，业务 service 不感知。
+ */
+@Injectable()
+export class SchedulerService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger('Scheduler');
+  private timer?: NodeJS.Timeout;
+  private running = false;
+
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly notifications: NotificationsService,
+    private readonly configService: ConfigService<AppConfiguration, true>,
+  ) {}
+
+  onModuleInit(): void {
+    void this.sweep();
+    this.timer = setInterval(() => void this.sweep(), SWEEP_INTERVAL_MS);
+    this.timer.unref?.();
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+    }
+  }
+
+  private async sweep(): Promise<void> {
+    if (this.running) {
+      return;
+    }
+    this.running = true;
+    try {
+      const affected = await this.ordersService.expireDueOrders();
+      if (affected > 0) {
+        this.logger.log(`已清理到期订单/拼场 ${affected} 条`);
+      }
+      // 开场前 2 小时提醒（N-05），按订单幂等，重复扫描不会重复落库
+      const reminded = await this.ordersService.sendClassReminders();
+      if (reminded > 0) {
+        this.logger.log(`已发送开场提醒 ${reminded} 条`);
+      }
+
+      // 拼场截止前 2h / 30min 站内提醒（N-02 / N-03），按 bizKey 幂等
+      const groupReminded = await this.notifications.scanGroupReminders();
+      if (groupReminded > 0) {
+        this.logger.log(`已发送拼场提醒 ${groupReminded} 条`);
+      }
+
+      // 退款消费者：REFUND_WORKER_ENABLED=false 时跳过，仅保留人工 QUEUE + 监控。
+      if (this.configService.get('refund.workerEnabled', { infer: true })) {
+        const refunded = await this.ordersService.processDueRefunds();
+        if (refunded > 0) {
+          this.logger.log(`退款 worker 处理 ${refunded} 条`);
+        }
+      }
+
+      // 人工兜底监控：worker 关闭或失败时，滞留退款必须可见。
+      const backlog = await this.ordersService.refundBacklog();
+      if (backlog.pending > 0 || backlog.stuckOrders > 0) {
+        this.logger.warn(
+          `退款滞留：待处理退款单 ${backlog.pending} 条，REFUNDING 超时订单 ${backlog.stuckOrders} 条`,
+        );
+      }
+    } catch (error) {
+      this.logger.warn(`到期清理失败：${(error as Error).message}`);
+    } finally {
+      this.running = false;
+    }
+  }
+}

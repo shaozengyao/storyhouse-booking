@@ -1,0 +1,78 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: storyhouse-mysql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+    environment:
+      # 必须显式提供，禁止 root/业务账号使用默认弱口令
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-storyhouse}
+      MYSQL_USER: ${MYSQL_USER:-storyhouse}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      TZ: Asia/Shanghai
+    # 不向宿主机暴露 3306，仅容器网络内访问
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'mysqladmin ping -h 127.0.0.1 -u"$${MYSQL_USER}" -p"$${MYSQL_PASSWORD}" --silent',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    container_name: storyhouse-api
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      API_PREFIX: api
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      LOG_LEVEL: ${LOG_LEVEL:-log}
+      # 生产必须显式注入，缺失直接启动失败（compose 拒绝解析）
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7200}
+      # 不提供 AUTH_MOCK_CODE：生产环境禁止 mock 验证码登录
+      DB_ENABLED: 'true'
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${MYSQL_USER:-storyhouse}
+      DB_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      DB_DATABASE: ${MYSQL_DATABASE:-storyhouse}
+      DB_TIMEZONE: '+08:00'
+      # 生产默认接真实支付；mock 支付会被 env.validation 拒绝
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-wechat}
+      PAYMENT_CALLBACK_SECRET: ${PAYMENT_CALLBACK_SECRET:?PAYMENT_CALLBACK_SECRET is required}
+      PAYMENT_CALLBACK_TOLERANCE_SECONDS: ${PAYMENT_CALLBACK_TOLERANCE_SECONDS:-300}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_FEATURE_FLAGS: ${AI_FEATURE_FLAGS:-AI-01,AI-03,AI-07,AI-08}
+      AI_MOCK_DELAY_MS: '120'
+      AI_MOCK_FAIL_RATE: '0'
+      # 生产必须关闭 mock 微信登录
+      WECHAT_MOCK_ENABLED: 'false'
+      # 真实退款通道未接入前保持关闭；即使误开，生产环境 worker 也会自动跳过
+      REFUND_WORKER_ENABLED: ${REFUND_WORKER_ENABLED:-false}
+      REFUND_APPROVER_ROLE: ${REFUND_APPROVER_ROLE:-SHOP_MANAGER}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - '3000:3000'
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: storyhouse-web
+    depends_on:
+      - api
+    ports:
+      - '8080:80'
+
+volumes:
+  mysql-data:

@@ -1,0 +1,1469 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { ArrowLeft, ArrowRight, Plus, Refresh } from '@element-plus/icons-vue';
+import StatusPill from '@/components/StatusPill.vue';
+import { slotsApi, type SlotConflictResult } from '@/api/slots';
+import { shopsApi } from '@/api/shops';
+import { checklistsApi } from '@/api/ops';
+import { useShopStore } from '@/stores/shop';
+import type { Room, Slot, SlotDetail, Staff, Theme } from '@/types/domain';
+import {
+  addDaysStr,
+  dateTime,
+  dayLabel,
+  money,
+  ROLE_TYPE_LABELS,
+  SALE_MODE_LABELS,
+  SLOT_STATUS,
+  timeOf,
+  todayStr,
+} from '@/utils/format';
+import {
+  blocksLayoutWidth,
+  buildBoardRows,
+  calcPpm,
+  currentTimePx,
+  DAY_START_HOUR,
+  type SlotBlock,
+} from '@/utils/schedule';
+
+const router = useRouter();
+const shopStore = useShopStore();
+
+const END_HOUR = 24;
+
+const date = ref(todayStr());
+const rooms = ref<Room[]>([]);
+const slots = ref<Slot[]>([]);
+const themes = ref<Theme[]>([]);
+const staff = ref<Staff[]>([]);
+const loading = ref(false);
+const statusFilter = ref('');
+const themeFilter = ref('');
+const riskOnly = ref(false);
+const freeOnly = ref(false);
+
+const drawerOpen = ref(false);
+const detail = ref<SlotDetail | null>(null);
+const conflicts = ref<SlotConflictResult | null>(null);
+const activeTab = ref('overview');
+const detailLoading = ref(false);
+
+const conflictOpen = ref(false);
+const conflictBlock = ref<SlotBlock | null>(null);
+
+const createOpen = ref(false);
+const createForm = reactive({
+  themeId: '',
+  roomId: '',
+  date: todayStr(),
+  time: '19:00',
+  saleMode: 'MIXED',
+  packagePrice: 0,
+  seatPrice: 0,
+  bufferMin: 30,
+  minPlayers: 4,
+  maxPlayers: 8,
+  note: '',
+  publishNow: true,
+});
+
+const assignOpen = ref(false);
+const assignForm = reactive({
+  roleType: 'DM',
+  staffId: '',
+  characterName: '',
+  feeAmount: 0,
+});
+
+const boardRef = ref<HTMLElement | null>(null);
+const boardWidth = ref(720);
+let boardObserver: ResizeObserver | null = null;
+const nowTick = ref(Date.now());
+
+const hours = Array.from({ length: END_HOUR - DAY_START_HOUR + 1 }, (_, index) => DAY_START_HOUR + index);
+const ppm = computed(() => calcPpm(boardWidth.value));
+const layoutWidth = computed(() => blocksLayoutWidth(ppm.value));
+
+const riskCount = computed(
+  () =>
+    slots.value.filter(
+      (slot) =>
+        slot.status === 'LOCKED' ||
+        (slot.status === 'CONFIRMED' && new Date(slot.startAt).getTime() - Date.now() < 30 * 60 * 1000),
+    ).length,
+);
+const freeCount = computed(
+  () => slots.value.filter((slot) => slot.status === 'PUBLISHED' && slot.remainingSeats > 0).length,
+);
+
+const filteredSlots = computed(() =>
+  slots.value.filter((slot) => {
+    if (statusFilter.value && slot.status !== statusFilter.value) return false;
+    if (themeFilter.value && slot.themeId !== themeFilter.value) return false;
+    if (riskOnly.value && slot.status !== 'LOCKED' && slot.status !== 'CONFIRMED') return false;
+    if (freeOnly.value && !(slot.status === 'PUBLISHED' && slot.remainingSeats > 0)) return false;
+    return true;
+  }),
+);
+
+const rows = computed(() =>
+  buildBoardRows(
+    rooms.value.map((room) => ({
+      id: room.id,
+      name: room.name,
+      capacity: room.capacity,
+      bufferMin: room.bufferMin,
+    })),
+    filteredSlots.value,
+    ppm.value,
+  ),
+);
+
+const timelineLeft = computed(() => {
+  const px = currentTimePx(ppm.value, new Date(nowTick.value));
+  return date.value === todayStr() ? px : null;
+});
+
+const legendItems = [
+  { status: 'available', label: '可约' },
+  { status: 'pending', label: '待成局' },
+  { status: 'confirmed', label: '已成局' },
+  { status: 'in_progress', label: '进行中' },
+  { status: 'resetting', label: '待复位' },
+  { status: 'conflict', label: '冲突' },
+] as const;
+
+const assignCandidates = computed(() =>
+  staff.value.filter((item) => item.roleTypes.includes(assignForm.roleType)),
+);
+
+const selectedTheme = computed(() => themes.value.find((item) => item.id === createForm.themeId));
+
+async function load(): Promise<void> {
+  const shopId = shopStore.activeShopId || shopStore.activeShop?.id;
+  if (!shopId) {
+    return;
+  }
+  loading.value = true;
+  try {
+    const [slotResult, roomList, themeList, staffList] = await Promise.all([
+      slotsApi.list(shopId, { from: date.value, to: date.value }),
+      shopsApi.rooms(shopId),
+      shopsApi.themes(shopId),
+      shopsApi.staff(shopId),
+    ]);
+    slots.value = slotResult.list;
+    rooms.value = roomList;
+    themes.value = themeList;
+    staff.value = staffList;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function openDetail(slotId: string): Promise<void> {
+  drawerOpen.value = true;
+  activeTab.value = 'overview';
+  detailLoading.value = true;
+  try {
+    const [slotDetail, conflict] = await Promise.all([
+      slotsApi.detail(slotId),
+      slotsApi.conflicts(slotId),
+    ]);
+    detail.value = slotDetail;
+    conflicts.value = conflict;
+  } finally {
+    detailLoading.value = false;
+  }
+}
+
+function openBlock(block: SlotBlock): void {
+  if (block.conflict) {
+    conflictBlock.value = block;
+    conflictOpen.value = true;
+    return;
+  }
+  void openDetail(block.slots[0].id);
+}
+
+function openConflictSlot(slotId: string): void {
+  conflictOpen.value = false;
+  void openDetail(slotId);
+}
+
+async function refreshDetail(): Promise<void> {
+  if (detail.value) {
+    await openDetail(detail.value.slot.id);
+  }
+  await load();
+}
+
+function shiftDate(days: number): void {
+  date.value = addDaysStr(date.value, days);
+}
+
+function openCreate(roomId?: string, hour?: number): void {
+  Object.assign(createForm, {
+    themeId: themes.value[0]?.id ?? '',
+    roomId: roomId ?? rooms.value[0]?.id ?? '',
+    date: date.value,
+    time: hour !== undefined ? `${String(hour).padStart(2, '0')}:00` : '19:00',
+    saleMode: 'MIXED',
+    packagePrice: 0,
+    seatPrice: 0,
+    bufferMin: 30,
+    minPlayers: 4,
+    maxPlayers: 8,
+    note: '',
+    publishNow: true,
+  });
+  createOpen.value = true;
+}
+
+watch(
+  () => createForm.themeId,
+  () => {
+    const theme = selectedTheme.value;
+    if (!theme) {
+      return;
+    }
+    createForm.packagePrice = theme.pricePackage / 100;
+    createForm.seatPrice = theme.priceSeat / 100;
+    createForm.bufferMin = theme.bufferMin;
+    createForm.minPlayers = theme.minPlayers;
+    createForm.maxPlayers = theme.maxPlayers;
+  },
+  { immediate: true },
+);
+
+async function submitCreate(): Promise<void> {
+  const shopId = shopStore.activeShopId;
+  if (!createForm.themeId || !createForm.roomId) {
+    ElMessage.warning('请选择主题与场地');
+    return;
+  }
+  const payload = {
+    shopId,
+    themeId: createForm.themeId,
+    roomId: createForm.roomId,
+    startAt: `${createForm.date}T${createForm.time}:00+08:00`,
+    saleMode: createForm.saleMode,
+    packagePrice: Math.round(createForm.packagePrice * 100),
+    seatPrice: Math.round(createForm.seatPrice * 100),
+    bufferMin: createForm.bufferMin,
+    minPlayers: createForm.minPlayers,
+    maxPlayers: createForm.maxPlayers,
+    note: createForm.note || undefined,
+  };
+
+  loading.value = true;
+  try {
+    const created = await slotsApi.create(payload);
+    if (createForm.publishNow) {
+      await slotsApi.publish(created.slot.id);
+    }
+    ElMessage.success(createForm.publishNow ? '场次已创建并发布' : '草稿已保存');
+    createOpen.value = false;
+    await load();
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function publishSlot(): Promise<void> {
+  if (!detail.value) {
+    return;
+  }
+  await slotsApi.publish(detail.value.slot.id);
+  ElMessage.success('场次已发布');
+  await refreshDetail();
+}
+
+async function startSlot(): Promise<void> {
+  if (!detail.value) {
+    return;
+  }
+  await slotsApi.start(detail.value.slot.id);
+  ElMessage.success('已开场');
+  await refreshDetail();
+}
+
+async function completeSlot(): Promise<void> {
+  if (!detail.value) {
+    return;
+  }
+  await slotsApi.complete(detail.value.slot.id);
+  ElMessage.success('已结束，进入待复位');
+  await refreshDetail();
+}
+
+async function cancelSlot(): Promise<void> {
+  if (!detail.value) {
+    return;
+  }
+  const { value } = await ElMessageBox.prompt('请输入取消原因（会写审计并通知已付款玩家）', '取消场次', {
+    inputValue: '门店调整排期',
+    confirmButtonText: '确认取消',
+    cancelButtonText: '返回',
+  });
+  await slotsApi.cancel(detail.value.slot.id, value);
+  ElMessage.success('场次已取消');
+  await refreshDetail();
+}
+
+async function forceConfirm(): Promise<void> {
+  if (!detail.value) {
+    return;
+  }
+  const { value } = await ElMessageBox.prompt('还差 1 人，确认放行成局？请填写原因', '手动放行', {
+    inputValue: '老玩家复购，差 1 人放行',
+    confirmButtonText: '放行成局',
+    cancelButtonText: '返回',
+  });
+  await slotsApi.forceConfirm(detail.value.slot.id, value);
+  ElMessage.success('已手动放行，场次成局');
+  await refreshDetail();
+}
+
+async function dissolveGroup(): Promise<void> {
+  if (!detail.value) {
+    return;
+  }
+  const { value } = await ElMessageBox.prompt('解散后将为已付款玩家发起退款，请填写原因', '解散拼场', {
+    inputValue: '拼场未成局，解散并退款',
+    confirmButtonText: '确认解散',
+    cancelButtonText: '返回',
+  });
+  await slotsApi.dissolve(detail.value.slot.id, value);
+  ElMessage.success('已解散并进入退款流程');
+  await refreshDetail();
+}
+
+function openAssign(roleType = 'DM'): void {
+  assignForm.roleType = roleType;
+  assignForm.staffId = '';
+  assignForm.characterName = '';
+  assignForm.feeAmount = 0;
+  assignOpen.value = true;
+}
+
+watch(
+  () => assignForm.roleType,
+  () => {
+    assignForm.staffId = assignCandidates.value[0]?.id ?? '';
+    assignForm.feeAmount = (assignCandidates.value[0]?.perShowFee ?? 0) / 100;
+  },
+  { immediate: true },
+);
+
+watch(
+  () => assignForm.staffId,
+  () => {
+    const person = staff.value.find((item) => item.id === assignForm.staffId);
+    assignForm.feeAmount = (person?.perShowFee ?? 0) / 100;
+  },
+);
+
+async function submitAssign(): Promise<void> {
+  if (!detail.value || !assignForm.staffId) {
+    ElMessage.warning('请选择人员');
+    return;
+  }
+  await slotsApi.assign(detail.value.slot.id, {
+    roleType: assignForm.roleType,
+    staffId: assignForm.staffId,
+    characterName: assignForm.characterName || undefined,
+    feeAmount: Math.round(assignForm.feeAmount * 100),
+  });
+  ElMessage.success('已派单，等待人员确认');
+  assignOpen.value = false;
+  await refreshDetail();
+}
+
+function goChecklist(): void {
+  if (!detail.value) {
+    return;
+  }
+  void router.push({ name: 'checklist', query: { slotId: detail.value.slot.id } });
+}
+
+async function openChecklist(): Promise<void> {
+  if (!detail.value) {
+    return;
+  }
+  await checklistsApi.get(detail.value.slot.id, 'OPEN');
+  goChecklist();
+}
+
+function measureBoard(): void {
+  if (boardRef.value) {
+    boardWidth.value = boardRef.value.clientWidth - 24;
+  }
+}
+
+let clockTimer: number | null = null;
+onMounted(async () => {
+  await shopStore.ensureLoaded();
+  await load();
+  measureBoard();
+  if (typeof ResizeObserver !== 'undefined' && boardRef.value) {
+    boardObserver = new ResizeObserver(() => measureBoard());
+    boardObserver.observe(boardRef.value);
+  }
+  clockTimer = window.setInterval(() => {
+    nowTick.value = Date.now();
+  }, 60_000);
+});
+
+onBeforeUnmount(() => {
+  boardObserver?.disconnect();
+  if (clockTimer !== null) {
+    window.clearInterval(clockTimer);
+  }
+});
+
+watch(date, load);
+</script>
+
+<template>
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <div class="page-title">排期看板</div>
+        <div class="page-sub">房间 × 时间轴按天查看，点击场次打开抽屉处理订单、派单与检查</div>
+      </div>
+      <div class="toolbar">
+        <el-button-group>
+          <el-button @click="shiftDate(-1)"><el-icon><ArrowLeft /></el-icon></el-button>
+          <el-button @click="date = todayStr()">今天</el-button>
+          <el-button @click="shiftDate(1)"><el-icon><ArrowRight /></el-icon></el-button>
+        </el-button-group>
+        <el-date-picker
+          v-model="date"
+          type="date"
+          value-format="YYYY-MM-DD"
+          :clearable="false"
+          style="width: 140px"
+        />
+        <el-select v-model="themeFilter" placeholder="全部主题" clearable style="width: 130px">
+          <el-option v-for="theme in themes" :key="theme.id" :label="theme.name" :value="theme.id" />
+        </el-select>
+        <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 120px">
+          <el-option v-for="(item, key) in SLOT_STATUS" :key="key" :label="item.label" :value="key" />
+        </el-select>
+        <el-button :loading="loading" @click="load"><el-icon><Refresh /></el-icon></el-button>
+        <el-button type="primary" @click="openCreate()"><el-icon><Plus /></el-icon>新建场次</el-button>
+      </div>
+    </div>
+
+    <div class="card board" ref="boardRef">
+      <div class="board-head">
+        <div class="board-date">{{ dayLabel(date) }}</div>
+        <div class="filter-chips">
+          <button class="chip" :class="{ on: riskOnly }" @click="riskOnly = !riskOnly">
+            仅看风险 <span class="mono">{{ riskCount }}</span>
+          </button>
+          <button class="chip" :class="{ on: freeOnly }" @click="freeOnly = !freeOnly">
+            仅看有空位 <span class="mono">{{ freeCount }}</span>
+          </button>
+          <button v-if="riskOnly || freeOnly" class="chip chip--clear" @click="riskOnly = false; freeOnly = false">
+            清除筛选
+          </button>
+        </div>
+      </div>
+
+      <div class="board-scroll">
+        <div class="board-inner" :style="{ width: `${layoutWidth + 64}px` }">
+          <div class="timeline-head">
+            <div class="room-col">场地</div>
+            <div class="hours" :style="{ width: `${layoutWidth}px` }">
+              <span
+                v-for="hour in hours"
+                :key="hour"
+                class="hour"
+                :style="{ left: `${(hour - DAY_START_HOUR) * 60 * ppm}px` }"
+              >
+                {{ String(hour).padStart(2, '0') }}:00
+              </span>
+            </div>
+          </div>
+
+          <div v-for="row in rows" :key="row.roomId" class="timeline-row">
+            <div class="room-col room-col--row">
+              <div class="room-name" :title="row.roomName">{{ row.roomName }}</div>
+              <div class="room-sub">{{ row.capacity }} 人 · {{ row.bufferMin }}′</div>
+            </div>
+            <div class="lane" :style="{ width: `${layoutWidth}px` }">
+              <div class="grid-lines">
+                <span
+                  v-for="hour in hours"
+                  :key="hour"
+                  class="grid-line"
+                  :style="{ left: `${(hour - DAY_START_HOUR) * 60 * ppm}px` }"
+                />
+              </div>
+
+              <i
+                v-if="timelineLeft !== null"
+                class="now-line"
+                :style="{ left: `${timelineLeft}px` }"
+                aria-hidden="true"
+              />
+
+              <button
+                v-for="block in row.blocks"
+                :key="block.key"
+                class="slot"
+                :data-status="block.status"
+                :data-tier="block.tier"
+                :style="{ left: `${block.leftPx}px`, width: `${block.widthPx}px` }"
+                :title="
+                  block.conflict
+                    ? `${block.label} · ${block.conflictReason}`
+                    : `${block.startLabel} ${block.slots[0].themeName} ${block.label} ${block.sold}/${block.capacity}`
+                "
+                :aria-label="
+                  block.conflict
+                    ? block.label
+                    : `${block.startLabel} ${block.slots[0].themeName} ${block.label} ${block.sold}/${block.capacity}`
+                "
+                @click="openBlock(block)"
+              >
+                <template v-if="block.conflict">
+                  <div class="slot-line slot-line--strong">
+                    ! {{ block.tier === 'A' ? block.label : `冲突 · ${block.slots.length} 场` }}
+                  </div>
+                  <template v-if="block.tier === 'A'">
+                    <div class="conflict-item" v-for="slot in block.slots" :key="slot.id">
+                      {{ timeOf(slot.startAt) }} {{ slot.themeName }} {{ slot.durationMin }}′
+                      {{ slot.soldSeats }}/{{ slot.maxPlayers }}
+                      {{ SLOT_STATUS[slot.status]?.label ?? slot.status }}
+                    </div>
+                    <div class="slot-line slot-line--muted">{{ block.conflictReason }}</div>
+                  </template>
+                </template>
+                <template v-else>
+                  <div class="slot-line slot-line--time">
+                    <span class="mono">{{ block.tier === 'A' ? `${block.startLabel}–${block.endLabel}` : block.startLabel }}</span>
+                    <span v-if="block.tier !== 'A'" class="slot-dot" />
+                    <span v-if="block.tier === 'A'" class="slot-cap mono">{{ block.sold }}/{{ block.capacity }}</span>
+                    <span v-else-if="block.tier === 'B'" class="slot-short">{{ block.shortLabel }}</span>
+                  </div>
+                  <div v-if="block.tier === 'A'" class="slot-theme">{{ block.slots[0].themeName }}</div>
+                  <div v-if="block.tier === 'A'" class="slot-line slot-line--state">
+                    <span>{{ block.label }}</span>
+                    <span class="slot-dm">{{ block.dmName || '' }}</span>
+                  </div>
+                  <div v-else-if="block.tier === 'B'" class="slot-line slot-line--sub">{{ block.label }}</div>
+                  <div v-if="block.tier === 'C' && block.widthPx >= 33" class="slot-line slot-line--micro mono">
+                    {{ block.startLabel }}
+                  </div>
+                  <i v-if="block.connectedToPrev" class="joint-chip">连场</i>
+                </template>
+              </button>
+
+              <button class="lane-add" @click="openCreate(row.roomId, 19)">+</button>
+            </div>
+          </div>
+
+          <div v-if="!rooms.length" class="empty">暂无场地数据，请先在基础配置中创建场地</div>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span v-for="item in legendItems" :key="item.status" class="legend-item">
+          <i class="legend-swatch" :data-status="item.status" />
+          {{ item.label }}
+        </span>
+        <el-popover placement="top" trigger="click" width="180">
+          <template #reference>
+            <button class="legend-more">更多状态</button>
+          </template>
+          <div class="legend-more-list">
+            <span><i class="legend-swatch" data-status="neutral" />草稿 / 已完成</span>
+            <span><i class="legend-swatch" data-status="neutral" />已取消（默认隐藏）</span>
+          </div>
+        </el-popover>
+      </div>
+    </div>
+
+    <el-drawer v-model="conflictOpen" size="560px" title="冲突详情" destroy-on-close>
+      <template v-if="conflictBlock">
+        <div class="hint-bar warn">
+          {{ conflictBlock.conflictReason }} · 共 {{ conflictBlock.slots.length }} 场重叠
+          {{ conflictBlock.overlapMin }} 分钟
+        </div>
+        <div
+          v-for="slot in conflictBlock.slots"
+          :key="slot.id"
+          class="conflict-row"
+          @click="openConflictSlot(slot.id)"
+        >
+          <div>
+            <div class="strong">{{ timeOf(slot.startAt) }}–{{ timeOf(slot.endAt) }} · {{ slot.themeName }}</div>
+            <div class="small muted">
+              {{ slot.roomName }} · {{ slot.durationMin }} 分钟 · {{ slot.soldSeats }}/{{ slot.maxPlayers }} 人
+            </div>
+          </div>
+          <StatusPill kind="slot" :status="slot.status" size="sm" />
+        </div>
+        <div class="small muted mt">处理方式：改期 / 换房 / 取消，请进入任一场次抽屉操作。</div>
+      </template>
+    </el-drawer>
+
+    <el-drawer v-model="drawerOpen" size="640px" :with-header="false" destroy-on-close>
+      <div v-if="detail" class="drawer">
+        <div class="drawer-head">
+          <div>
+            <div class="drawer-title">{{ detail.slot.themeName }}</div>
+            <div class="drawer-sub">
+              {{ dateTime(detail.slot.startAt) }} · {{ detail.slot.roomName }} ·
+              {{ SALE_MODE_LABELS[detail.slot.saleMode] }}
+            </div>
+          </div>
+          <StatusPill kind="slot" :status="detail.slot.status" />
+        </div>
+
+        <div class="drawer-actions">
+          <el-button v-if="detail.slot.status === 'DRAFT'" type="primary" size="small" @click="publishSlot">
+            发布场次
+          </el-button>
+          <el-button
+            v-if="['PUBLISHED', 'LOCKED', 'CONFIRMED'].includes(detail.slot.status)"
+            size="small"
+            @click="openAssign('DM')"
+          >
+            派单
+          </el-button>
+          <el-button
+            v-if="['LOCKED', 'PUBLISHED'].includes(detail.slot.status)"
+            size="small"
+            type="warning"
+            plain
+            @click="forceConfirm"
+          >
+            差 1 人放行
+          </el-button>
+          <el-button
+            v-if="['LOCKED', 'PUBLISHED'].includes(detail.slot.status)"
+            size="small"
+            type="danger"
+            plain
+            @click="dissolveGroup"
+          >
+            解散退款
+          </el-button>
+          <el-button v-if="detail.slot.status === 'CONFIRMED'" type="primary" size="small" @click="startSlot">
+            开场
+          </el-button>
+          <el-button v-if="detail.slot.status === 'IN_PROGRESS'" size="small" @click="completeSlot">
+            结束并复位
+          </el-button>
+          <el-button
+            v-if="['CONFIRMED', 'IN_PROGRESS', 'RESETTING'].includes(detail.slot.status)"
+            size="small"
+            @click="goChecklist"
+          >
+            现场检查
+          </el-button>
+          <el-button
+            v-if="!['CANCELLED', 'DONE'].includes(detail.slot.status)"
+            size="small"
+            type="danger"
+            text
+            @click="cancelSlot"
+          >
+            取消场次
+          </el-button>
+        </div>
+
+        <div class="stats">
+          <div><span class="muted">已售</span> {{ detail.slot.soldSeats }}/{{ detail.slot.maxPlayers }}</div>
+          <div><span class="muted">包场价</span> {{ money(detail.slot.packagePrice) }}</div>
+          <div><span class="muted">人均</span> {{ money(detail.slot.seatPrice) }}</div>
+          <div>
+            <span class="muted">拼场截止</span>
+            {{ detail.slot.groupDeadline ? timeOf(detail.slot.groupDeadline) : '包场无' }}
+          </div>
+        </div>
+
+        <el-tabs v-model="activeTab" class="drawer-tabs">
+          <el-tab-pane label="概览" name="overview">
+            <div class="section-title">人员需求与到岗</div>
+            <div v-for="role in detail.roles" :key="role.roleType" class="role-row">
+              <span>{{ ROLE_TYPE_LABELS[role.roleType] ?? role.roleType }} × {{ role.count }}</span>
+              <span class="small muted">
+                已确认
+                {{
+                  detail.tasks.filter(
+                    (task) =>
+                      task.roleType === role.roleType &&
+                      ['CONFIRMED', 'CHECKED_IN', 'DONE'].includes(task.status),
+                  ).length
+                }}
+                / {{ role.count }}
+              </span>
+              <el-button size="small" text type="primary" @click="openAssign(role.roleType)">派单</el-button>
+            </div>
+            <div v-if="conflicts?.roomConflicts.length" class="hint-bar warn">
+              检测到场地时段冲突：{{ conflicts.roomConflicts.length }} 条，请调整排期
+            </div>
+          </el-tab-pane>
+
+          <el-tab-pane :label="`订单 ${detail.orders.length}`" name="orders">
+            <div v-if="detail.orders.length">
+              <div v-for="order in detail.orders" :key="String(order.id)" class="list-row">
+                <div>
+                  <div class="strong">{{ order.orderNo }} · {{ order.contactName }}</div>
+                  <div class="small muted">
+                    {{ order.mode === 'PACKAGE' ? '包场' : '拼场' }} · {{ order.seats }} 人 · 总额
+                    {{ money(Number(order.totalAmount)) }} · 已付 {{ money(Number(order.paidAmount)) }}
+                  </div>
+                </div>
+                <StatusPill kind="order" :status="String(order.status)" size="sm" />
+              </div>
+            </div>
+            <div v-else class="empty">暂无订单</div>
+          </el-tab-pane>
+
+          <el-tab-pane :label="`人员 ${detail.tasks.length}`" name="tasks">
+            <div v-if="detail.tasks.length">
+              <div v-for="task in detail.tasks" :key="task.id" class="list-row">
+                <div>
+                  <div class="strong">{{ task.staffName }} · {{ ROLE_TYPE_LABELS[task.roleType] }}</div>
+                  <div class="small muted">
+                    {{ task.characterName || '角色待定' }} · 费用 {{ money(task.feeAmount) }}
+                  </div>
+                </div>
+                <el-tag size="small" :type="task.status === 'CONFIRMED' ? 'primary' : 'warning'">
+                  {{ task.status === 'PENDING' ? '待确认' : task.status === 'CONFIRMED' ? '已确认' : task.status }}
+                </el-tag>
+              </div>
+            </div>
+            <div v-else class="empty">暂无派单，点击上方「派单」安排人员</div>
+          </el-tab-pane>
+
+          <el-tab-pane label="检查" name="checks">
+            <div v-if="detail.checklists.length">
+              <div v-for="item in detail.checklists" :key="item.type" class="list-row">
+                <div class="strong">{{ item.type === 'OPEN' ? '开场检查' : '复位检查' }}</div>
+                <el-tag size="small" :type="item.status === 'COMPLETED' ? 'success' : 'info'">
+                  {{ item.status === 'COMPLETED' ? '已完成' : '未完成' }}
+                </el-tag>
+              </div>
+            </div>
+            <div v-else class="empty">尚未生成检查记录，开场前请完成检查</div>
+            <el-button size="small" class="mt" @click="openChecklist">生成开场检查</el-button>
+          </el-tab-pane>
+
+          <el-tab-pane label="日志" name="logs">
+            <div v-if="detail.logs.length">
+              <div v-for="(log, index) in detail.logs" :key="index" class="log-row">
+                <span class="small muted">{{ dateTime(log.createdAt) }}</span>
+                <span class="strong">{{ log.action }}</span>
+                <span class="small">{{ log.reason || '' }}</span>
+              </div>
+            </div>
+            <div v-else class="empty">暂无操作记录</div>
+          </el-tab-pane>
+        </el-tabs>
+      </div>
+      <div v-else class="empty">{{ detailLoading ? '加载中…' : '请选择场次' }}</div>
+    </el-drawer>
+
+    <el-dialog v-model="createOpen" title="新建场次" width="520px">
+      <el-form label-width="86px" label-position="left">
+        <el-form-item label="主题">
+          <el-select v-model="createForm.themeId" style="width: 100%">
+            <el-option v-for="theme in themes" :key="theme.id" :label="theme.name" :value="theme.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="场地">
+          <el-select v-model="createForm.roomId" style="width: 100%">
+            <el-option
+              v-for="room in rooms"
+              :key="room.id"
+              :label="room.name"
+              :value="room.id"
+              :disabled="!room.themeIds.includes(createForm.themeId)"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="开场时间">
+          <div class="row-line">
+            <el-date-picker v-model="createForm.date" type="date" value-format="YYYY-MM-DD" style="width: 150px" />
+            <el-time-picker v-model="createForm.time" format="HH:mm" value-format="HH:mm" style="width: 110px" />
+          </div>
+        </el-form-item>
+        <el-form-item label="售卖模式">
+          <el-radio-group v-model="createForm.saleMode">
+            <el-radio-button value="MIXED">拼场/包场</el-radio-button>
+            <el-radio-button value="GROUP">仅拼场</el-radio-button>
+            <el-radio-button value="PACKAGE">仅包场</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="包场价">
+          <el-input-number v-model="createForm.packagePrice" :min="0" :step="10" />
+          <span class="small muted ml">元</span>
+        </el-form-item>
+        <el-form-item label="人均价">
+          <el-input-number v-model="createForm.seatPrice" :min="0" :step="10" />
+          <span class="small muted ml">元</span>
+        </el-form-item>
+        <el-form-item label="人数范围">
+          <div class="row-line">
+            <el-input-number
+              v-model="createForm.minPlayers"
+              :min="1"
+              :max="20"
+              controls-position="right"
+              style="width: 100px"
+            />
+            <span class="muted">—</span>
+            <el-input-number
+              v-model="createForm.maxPlayers"
+              :min="1"
+              :max="30"
+              controls-position="right"
+              style="width: 100px"
+            />
+          </div>
+        </el-form-item>
+        <el-form-item label="复位缓冲">
+          <el-input-number v-model="createForm.bufferMin" :min="0" :max="120" :step="5" />
+          <span class="small muted ml">分钟</span>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="createForm.note" placeholder="选填，便于协作" />
+        </el-form-item>
+        <el-form-item label=" ">
+          <el-checkbox v-model="createForm.publishNow">创建后立即发布</el-checkbox>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="createOpen = false">取消</el-button>
+        <el-button type="primary" :loading="loading" @click="submitCreate">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="assignOpen" title="派单" width="440px">
+      <el-form label-width="76px" label-position="left">
+        <el-form-item label="角色">
+          <el-select v-model="assignForm.roleType" style="width: 100%">
+            <el-option v-for="(label, key) in ROLE_TYPE_LABELS" :key="key" :label="label" :value="key" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="人员">
+          <el-select v-model="assignForm.staffId" style="width: 100%" placeholder="选择本店人员">
+            <el-option
+              v-for="person in assignCandidates"
+              :key="person.id"
+              :label="`${person.name} · ${person.employmentType === 'FULL' ? '全职' : '兼职'}`"
+              :value="person.id"
+            />
+          </el-select>
+          <div v-if="!assignCandidates.length" class="small muted">
+            没有匹配技能的人员，请先在基础配置维护技能
+          </div>
+        </el-form-item>
+        <el-form-item label="角色名">
+          <el-input v-model="assignForm.characterName" placeholder="如：港务长（选填）" />
+        </el-form-item>
+        <el-form-item label="费用">
+          <el-input-number v-model="assignForm.feeAmount" :min="0" :step="10" />
+          <span class="small muted ml">元 / 场</span>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="assignOpen = false">取消</el-button>
+        <el-button type="primary" @click="submitAssign">派单</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.board {
+  padding: 10px 12px 0;
+}
+
+.board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.board-date {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.filter-chips {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.chip {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.chip.on {
+  border-color: var(--brand-line);
+  background: var(--brand-tint);
+  color: var(--brand);
+}
+
+.chip--clear {
+  border-style: dashed;
+}
+
+.board-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.board-inner {
+  min-width: 100%;
+}
+
+.timeline-head,
+.timeline-row {
+  display: flex;
+}
+
+.timeline-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: 28px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.room-col {
+  position: sticky;
+  left: 0;
+  z-index: 5;
+  flex: 0 0 64px;
+  width: 64px;
+  padding-right: 6px;
+  background: var(--panel);
+}
+
+.room-col--row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 88px;
+  padding: 8px 6px 8px 0;
+  border-right: 1px solid var(--line-2);
+}
+
+.room-name {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-sub {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.hours {
+  position: relative;
+  height: 28px;
+}
+
+.hour {
+  position: absolute;
+  top: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  transform: translateX(-50%);
+}
+
+.hour:first-child {
+  transform: none;
+}
+
+.timeline-row {
+  border-bottom: 1px dashed var(--line-2);
+}
+
+.timeline-row:last-child {
+  border-bottom: 0;
+}
+
+.lane {
+  position: relative;
+  height: 88px;
+}
+
+.grid-lines {
+  position: absolute;
+  inset: 0;
+}
+
+.grid-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--line-2);
+}
+
+.now-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 2px;
+  background: var(--brand);
+  pointer-events: none;
+}
+
+.now-line::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+.slot {
+  position: absolute;
+  top: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  height: 72px;
+  padding: 4px 4px 4px var(--slot-pad-x);
+  overflow: hidden;
+  border: 1px solid currentColor;
+  border-left: 3px solid currentColor;
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.slot:hover {
+  filter: brightness(1.08);
+}
+
+.slot:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.slot[data-status='available'] {
+  background: var(--brand-tint);
+  color: var(--brand);
+}
+
+.slot[data-status='pending'] {
+  border-style: dashed;
+  border-left-style: solid;
+  background: var(--amber-tint);
+  color: var(--amber);
+}
+
+.slot[data-status='confirmed'] {
+  background: var(--blue-tint);
+  color: var(--blue);
+}
+
+.slot[data-status='in_progress'] {
+  background: var(--green-tint);
+  color: var(--green);
+}
+
+.slot[data-status='resetting'] {
+  background-color: var(--gray-tint);
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(156, 169, 165, 0.1) 0 1px,
+    transparent 1px var(--stripe-gap)
+  );
+  color: var(--gray);
+}
+
+.slot[data-status='conflict'] {
+  background-color: var(--red-tint);
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(242, 121, 111, 0.14) 0 2px,
+    transparent 2px var(--stripe-gap)
+  );
+  color: var(--red);
+}
+
+.slot[data-tier='B'] {
+  padding: 4px;
+}
+
+.slot[data-tier='C'],
+.slot[data-tier='D'] {
+  padding: 3px 2px 3px 3px;
+}
+
+.slot-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.slot-line--time {
+  font-size: 10.5px;
+  color: var(--ink-2);
+}
+
+.slot-line--strong {
+  overflow: hidden;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.slot-line--state {
+  color: inherit;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.slot-line--sub {
+  overflow: hidden;
+  color: inherit;
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+}
+
+.slot-line--muted {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+}
+
+.slot-line--micro {
+  font-size: 9px;
+}
+
+.slot-theme {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slot-cap {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.slot-short {
+  color: inherit;
+  font-size: 10px;
+}
+
+.slot-dm {
+  margin-left: auto;
+  overflow: hidden;
+  max-width: 72px;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-size: 9.5px;
+}
+
+.slot-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.conflict-item {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 9.5px;
+  line-height: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.joint-chip {
+  position: absolute;
+  top: -7px;
+  left: -1px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--panel-3);
+  color: var(--muted);
+  font-size: 8px;
+  font-style: normal;
+  line-height: 12px;
+}
+
+.lane-add {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  transform: translateY(-50%);
+  border: 1px dashed var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.lane:hover .lane-add {
+  opacity: 1;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0 2px;
+  border-top: 1px solid var(--line-2);
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-swatch {
+  width: 18px;
+  height: 12px;
+  border: 1px solid currentColor;
+  border-left: 3px solid currentColor;
+  border-radius: 3px;
+  background: var(--gray-tint);
+  color: var(--gray);
+}
+
+.legend-swatch[data-status='available'] {
+  background: var(--brand-tint);
+  color: var(--brand);
+}
+
+.legend-swatch[data-status='pending'] {
+  border-style: dashed;
+  border-left-style: solid;
+  background: var(--amber-tint);
+  color: var(--amber);
+}
+
+.legend-swatch[data-status='confirmed'] {
+  background: var(--blue-tint);
+  color: var(--blue);
+}
+
+.legend-swatch[data-status='in_progress'] {
+  background: var(--green-tint);
+  color: var(--green);
+}
+
+.legend-swatch[data-status='resetting'] {
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(156, 169, 165, 0.1) 0 1px,
+    transparent 1px var(--stripe-gap)
+  );
+}
+
+.legend-swatch[data-status='conflict'] {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(242, 121, 111, 0.14) 0 2px,
+    transparent 2px var(--stripe-gap)
+  );
+  color: var(--red);
+}
+
+.legend-more {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.legend-more-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.legend-more-list span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.conflict-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--line-2);
+  cursor: pointer;
+}
+
+.conflict-row:hover {
+  background: var(--brand-tint);
+}
+
+.drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 4px 16px;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.drawer-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.drawer-sub {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  font-size: 11.5px;
+}
+
+.section-title {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.role-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--line-2);
+  font-size: 12px;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--line-2);
+  font-size: 12px;
+}
+
+.log-row {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--line-2);
+  font-size: 11.5px;
+}
+
+.hint-bar.warn {
+  border-color: var(--amber-line);
+  background: var(--amber-tint);
+  color: var(--amber);
+}
+
+.mt {
+  margin-top: 8px;
+}
+
+.ml {
+  margin-left: 6px;
+}
+
+.warn {
+  margin-top: 8px;
+}
+
+:deep(.el-tabs__header) {
+  margin-bottom: 6px;
+}
+
+@media (max-width: 767px) {
+  .board {
+    display: none;
+  }
+}
+</style>

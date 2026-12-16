@@ -1,0 +1,496 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { onLoad } from '@dcloudio/uni-app';
+import type { Theme } from '@storyhouse/types';
+import { api } from '@/utils/api';
+import { dayChip, GROUP_STATE_LABELS, money, timeOf } from '@/utils/format';
+import type { PublicSlot } from '@storyhouse/types';
+
+const themeId = ref('1');
+const theme = ref<Theme | null>(null);
+const activeDate = ref(dayChip(0).date);
+const dates = Array.from({ length: 7 }, (_, index) => dayChip(index));
+const slots = ref<PublicSlot[]>([]);
+const loading = ref(true);
+const error = ref('');
+const selected = ref<PublicSlot | null>(null);
+const sheetOpen = ref(false);
+const shareNo = ref('');
+const qrScene = ref('');
+const targetSlotId = ref('');
+const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
+const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
+
+async function loadSlots(): Promise<void> {
+  loading.value = true;
+  error.value = '';
+  try {
+    const res = await api.listSlots('1', themeId.value, activeDate.value);
+    slots.value = res.data;
+    if (targetSlotId.value) {
+      const target = slots.value.find((item) => item.id === targetSlotId.value);
+      targetSlotId.value = '';
+      if (target) {
+        openSheet(target);
+      }
+    }
+  } catch (err) {
+    error.value = (err as Error).message;
+  } finally {
+    setTimeout(() => {
+      loading.value = false;
+    }, 420);
+  }
+}
+
+function chooseDate(date: string): void {
+  activeDate.value = date;
+  void loadSlots();
+}
+
+/** PL-04 唯一差额口径：diff ≤ 0 时不再显示「还差 0 人」 */
+function diffOf(slot: PublicSlot): number {
+  if (slot.saleMode === 'PACKAGE') return 0;
+  return Math.max(0, Number(slot.minPlayers ?? 0) - Number(slot.soldSeats ?? 0));
+}
+
+function openSheet(slot: PublicSlot): void {
+  if (slot.status === 'CONFIRMED' || slot.remainingSeats <= 0) {
+    uni.showToast({ title: '该场次已成局', icon: 'none' });
+    return;
+  }
+  selected.value = slot;
+  sheetOpen.value = true;
+}
+
+function closeSheet(): void {
+  sheetOpen.value = false;
+}
+
+function confirm(): void {
+  if (!selected.value) return;
+  uni.navigateTo({
+    url: `/pages/order/index?slotId=${selected.value.id}&themeId=${themeId.value}&date=${activeDate.value}&mode=GROUP&shareNo=${shareNo.value}&qr=${qrScene.value}`,
+  });
+}
+
+function goBack(): void {
+  uni.navigateBack();
+}
+
+onLoad(async (options) => {
+  if (options?.themeId) themeId.value = String(options.themeId);
+  if (options?.shareNo) shareNo.value = String(options.shareNo);
+  if (options?.qr) qrScene.value = String(options.qr);
+  if (options?.slotId) targetSlotId.value = String(options.slotId);
+  if (shareNo.value) {
+    // 分享进入：记录访问归因，失败不阻断选场
+    void api.trackShareVisit({ shareNo: shareNo.value, entryScene: 'slots' }).catch(() => undefined);
+  }
+  try {
+    const res = await api.getTheme(themeId.value);
+    theme.value = res.data;
+  } catch {
+    // 主题加载失败不阻断场次列表
+  }
+  await loadSlots();
+});
+</script>
+
+<template>
+  <view :class="rootClass">
+    <view class="sh-nav">
+      <view class="sh-nav__back" @tap="goBack">‹</view>
+      <view class="sh-nav__title">选择场次</view>
+      <view class="nav-space" />
+    </view>
+
+    <view class="theme-line">
+      <text class="theme-line__name">{{ theme?.name ?? '场次列表' }}</text>
+      <text class="theme-line__meta">{{ theme?.durationMin ?? 120 }} 分钟 · {{ theme?.minPlayers }}–{{ theme?.maxPlayers }} 人</text>
+    </view>
+
+    <scroll-view scroll-x class="dates" :show-scrollbar="false">
+      <view
+        v-for="item in dates"
+        :key="item.date"
+        class="date"
+        :class="{ 'date--on': item.date === activeDate }"
+        @tap="chooseDate(item.date)"
+      >
+        <text class="date__week">{{ item.week }}</text>
+        <text class="date__day sh-mono">{{ item.label }}</text>
+      </view>
+    </scroll-view>
+
+    <view class="rule-bar">
+      拼场：人满开场，未满自动退款 · 开场前 4 小时可退
+    </view>
+
+    <view v-if="loading" class="list">
+      <view v-for="i in 3" :key="i" class="slot skeleton" />
+    </view>
+    <view v-else-if="error" class="error">{{ error }}</view>
+    <view v-else class="list">
+      <view
+        v-for="(slot, index) in slots"
+        :key="slot.id"
+        class="slot"
+        :class="{ 'slot--off': slot.status === 'CONFIRMED' || slot.remainingSeats <= 0 }"
+        :style="{ animationDelay: `${index * 42}ms` }"
+        @tap="openSheet(slot)"
+      >
+        <view class="slot__head">
+          <view class="slot__time sh-mono">{{ timeOf(slot.startAt) }}</view>
+          <view class="slot__room">{{ slot.roomName }} · {{ slot.saleMode === 'PACKAGE' ? '包场' : '拼场' }}</view>
+          <view class="slot__state" :class="`state--${slot.groupState.toLowerCase()}`">
+            {{ slot.status === 'CONFIRMED' ? '已成局' : GROUP_STATE_LABELS[slot.groupState] }}
+          </view>
+        </view>
+        <view class="slot__meta-row">
+          <text v-if="diffOf(slot) > 0" class="slot__diff">还差 {{ diffOf(slot) }} 人</text>
+          <text v-else-if="slot.groupState === 'READY' || slot.status === 'CONFIRMED'" class="slot__full">已成局</text>
+          <text v-else class="slot__full">已满员，待成局</text>
+          <text v-if="slot.saleMode !== 'PACKAGE' && slot.groupDeadline" class="slot__deadline">
+            {{ timeOf(slot.groupDeadline) }} 截止
+          </text>
+          <text class="slot__count sh-mono">已拼 {{ slot.soldSeats }}/{{ slot.maxPlayers }}</text>
+        </view>
+        <view class="slot__foot">
+          <view class="slot__price sh-mono">{{ money(slot.seatPrice) }}<text class="unit">/人</text></view>
+          <view class="slot__left">余 {{ slot.remainingSeats }} 位 · 定金 {{ money(slot.seatPrice) }}</view>
+        </view>
+      </view>
+      <view v-if="!slots.length" class="empty">当天暂无可约场次，换个日期看看</view>
+    </view>
+
+    <view v-if="sheetOpen && selected" class="sheet-mask fade-in" @tap="closeSheet">
+      <view class="sheet" @tap.stop>
+        <view class="sheet__grip" />
+        <view class="sheet__head">
+          <view>
+            <view class="sheet__title">{{ timeOf(selected.startAt) }} · {{ selected.roomName }}</view>
+            <view class="sheet__meta">已拼 {{ selected.soldSeats }}/{{ selected.maxPlayers }} 人</view>
+          </view>
+          <view class="sheet__close" @tap="closeSheet">×</view>
+        </view>
+        <view class="sheet__progress">
+          <view class="slot__bar">
+            <view
+              class="slot__fill progress-grow"
+              :style="{ width: `${Math.min(100, (selected.soldSeats / selected.maxPlayers) * 100)}%` }"
+            />
+          </view>
+          <text class="slot__count sh-mono">{{ selected.soldSeats }}/{{ selected.maxPlayers }}</text>
+        </view>
+        <view class="sheet__row">
+          <text>拼场价</text>
+          <text class="sh-mono">{{ money(selected.seatPrice) }}/人</text>
+        </view>
+        <view class="sheet__row">
+          <text>成局差额</text>
+          <text class="sh-mono">
+            {{ diffOf(selected) > 0 ? `还差 ${diffOf(selected)} 人` : '已满员，待成局' }}
+          </text>
+        </view>
+        <view v-if="selected.saleMode !== 'PACKAGE' && selected.groupDeadline" class="sheet__row">
+          <text>拼场截止</text>
+          <text class="sh-mono">{{ timeOf(selected.groupDeadline) }}</text>
+        </view>
+        <view class="sheet__rule">未达最小人数将自动全额退定金，1–3 个工作日原路到账。</view>
+        <view class="sh-btn" @tap="confirm">确认拼场</view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<style lang="scss" scoped>
+.nav-space {
+  width: 64rpx;
+}
+
+.theme-line {
+  margin-top: 12rpx;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.theme-line__name {
+  color: $m-ink;
+  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
+  font-size: 38rpx;
+  letter-spacing: 0.04em;
+}
+
+.theme-line__meta {
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.dates {
+  margin-top: 24rpx;
+  white-space: nowrap;
+}
+
+.date {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 108rpx;
+  height: 124rpx;
+  margin-right: 14rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 22rpx;
+  background: $m-card;
+}
+
+.date--on {
+  border-color: $m-brandline;
+  background: $m-tint;
+}
+
+.date__week {
+  color: $m-muted;
+  font-size: 20rpx;
+}
+
+.date--on .date__week {
+  color: $m-brand;
+}
+
+.date__day {
+  margin-top: 4rpx;
+  color: $m-ink;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.rule-bar {
+  margin-top: 20rpx;
+  padding: 14rpx 18rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 16rpx;
+  background: $m-card-2;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.list {
+  margin-top: 22rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+}
+
+.slot {
+  padding: 24rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 26rpx;
+  background: $m-card;
+  animation: sh-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.slot--off {
+  opacity: 0.6;
+}
+
+.slot__head {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.slot__time {
+  color: $m-brand;
+  font-size: 34rpx;
+  font-weight: 650;
+}
+
+.slot__room {
+  flex: 1;
+  color: $m-muted;
+  font-size: 22rpx;
+}
+
+.slot__state {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 19rpx;
+  border: 1rpx solid $m-line;
+  color: $m-muted;
+}
+
+.state--waiting {
+  border-color: $m-amberline;
+  background: $m-amber-bg;
+  color: $m-amber;
+}
+
+.state--ready {
+  border-color: $m-blueline;
+  background: $m-blue-bg;
+  color: $m-blue;
+}
+
+.slot__meta-row {
+  margin-top: 18rpx;
+  display: flex;
+  align-items: baseline;
+  gap: 14rpx;
+}
+
+.slot__diff {
+  color: $m-amber;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+
+.slot__full {
+  color: $m-muted;
+  font-size: 23rpx;
+}
+
+.slot__deadline {
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+/* PL-04 禁止渐变进度：卡片内不再渲染进度条，仅保留文本口径 */
+
+.slot__bar {
+  flex: 1;
+  height: 10rpx;
+  border-radius: 999rpx;
+  background: $m-card-2;
+  overflow: hidden;
+}
+
+.slot__fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, $m-brand, $m-amber);
+}
+
+.slot__count {
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.slot__foot {
+  margin-top: 16rpx;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.slot__price {
+  color: $m-amber;
+  font-size: 30rpx;
+  font-weight: 650;
+}
+
+.unit {
+  font-size: 20rpx;
+  color: $m-muted;
+}
+
+.slot__left {
+  color: $m-muted;
+  font-size: 20rpx;
+}
+
+.empty {
+  padding: 60rpx 0;
+  text-align: center;
+  color: $m-faint;
+  font-size: 24rpx;
+}
+
+.sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(3, 6, 7, 0.72);
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet {
+  width: 100%;
+  padding: 18rpx 32rpx calc(28rpx + env(safe-area-inset-bottom));
+  border-radius: 40rpx 40rpx 0 0;
+  border-top: 1rpx solid $m-line;
+  background: $m-card;
+  animation: sh-rise 300ms cubic-bezier(0.34, 1.3, 0.44, 1) both;
+}
+
+.sheet__grip {
+  width: 72rpx;
+  height: 8rpx;
+  margin: 0 auto 20rpx;
+  border-radius: 999rpx;
+  background: $m-line;
+}
+
+.sheet__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.sheet__title {
+  color: $m-ink;
+  font-size: 32rpx;
+  font-weight: 650;
+}
+
+.sheet__meta {
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 22rpx;
+}
+
+.sheet__close {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  border: 1rpx solid $m-line;
+  color: $m-muted;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+}
+
+.sheet__progress {
+  margin-top: 22rpx;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.sheet__row {
+  margin-top: 18rpx;
+  display: flex;
+  justify-content: space-between;
+  color: $m-ink2;
+  font-size: 24rpx;
+}
+
+.sheet__rule {
+  margin: 18rpx 0 24rpx;
+  padding: 14rpx 18rpx;
+  border-radius: 16rpx;
+  background: $m-card-2;
+  color: $m-muted;
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.error {
+  margin-top: 30rpx;
+  color: $m-red;
+}
+</style>

@@ -1,0 +1,63 @@
+import { createApiClient, type ApiRequestOptions, type ApiTransport } from '@storyhouse/api-client';
+import type { ApiEnvelope } from '@storyhouse/types';
+
+// H5 预览走 Vite 同源代理，远程预览也能访问；小程序构建使用可配置的完整域名。
+let BASE_URL = 'http://127.0.0.1:3000/api';
+// #ifdef H5
+BASE_URL = '/api';
+// #endif
+if (import.meta.env.VITE_API_BASE_URL) {
+  BASE_URL = import.meta.env.VITE_API_BASE_URL;
+}
+BASE_URL = BASE_URL.replace(/\/$/, '');
+const TOKEN_KEY = 'sh_mini_token';
+
+function buildUrl(path: string, query?: ApiRequestOptions['query']): string {
+  const pairs = Object.entries(query ?? {})
+    .filter(([, value]) => value !== undefined && value !== '')
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+  return `${BASE_URL}${path}${pairs.length ? `?${pairs.join('&')}` : ''}`;
+}
+
+const transport: ApiTransport = <T>(options: ApiRequestOptions) =>
+  new Promise<ApiEnvelope<T>>((resolve, reject) => {
+    uni.request({
+      url: buildUrl(options.path, options.query),
+      method: options.method ?? 'GET',
+      data: options.body as string | Record<string, unknown> | undefined,
+      header: {
+        'Content-Type': 'application/json',
+        ...(options.headers ?? {}),
+      },
+      timeout: 15000,
+      success: (response) => {
+        const envelope = response.data as ApiEnvelope<T>;
+        if (response.statusCode >= 400 || !envelope || envelope.code !== 0) {
+          reject(new Error(envelope?.message || `请求失败（${response.statusCode}）`));
+          return;
+        }
+        resolve(envelope);
+      },
+      fail: (error) => reject(new Error(error.errMsg || '网络连接异常，请稍后重试')),
+    });
+  });
+
+export const api = createApiClient({
+  transport,
+  getToken: () => uni.getStorageSync(TOKEN_KEY) || undefined,
+});
+
+export function setToken(token: string): void {
+  uni.setStorageSync(TOKEN_KEY, token);
+}
+
+export function getToken(): string {
+  return uni.getStorageSync(TOKEN_KEY) || '';
+}
+
+export async function ensureLogin(): Promise<void> {
+  if (getToken()) return;
+  // 占位登录只接受受控 code（非生产）；真实接入后改为 wx.login + code2session
+  const login = await api.miniLogin({ code: 'demo' });
+  setToken(login.data.token);
+}
