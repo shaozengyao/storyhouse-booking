@@ -50,7 +50,14 @@ describe('B2.5 自动退款 worker 回写 (e2e)', () => {
       .send({ phone: '13900000001', code: '123456', accountType: 'PLAYER' })
       .expect(200);
     playerToken = player.body.data.accessToken;
-    const wx = await db.queryOne<{ id: number }>('SELECT id FROM wx_user ORDER BY id LIMIT 1');
+    // wx_user 由 mini 登录按需创建；单跑本套件时库内可能还没有任何 wx_user，
+    // 不能依赖其它套件先登录过，否则 N-23 会退化成 USER_ACCOUNT 收件人。
+    let wx = await db.queryOne<{ id: number }>('SELECT id FROM wx_user ORDER BY id LIMIT 1');
+    if (!wx) {
+      const mini = await http().post('/api/mini/auth/login').send({ code: 'demo' }).expect(201);
+      demoWxUserId = Number(mini.body.data.wxUserId ?? mini.body.data.user?.wxUserId ?? 0);
+      wx = demoWxUserId ? { id: demoWxUserId } : null;
+    }
     demoWxUserId = Number(wx?.id ?? 0);
   }, 60000);
 

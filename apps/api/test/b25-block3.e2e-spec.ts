@@ -26,15 +26,20 @@ describe('B2.5 块③ 增长/合规/分享 (e2e)', () => {
   let wx2Snapshot: { openid: string; phone: string | null; status: string } | null = null;
   const createdSlotIds: number[] = [];
   const createdShareNos: string[] = [];
+  /** C-11 N-18 专用场地：避开 seed 演示场次的 room1 缓冲占用，任意时刻建场都不撞 409 */
+  let favoriteRoomId = 0;
 
-  async function createPublishedSlot(startAt?: string): Promise<string> {
+  async function createPublishedSlot(
+    startAt?: string,
+    placement: { roomId?: number; themeId?: string } = {},
+  ): Promise<string> {
     const created = await request(app.getHttpServer())
       .post('/api/slots')
       .set('Authorization', `Bearer ${staffToken}`)
       .send({
         shopId: '1',
-        themeId: '1',
-        roomId: '1',
+        themeId: placement.themeId ?? '1',
+        roomId: String(placement.roomId ?? 1),
         startAt: startAt ?? futureStart(900 + createdSlotIds.length, 10),
         saleMode: 'GROUP',
         packagePrice: 128800,
@@ -58,6 +63,19 @@ describe('B2.5 块③ 增长/合规/分享 (e2e)', () => {
     configureApp(app);
     await app.init();
     db = app.get(DatabaseService);
+
+    // 专用场地（可承载主题 1）：C-11 建场只与自己的场地判冲突，不受 seed 演示场次缓冲影响
+    await adminExecute(
+      `DELETE FROM room_theme WHERE room_id IN (SELECT id FROM room WHERE note = 'b25-block3-e2e')`,
+    );
+    await adminExecute(`DELETE FROM room WHERE note = 'b25-block3-e2e'`);
+    const room = (await adminExecute(
+      `INSERT INTO room (shop_id, name, capacity, buffer_min, status, checklist_template_id, note)
+       VALUES (1, ?, 8, 30, 'IDLE', 1, 'b25-block3-e2e')`,
+      [`b25-block3-e2e-room-${Date.now()}`],
+    )) as { insertId: number };
+    favoriteRoomId = Number(room.insertId);
+    await adminExecute('INSERT INTO room_theme (room_id, theme_id) VALUES (?, 1)', [favoriteRoomId]);
 
     staffToken = (
       await request(app.getHttpServer())
@@ -135,6 +153,11 @@ describe('B2.5 块③ 增长/合规/分享 (e2e)', () => {
       await adminExecute('DELETE FROM slot_role_requirement WHERE slot_id = ?', [slotId]);
       await adminExecute('DELETE FROM slot WHERE id = ?', [slotId]);
     }
+    if (favoriteRoomId) {
+      await adminExecute('DELETE FROM room_theme WHERE room_id = ?', [favoriteRoomId]);
+      await adminExecute('DELETE FROM room WHERE id = ?', [favoriteRoomId]);
+      favoriteRoomId = 0;
+    }
     if (app) {
       await app.close();
     }
@@ -189,7 +212,7 @@ describe('B2.5 块③ 增长/合规/分享 (e2e)', () => {
       .set('Authorization', `Bearer ${playerToken}`)
       .send({ targetType: 'SHOP', targetId: '1' })
       .expect(201);
-    await createPublishedSlot(futureStart(2, 21));
+    await createPublishedSlot(futureStart(2, 21), { roomId: favoriteRoomId });
 
     const notifications = app.get(NotificationsService);
     const first = await notifications.scanFavoriteNewSlots();

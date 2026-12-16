@@ -36,6 +36,16 @@ function todaySlotAt(offsetMinutes: number): string {
   return value.slice(0, 10) === today ? value : `${today} 23:50:00`;
 }
 
+/**
+ * 固定「业务日 + 明确时刻」的场次开始时间。
+ * 纯接单/冲突类夹具不依赖墙钟，放在远离 seed 演示场次的业务日，
+ * 避免 now±N 在任意时刻扫到演示任务（seed 今日/次日 19:00 有已确认任务）。
+ */
+function businessSlotAt(dayOffset: number, hour: number, minute = 0): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${localDate(dayOffset)} ${pad(hour)}:${pad(minute)}:00`;
+}
+
 describe('B2-1 员工自助 (e2e)', () => {
   let app: INestApplication;
   let db: DatabaseService;
@@ -47,6 +57,10 @@ describe('B2-1 员工自助 (e2e)', () => {
   let previousStaffFlag: string | undefined;
   let soleManagerStaffId = 0;
   let platformTicketNo = '';
+  /** seed 演示任务快照：套件运行期间临时挪开，避免与 now 附近的夹具窗口冲突 */
+  let parkedSeedTasks: Array<{ id: number; status: string }> = [];
+  /** 专用场地：todaySlotAt(90) 等 now±N 场次在部分时段会正好落在 seed 场次上，独立 room 规避唯一键冲突 */
+  let testRoomId = 0;
 
   /** 直接签发员工令牌（用于"他人"跨员工断言，避免再走一次微信绑定） */
   async function signStaffToken(staffId: number, roles: Role[] = [Role.DM]): Promise<string> {
@@ -70,8 +84,8 @@ describe('B2-1 员工自助 (e2e)', () => {
       `INSERT INTO slot
          (shop_id, theme_id, room_id, start_at, end_at, duration_min, buffer_min, sale_mode,
           min_players, max_players, package_price, seat_price, status, source, note, published_at)
-       VALUES (1, 1, 1, ?, ?, 120, 30, 'MIXED', 4, 8, 128800, 16800, 'PUBLISHED', 'SELF', ?, ?)`,
-      [startAt, localAtFrom(startAt, 120), note, startAt],
+       VALUES (1, 1, ?, ?, ?, 120, 30, 'MIXED', 4, 8, 128800, 16800, 'PUBLISHED', 'SELF', ?, ?)`,
+      [testRoomId, startAt, localAtFrom(startAt, 120), note, startAt],
     )) as { insertId: number };
     return Number(result.insertId);
   }
@@ -105,6 +119,35 @@ describe('B2-1 员工自助 (e2e)', () => {
     return Number(result.insertId);
   }
 
+  /**
+   * seed 演示数据会在「今日/次日 19:00」给员工 1 留一条已确认任务。
+   * 本套件的接单/打卡夹具围绕 now 构造，任意时刻都可能与该窗口重叠；
+   * 运行期间把这条演示任务临时挪出 CONFIRMED（不删除），结束时原样还原。
+   */
+  async function parkSeedTasks(): Promise<void> {
+    parkedSeedTasks = await db.query<{ id: number; status: string }>(
+      `SELECT k.id, k.status
+         FROM task k JOIN slot s ON s.id = k.slot_id
+        WHERE k.staff_id = 1 AND s.note = '__seed__'
+          AND k.status IN ('CONFIRMED','CHECKED_IN')`,
+    );
+    if (!parkedSeedTasks.length) {
+      return;
+    }
+    const marks = parkedSeedTasks.map(() => '?').join(',');
+    await adminExecute(
+      `UPDATE task SET status = 'DECLINED' WHERE id IN (${marks})`,
+      parkedSeedTasks.map((item) => Number(item.id)),
+    );
+  }
+
+  async function restoreSeedTasks(): Promise<void> {
+    for (const item of parkedSeedTasks) {
+      await adminExecute(`UPDATE task SET status = ? WHERE id = ?`, [item.status, item.id]);
+    }
+    parkedSeedTasks = [];
+  }
+
   beforeAll(async () => {
     previousStaffFlag = process.env.V1_STAFF_NAMESPACE_ENABLED;
     process.env.V1_STAFF_NAMESPACE_ENABLED = 'true';
@@ -115,6 +158,18 @@ describe('B2-1 员工自助 (e2e)', () => {
     db = app.get(DatabaseService);
 
     await cleanUp();
+    await parkSeedTasks();
+    await adminExecute(
+      `DELETE FROM room_theme WHERE room_id IN (SELECT id FROM room WHERE note = 'b2-1-e2e')`,
+    );
+    await adminExecute(`DELETE FROM room WHERE note = 'b2-1-e2e'`);
+    const room = (await adminExecute(
+      `INSERT INTO room (shop_id, name, capacity, buffer_min, status, checklist_template_id, note)
+       VALUES (1, ?, 8, 30, 'IDLE', 1, 'b2-1-e2e')`,
+      [`b2-1-e2e-room-${Date.now()}`],
+    )) as { insertId: number };
+    testRoomId = Number(room.insertId);
+    await adminExecute('INSERT INTO room_theme (room_id, theme_id) VALUES (?, 1)', [testRoomId]);
     await adminExecute(
       `INSERT INTO shop_attendance_site (shop_id, name, site_type, geo_lat, geo_lng, radius_m, status)
        VALUES (1, ?, 'FRONT', 31.230400, 121.473700, 200, 'ACTIVE')`,
@@ -145,6 +200,7 @@ describe('B2-1 员工自助 (e2e)', () => {
   });
 
   afterAll(async () => {
+    await restoreSeedTasks();
     await cleanUp();
     await app.close();
     if (previousStaffFlag === undefined) {
@@ -199,6 +255,11 @@ describe('B2-1 员工自助 (e2e)', () => {
     );
     await adminExecute(`DELETE FROM slot WHERE note = ?`, [NOTE]);
     await adminExecute(`DELETE FROM shop_attendance_site WHERE name = ?`, [SITE_NAME]);
+    if (testRoomId) {
+      await adminExecute('DELETE FROM room_theme WHERE room_id = ?', [testRoomId]);
+      await adminExecute('DELETE FROM room WHERE id = ?', [testRoomId]);
+      testRoomId = 0;
+    }
   }
 
   it('AC-05 玩家令牌访问员工接口返回 403', async () => {
@@ -641,7 +702,7 @@ describe('B2-1 员工自助 (e2e)', () => {
   });
 
   it('P1-01 冲突接单进入挂起：OPEN+PENDING，他人 409 TASK_HELD，店长确认转 ACCEPTED', async () => {
-    const baseSlot = await createSlot(localAt(600));
+    const baseSlot = await createSlot(businessSlotAt(10, 9));
     const baseTask = await createTask(baseSlot, 'PENDING');
     await request(app.getHttpServer())
       .post(`/api/staff/tasks/${baseTask}/accept`)
@@ -649,7 +710,7 @@ describe('B2-1 员工自助 (e2e)', () => {
       .send({})
       .expect(200);
 
-    const conflictSlot = await createSlot(localAt(630));
+    const conflictSlot = await createSlot(businessSlotAt(10, 10));
     const conflictTask = await createTask(conflictSlot, 'PENDING');
 
     const blocked = await request(app.getHttpServer())
@@ -705,7 +766,7 @@ describe('B2-1 员工自助 (e2e)', () => {
   });
 
   it('P1-01 店长改派挂起任务：原任务 PENDING_REASSIGN，生成新的待接任务', async () => {
-    const baseSlot = await createSlot(localAt(750));
+    const baseSlot = await createSlot(businessSlotAt(11, 9));
     const baseTask = await createTask(baseSlot, 'PENDING');
     await request(app.getHttpServer())
       .post(`/api/staff/tasks/${baseTask}/accept`)
@@ -713,7 +774,7 @@ describe('B2-1 员工自助 (e2e)', () => {
       .send({})
       .expect(200);
 
-    const conflictSlot = await createSlot(localAt(780));
+    const conflictSlot = await createSlot(businessSlotAt(11, 10));
     const conflictTask = await createTask(conflictSlot, 'PENDING');
     await request(app.getHttpServer())
       .post(`/api/staff/tasks/${conflictTask}/accept`)
@@ -751,7 +812,7 @@ describe('B2-1 员工自助 (e2e)', () => {
   });
 
   it('P1-01 挂起到期自动释放：RELEASED + 任务回 OPEN + SYSTEM 审计', async () => {
-    const baseSlot = await createSlot(localAt(900));
+    const baseSlot = await createSlot(businessSlotAt(12, 9));
     const baseTask = await createTask(baseSlot, 'PENDING');
     await request(app.getHttpServer())
       .post(`/api/staff/tasks/${baseTask}/accept`)
@@ -759,7 +820,7 @@ describe('B2-1 员工自助 (e2e)', () => {
       .send({})
       .expect(200);
 
-    const conflictSlot = await createSlot(localAt(930));
+    const conflictSlot = await createSlot(businessSlotAt(12, 10));
     const conflictTask = await createTask(conflictSlot, 'PENDING');
     await request(app.getHttpServer())
       .post(`/api/staff/tasks/${conflictTask}/accept`)
@@ -798,7 +859,7 @@ describe('B2-1 员工自助 (e2e)', () => {
   });
 
   it('P1-01 同一员工第二条挂起被拦；撤销后可重新发起', async () => {
-    const baseSlot = await createSlot(localAt(1050));
+    const baseSlot = await createSlot(businessSlotAt(13, 9));
     const baseTask = await createTask(baseSlot, 'PENDING');
     await request(app.getHttpServer())
       .post(`/api/staff/tasks/${baseTask}/accept`)
@@ -806,8 +867,8 @@ describe('B2-1 员工自助 (e2e)', () => {
       .send({})
       .expect(200);
 
-    const slotA = await createSlot(localAt(1080));
-    const slotB = await createSlot(localAt(1085));
+    const slotA = await createSlot(businessSlotAt(13, 10));
+    const slotB = await createSlot(businessSlotAt(13, 10, 30));
     const taskA = await createTask(slotA, 'PENDING');
     const taskB = await createTask(slotB, 'PENDING');
 
@@ -987,9 +1048,12 @@ describe('B2-1 员工自助 (e2e)', () => {
   it('P2 下班打卡上界：场次结束 60 分钟后拒绝，引导补卡', async () => {
     // 用员工 2 隔离：员工 1 还有其它最近场次会干扰 findNearestTask
     const otherToken = await signStaffToken(2);
-    const slotId = await createSlot(localAt(-230));
+    const slotStart = localAt(-230);
+    const slotId = await createSlot(slotStart);
     const taskId = await createTask(slotId, 'CHECKED_IN', 2);
-    const bizDate = localDate(0);
+    // 业务日跟随场次而非墙钟：00:xx 时 now-230 落到前一天，考勤记录必须写同一天，
+    // 否则 check-out 查不到上班卡会误报「请先完成上班打卡」（不写死 today）。
+    const bizDate = slotStart.slice(0, 10);
     await adminExecute(
       `INSERT INTO staff_attendance
          (shop_id, staff_id, biz_date, attendance_type, punch_at, source, task_id, slot_id, status)
@@ -1007,9 +1071,11 @@ describe('B2-1 员工自助 (e2e)', () => {
 
   it('P2 MISSING_OUT 已记录后再次下班打卡不假成功', async () => {
     const otherToken = await signStaffToken(2);
-    const slotId = await createSlot(localAt(-130));
+    const slotStart = localAt(-130);
+    const slotId = await createSlot(slotStart);
     const taskId = await createTask(slotId, 'CHECKED_IN', 2);
-    const bizDate = localDate(0);
+    // 同上：业务日取场次开始日，避免 00:xx 负分钟跨日后与 today 错位
+    const bizDate = slotStart.slice(0, 10);
     await adminExecute(
       `INSERT INTO staff_attendance
          (shop_id, staff_id, biz_date, attendance_type, punch_at, source, task_id, slot_id, status)

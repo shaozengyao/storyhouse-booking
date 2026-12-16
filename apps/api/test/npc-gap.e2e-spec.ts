@@ -76,6 +76,10 @@ describe('门店 NPC 缺口最小闭环 (e2e)', () => {
   let staffBusy = 0;
   let staffFree = 0;
   let staffFree2 = 0;
+  /** NPC 缺口专用场地：避开 seed 演示场次的 room1 唯一键/占用窗口 */
+  let gapRoomId = 0;
+  /** seed 演示任务快照：运行期间临时挪出活跃状态，避免候选池被演示班次挤空 */
+  let parkedSeedTasks: Array<{ id: number; status: string }> = [];
 
   async function sign(payload: Record<string, unknown>): Promise<string> {
     return app.get(AuthService).signToken(payload as never, 3600);
@@ -91,8 +95,8 @@ describe('门店 NPC 缺口最小闭环 (e2e)', () => {
       `INSERT INTO slot
          (shop_id, theme_id, room_id, start_at, end_at, duration_min, buffer_min, sale_mode,
           min_players, max_players, package_price, seat_price, status, source, note, published_at)
-       VALUES (1, 1, 1, ?, ?, ?, 30, 'MIXED', 4, 8, 128800, 16800, 'PUBLISHED', 'SELF', ?, ?)`,
-      [startAt, plusMinutes(startAt, durationMin), durationMin, note, startAt],
+       VALUES (1, 1, ?, ?, ?, ?, 30, 'MIXED', 4, 8, 128800, 16800, 'PUBLISHED', 'SELF', ?, ?)`,
+      [gapRoomId, startAt, plusMinutes(startAt, durationMin), durationMin, note, startAt],
     )) as { insertId: number };
     return Number(result.insertId);
   }
@@ -179,6 +183,29 @@ describe('门店 NPC 缺口最小闭环 (e2e)', () => {
     );
   }
 
+  async function parkSeedTasks(): Promise<void> {
+    parkedSeedTasks = await db.query<{ id: number; status: string }>(
+      `SELECT k.id, k.status
+         FROM task k JOIN slot s ON s.id = k.slot_id
+        WHERE s.note = '__seed__' AND k.status NOT IN ('DECLINED','REPLACED','DONE')`,
+    );
+    if (!parkedSeedTasks.length) {
+      return;
+    }
+    const marks = parkedSeedTasks.map(() => '?').join(',');
+    await adminExecute(
+      `UPDATE task SET status = 'DECLINED' WHERE id IN (${marks})`,
+      parkedSeedTasks.map((item) => Number(item.id)),
+    );
+  }
+
+  async function restoreSeedTasks(): Promise<void> {
+    for (const item of parkedSeedTasks) {
+      await adminExecute(`UPDATE task SET status = ? WHERE id = ?`, [item.status, item.id]);
+    }
+    parkedSeedTasks = [];
+  }
+
   async function cleanUp(): Promise<void> {
     if (!db) {
       return;
@@ -215,6 +242,11 @@ describe('门店 NPC 缺口最小闭环 (e2e)', () => {
     staffBusy = 0;
     staffFree = 0;
     staffFree2 = 0;
+    if (gapRoomId) {
+      await adminExecute('DELETE FROM room_theme WHERE room_id = ?', [gapRoomId]);
+      await adminExecute('DELETE FROM room WHERE id = ?', [gapRoomId]);
+      gapRoomId = 0;
+    }
   }
 
   beforeAll(async () => {
@@ -228,6 +260,20 @@ describe('门店 NPC 缺口最小闭环 (e2e)', () => {
     gap = app.get(StaffGapService);
     await assertRealSchema();
     await cleanUp();
+    await parkSeedTasks();
+
+    // 专用场地（主题 1）：缺口夹具按 now±N 建场，独立 room 才能保证任意时刻不撞 seed 场次
+    await adminExecute(
+      `DELETE FROM room_theme WHERE room_id IN (SELECT id FROM room WHERE note = 'npc-gap-e2e')`,
+    );
+    await adminExecute(`DELETE FROM room WHERE note = 'npc-gap-e2e'`);
+    const room = (await adminExecute(
+      `INSERT INTO room (shop_id, name, capacity, buffer_min, status, checklist_template_id, note)
+       VALUES (1, ?, 8, 30, 'IDLE', 1, 'npc-gap-e2e')`,
+      [`npc-gap-e2e-room-${Date.now()}`],
+    )) as { insertId: number };
+    gapRoomId = Number(room.insertId);
+    await adminExecute('INSERT INTO room_theme (room_id, theme_id) VALUES (?, 1)', [gapRoomId]);
 
     storeToken = await sign({
       userId: '1',
@@ -263,6 +309,7 @@ describe('门店 NPC 缺口最小闭环 (e2e)', () => {
   });
 
   afterAll(async () => {
+    await restoreSeedTasks();
     await cleanUp();
     if (app) {
       await app.close();
