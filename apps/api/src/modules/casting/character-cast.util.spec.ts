@@ -2,6 +2,7 @@ import {
   castChangeState,
   normalizeRejectReason,
   normalizeReleaseReason,
+  rejectedAfterLastIntent,
   releasedSinceLastSubmit,
   resolvePlayerCastState,
   type CastRowLite,
@@ -173,5 +174,19 @@ describe('character-cast.util', () => {
     expect(normalizeRejectReason('').error).toContain('至少 5 个字');
     expect(normalizeRejectReason('角色已满').error).toBeDefined();
     expect(normalizeRejectReason('本场角色已排满').reason).toBe('本场角色已排满');
+  });
+
+  // 一键分配排除「最后一次登记之后被拒绝」的单
+  it('拒绝晚于最后一次登记才算已拒绝', () => {
+    expect(rejectedAfterLastIntent(null, '2026-12-18 12:00:00.000')).toBe(false);
+    expect(rejectedAfterLastIntent('2026-12-18 12:00:00.500', null)).toBe(true);
+    expect(rejectedAfterLastIntent('2026-12-18 12:00:00.500', '2026-12-18 11:00:00.000')).toBe(true);
+    expect(rejectedAfterLastIntent('2026-12-18 11:00:00.500', '2026-12-18 12:00:00.000')).toBe(
+      false,
+    );
+    // 同一毫秒不算「之后」，避免重新登记后仍被跳过
+    expect(rejectedAfterLastIntent('2026-12-18 12:00:00.500', '2026-12-18 12:00:00.500')).toBe(
+      false,
+    );
   });
 });

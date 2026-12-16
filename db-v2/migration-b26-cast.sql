@@ -30,8 +30,9 @@ CREATE TABLE IF NOT EXISTS `slot_character_cast` (
                      COMMENT 'ASSIGNED=分配生效（B-01 采用 C：门店分配即生效）；RELEASED=已释放；REJECTED=拒绝且不分配（玩家端显示未匹配）',
   `active_flag`      TINYINT NULL DEFAULT 1
                      COMMENT '1=占用；NULL=已释放（无 DELETE 权限下复用唯一键的技巧）',
-  `source`           ENUM('INTENT','MANUAL','ONSITE') NOT NULL DEFAULT 'INTENT'
-                     COMMENT '来自玩家意愿 / 店长手动指定 / 到店分配',
+  `source`           ENUM('INTENT','MANUAL','ONSITE','AUTO') NOT NULL DEFAULT 'INTENT'
+                     COMMENT '来自玩家意愿 / 店长手动指定 / 到店分配 / 一键按第一意愿自动分配（可撤销）',
+  `auto_batch`       VARCHAR(32) NULL COMMENT '一键分配的批次号；仅 source=AUTO 写入，撤销按批次释放',
   `change_requested` TINYINT(1) NOT NULL DEFAULT 0
                      COMMENT '玩家是否已申请更换本角色（每单仅 1 次）',
   `change_reason`    VARCHAR(200) NOT NULL DEFAULT '' COMMENT '玩家申请更换的原因，门店可见',
@@ -145,6 +146,30 @@ BEGIN
         COMMENT '拒绝操作人 user_account.id' AFTER `reject_reason`,
       ADD COLUMN `rejected_at` DATETIME(3) NULL
         COMMENT '拒绝时间（毫秒，用于判定玩家是否已重新登记）' AFTER `rejected_by`;
+  END IF;
+
+  -- 一键分配（可撤销）：source 增 'AUTO'，并补批次号列
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'slot_character_cast'
+       AND column_name = 'source'
+       AND column_type LIKE '%AUTO%'
+  ) THEN
+    ALTER TABLE `slot_character_cast`
+      MODIFY COLUMN `source` ENUM('INTENT','MANUAL','ONSITE','AUTO') NOT NULL DEFAULT 'INTENT'
+        COMMENT '来自玩家意愿 / 店长手动指定 / 到店分配 / 一键按第一意愿自动分配（可撤销）';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'slot_character_cast'
+       AND column_name = 'auto_batch'
+  ) THEN
+    ALTER TABLE `slot_character_cast`
+      ADD COLUMN `auto_batch` VARCHAR(32) NULL
+        COMMENT '一键分配的批次号；仅 source=AUTO 写入，撤销按批次释放' AFTER `source`;
   END IF;
 END$$
 DELIMITER ;

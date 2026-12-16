@@ -224,16 +224,62 @@ async function submitReject(): Promise<void> {
   }
 }
 
-/** 一键按第一意愿分配：成功与冲突都展示，不静默跳过 */
-async function runAutoAssign(): Promise<void> {
+/** 一键按第一意愿分配：成功、冲突、被拒绝跳过都展示，不静默跳过/覆盖 */
+async function runAutoAssign(overrideReject = false): Promise<void> {
   if (!detail.value) return;
   autoAssigning.value = true;
   try {
-    const result = await slotsApi.castingAutoAssign(detail.value.slot.id);
+    const result = await slotsApi.castingAutoAssign(detail.value.slot.id, { overrideReject });
     autoResult.value = result;
     ElMessage.success(
-      `已分配 ${result.stats.assignedCount} 单，冲突 ${result.stats.conflictCount} 单`,
+      `已分配 ${result.stats.assignedCount} 单，冲突 ${result.stats.conflictCount} 单` +
+        (result.stats.skippedRejectedCount
+          ? `，跳过已拒绝 ${result.stats.skippedRejectedCount} 单`
+          : ''),
     );
+    await loadCasting(detail.value.slot.id);
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    autoAssigning.value = false;
+  }
+}
+
+/** 店长二次确认后才覆盖「已拒绝」的单 */
+async function confirmOverrideReject(): Promise<void> {
+  const count = autoResult.value?.skippedRejected.length ?? 0;
+  if (!count) return;
+  try {
+    await ElMessageBox.confirm(
+      `有 ${count} 单已被门店拒绝，覆盖后会给这些单重新分配角色，玩家端「未匹配」将被替换。确认覆盖？`,
+      '覆盖已拒绝的订单',
+      { confirmButtonText: '确认覆盖并分配', cancelButtonText: '不覆盖', type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+  await runAutoAssign(true);
+}
+
+/** 撤销本次一键分配：只撤 source=AUTO，人工分配不动 */
+async function undoAutoAssign(): Promise<void> {
+  if (!detail.value || !casting.value?.autoBatchId) return;
+  try {
+    await ElMessageBox.confirm(
+      '将撤销本场最近一次「一键按第一意愿」的分配，人工分配的角色不受影响。确认撤销？',
+      '撤销一键分配',
+      { confirmButtonText: '确认撤销', cancelButtonText: '取消', type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+  autoAssigning.value = true;
+  try {
+    const result = await slotsApi.castingUndoAutoAssign(detail.value.slot.id, {
+      autoBatchId: casting.value.autoBatchId,
+    });
+    autoResult.value = null;
+    ElMessage.success(`已撤销 ${result.stats.undoneCount} 单自动分配`);
     await loadCasting(detail.value.slot.id);
   } catch (err) {
     ElMessage.error((err as Error).message);
@@ -920,9 +966,20 @@ watch(date, load);
                   class="cast-auto"
                   :loading="autoAssigning"
                   :disabled="!casting.window.operable || !casting.stats.pendingOrderCount"
-                  @click="runAutoAssign"
+                  @click="runAutoAssign(false)"
                 >
                   按第一意愿一键分配
+                </el-button>
+                <el-button
+                  v-if="casting.autoBatchId"
+                  size="small"
+                  text
+                  type="warning"
+                  :loading="autoAssigning"
+                  :disabled="!casting.window.operable"
+                  @click="undoAutoAssign"
+                >
+                  撤销本次自动分配
                 </el-button>
               </div>
 
@@ -930,6 +987,9 @@ watch(date, load);
                 <div class="auto-result__line">
                   一键分配：成功 {{ autoResult.stats.assignedCount }} · 冲突
                   {{ autoResult.stats.conflictCount }}
+                  <span v-if="autoResult.stats.skippedRejectedCount" class="auto-conflict">
+                    · 跳过已拒绝 {{ autoResult.stats.skippedRejectedCount }}
+                  </span>
                   <el-button size="small" text @click="autoResult = null">收起</el-button>
                 </div>
                 <div v-for="item in autoResult.assigned" :key="`ok-${item.orderId}`" class="auto-result__row">
@@ -944,6 +1004,25 @@ watch(date, load);
                   <span>冲突</span>
                   {{ item.orderNo }} → {{ item.characterName || item.characterId }}：{{ item.reason }}
                 </div>
+                <div
+                  v-for="item in autoResult.skippedRejected"
+                  :key="`sk-${item.orderId}`"
+                  class="auto-result__row auto-conflict"
+                >
+                  <span>跳过</span>
+                  {{ item.orderNo }}：{{ item.reason }}
+                </div>
+                <el-button
+                  v-if="autoResult.skippedRejected.length"
+                  size="small"
+                  type="warning"
+                  plain
+                  class="auto-override"
+                  :disabled="!casting.window.operable"
+                  @click="confirmOverrideReject"
+                >
+                  覆盖已拒绝的 {{ autoResult.skippedRejected.length }} 单并分配
+                </el-button>
               </div>
 
               <div class="section-title">角色池</div>
@@ -1894,6 +1973,10 @@ watch(date, load);
 
 .auto-conflict span {
   margin-right: 4px;
+}
+
+.auto-override {
+  margin-top: 8px;
 }
 
 .mt {

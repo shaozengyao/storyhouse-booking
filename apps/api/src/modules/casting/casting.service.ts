@@ -18,12 +18,19 @@ import {
   castChangeState,
   normalizeRejectReason,
   normalizeReleaseReason,
+  rejectedAfterLastIntent,
   releasedSinceLastSubmit,
   resolvePlayerCastState,
   type CastRowLite,
   type PlayerCastResolution,
 } from './character-cast.util';
-import type { AssignCastDto, RejectCastDto, ReleaseCastDto } from './dto/casting.dto';
+import type {
+  AssignCastDto,
+  AutoAssignDto,
+  RejectCastDto,
+  ReleaseCastDto,
+  UndoAutoAssignDto,
+} from './dto/casting.dto';
 
 const CAST_SELECT = `SELECT k.id, k.shop_id AS shopId, k.slot_id AS slotId, k.theme_id AS themeId,
     k.character_id AS characterId, k.order_id AS orderId, k.wx_user_id AS wxUserId,
@@ -86,7 +93,7 @@ export class CastingService {
       this.db.query<Record<string, unknown>>(
         `SELECT k.id, k.character_id AS characterId, k.order_id AS orderId,
                 k.change_requested AS changeRequested, k.change_reason AS changeReason,
-                k.source, k.assigned_at AS assignedAt,
+                k.source, k.auto_batch AS autoBatch, k.assigned_at AS assignedAt,
                 o.order_no AS orderNo, o.contact_name AS contactName, c.name AS characterName
            FROM slot_character_cast k
            JOIN booking_order o ON o.id = k.order_id
@@ -192,6 +199,13 @@ export class CastingService {
       };
     });
 
+    // 本场仍生效的一键分配批次（按分配时间取最新，用于「撤销本次自动分配」入口）
+    const autoBatches = castRows
+      .filter((row) => String(row.source ?? '') === 'AUTO' && row.autoBatch)
+      .sort((a, b) => String(a.assignedAt).localeCompare(String(b.assignedAt)));
+    const autoBatchId = autoBatches.length
+      ? String(autoBatches[autoBatches.length - 1].autoBatch)
+      : null;
     return {
       slot: {
         id: String(slot.id),
@@ -212,6 +226,8 @@ export class CastingService {
         pendingOrderCount: orders.filter((item) => !item.cast && !item.rejected && item.intents.length > 0).length,
         unmatchedOrderCount: orders.filter((item) => item.rejected && !item.cast).length,
       },
+      // 本场仍生效的一键分配批次（无则前端不显示撤销入口）
+      autoBatchId,
       characters,
       orders,
     };
@@ -447,12 +463,14 @@ export class CastingService {
 
   /**
    * 按第一意愿一键分配（AC-P2-16）：冲突项不静默跳过，逐条返回原因。
-   * 已有角色的订单、没有第一意愿的订单不参与；已退款/取消的订单角色已先收敛。
+   * 已被门店拒绝（拒绝晚于最后一次登记）的订单**不参与**，单独放 skippedRejected；
+   * 店长确认覆盖时传 overrideReject=true 才会重新分配，避免静默覆盖拒绝决定。
    */
-  async autoAssign(user: AuthUser, slotId: string) {
+  async autoAssign(user: AuthUser, slotId: string, dto?: AutoAssignDto) {
     const slot = await this.loadSlotForStore(user, slotId);
     this.assertOperable(slot);
     await this.releaseInactiveOrderCasts(slot.shopId, slot.id);
+    const overrideReject = dto?.overrideReject === true;
 
     const rows = await this.db.query<{
       orderId: number;
@@ -462,10 +480,16 @@ export class CastingService {
       characterName: string | null;
       characterOk: number;
       wxUserId: number | null;
+      rejectedAt: string | null;
+      lastIntentAt: string | null;
     }>(
       `SELECT o.id AS orderId, o.order_no AS orderNo, o.contact_name AS contactName,
               i.character_id AS characterId, c.name AS characterName,
-              (c.id IS NOT NULL) AS characterOk, o.wx_user_id AS wxUserId
+              (c.id IS NOT NULL) AS characterOk, o.wx_user_id AS wxUserId,
+              (SELECT MAX(r.rejected_at) FROM slot_character_cast r
+                WHERE r.order_id = o.id AND r.status = 'REJECTED') AS rejectedAt,
+              (SELECT MAX(i2.updated_at) FROM theme_character_intent i2
+                WHERE i2.order_id = o.id AND i2.status = 'REGISTERED') AS lastIntentAt
          FROM booking_order o
          JOIN theme_character_intent i
            ON i.order_id = o.id AND i.status = 'REGISTERED' AND i.rank_no = 1
@@ -489,6 +513,9 @@ export class CastingService {
     const occupied = new Set(occupiedRows.map((row) => Number(row.characterId)));
     const assigned: Array<Record<string, unknown>> = [];
     const conflicts: Array<Record<string, unknown>> = [];
+    const skippedRejected: Array<Record<string, unknown>> = [];
+    const autoBatch = `A${Date.now().toString(36).toUpperCase()}`;
+    let batchUsed = false;
 
     for (const row of rows) {
       const characterId = Number(row.characterId);
@@ -500,6 +527,11 @@ export class CastingService {
         characterName: String(row.characterName ?? ''),
         rank: 1,
       };
+      // 拒绝晚于最后一次登记 → 门店已决定不分配，默认跳过（避免静默重分配）
+      if (!overrideReject && rejectedAfterLastIntent(row.rejectedAt, row.lastIntentAt)) {
+        skippedRejected.push({ ...base, reason: '门店已拒绝该单，需二次确认才能覆盖' });
+        continue;
+      }
       if (!Number(row.characterOk)) {
         conflicts.push({ ...base, reason: '第一意愿角色已下架' });
         continue;
@@ -509,7 +541,15 @@ export class CastingService {
         continue;
       }
       try {
-        await this.writeAssign(slot, Number(row.orderId), characterId, row.wxUserId, user, 'INTENT');
+        await this.writeAssign(
+          slot,
+          Number(row.orderId),
+          characterId,
+          row.wxUserId,
+          user,
+          'AUTO',
+          autoBatch,
+        );
       } catch (err) {
         if (this.isDuplicateKey(err)) {
           conflicts.push({ ...base, reason: '第一意愿角色刚被其他订单占用' });
@@ -518,6 +558,7 @@ export class CastingService {
         throw err;
       }
       occupied.add(characterId);
+      batchUsed = true;
       assigned.push(base);
       await this.audit.write({
         shopId: slot.shopId,
@@ -525,14 +566,16 @@ export class CastingService {
         action: 'CHARACTER_CAST_ASSIGN',
         objectType: 'slot_character_cast',
         objectId: Number(row.orderId),
-        reason: '一键按第一意愿分配',
+        reason: overrideReject ? '一键分配（覆盖拒绝）' : '一键按第一意愿分配',
         before: null,
         after: {
           characterId: String(characterId),
           characterName: String(row.characterName ?? ''),
           orderNo: String(row.orderNo ?? ''),
-          source: 'INTENT',
+          source: 'AUTO',
+          autoBatch,
           rank: 1,
+          overrideReject: overrideReject || undefined,
         },
       });
     }
@@ -544,17 +587,109 @@ export class CastingService {
       objectType: 'slot',
       objectId: slot.id,
       after: {
+        autoBatch: batchUsed ? autoBatch : null,
         assignedCount: assigned.length,
         conflictCount: conflicts.length,
+        skippedRejectedCount: skippedRejected.length,
+        overrideReject,
         assignedCharacterIds: assigned.map((item) => item.characterId),
         conflictReasons: conflicts.map((item) => item.reason),
       },
     });
 
     return {
+      autoBatchId: batchUsed ? autoBatch : null,
+      overrideReject,
       assigned,
       conflicts,
-      stats: { assignedCount: assigned.length, conflictCount: conflicts.length },
+      skippedRejected,
+      stats: {
+        assignedCount: assigned.length,
+        conflictCount: conflicts.length,
+        skippedRejectedCount: skippedRejected.length,
+      },
+    };
+  }
+
+  /**
+   * 撤销一键分配：只撤本场 `source='AUTO'` 的当前生效记录（按批次），
+   * 人工分配（MANUAL/INTENT/ONSITE）不受影响；释放走 UPDATE，不删历史。
+   */
+  async undoAutoAssign(user: AuthUser, slotId: string, dto?: UndoAutoAssignDto) {
+    const slot = await this.loadSlotForStore(user, slotId);
+    this.assertOperable(slot);
+    await this.releaseInactiveOrderCasts(slot.shopId, slot.id);
+
+    const batch = String(dto?.autoBatchId ?? '').trim();
+    const batchRow = batch
+      ? null
+      : await this.db.queryOne<{ autoBatch: string }>(
+          `SELECT auto_batch AS autoBatch FROM slot_character_cast
+            WHERE slot_id = ? AND active_flag = 1 AND source = 'AUTO' AND auto_batch IS NOT NULL
+            ORDER BY assigned_at DESC, id DESC LIMIT 1`,
+          [slot.id],
+        );
+    const autoBatchId = batch || batchRow?.autoBatch || '';
+    if (!autoBatchId) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '本场没有可撤销的一键分配',
+      });
+    }
+
+    const rows = await this.db.query<{
+      id: number;
+      orderId: number;
+      characterId: number;
+      characterName: string | null;
+    }>(
+      `SELECT k.id, k.order_id AS orderId, k.character_id AS characterId,
+              c.name AS characterName
+         FROM slot_character_cast k
+         LEFT JOIN theme_character c ON c.id = k.character_id
+        WHERE k.slot_id = ? AND k.active_flag = 1 AND k.source = 'AUTO' AND k.auto_batch = ?`,
+      [slot.id, autoBatchId],
+    );
+    if (!rows.length) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该批次已撤销或角色已不在生效状态',
+      });
+    }
+
+    const reason = '门店撤销一键分配';
+    await this.db.transaction(async (runner) => {
+      for (const row of rows) {
+        await this.releaseRow(runner, row.id, 'SHOP', reason, user);
+      }
+    });
+
+    for (const row of rows) {
+      await this.audit.write({
+        shopId: slot.shopId,
+        actor: user,
+        action: 'CHARACTER_CAST_AUTO_ASSIGN_UNDO',
+        objectType: 'slot_character_cast',
+        objectId: row.orderId,
+        reason,
+        before: {
+          characterId: String(row.characterId),
+          status: 'ASSIGNED',
+          source: 'AUTO',
+          autoBatch: autoBatchId,
+        },
+        after: { status: 'RELEASED', activeFlag: null, releaseCause: 'SHOP' },
+      });
+    }
+
+    return {
+      autoBatchId,
+      undone: rows.map((row) => ({
+        orderId: String(row.orderId),
+        characterId: String(row.characterId),
+        characterName: String(row.characterName ?? ''),
+      })),
+      stats: { undoneCount: rows.length },
     };
   }
 
@@ -745,6 +880,8 @@ export class CastingService {
       characterName: String(row.characterName ?? ''),
       changeRequested: Number(row.changeRequested ?? 0) === 1,
       changeReason: String(row.changeReason ?? ''),
+      source: String(row.source ?? 'MANUAL'),
+      autoBatch: row.autoBatch ? String(row.autoBatch) : null,
       assignedAt: toIso(row.assignedAt as string),
     };
   }
@@ -819,7 +956,8 @@ export class CastingService {
     characterId: number,
     wxUserId: number | null,
     user: AuthUser,
-    source: 'INTENT' | 'MANUAL',
+    source: 'INTENT' | 'MANUAL' | 'AUTO',
+    autoBatch: string | null = null,
   ): Promise<void> {
     const current = await this.db.queryOne<{
       id: number;
@@ -844,8 +982,8 @@ export class CastingService {
       await runner.query(
         `INSERT INTO slot_character_cast
            (shop_id, slot_id, theme_id, character_id, order_id, wx_user_id, status,
-            active_flag, source, assigned_by)
-         VALUES (?, ?, ?, ?, ?, ?, 'ASSIGNED', 1, ?, ?)`,
+            active_flag, source, auto_batch, assigned_by)
+         VALUES (?, ?, ?, ?, ?, ?, 'ASSIGNED', 1, ?, ?, ?)`,
         [
           slot.shopId,
           slot.id,
@@ -854,6 +992,7 @@ export class CastingService {
           orderId,
           wxUserId,
           source,
+          autoBatch,
           Number(user.userId),
         ],
       );

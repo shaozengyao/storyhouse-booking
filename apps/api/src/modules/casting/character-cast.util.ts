@@ -170,10 +170,24 @@ export function latestRejectionAfterSubmit(
   if (!latest) {
     return null;
   }
-  if (!lastIntentAt) {
-    return latest;
+  return rejectedAfterLastIntent(latest.rejectedAt, lastIntentAt) ? latest : null;
+}
+
+/**
+ * 拒绝是否发生在最后一次意愿登记之后（毫秒精度，严格大于）。
+ * 用于：玩家端「未匹配」判定；门店一键分配时排除已被拒绝的单（避免静默重分配）。
+ */
+export function rejectedAfterLastIntent(
+  rejectedAt: string | null | undefined,
+  lastIntentAt: string | null | undefined,
+): boolean {
+  if (!rejectedAt) {
+    return false;
   }
-  return String(latest.rejectedAt ?? '') > String(lastIntentAt) ? latest : null;
+  if (!lastIntentAt) {
+    return true;
+  }
+  return String(rejectedAt) > String(lastIntentAt);
 }
 
 export interface CastChangeState {

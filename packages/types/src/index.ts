@@ -193,6 +193,9 @@ export interface CastingBoardCast {
   characterName: string;
   changeRequested: boolean;
   changeReason: string;
+  /** INTENT / MANUAL / ONSITE / AUTO（AUTO 可整批撤销） */
+  source: string;
+  autoBatch: string | null;
   assignedAt: string | null;
 }
 
@@ -224,8 +227,10 @@ export interface CastingBoardOrder {
   rejectReason: string;
 }
 
-/** 一键按第一意愿分配的结果：成功项 + 冲突项（冲突不静默跳过） */
+/** 一键按第一意愿分配的结果：成功项 + 冲突项 + 被拒绝跳过项（需二次确认覆盖） */
 export interface CastingAutoAssignResult {
+  autoBatchId: string | null;
+  overrideReject: boolean;
   assigned: Array<{
     orderId: string;
     orderNo: string;
@@ -243,7 +248,23 @@ export interface CastingAutoAssignResult {
     rank: number;
     reason: string;
   }>;
-  stats: { assignedCount: number; conflictCount: number };
+  skippedRejected: Array<{
+    orderId: string;
+    orderNo: string;
+    playerName: string;
+    characterId: string;
+    characterName: string;
+    rank: number;
+    reason: string;
+  }>;
+  stats: { assignedCount: number; conflictCount: number; skippedRejectedCount: number };
+}
+
+/** 撤销一键分配的结果 */
+export interface CastingUndoResult {
+  autoBatchId: string;
+  undone: Array<{ orderId: string; characterId: string; characterName: string }>;
+  stats: { undoneCount: number };
 }
 
 export interface CastingBoard {
@@ -259,6 +280,8 @@ export interface CastingBoard {
     maxPlayers: number;
   };
   window: { operable: boolean; blockedReason: string | null; changeDeadline: string | null };
+  /** 本场仍生效的一键分配批次；为 null 时前端不显示「撤销本次自动分配」 */
+  autoBatchId: string | null;
   stats: {
     characterCount: number;
     assignedCount: number;

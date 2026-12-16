@@ -1,4 +1,4 @@
-import { IsOptional, IsString, Matches } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, Matches } from 'class-validator';
 
 /** 分配/改派：门店把一个角色给到某单 */
 export class AssignCastDto {
@@ -41,4 +41,21 @@ export class ChangeCastRequestDto {
   @IsOptional()
   @IsString()
   reason?: string;
+}
+
+/**
+ * 一键分配：默认跳过「门店已拒绝且晚于最后一次登记」的订单，
+ * 店长二次确认后传 overrideReject=true 才覆盖拒绝决定。
+ */
+export class AutoAssignDto {
+  @IsOptional()
+  @IsBoolean()
+  overrideReject?: boolean;
+}
+
+/** 撤销一键分配：不传批次则撤销本场最近一批 source=AUTO 的分配 */
+export class UndoAutoAssignDto {
+  @IsOptional()
+  @IsString()
+  autoBatchId?: string;
 }

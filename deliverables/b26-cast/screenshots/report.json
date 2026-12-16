@@ -98,5 +98,15 @@
     "page": "store-casting-board",
     "width": 320,
     "overflowX": 0
+  },
+  {
+    "page": "store-auto-assign",
+    "width": 1440,
+    "assigned": 1,
+    "conflicts": 0,
+    "skippedRejected": 1,
+    "overrideButton": "覆盖已拒绝的 1 单并分配",
+    "undoButton": "撤销本次自动分配",
+    "consoleErrors": []
   }
 ]

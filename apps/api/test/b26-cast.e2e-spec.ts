@@ -28,6 +28,7 @@ describe('B2.6 二期 场次角色分配 (e2e)', () => {
   let otherOrderId = 0;
   let cancelledOrderId = 0;
   let rejectOrderId = 0;
+  let manualOrderId = 0;
   let shop2Id = 0;
   let slot2Id = 0;
   let originalCharacters: Array<{ id: number; status: string }> = [];
@@ -166,6 +167,15 @@ describe('B2.6 二期 场次角色分配 (e2e)', () => {
        VALUES (?, NULL, 1, ?, 102, 1, 'REGISTERED', 1)`,
       [rejectOrderId, slotId],
     );
+
+    // 一键分配/撤销用：一单人工分配（验证撤销只动 source=AUTO）
+    const manual = (await adminExecute(
+      `INSERT INTO booking_order (order_no, shop_id, slot_id, user_id, mode, seats, contact_name,
+         contact_phone, total_amount, deposit_amount, paid_amount, status, channel)
+       VALUES (?, 1, ?, NULL, 'GROUP', 1, 'B2.6人工单', '13800000013', 12000, 3600, 0, 'CONFIRMED', 'OFFLINE')`,
+      [`CM${String(Date.now()).slice(-8)}`, slotId],
+    )) as { insertId?: number };
+    manualOrderId = Number(manual.insertId);
   }, 60000);
 
   afterAll(async () => {
@@ -177,7 +187,9 @@ describe('B2.6 二期 场次角色分配 (e2e)', () => {
         ]).catch(() => undefined);
       }
     }
-    const orderIds = [orderId, otherOrderId, cancelledOrderId, rejectOrderId].filter(Boolean);
+    const orderIds = [orderId, otherOrderId, cancelledOrderId, rejectOrderId, manualOrderId].filter(
+      Boolean,
+    );
     for (const id of orderIds) {
       await adminExecute('DELETE FROM slot_character_cast WHERE order_id = ?', [id]).catch(
         () => undefined,
@@ -620,6 +632,160 @@ describe('B2.6 二期 场次角色分配 (e2e)', () => {
       `SELECT COUNT(*) AS cnt FROM audit_log
         WHERE action = 'CHARACTER_CAST_ACCESS_DENIED' AND object_id = ?`,
       [slot2Id],
+    )) as Array<{ cnt: number }>;
+    expect(Number(audit[0].cnt)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('一键分配不静默重分配已拒绝的单：默认跳过，overrideReject 覆盖后才分配', async () => {
+    for (const id of [otherOrderId, rejectOrderId, manualOrderId]) {
+      await adminExecute('DELETE FROM slot_character_cast WHERE order_id = ?', [id]);
+      await adminExecute('DELETE FROM theme_character_intent WHERE order_id = ?', [id]);
+    }
+    // otherOrderId 第一意愿 102；rejectOrderId 第一意愿 103（空闲，若不拦截会被静默分配）
+    await adminExecute(
+      `INSERT INTO theme_character_intent
+         (order_id, wx_user_id, theme_id, slot_id, character_id, rank_no, status, edit_no)
+       VALUES (?, NULL, 1, ?, 102, 1, 'REGISTERED', 1)`,
+      [otherOrderId, slotId],
+    );
+    await adminExecute(
+      `INSERT INTO theme_character_intent
+         (order_id, wx_user_id, theme_id, slot_id, character_id, rank_no, status, edit_no)
+       VALUES (?, NULL, 1, ?, 103, 1, 'REGISTERED', 1)`,
+      [rejectOrderId, slotId],
+    );
+    await adminExecute('DELETE FROM slot_character_cast WHERE order_id = ?', [rejectOrderId]);
+
+    const reason = '本场角色已排满，无法安排该角色';
+    await http()
+      .post(`/api/store/slots/${slotId}/casting/reject`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .send({ orderId: String(rejectOrderId), reason })
+      .expect(201);
+
+    // 默认：跳过已拒绝的单，不给它分配 103
+    const first = await http()
+      .post(`/api/store/slots/${slotId}/casting/auto-assign`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .send({})
+      .expect(201);
+    const firstData = first.body.data as {
+      assigned: Array<{ orderId: string }>;
+      skippedRejected: Array<{ orderId: string; reason: string }>;
+      stats: { assignedCount: number; skippedRejectedCount: number };
+    };
+    expect(firstData.assigned.map((item) => item.orderId)).toContain(String(otherOrderId));
+    expect(firstData.assigned.map((item) => item.orderId)).not.toContain(String(rejectOrderId));
+    expect(firstData.skippedRejected.map((item) => item.orderId)).toContain(String(rejectOrderId));
+    expect(firstData.skippedRejected[0].reason).toContain('二次确认');
+    expect(firstData.stats.skippedRejectedCount).toBe(1);
+
+    const stillRejected = (await adminExecute(
+      `SELECT COUNT(*) AS cnt FROM slot_character_cast
+        WHERE order_id = ? AND active_flag = 1`,
+      [rejectOrderId],
+    )) as Array<{ cnt: number }>;
+    expect(Number(stillRejected[0].cnt)).toBe(0);
+
+    // 覆盖：店长二次确认后才分配
+    const override = await http()
+      .post(`/api/store/slots/${slotId}/casting/auto-assign`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .send({ overrideReject: true })
+      .expect(201);
+    const overrideData = override.body.data as {
+      assigned: Array<{ orderId: string; characterId: string }>;
+      stats: { skippedRejectedCount: number };
+    };
+    expect(overrideData.assigned.map((item) => item.orderId)).toContain(String(rejectOrderId));
+    expect(overrideData.stats.skippedRejectedCount).toBe(0);
+
+    const state = await http()
+      .get(`/api/mini/orders/${rejectOrderId}/character`)
+      .set('Authorization', `Bearer ${playerToken}`)
+      .expect(200);
+    expect(state.body.data.state).toBe('ASSIGNED');
+    expect(state.body.data.unmatched).toBe(false);
+
+    const audit = (await adminExecute(
+      `SELECT COUNT(*) AS cnt FROM audit_log
+        WHERE action = 'CHARACTER_CAST_AUTO_ASSIGN' AND object_id = ?`,
+      [slotId],
+    )) as Array<{ cnt: number }>;
+    expect(Number(audit[0].cnt)).toBeGreaterThanOrEqual(2);
+  });
+
+  it('撤销一键分配：只撤 source=AUTO 的批次，人工分配不受影响', async () => {
+    for (const id of [otherOrderId, rejectOrderId, manualOrderId]) {
+      await adminExecute('DELETE FROM slot_character_cast WHERE order_id = ?', [id]);
+      await adminExecute('DELETE FROM theme_character_intent WHERE order_id = ?', [id]);
+    }
+    await adminExecute(
+      `INSERT INTO theme_character_intent
+         (order_id, wx_user_id, theme_id, slot_id, character_id, rank_no, status, edit_no)
+       VALUES (?, NULL, 1, ?, 102, 1, 'REGISTERED', 1)`,
+      [otherOrderId, slotId],
+    );
+    // 人工分配先落一条（source=MANUAL），撤销不应动它
+    await assign('101', manualOrderId).expect(201);
+
+    const auto = await http()
+      .post(`/api/store/slots/${slotId}/casting/auto-assign`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .send({})
+      .expect(201);
+    const autoBatchId = auto.body.data.autoBatchId as string;
+    expect(autoBatchId).toBeTruthy();
+
+    const autoRow = (await adminExecute(
+      `SELECT source, auto_batch AS autoBatch, active_flag AS activeFlag
+         FROM slot_character_cast WHERE order_id = ? AND active_flag = 1`,
+      [otherOrderId],
+    )) as Array<{ source: string; autoBatch: string; activeFlag: number }>;
+    expect(autoRow[0].source).toBe('AUTO');
+    expect(autoRow[0].autoBatch).toBe(autoBatchId);
+
+    const undo = await http()
+      .post(`/api/store/slots/${slotId}/casting/auto-assign/undo`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .send({ autoBatchId })
+      .expect(201);
+    expect(undo.body.data.stats.undoneCount).toBe(1);
+
+    // 自动分配已释放，人工分配仍在
+    const autoAfter = (await adminExecute(
+      `SELECT COUNT(*) AS cnt FROM slot_character_cast WHERE order_id = ? AND active_flag = 1`,
+      [otherOrderId],
+    )) as Array<{ cnt: number }>;
+    expect(Number(autoAfter[0].cnt)).toBe(0);
+
+    const manualAfter = (await adminExecute(
+      `SELECT character_id AS characterId, source, active_flag AS activeFlag,
+              release_cause AS releaseCause
+         FROM slot_character_cast WHERE order_id = ?`,
+      [manualOrderId],
+    )) as Array<{
+      characterId: number;
+      source: string;
+      activeFlag: number | null;
+      releaseCause: string;
+    }>;
+    expect(manualAfter[0].source).toBe('MANUAL');
+    expect(manualAfter[0].activeFlag).toBe(1);
+    expect(Number(manualAfter[0].characterId)).toBe(101);
+    expect(manualAfter[0].releaseCause).toBe('NONE');
+
+    // 同一批次重复撤销 → 422，不产生二次释放
+    await http()
+      .post(`/api/store/slots/${slotId}/casting/auto-assign/undo`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .send({ autoBatchId })
+      .expect(422);
+
+    const audit = (await adminExecute(
+      `SELECT COUNT(*) AS cnt FROM audit_log
+        WHERE action = 'CHARACTER_CAST_AUTO_ASSIGN_UNDO' AND object_id = ?`,
+      [otherOrderId],
     )) as Array<{ cnt: number }>;
     expect(Number(audit[0].cnt)).toBeGreaterThanOrEqual(1);
   });
