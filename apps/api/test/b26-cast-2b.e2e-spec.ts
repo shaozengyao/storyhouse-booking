@@ -47,6 +47,8 @@ describe('B2.6 二期 2b T-24h 角色提醒与 4h 边界 (e2e)', () => {
   let orderChangeApproveId = 0;
   const slots: number[] = [];
   const orders: number[] = [];
+  /** 专用场地：与其它套件的 room1 场次完全隔离，避免同房同开场唯一键/缓冲窗口碰撞 */
+  let castRoomId = 0;
   let originalCharacters: Array<{ id: number; status: string }> = [];
 
   const http = () => request(app.getHttpServer());
@@ -58,10 +60,11 @@ describe('B2.6 二期 2b T-24h 角色提醒与 4h 边界 (e2e)', () => {
       `INSERT INTO slot (shop_id, theme_id, room_id, start_at, end_at, duration_min, buffer_min,
                          sale_mode, min_players, max_players, package_price, seat_price,
                          deposit_type, deposit_value, status, mini_visible, group_deadline, sold_seats)
-       VALUES (?, 1, 1, ?, ?, 90, 30, 'GROUP', 2, 8, 120000, 12000, 'RATE', 0.3000,
+       VALUES (?, 1, ?, ?, ?, 90, 30, 'GROUP', 2, 8, 120000, 12000, 'RATE', 0.3000,
                'PUBLISHED', 1, ?, 0)`,
       [
         shopId,
+        castRoomId,
         formatLocal(start),
         formatLocal(end),
         formatLocal(new Date(start.getTime() - 60 * 60 * 1000)),
@@ -153,6 +156,19 @@ describe('B2.6 二期 2b T-24h 角色提醒与 4h 边界 (e2e)', () => {
     configureApp(app);
     await app.init();
     notifications = app.get(NotificationsService);
+
+    // 专用场地（主题 1）：本套件场次集中在 now+4h/now+24h，独立 room 才能保证任意时刻不撞房
+    await adminExecute(
+      `DELETE FROM room_theme WHERE room_id IN (SELECT id FROM room WHERE note = 'b26-cast-2b-e2e')`,
+    );
+    await adminExecute(`DELETE FROM room WHERE note = 'b26-cast-2b-e2e'`);
+    const room = (await adminExecute(
+      `INSERT INTO room (shop_id, name, capacity, buffer_min, status, checklist_template_id, note)
+       VALUES (1, ?, 8, 30, 'IDLE', 1, 'b26-cast-2b-e2e')`,
+      [`b26-cast-2b-e2e-room-${Date.now()}`],
+    )) as { insertId: number };
+    castRoomId = Number(room.insertId);
+    await adminExecute('INSERT INTO room_theme (room_id, theme_id) VALUES (?, 1)', [castRoomId]);
 
     const miniLogin = await http().post('/api/mini/auth/login').send({ code: 'demo' }).expect(201);
     playerToken = miniLogin.body.data.token ?? miniLogin.body.data.accessToken;
@@ -256,6 +272,13 @@ describe('B2.6 二期 2b T-24h 角色提醒与 4h 边界 (e2e)', () => {
         id,
       ]).catch(() => undefined);
       await adminExecute('DELETE FROM slot WHERE id = ?', [id]).catch(() => undefined);
+    }
+    if (castRoomId) {
+      await adminExecute('DELETE FROM room_theme WHERE room_id = ?', [castRoomId]).catch(
+        () => undefined,
+      );
+      await adminExecute('DELETE FROM room WHERE id = ?', [castRoomId]).catch(() => undefined);
+      castRoomId = 0;
     }
     if (app) {
       await app.close();
