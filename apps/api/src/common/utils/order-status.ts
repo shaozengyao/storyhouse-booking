@@ -28,8 +28,8 @@ export interface PlayerOrderStatusView {
 }
 
 const REFUND_TEXT: Record<Exclude<PlayerRefundSubStatus, 'NONE'>, string> = {
-  REQUESTED: '退款申请中',
-  PENDING: '退款中',
+  REQUESTED: '申请已提交，等待门店确认',
+  PENDING: '退款处理中',
   DONE: '已退款',
   FAILED: '退款异常，门店会尽快联系你',
   REJECTED: '申请未通过',
@@ -90,7 +90,12 @@ export function toPlayerOrderStatus(
   return {
     ...mapped,
     refundSubStatus,
-    refundSubStatusText: refundSubStatus === 'NONE' ? null : REFUND_TEXT[refundSubStatus],
+    refundSubStatusText:
+      refundSubStatus === 'NONE'
+        ? null
+        : refundSubStatus === 'REJECTED' && latestRejectReason
+          ? `${REFUND_TEXT.REJECTED}：${latestRejectReason}`
+          : REFUND_TEXT[refundSubStatus],
   };
 }
 

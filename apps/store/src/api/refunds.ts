@@ -62,8 +62,9 @@ export const refundsApi = {
 
   manual: (
     refundId: string,
-    payload: { amount: number; payMethod?: string; collectedNote?: string },
-  ): Promise<RefundDetailResult> => http.post(`/store/refunds/${refundId}/manual`, payload),
+    payload: { amount: number; payMethod?: string; note?: string; voucherNo?: string },
+  ): Promise<RefundDetailResult> =>
+    http.post(`/store/refunds/${refundId}/offline-settle`, payload),
 
   ticket: (refundId: string): Promise<{ ticketId: string; ticketNo: string; duplicated: boolean }> =>
     http.post(`/store/refunds/${refundId}/ticket`),

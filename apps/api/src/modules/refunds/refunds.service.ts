@@ -11,6 +11,7 @@ import { assertShopAccess } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
 import { diffMinutes, addMinutes, nowLocal, parseLocal, toIso } from '../../common/utils/datetime';
+import { settleRefundSuccess } from '../../common/utils/refund-settlement';
 import type { AppConfiguration } from '../../config/configuration';
 import { DatabaseService } from '../../database/database.service';
 import type { Executor } from '../../database/sql-executor';
@@ -306,12 +307,16 @@ export class RefundsService {
     }
 
     const now = nowLocal();
-    await this.db.execute(
+    const retried = await this.db.execute(
       `UPDATE refund_record
-          SET status = 'PENDING', fail_reason = NULL, next_retry_at = ?
+          SET status = 'PENDING', fail_reason = NULL, next_retry_at = ?,
+              retry_count = retry_count + 1
         WHERE id = ? AND status = 'FAILED'`,
       [now, refund.refundId],
     );
+    if (Number(retried.affectedRows ?? 0) !== 1) {
+      throw new ConflictException({ code: 40900, message: '这笔退款已被处理，请刷新后重试' });
+    }
     await this.db.execute(
       `UPDATE booking_order SET refund_status = 'PENDING'
         WHERE id = ? AND status NOT IN ('REFUNDED')`,
@@ -325,15 +330,20 @@ export class RefundsService {
       objectType: 'refund_record',
       objectId: refund.refundId,
       before: { status: 'FAILED', retryCount: refund.retryCount },
-      after: { status: 'PENDING', retryCount: refund.retryCount },
+      after: { status: 'PENDING', retryCount: refund.retryCount + 1 },
     });
 
     return this.detail(user, refundId);
   }
 
-  /** 线下退款登记：金额必须等于应退，登记后 SUCCESS 且订单回写 */
+  /** 线下退款登记：金额必须等于应退，登记后 SUCCESS 且订单回写（店长/财务均可） */
   async manual(user: AuthUser, refundId: string, dto: ManualRefundDto) {
-    this.assertApprover(user);
+    if (!user.roles.includes(Role.SHOP_MANAGER) && !user.roles.includes(Role.FINANCE)) {
+      throw new ForbiddenException({
+        code: 40300,
+        message: '线下退款登记需要店长或财务角色',
+      });
+    }
     const refund = await this.loadRefund(user, refundId);
     if (refund.status === 'SUCCESS') {
       throw new UnprocessableEntityException({ code: 42200, message: '这笔退款已完成，无需重复登记' });
@@ -382,31 +392,16 @@ export class RefundsService {
             SET status = 'SUCCESS', finished_at = ?, provider_refund_id = ?,
                 approved_by = COALESCE(approved_by, ?), approved_at = COALESCE(approved_at, ?)
           WHERE id = ?`,
-        [now, `MANUAL${Date.now()}`, Number(user.userId), now, locked.id],
+        [now, dto.voucherNo?.trim() || `MANUAL${Date.now()}`, Number(user.userId), now, locked.id],
       );
 
-      const fullyRefunded = Number(locked.refundedAmount) + dto.amount >= Number(locked.paidAmount);
-      await runner.query(
-        `UPDATE booking_order
-            SET refunded_amount = refunded_amount + ?, refund_status = 'SUCCESS',
-                status = CASE WHEN ? THEN 'REFUNDED' ELSE status END,
-                cancelled_at = CASE WHEN ? THEN COALESCE(cancelled_at, ?) ELSE cancelled_at END,
-                cancel_reason = CASE WHEN ? THEN COALESCE(cancel_reason, '退款完成') ELSE cancel_reason END,
-                cancel_by = CASE WHEN ? THEN COALESCE(cancel_by, 'SHOP') ELSE cancel_by END
-          WHERE id = ?`,
-        [
-          dto.amount,
-          fullyRefunded ? 1 : 0,
-          fullyRefunded ? 1 : 0,
-          now,
-          fullyRefunded ? 1 : 0,
-          fullyRefunded ? 1 : 0,
-          locked.orderId,
-        ],
-      );
-      if (fullyRefunded) {
-        await this.slotsService.releaseSeats(Number(locked.slotId), Number(locked.seats), runner);
-      }
+      await settleRefundSuccess(runner, this.slotsService, {
+        orderId: locked.orderId,
+        amount: dto.amount,
+        now,
+        cancelReason: '退款完成',
+        cancelBy: 'SHOP',
+      });
     });
 
     await this.audit.write({
@@ -415,9 +410,14 @@ export class RefundsService {
       action: 'REFUND_MANUAL_REGISTER',
       objectType: 'refund_record',
       objectId: refund.refundId,
-      reason: dto.collectedNote ?? '线下退款登记',
+      reason: dto.note ?? dto.collectedNote ?? dto.voucherNo ?? '线下退款登记',
       before: { status: refund.status },
-      after: { status: 'SUCCESS', amount: dto.amount, payMethod: dto.payMethod ?? 'CASH' },
+      after: {
+        status: 'SUCCESS',
+        amount: dto.amount,
+        payMethod: dto.payMethod ?? 'CASH',
+        voucherNo: dto.voucherNo ?? null,
+      },
     });
 
     await this.notifyPlayer(refund, 'SUCCESS', '退款已完成');
@@ -545,7 +545,7 @@ export class RefundsService {
   ): Promise<void> {
     await this.notifications
       .sendWithFallback({
-        template: 'REFUND_RESULT',
+        template: 'REFUND_RESULT_B25',
         shopId: refund.shopId,
         userId: refund.userId ?? undefined,
         phone: refund.contactPhone ?? undefined,

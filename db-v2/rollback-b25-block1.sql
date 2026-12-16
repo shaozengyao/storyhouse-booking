@@ -11,16 +11,50 @@
 SET NAMES utf8mb4;
 
 -- -----------------------------------------------------------------------------
--- 1. 守卫：ENUM 收窄会失败于新值行，先明确中终止
+-- 1. 守卫：在任何破坏性 DDL 之前，检查两张资金表是否存在旧枚举外的值。
+--    - payment_record.provider 旧枚举仅 WECHAT
+--    - refund_record.status   旧枚举仅 PENDING/PROCESSING/SUCCESS/FAILED
+--    命中时先打印名单（表/值/行数），再中止；避免删完视图/索引/列后才在
+--    ENUM 收窄处报 1265，留下半执行中间态。
 -- -----------------------------------------------------------------------------
 DROP PROCEDURE IF EXISTS `sp_b25b1_rollback_guard`;
 
 DELIMITER $$
 CREATE PROCEDURE `sp_b25b1_rollback_guard`()
 BEGIN
-  IF EXISTS (SELECT 1 FROM `refund_record` WHERE `status` IN ('REQUESTED','REJECTED')) THEN
-    SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = '存在 REQUESTED/REJECTED 退款单：请先按脚本头部口径归并并留档，再执行回滚';
+  DECLARE v_bad_pay INT DEFAULT 0;
+  DECLARE v_bad_refund INT DEFAULT 0;
+  DECLARE v_msg TEXT DEFAULT NULL;
+
+  SELECT COUNT(*) INTO v_bad_pay
+    FROM `payment_record`
+   WHERE `provider` NOT IN ('WECHAT');
+  SELECT COUNT(*) INTO v_bad_refund
+    FROM `refund_record`
+   WHERE `status` NOT IN ('PENDING','PROCESSING','SUCCESS','FAILED');
+
+  IF v_bad_pay > 0 THEN
+    SELECT 'payment_record.provider' AS table_column, `provider` AS enum_value,
+           COUNT(*) AS row_count
+      FROM `payment_record`
+     WHERE `provider` NOT IN ('WECHAT')
+     GROUP BY `provider`
+     ORDER BY `provider`;
+  END IF;
+
+  IF v_bad_refund > 0 THEN
+    SELECT 'refund_record.status' AS table_column, `status` AS enum_value,
+           COUNT(*) AS row_count
+      FROM `refund_record`
+     WHERE `status` NOT IN ('PENDING','PROCESSING','SUCCESS','FAILED')
+     GROUP BY `status`
+     ORDER BY `status`;
+  END IF;
+
+  IF v_bad_pay > 0 OR v_bad_refund > 0 THEN
+    SET v_msg = CONCAT('回滚中止（未执行任何 DDL）：payment 新值 ', v_bad_pay,
+                       ' 行，refund 新值 ', v_bad_refund, ' 行，名单见上方结果集');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
 END$$
 DELIMITER ;

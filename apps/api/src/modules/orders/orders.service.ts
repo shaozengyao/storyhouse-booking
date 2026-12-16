@@ -17,6 +17,7 @@ import {
 import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
 import { toPlayerOrderStatus, toPlayerRefundStatus } from '../../common/utils/order-status';
+import { settleRefundSuccess } from '../../common/utils/refund-settlement';
 import { appSourceOf } from '../../common/utils/app-source';
 import {
   addDays,
@@ -64,6 +65,8 @@ interface OrderRow {
   /** 最新一条退款单状态（REQUESTED/REJECTED 只存在于明细表，用于玩家子态） */
   latestRefundStatus: string | null;
   latestRefundRejectReason: string | null;
+  /** 撤回过的退款申请数量：规格 C-04 风险项「每单 1 次，撤回后不可再申请」 */
+  withdrawnRefundCount: number;
   channel: string;
   groupDeadline: string | null;
   payExpireAt: string | null;
@@ -1720,6 +1723,18 @@ export class OrdersService {
           message: '这笔订单已有进行中的退款申请',
         });
       }
+      // 规格 C-04 风险项：每单仅 1 次申请，撤回后不可再次提交
+      const withdrawn = await runner.query(
+        `SELECT id FROM refund_record
+          WHERE order_id = ? AND reject_reason = '玩家撤回申请' LIMIT 1`,
+        [order.orderId],
+      );
+      if ((withdrawn as unknown[]).length) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '这笔订单的退款申请已撤回，不可再次提交，请联系门店',
+        });
+      }
 
       const no = `RF${Date.now()}${order.orderId}P`.slice(0, 32);
       await runner.query(
@@ -2199,38 +2214,22 @@ export class OrdersService {
           return null;
         }
 
-        await runner.query(
-          `UPDATE booking_order o
-              SET refund_status = 'SUCCESS',
-                  refunded_amount = refunded_amount + ?,
-                  status = IF(o.status = 'REFUNDING', 'REFUNDED', o.status)
-            WHERE o.id = ?
-              AND NOT EXISTS (
-                SELECT 1 FROM refund_record r
-                 WHERE r.order_id = o.id AND r.id <> ? AND r.status IN ('PENDING','PROCESSING','FAILED'))`,
-          [refund.amount, refund.orderId, refund.id],
-        );
-
-        const order = (await runner.query(
-          `SELECT shop_id AS shopId, user_id AS userId, contact_phone AS contactPhone,
-                  slot_id AS slotId
-             FROM booking_order WHERE id = ?`,
-          [refund.orderId],
-        )) as Array<{
-          shopId: number;
-          userId: number | null;
-          contactPhone: string | null;
-          slotId: number;
-        }>;
+        const settled = await settleRefundSuccess(runner, this.slotsService, {
+          orderId: Number(refund.orderId),
+          amount: Number(refund.amount),
+          now,
+          cancelReason: '退款完成',
+          cancelBy: 'SYSTEM',
+        });
 
         return {
           success: true as const,
           orderId: Number(refund.orderId),
           amount: Number(refund.amount),
-          shopId: Number(order[0]?.shopId ?? 0),
-          userId: order[0]?.userId ?? null,
-          contactPhone: order[0]?.contactPhone ?? null,
-          slotId: Number(order[0]?.slotId ?? 0),
+          shopId: settled.shopId,
+          userId: settled.userId,
+          contactPhone: settled.contactPhone,
+          slotId: settled.slotId,
         };
       });
 
@@ -2240,7 +2239,7 @@ export class OrdersService {
       processed += 1;
       if (outcome.success) {
         await this.notifications.sendWithFallback({
-          template: 'REFUND_RESULT',
+          template: 'REFUND_RESULT_B25',
           shopId: outcome.shopId,
           userId: outcome.userId === null ? undefined : Number(outcome.userId),
           phone: outcome.contactPhone ?? undefined,
@@ -2322,6 +2321,8 @@ export class OrdersService {
                 ORDER BY r.id DESC LIMIT 1) AS latestRefundStatus,
               (SELECT r.reject_reason FROM refund_record r WHERE r.order_id = o.id
                 ORDER BY r.id DESC LIMIT 1) AS latestRefundRejectReason,
+              (SELECT COUNT(*) FROM refund_record r WHERE r.order_id = o.id
+                AND r.reject_reason = '玩家撤回申请') AS withdrawnRefundCount,
               o.pay_expire_at AS payExpireAt, o.paid_at AS paidAt, o.checked_in_at AS checkedInAt,
               o.cancelled_at AS cancelledAt, o.cancel_reason AS cancelReason,
               o.reschedule_count AS rescheduleCount, o.parent_order_id AS parentOrderId,
@@ -2399,6 +2400,9 @@ export class OrdersService {
       statusText: playerStatus ? playerStatus.statusText : null,
       refundSubStatus: playerStatus ? playerStatus.refundSubStatus : null,
       refundSubStatusText: playerStatus ? playerStatus.refundSubStatusText : null,
+      canRequestRefund: playerStatus
+        ? order.status === 'CONFIRMED' && Number(order.withdrawnRefundCount ?? 0) === 0
+        : undefined,
       refundStatus: order.refundStatus,
       channel: order.channel,
       checkinCode: order.checkinCode ?? null,

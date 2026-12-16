@@ -37,12 +37,12 @@ export function matchesTab(order: Order, tab: OrderTabKey): boolean {
 
 /** 退款单内部枚举只做展示映射，玩家侧不出现英文枚举（C-06） */
 export const REFUND_STATUS_TEXT: Record<string, string> = {
-  REQUESTED: '退款申请中',
-  PENDING: '退款中',
-  PROCESSING: '退款中',
+  REQUESTED: '申请已提交，等待门店确认',
+  PENDING: '退款处理中',
+  PROCESSING: '退款处理中',
   SUCCESS: '已退款',
   DONE: '已退款',
-  FAILED: '退款异常',
+  FAILED: '退款异常，门店会尽快联系你',
   REJECTED: '申请未通过',
 };
 
@@ -124,6 +124,10 @@ export function secondaryActionsOf(order: Order): OrderAction[] {
       // C-04：已提交退款申请时只保留撤回与联系；驳回后恢复改签/再次申请
       if (order.refundSubStatus === 'REQUESTED') {
         return [ORDER_ACTIONS.WITHDRAW_REQUEST, ORDER_ACTIONS.CONTACT];
+      }
+      // 规格 C-04：撤回后不可再次申请，隐藏「申请取消」
+      if (order.canRequestRefund === false) {
+        return [ORDER_ACTIONS.RESCHEDULE, ORDER_ACTIONS.CONTACT];
       }
       return [ORDER_ACTIONS.RESCHEDULE, ORDER_ACTIONS.CANCEL_REQUEST, ORDER_ACTIONS.CONTACT];
     case 'ONGOING':

@@ -24,6 +24,7 @@ export type NotificationTemplate =
   | 'PAY_TIMEOUT'
   | 'CLASS_REMINDER'
   | 'REFUND_RESULT'
+  | 'REFUND_RESULT_B25'
   | 'REFUND_REQUESTED'
   | 'TASK_ASSIGNED'
   | 'WEEKLY_REPORT'
@@ -37,6 +38,8 @@ export const SCENE_CODES: Record<NotificationTemplate, string> = {
   CLASS_REMINDER: 'N-05',
   GROUP_CANCELLED_REFUND: 'N-06',
   REFUND_RESULT: 'N-07',
+  /** B2.5 C-03/C-04 退款结果（玩家）：规格 N-20，与旧 N-07 退款进度分开 */
+  REFUND_RESULT_B25: 'N-20',
   /** B2.5 C-04 玩家退款申请（门店待办） */
   REFUND_REQUESTED: 'N-19',
   TASK_ASSIGNED: 'N-11',
@@ -51,6 +54,7 @@ const FALLBACK_CHANNELS: Partial<Record<NotificationTemplate, NotificationChanne
   GROUP_CANCELLED_REFUND: ['IN_APP', 'SMS'],
   CLASS_REMINDER: ['IN_APP', 'SMS'],
   REFUND_RESULT: ['IN_APP', 'SMS'],
+  REFUND_RESULT_B25: ['IN_APP', 'SMS'],
 };
 
 export type NotificationProvider = 'MOCK' | 'WECHAT' | 'SMS' | 'INBOX' | 'WECOM';
@@ -223,6 +227,8 @@ export class NotificationsService {
       { key: 'PAY_TIMEOUT', channels: ['WECHAT_SUBSCRIBE', 'IN_APP'] },
       { key: 'CLASS_REMINDER', channels: ['WECHAT_SUBSCRIBE', 'IN_APP', 'SMS'] },
       { key: 'REFUND_RESULT', channels: ['WECHAT_SUBSCRIBE', 'IN_APP', 'SMS'] },
+      { key: 'REFUND_RESULT_B25', channels: ['IN_APP', 'SMS'] },
+      { key: 'REFUND_REQUESTED', channels: ['IN_APP'] },
       { key: 'TASK_ASSIGNED', channels: ['WECHAT_SUBSCRIBE', 'SMS', 'WECOM'] },
       { key: 'WEEKLY_REPORT', channels: ['IN_APP', 'WECHAT_SUBSCRIBE', 'WECOM'] },
       { key: 'FAVORITE_NEW_SLOT', channels: ['IN_APP'] },
@@ -243,8 +249,8 @@ export class NotificationsService {
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN scene_code IN ('N-02','N-03') THEN 1 ELSE 0 END) AS groupCount,
               SUM(CASE WHEN scene_code IN ('N-04','N-05','N-11') THEN 1 ELSE 0 END) AS orderCount,
-              SUM(CASE WHEN scene_code IN ('N-06','N-07') THEN 1 ELSE 0 END) AS refundCount,
-              SUM(CASE WHEN scene_code NOT IN ('N-02','N-03','N-04','N-05','N-06','N-07','N-11')
+              SUM(CASE WHEN scene_code IN ('N-06','N-07','N-20') THEN 1 ELSE 0 END) AS refundCount,
+              SUM(CASE WHEN scene_code NOT IN ('N-02','N-03','N-04','N-05','N-06','N-07','N-11','N-18','N-19','N-20')
                         THEN 1 ELSE 0 END) AS systemCount
         FROM notification_record
         WHERE channel = 'INBOX' AND receiver_type = 'WX_USER' AND receiver_id = ?
@@ -716,6 +722,26 @@ export class NotificationsService {
         : `${themeName} 退款处理中`;
       actionLabel = '退款进度';
       actionType = 'ORDER';
+    } else if (scene === 'N-20') {
+      const status = String(data.status ?? 'PENDING');
+      const amount = Number(data.amount ?? 0);
+      if (status === 'SUCCESS') {
+        title = '退款到账';
+        body = amount
+          ? `${(amount / 100).toFixed(2)} 元已原路退回，1–3 个工作日到账`
+          : `${themeName} 退款已完成`;
+      } else if (status === 'REJECTED') {
+        title = '退款申请未通过';
+        body = String(data.reason ?? '如有疑问请联系门店');
+      } else if (status === 'FAILED') {
+        title = '退款异常';
+        body = '退款处理失败，门店会尽快联系你';
+      } else {
+        title = '退款进度';
+        body = '门店已受理退款，正在处理中';
+      }
+      actionLabel = '退款进度';
+      actionType = 'ORDER';
     } else if (scene === 'N-18') {
       const shopName = String(data.shopName ?? '你关注的门店');
       const diff = Number(data.diff ?? 0);
@@ -748,6 +774,7 @@ const MESSAGE_GROUPS: Record<string, 'GROUP' | 'ORDER' | 'REFUND' | 'SYSTEM'> = 
   'N-11': 'ORDER',
   'N-06': 'REFUND',
   'N-07': 'REFUND',
+  'N-20': 'REFUND',
   'N-18': 'SYSTEM',
 };
 
@@ -755,7 +782,7 @@ const MESSAGE_SCENES: Record<string, string[] | null> = {
   ALL: null,
   GROUP: ['N-02', 'N-03'],
   ORDER: ['N-04', 'N-05', 'N-11'],
-  REFUND: ['N-06', 'N-07'],
+  REFUND: ['N-06', 'N-07', 'N-20'],
   SYSTEM: ['N-18'],
 };
 

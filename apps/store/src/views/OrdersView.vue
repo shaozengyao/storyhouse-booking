@@ -88,6 +88,7 @@ const rescheduleDate = ref(todayStr());
 const paymentOpen = ref(false);
 const paymentOrder = ref<Order | null>(null);
 const paymentSubmitting = ref(false);
+const paymentKey = ref('');
 const paymentForm = reactive({
   payType: 'FULL' as 'DEPOSIT' | 'FULL' | 'EXTRA',
   payMethod: 'CASH',
@@ -108,6 +109,7 @@ function openPayment(order: Order): void {
     (Math.max(0, Number(order.totalAmount ?? 0) - Number(order.paidAmount ?? 0)) / 100).toFixed(2),
   );
   paymentForm.collectedNote = '';
+  paymentKey.value = `pay-${order.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   paymentOpen.value = true;
 }
 
@@ -125,12 +127,16 @@ async function submitPayment(): Promise<void> {
   }
   paymentSubmitting.value = true;
   try {
-    await cashierApi.registerPayment(order.id, {
-      payType: paymentForm.payType,
-      payMethod: paymentForm.payMethod,
-      amount,
-      collectedNote: paymentForm.collectedNote.trim() || undefined,
-    });
+    await cashierApi.registerPayment(
+      order.id,
+      {
+        payType: paymentForm.payType,
+        payMethod: paymentForm.payMethod,
+        amount,
+        collectedNote: paymentForm.collectedNote.trim() || undefined,
+      },
+      paymentKey.value,
+    );
     ElMessage.success('收款已登记');
     paymentOpen.value = false;
     detail.value = await ordersApi.detail(order.id);

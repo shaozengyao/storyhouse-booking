@@ -67,10 +67,10 @@ export class RefundsController {
     return this.refundsService.retry(user, refundId, dto);
   }
 
-  /** 线下退款登记（当前人工退款模式主路径） */
-  @Post(':refundId/manual')
-  @Roles(Role.SHOP_MANAGER)
-  manual(
+  /** 线下退款登记（规格 1-13：/offline-settle；金额须等于应退） */
+  @Post(':refundId/offline-settle')
+  @Roles(Role.SHOP_MANAGER, Role.FINANCE)
+  offlineSettle(
     @CurrentUser() user: AuthUser,
     @Param('refundId') refundId: string,
     @Body() dto: ManualRefundDto,
@@ -80,7 +80,7 @@ export class RefundsController {
 
   /** 生成工单（幂等：同一退款单只有一张） */
   @Post(':refundId/ticket')
-  @Roles(Role.SHOP_MANAGER)
+  @Roles(Role.SHOP_MANAGER, Role.REGIONAL_OPS)
   ticket(@CurrentUser() user: AuthUser, @Param('refundId') refundId: string) {
     return this.refundsService.createTicket(user, refundId);
   }

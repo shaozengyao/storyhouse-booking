@@ -1,4 +1,5 @@
-import { ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { assertShopAccess } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
@@ -134,11 +135,46 @@ export class CashierService {
     };
   }
 
-  /** 1-2 代客开单 + 可选即时收款 */
+  /** 1-2 代客开单 + 可选即时收款（整单幂等：同 Key 重放返回首次结果，不重复收款） */
   async createOrder(user: AuthUser, dto: CashierCreateOrderDto, idempotencyKey?: string) {
+    const key = (idempotencyKey ?? '').trim();
+    if (!key) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '缺少 Idempotency-Key，请刷新页面后重试',
+      });
+    }
     const slot = await this.slotsService.loadSlot(Number(dto.slotId));
     assertShopAccess(user, slot.shopId);
 
+    return this.runIdempotent(
+      'POST:/api/store/cashier/orders',
+      key,
+      { shopId: slot.shopId, operatorId: user.userId, dto },
+      () => this.executeCreateOrder(user, dto, slot, key),
+      async (replayed) => {
+        // 重放也要走门店隔离：订单必须属于当前操作人可访问的门店
+        await this.ordersService.loadOrder(Number(replayed.orderId), user);
+      },
+    );
+  }
+
+  private async executeCreateOrder(
+    user: AuthUser,
+    dto: CashierCreateOrderDto,
+    slot: Awaited<ReturnType<SlotsService['loadSlot']>>,
+    idempotencyKey: string,
+  ) {
+    // 改价是店长能力：前台带 overrideAmount 直接 40300（而不是金额校验的 42200）
+    if (
+      (dto.overrideAmount !== undefined && dto.overrideAmount !== null) &&
+      !user.roles.includes(Role.SHOP_MANAGER)
+    ) {
+      throw new ForbiddenException({
+        code: 40300,
+        message: '当前角色无权改价，请由店长操作',
+      });
+    }
     const pricingAmount =
       dto.mode === 'PACKAGE' ? slot.packagePrice : slot.seatPrice * dto.seats;
     const override = validatePriceOverride({
@@ -227,9 +263,34 @@ export class CashierService {
     };
   }
 
-  /** 1-3 登记收款（定金/尾款/补差） */
-  async registerPayment(user: AuthUser, orderId: string, dto: RegisterPaymentDto) {
+  /** 1-3 登记收款（定金/尾款/补差）；带 Key 时同一收款不会重复入账 */
+  async registerPayment(
+    user: AuthUser,
+    orderId: string,
+    dto: RegisterPaymentDto,
+    idempotencyKey?: string,
+  ) {
     const order = await this.ordersService.loadOrder(Number(orderId), user);
+    const key = (idempotencyKey ?? '').trim();
+    if (!key) {
+      return this.applyPayment(user, order, dto);
+    }
+    return this.runIdempotent(
+      `POST:/api/store/orders/${orderId}/payments`,
+      key,
+      { orderId: String(orderId), operatorId: user.userId, dto },
+      () => this.applyPayment(user, order, dto),
+      async () => {
+        await this.ordersService.loadOrder(Number(orderId), user);
+      },
+    );
+  }
+
+  private async applyPayment(
+    user: AuthUser,
+    order: Awaited<ReturnType<OrdersService['loadOrder']>>,
+    dto: RegisterPaymentDto,
+  ) {
     if (['CANCELLED', 'REFUNDED', 'REFUNDING', 'COMPLETED', 'NO_SHOW'].includes(order.status)) {
       throw new UnprocessableEntityException({
         code: 42200,
@@ -393,4 +454,135 @@ export class CashierService {
       })),
     };
   }
+
+  /**
+   * 通用写接口幂等（PRD R19 / 块① AC-02）：
+   * - 同 scope+key+同请求体：直接返回首次成功结果，不再触发任何资金写入；
+   * - 同 key 不同请求体：42200；
+   * - PROCESSING 并发：40900；
+   * - 首次失败允许原 key 重试（FAILED → PROCESSING），成功结果永久复用。
+   */
+  private async runIdempotent<T extends Record<string, unknown>>(
+    scope: string,
+    key: string,
+    payload: unknown,
+    run: () => Promise<T>,
+    onReplay?: (response: T) => Promise<void>,
+  ): Promise<T> {
+    const requestHash = createHash('sha256').update(stableStringify(payload)).digest('hex');
+    const existing = await this.db.queryOne<{
+      id: number;
+      status: string;
+      requestHash: string | null;
+      responseBody: unknown;
+    }>(
+      `SELECT id, status, request_hash AS requestHash, response_body AS responseBody
+         FROM idempotency_record WHERE request_scope = ? AND idempotency_key = ?`,
+      [scope, key],
+    );
+
+    if (existing) {
+      if (existing.requestHash && existing.requestHash !== requestHash) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '同一 Idempotency-Key 已用于不同请求，请刷新页面后重试',
+        });
+      }
+      if (existing.status === 'SUCCESS') {
+        const replayed = parseStoredBody<T>(existing.responseBody);
+        if (replayed) {
+          if (onReplay) {
+            await onReplay(replayed);
+          }
+          return replayed;
+        }
+      }
+      if (existing.status === 'PROCESSING') {
+        throw new ConflictException({
+          code: 40900,
+          message: '这笔操作正在处理中，请稍后刷新查看结果',
+        });
+      }
+      // FAILED：允许同 key 重试，重置为 PROCESSING
+      const reset = await this.db.execute(
+        `UPDATE idempotency_record
+            SET status = 'PROCESSING', request_hash = ?, response_code = NULL, response_body = NULL,
+                expire_at = ?, updated_at = NOW()
+          WHERE id = ? AND status = 'FAILED'`,
+        [requestHash, addMinutes(nowLocal(), 72 * 60), existing.id],
+      );
+      if (Number(reset.affectedRows ?? 0) !== 1) {
+        throw new ConflictException({ code: 40900, message: '这笔操作正在处理中，请稍后刷新' });
+      }
+    } else {
+      try {
+        await this.db.execute(
+          `INSERT INTO idempotency_record
+             (request_scope, idempotency_key, request_hash, status, expire_at)
+           VALUES (?, ?, ?, 'PROCESSING', ?)`,
+          [scope, key, requestHash, addMinutes(nowLocal(), 72 * 60)],
+        );
+      } catch (error) {
+        // 并发同 Key：唯一键挡住第二次，交由先到者返回结果
+        if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {
+          throw new ConflictException({
+            code: 40900,
+            message: '这笔操作正在处理中，请稍后刷新查看结果',
+          });
+        }
+        throw error;
+      }
+    }
+
+    try {
+      const result = await run();
+      await this.db.execute(
+        `UPDATE idempotency_record
+            SET status = 'SUCCESS', response_code = 201, response_body = ?, resource_type = 'booking_order',
+                updated_at = NOW()
+          WHERE request_scope = ? AND idempotency_key = ?`,
+        [JSON.stringify(result), scope, key],
+      );
+      return result;
+    } catch (error) {
+      await this.db.execute(
+        `UPDATE idempotency_record
+            SET status = 'FAILED', response_code = ?, response_body = ?, updated_at = NOW()
+          WHERE request_scope = ? AND idempotency_key = ?`,
+        [
+          Number((error as { status?: number }).status ?? 500),
+          JSON.stringify({ message: (error as Error).message }),
+          scope,
+          key,
+        ],
+      );
+      throw error;
+    }
+  }
+}
+
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(',')}]`;
+  }
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
+    .join(',')}}`;
+}
+
+function parseStoredBody<T>(body: unknown): T | null {
+  if (!body) return null;
+  if (typeof body === 'string') {
+    try {
+      return JSON.parse(body) as T;
+    } catch {
+      return null;
+    }
+  }
+  return body as T;
 }

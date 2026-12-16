@@ -52,7 +52,8 @@ export class CashierPaymentsController {
     @CurrentUser() user: AuthUser,
     @Param('orderId') orderId: string,
     @Body() dto: RegisterPaymentDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.cashierService.registerPayment(user, orderId, dto);
+    return this.cashierService.registerPayment(user, orderId, dto, idempotencyKey);
   }
 }

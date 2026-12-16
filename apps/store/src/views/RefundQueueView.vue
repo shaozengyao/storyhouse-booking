@@ -183,7 +183,7 @@ async function submitManual(): Promise<void> {
     await refundsApi.manual(manualTarget.value.refundId, {
       amount,
       payMethod: manualForm.payMethod,
-      collectedNote: manualForm.collectedNote.trim() || undefined,
+      note: manualForm.collectedNote.trim() || undefined,
     });
     ElMessage.success('线下退款已登记，订单金额已回写');
     manualOpen.value = false;

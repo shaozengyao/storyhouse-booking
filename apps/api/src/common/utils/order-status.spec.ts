@@ -1,11 +1,11 @@
 import { toPlayerOrderStatus, toPlayerRefundStatus } from './order-status';
 
 describe('B2.5 C-04 玩家退款子态（6 值）', () => {
-  it('待到场 + REQUESTED → 退款申请中，主状态仍为待到场', () => {
+  it('待到场 + REQUESTED → 申请已提交，主状态仍为待到场', () => {
     const view = toPlayerOrderStatus('CONFIRMED', 'PENDING', 'REQUESTED');
     expect(view.status).toBe('UPCOMING');
     expect(view.refundSubStatus).toBe('REQUESTED');
-    expect(view.refundSubStatusText).toBe('退款申请中');
+    expect(view.refundSubStatusText).toBe('申请已提交，等待门店确认');
   });
 
   it('待到场 + REJECTED → 申请未通过', () => {
@@ -34,7 +34,10 @@ describe('B2.5 C-04 玩家退款子态（6 值）', () => {
   });
 
   it('退款明细内部枚举转玩家文案', () => {
-    expect(toPlayerRefundStatus('REQUESTED')).toEqual({ status: 'REQUESTED', statusText: '退款申请中' });
+    expect(toPlayerRefundStatus('REQUESTED')).toEqual({
+      status: 'REQUESTED',
+      statusText: '申请已提交，等待门店确认',
+    });
     expect(toPlayerRefundStatus('REJECTED')).toEqual({ status: 'REJECTED', statusText: '申请未通过' });
     expect(toPlayerRefundStatus('SUCCESS')).toEqual({ status: 'DONE', statusText: '已退款' });
     expect(toPlayerRefundStatus('PENDING').status).toBe('PENDING');

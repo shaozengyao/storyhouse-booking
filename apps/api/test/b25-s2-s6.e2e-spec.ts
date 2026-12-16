@@ -74,11 +74,15 @@ describe('B2.5 S2–S6 真实成交、对账、退款与改签 (e2e)', () => {
     slotId: number,
     input: Record<string, unknown> = {},
     token = managerToken,
+    key?: string,
   ) {
     return http()
       .post('/api/store/cashier/orders')
       .set('Authorization', `Bearer ${token}`)
-      .set('Idempotency-Key', `e2e-${suffix}-${slotId}-${Math.random().toString(36).slice(2, 6)}`)
+      .set(
+        'Idempotency-Key',
+        key ?? `e2e-${suffix}-${slotId}-${Math.random().toString(36).slice(2, 6)}`,
+      )
       .send({
         slotId: String(slotId),
         mode: 'PACKAGE',
@@ -245,7 +249,9 @@ describe('B2.5 S2–S6 真实成交、对账、退款与改签 (e2e)', () => {
       slotA,
       { paidAmount: 90000, overrideAmount: 90000, overrideReason: '前台想优惠' },
       frontToken,
-    ).expect(422);
+    );
+    expect(noPermission.status).toBe(403);
+    expect(noPermission.body.code).toBe(40300);
     expect(noPermission.body.message).toContain('无权改价');
 
     const outOfRange = await cashierOrder(slotA, {
@@ -263,6 +269,89 @@ describe('B2.5 S2–S6 真实成交、对账、退款与改签 (e2e)', () => {
       .send({ payType: 'EXTRA', payMethod: 'CASH', amount: 100 });
     expect(overpay.status).toBe(422);
     expect(overpay.body.message).toContain('超过应收');
+  }, 60000);
+
+  it('C-01 幂等重放：全款/定金/补差同一 Key 只入账一次', async () => {
+    // 全款单重放
+    const fullSlot = await futureSlot({ saleMode: 'PACKAGE', packagePrice: 120000 });
+    const fullKey = `idem-full-${suffix}`;
+    const fullFirst = await cashierOrder(fullSlot, { paidAmount: 120000 }, managerToken, fullKey).expect(201);
+    const fullOrderId = Number(fullFirst.body.data.orderId);
+    createdOrderIds.push(fullOrderId);
+    const fullReplay = await cashierOrder(fullSlot, { paidAmount: 120000 }, managerToken, fullKey).expect(201);
+    expect(fullReplay.body.data.orderId).toBe(String(fullOrderId));
+    expect(fullReplay.body.data.status).toBe(fullFirst.body.data.status);
+    expect(fullReplay.body.data.paidAmount).toBe(120000);
+    const fullPayments = await db.query<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM payment_record WHERE order_id = ?',
+      [fullOrderId],
+    );
+    expect(Number(fullPayments[0]?.count)).toBe(1);
+    const fullOrder = await db.queryOne<{ paidAmount: number }>(
+      'SELECT paid_amount AS paidAmount FROM booking_order WHERE id = ?',
+      [fullOrderId],
+    );
+    expect(Number(fullOrder?.paidAmount)).toBe(120000);
+
+    // 定金单重放：不重复落 payment_record
+    const depositSlot = await futureSlot({ saleMode: 'PACKAGE', packagePrice: 120000 });
+    const depositKey = `idem-deposit-${suffix}`;
+    const depositFirst = await cashierOrder(
+      depositSlot,
+      { paidAmount: 50000, payType: 'DEPOSIT' },
+      managerToken,
+      depositKey,
+    ).expect(201);
+    const depositOrderId = Number(depositFirst.body.data.orderId);
+    createdOrderIds.push(depositOrderId);
+    await cashierOrder(
+      depositSlot,
+      { paidAmount: 50000, payType: 'DEPOSIT' },
+      managerToken,
+      depositKey,
+    ).expect(201);
+    const depositPayments = await db.query<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM payment_record WHERE order_id = ?',
+      [depositOrderId],
+    );
+    expect(Number(depositPayments[0]?.count)).toBe(1);
+    const depositOrder = await db.queryOne<{ paidAmount: number }>(
+      'SELECT paid_amount AS paidAmount FROM booking_order WHERE id = ?',
+      [depositOrderId],
+    );
+    expect(Number(depositOrder?.paidAmount)).toBe(50000);
+
+    // 补差重放：同 Key 同结果
+    const extraKey = `idem-extra-${suffix}`;
+    const extraFirst = await http()
+      .post(`/api/store/orders/${depositOrderId}/payments`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .set('Idempotency-Key', extraKey)
+      .send({ payType: 'EXTRA', payMethod: 'CASH', amount: 20000 })
+      .expect(201);
+    const extraReplay = await http()
+      .post(`/api/store/orders/${depositOrderId}/payments`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .set('Idempotency-Key', extraKey)
+      .send({ payType: 'EXTRA', payMethod: 'CASH', amount: 20000 })
+      .expect(201);
+    expect(extraReplay.body.data.paymentId).toBe(extraFirst.body.data.paymentId);
+    expect(extraReplay.body.data.paidAmount).toBe(70000);
+    const extraPayments = await db.query<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM payment_record WHERE order_id = ?',
+      [depositOrderId],
+    );
+    expect(Number(extraPayments[0]?.count)).toBe(2);
+
+    // 同 Key 不同请求体：42200，不得复用首次结果
+    const conflict = await cashierOrder(
+      depositSlot,
+      { paidAmount: 60000 },
+      managerToken,
+      depositKey,
+    );
+    expect(conflict.status).toBe(422);
+    expect(conflict.body.code).toBe(42200);
   }, 60000);
 
   it('C-02 对账：订单实收与流水实收一致，差异清单为空；流水含现金收款', async () => {
@@ -323,7 +412,7 @@ describe('B2.5 S2–S6 真实成交、对账、退款与改签 (e2e)', () => {
     expect(playerDetail.body.data.order.status).toBe('UPCOMING');
     expect(playerDetail.body.data.order.refundSubStatus).toBe('REQUESTED');
     expect(playerDetail.body.data.refunds[0].status).toBe('REQUESTED');
-    expect(playerDetail.body.data.refunds[0].statusText).toBe('退款申请中');
+    expect(playerDetail.body.data.refunds[0].statusText).toBe('申请已提交，等待门店确认');
 
     const queue = await http()
       .get('/api/store/refunds')
@@ -346,9 +435,9 @@ describe('B2.5 S2–S6 真实成交、对账、退款与改签 (e2e)', () => {
     expect(approved.body.data.refund.status).toBe('PENDING');
 
     const manual = await http()
-      .post(`/api/store/refunds/${refundId}/manual`)
+      .post(`/api/store/refunds/${refundId}/offline-settle`)
       .set('Authorization', `Bearer ${managerToken}`)
-      .send({ amount: paidAmount, payMethod: 'CASH', collectedNote: '现金退回' })
+      .send({ amount: paidAmount, payMethod: 'CASH', note: '现金退回', voucherNo: `V${suffix}` })
       .expect(201);
     expect(manual.body.data.refund.status).toBe('SUCCESS');
 
@@ -421,6 +510,123 @@ describe('B2.5 S2–S6 真实成交、对账、退款与改签 (e2e)', () => {
     expect(detail.body.data.refunds[0].statusText).toBe('申请未通过');
   }, 60000);
 
+  it('C-03 重试：FAILED 退款单重试后回到 PENDING，retry_count 逐次递增', async () => {
+    const slotId = await futureSlot({ saleMode: 'PACKAGE' });
+    const { orderId } = await playerPackageOrder(slotId);
+
+    await http()
+      .post(`/api/orders/${orderId}/refund-request`)
+      .set('Authorization', `Bearer ${playerToken}`)
+      .send({ reasonCode: 'NO_TIME' })
+      .expect(201);
+
+    const queue = await http()
+      .get('/api/store/refunds')
+      .query({ shopId: '1', queue: 'REQUESTED', pageSize: '100' })
+      .set('Authorization', `Bearer ${managerToken}`)
+      .expect(200);
+    const row = (queue.body.data.list as Array<Record<string, unknown>>).find(
+      (item) => String(item.orderId) === String(orderId),
+    );
+    const refundId = String(row?.refundId);
+
+    await http()
+      .post(`/api/store/refunds/${refundId}/approve`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ note: '同意退款' })
+      .expect(201);
+
+    // 自动退款通道失败由 worker 落 FAILED，此处直接构造失败态验证重试计数
+    await adminExecute(
+      `UPDATE refund_record SET status = 'FAILED', fail_reason = '渠道超时', retry_count = 0 WHERE id = ?`,
+      [refundId],
+    );
+
+    const retried = await http()
+      .post(`/api/store/refunds/${refundId}/retry`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({})
+      .expect(201);
+    expect(retried.body.data.refund.status).toBe('PENDING');
+    expect(retried.body.data.refund.retryCount).toBe(1);
+    expect(retried.body.data.refund.failReason).toBeNull();
+
+    // 再次失败后重试，计数继续递增而不是原地不动
+    await adminExecute(
+      `UPDATE refund_record SET status = 'FAILED', fail_reason = '渠道超时' WHERE id = ?`,
+      [refundId],
+    );
+    const second = await http()
+      .post(`/api/store/refunds/${refundId}/retry`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({})
+      .expect(201);
+    expect(second.body.data.refund.status).toBe('PENDING');
+    expect(second.body.data.refund.retryCount).toBe(2);
+  }, 60000);
+
+  it('C-03 线下登记：FINANCE 可登记，FRONT_DESK 无权', async () => {
+    const phone = `137${suffix}00`;
+    const inserted = await adminExecute(
+      `INSERT INTO user_account (phone, nickname, account_type) VALUES (?, '财务小钱', 'STAFF')`,
+      [phone],
+    );
+    const financeUserId = Number((inserted as { insertId?: number }).insertId);
+    await adminExecute(
+      `INSERT INTO shop_member (shop_id, user_id, role_code) VALUES (1, ?, 'FINANCE')`,
+      [financeUserId],
+    );
+
+    try {
+      const finance = await http()
+        .post('/api/auth/login')
+        .send({ phone, code: '123456' })
+        .expect(200);
+      const financeToken = finance.body.data.accessToken as string;
+
+      const slotId = await futureSlot({ saleMode: 'PACKAGE' });
+      const { orderId, paidAmount } = await playerPackageOrder(slotId);
+
+      await http()
+        .post(`/api/orders/${orderId}/refund-request`)
+        .set('Authorization', `Bearer ${playerToken}`)
+        .send({ reasonCode: 'NO_TIME' })
+        .expect(201);
+
+      const queue = await http()
+        .get('/api/store/refunds')
+        .query({ shopId: '1', queue: 'REQUESTED', pageSize: '100' })
+        .set('Authorization', `Bearer ${managerToken}`)
+        .expect(200);
+      const row = (queue.body.data.list as Array<Record<string, unknown>>).find(
+        (item) => String(item.orderId) === String(orderId),
+      );
+      const refundId = String(row?.refundId);
+
+      await http()
+        .post(`/api/store/refunds/${refundId}/approve`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({ note: '同意退款' })
+        .expect(201);
+
+      const forbidden = await http()
+        .post(`/api/store/refunds/${refundId}/offline-settle`)
+        .set('Authorization', `Bearer ${frontToken}`)
+        .send({ amount: paidAmount, payMethod: 'CASH', note: '前台尝试登记' });
+      expect(forbidden.status).toBe(403);
+
+      const settled = await http()
+        .post(`/api/store/refunds/${refundId}/offline-settle`)
+        .set('Authorization', `Bearer ${financeToken}`)
+        .send({ amount: paidAmount, payMethod: 'CASH', note: '财务现金退回' })
+        .expect(201);
+      expect(settled.body.data.refund.status).toBe('SUCCESS');
+    } finally {
+      await adminExecute('DELETE FROM shop_member WHERE user_id = ?', [financeUserId]).catch(() => undefined);
+      await adminExecute('DELETE FROM user_account WHERE id = ?', [financeUserId]).catch(() => undefined);
+    }
+  }, 60000);
+
   it('C-04 玩家取消：待到场取消生成 REQUESTED，撤回后订单恢复', async () => {
     const slotId = await futureSlot({ saleMode: 'PACKAGE' });
     const { orderId } = await playerPackageOrder(slotId);
@@ -443,7 +649,7 @@ describe('B2.5 S2–S6 真实成交、对账、退款与改签 (e2e)', () => {
       .set('Authorization', `Bearer ${playerToken}`)
       .expect(200);
     expect(progress.body.data.status).toBe('REQUESTED');
-    expect(progress.body.data.statusText).toBe('退款申请中');
+    expect(progress.body.data.statusText).toBe('申请已提交，等待门店确认');
 
     await http()
       .post(`/api/orders/${orderId}/refund-request/cancel`)
@@ -456,6 +662,15 @@ describe('B2.5 S2–S6 真实成交、对账、退款与改签 (e2e)', () => {
       .expect(200);
     expect(afterWithdraw.body.data.order.status).toBe('UPCOMING');
     expect(afterWithdraw.body.data.order.refundSubStatus).toBe('NONE');
+    expect(afterWithdraw.body.data.order.canRequestRefund).toBe(false);
+
+    // 规格 C-04 风险项：撤回后不可再次申请
+    const reapply = await http()
+      .post(`/api/orders/${orderId}/refund-request`)
+      .set('Authorization', `Bearer ${playerToken}`)
+      .send({ reasonCode: 'NO_TIME' });
+    expect(reapply.status).toBe(422);
+    expect(reapply.body.message).toContain('不可再次提交');
   }, 60000);
 
   it('C-05 玩家改签：候选/预览/降差走审批，改签后订单号与核销码不变', async () => {

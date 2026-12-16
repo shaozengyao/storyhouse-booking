@@ -86,6 +86,9 @@ const statusHint = computed(() => {
       return `申请未通过${refund.value?.rejectReason ? `：${refund.value.rejectReason}` : ''}，订单可正常到场`;
     }
     if (sub === 'FAILED') return '退款异常，门店会尽快联系你';
+    if (order.value?.canRequestRefund === false) {
+      return '退款申请已撤回，本单不可再次申请，如需帮助请联系门店';
+    }
     return '请提前 15 分钟到店，出示核销码入场';
   }
   if (status === 'MISSED') return '本场未到场，名额已释放';

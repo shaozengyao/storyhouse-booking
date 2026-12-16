@@ -89,6 +89,7 @@ export const cashierApi = {
   registerPayment: (
     orderId: string,
     payload: { payType: 'DEPOSIT' | 'FULL' | 'EXTRA'; payMethod: string; amount: number; collectedNote?: string },
+    idempotencyKey?: string,
   ): Promise<{ paymentId: string; paidAmount: number; orderStatus: string }> =>
-    http.post(`/store/orders/${orderId}/payments`, payload),
+    http.post(`/store/orders/${orderId}/payments`, payload, idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined),
 };

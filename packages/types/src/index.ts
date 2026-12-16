@@ -158,6 +158,8 @@ export interface Order {
   statusText?: string | null;
   refundSubStatus?: PlayerRefundSubStatus | null;
   refundSubStatusText?: string | null;
+  /** C-04：撤回后不可再次申请（规格风险项），false 时客户端隐藏「申请取消」 */
+  canRequestRefund?: boolean;
   payExpireAt?: string | null;
   groupDeadline?: string | null;
   createdAt: string;

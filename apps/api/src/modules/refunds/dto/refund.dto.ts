@@ -33,5 +33,16 @@ export class ManualRefundDto {
   @IsOptional()
   @IsString()
   @MaxLength(100, { message: '登记备注不超过 100 字' })
+  note?: string;
+
+  /** 兼容旧字段名（收银端曾用 collectedNote） */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100, { message: '登记备注不超过 100 字' })
   collectedNote?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64, { message: '凭证号不超过 64 字' })
+  voucherNo?: string;
 }
