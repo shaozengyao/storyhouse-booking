@@ -81,7 +81,7 @@ async function load(): Promise<void> {
     profile.value = me;
     tasks.value = list.items;
     counts.value = list.counts;
-    invites.value = gapInvites.items.filter((item) => item.status === 'INVITED' && !item.expired);
+    invites.value = gapInvites.items.filter((item) => item.status === 'SENT' && !item.expired);
   } catch (err) {
     error.value = (err as Error).message || '加载失败，请重试';
     if (error.value.includes('未找到你的员工档案') || error.value.includes('登录')) {

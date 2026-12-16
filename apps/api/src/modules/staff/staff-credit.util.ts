@@ -1,10 +1,11 @@
 /**
- * 出勤信用口径（B2.5 ⑤ / AC-NPC-03、AC-NPC-07）：
+ * 出勤信用口径（规格 v1.2 §4.1.1 L581-599，AC-NPC-07）：
  * - 默认 100 分，区间 0–120；新人没有流水也按 100 分参与排序（不会排到最后）；
- * - 四类核心事件：接受 +1 / 拒绝 −2 / 爽约 −5 / 准时打卡 +2；
- * - 迟到单列 LATE(−1)：规格 AC-NPC-07 只列 4 类，本批按需求补充迟到记分，
- *   属于对 AC 的扩展项，已在交付说明中标注，待产品确认后固化；
- * - 信用分仅用于候选排序与展示，不做任何自动惩罚（不封单、不扣钱、不改可用性）。
+ * - 6 类事件：ACCEPT +1 / ON_TIME +2 / LATE −1 / DECLINE −2 / NO_SHOW −5 / COMPLETE +1；
+ * - 单场净额 [−5, +4]：ACCEPT+ON_TIME+COMPLETE = +4 为上限，NO_SHOW = −5 为下限；
+ * - ON_TIME / LATE / NO_SHOW 三态互斥，由 task.attendance_status 单一字段驱动；
+ * - 迟到宽限 10 分钟；开场 +30 分钟仍不到场判定爽约，并把已记的 LATE −1 回滚，最终净 −5；
+ * - 信用分仅用于候选排序与展示，不做封禁/扣款（到 0 分仍可接单）。
  */
 
 export const CREDIT_DEFAULT = 100;
@@ -13,25 +14,42 @@ export const CREDIT_MIN = 0;
 
 /** 准时判定宽限：到岗时间 ≤ call time + 10 分钟视为准时 */
 export const ON_TIME_GRACE_MIN = 10;
+/** 爽约判定：开场 + 30 分钟后仍无打卡 */
+export const NO_SHOW_AFTER_MIN = 30;
 
-export type CreditEvent = 'ACCEPT' | 'DECLINE' | 'NO_SHOW' | 'ON_TIME' | 'LATE';
+/** 单日上限：ACCEPT 最多 +3、DECLINE 最多 −4（§4.1.1 L583/L586） */
+export const DAILY_CAP: Partial<Record<CreditEvent, number>> = {
+  ACCEPT: 3,
+  DECLINE: -4,
+};
 
-export const CREDIT_EVENTS: CreditEvent[] = ['ACCEPT', 'DECLINE', 'NO_SHOW', 'ON_TIME', 'LATE'];
+export type CreditEvent = 'ACCEPT' | 'ON_TIME' | 'LATE' | 'DECLINE' | 'NO_SHOW' | 'COMPLETE';
+
+export const CREDIT_EVENTS: CreditEvent[] = [
+  'ACCEPT',
+  'ON_TIME',
+  'LATE',
+  'DECLINE',
+  'NO_SHOW',
+  'COMPLETE',
+];
 
 export const CREDIT_DELTA: Record<CreditEvent, number> = {
   ACCEPT: 1,
-  DECLINE: -2,
-  NO_SHOW: -5,
   ON_TIME: 2,
   LATE: -1,
+  DECLINE: -2,
+  NO_SHOW: -5,
+  COMPLETE: 1,
 };
 
 export const CREDIT_EVENT_LABEL: Record<CreditEvent, string> = {
   ACCEPT: '接受补位',
-  DECLINE: '拒绝补位',
-  NO_SHOW: '爽约未到岗',
   ON_TIME: '准时到岗',
   LATE: '迟到到岗',
+  DECLINE: '拒绝补位',
+  NO_SHOW: '爽约未到岗',
+  COMPLETE: '完成场次',
 };
 
 export interface CreditCounters {
@@ -62,9 +80,39 @@ export function counterColumnOf(event: CreditEvent): string | null {
       return 'on_time_count';
     case 'LATE':
       return 'late_count';
+    case 'COMPLETE':
+      return 'complete_count';
     default:
       return null;
   }
+}
+
+/**
+ * 按单日上限裁剪实际 delta（§4.1.1 L583/L586）：
+ * 今日已记 ACCEPT +2 时再来一次只 +1；已记 DECLINE −4 时不再扣（返回 0 表示不记流水）。
+ */
+export function clampDailyDelta(
+  event: CreditEvent,
+  delta: number,
+  todayCount: number,
+  todaySum: number,
+): number {
+  const cap = DAILY_CAP[event];
+  if (cap === undefined) {
+    return delta;
+  }
+  if (cap > 0) {
+    const used = Math.max(0, todayCount); // 次数口径：单日最多 N 次
+    if (used >= cap) {
+      return 0;
+    }
+    return delta;
+  }
+  const remaining = cap - todaySum; // 负向累计口径：单日最多 −N
+  if (remaining >= 0) {
+    return 0;
+  }
+  return Math.max(delta, remaining);
 }
 
 /** 信用档位（仅展示用）：≥110 优先，90–109 正常，<90 需关注 */

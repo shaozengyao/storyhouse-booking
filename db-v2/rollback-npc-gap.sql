@@ -1,10 +1,11 @@
 -- =============================================================================
 -- 门店 NPC 缺口最小闭环回滚：与 migration-npc-gap.sql 成对（严格倒序）
+-- 规格：deepening/b2.6-phase2-b2.7-spec.md §4.2（v1.2）
 -- 警告：
---   1. npc_gap_invite / staff_credit_log / staff_credit 删除不可逆：
---      先 mysqldump 三张表归档（尤其是 staff_credit.score 与邀请响应记录）。
---   2. task.is_substitute / gap_source 删除不可逆：先导出
---      id, is_substitute, gap_source，便于重放后恢复替补标记。
+--   1. gap_invite / staff_credit_log / staff_credit 删除不可逆：
+--      先 mysqldump 三张表归档（尤其是 staff_credit.score 与邀请响应/冷却记录）。
+--   2. task.is_substitute / gap_source / attendance_status 删除不可逆：先导出
+--      id, is_substitute, gap_source, attendance_status，便于重放后恢复。
 --   3. 权限回收按 code 精确删，不得 DELETE 全表（会误删其他授权）。
 -- =============================================================================
 
@@ -12,29 +13,30 @@ SET NAMES utf8mb4;
 SET time_zone = '+08:00';
 
 -- =============================================================================
--- R5 权限回收
+-- R6 权限回收
 -- =============================================================================
 
 START TRANSACTION;
 
 DELETE FROM `sys_role_permission`
  WHERE `role_code` IN ('SHOP_MANAGER','SHOP_OWNER','FRONT_DESK')
-   AND `permission_code` IN ('staff.gap.view','staff.gap.invite');
+   AND `permission_code` IN ('staff.gap.view','staff.gap.invite','staff.attendance.record');
 
-DELETE FROM `sys_permission` WHERE `code` IN ('staff.gap.view','staff.gap.invite');
+DELETE FROM `sys_permission`
+ WHERE `code` IN ('staff.gap.view','staff.gap.invite','staff.attendance.record');
 
 COMMIT;
 
 -- =============================================================================
--- R4/R3/R2 删表（先子后父）
+-- R5/R4/R3 删表（先子后父）
 -- =============================================================================
 
-DROP TABLE IF EXISTS `npc_gap_invite`;
+DROP TABLE IF EXISTS `gap_invite`;
 DROP TABLE IF EXISTS `staff_credit_log`;
 DROP TABLE IF EXISTS `staff_credit`;
 
 -- =============================================================================
--- R1 task 索引与补列
+-- R2/R1 task 索引与补列
 -- =============================================================================
 
 DROP PROCEDURE IF EXISTS `sp_npcgap_drop_column`;
@@ -71,8 +73,10 @@ BEGIN
 END$$
 DELIMITER ;
 
+CALL sp_npcgap_drop_index('task','idx_task_attendance');
 CALL sp_npcgap_drop_index('task','idx_task_slot_substitute');
 
+CALL sp_npcgap_drop_column('task','attendance_status');
 CALL sp_npcgap_drop_column('task','gap_source');
 CALL sp_npcgap_drop_column('task','is_substitute');
 

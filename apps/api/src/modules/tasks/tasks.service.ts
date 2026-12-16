@@ -1,6 +1,7 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -11,6 +12,7 @@ import { Role } from '../../common/enums/role.enum';
 import { addDays, nowLocal, parseLocal, toIso } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import { StaffCreditService } from '../staff/staff-credit.service';
+import { isOnTime } from '../staff/staff-credit.util';
 import { resolveCallTime } from '../staff/staff-p0.util';
 import type { DeclineTaskDto } from './dto/task.dto';
 
@@ -34,6 +36,8 @@ interface TaskRow {
 
 @Injectable()
 export class TasksService {
+  private readonly logger = new Logger('Tasks');
+
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
@@ -231,6 +235,18 @@ export class TasksService {
     };
   }
 
+  /** 到岗判定的出勤状态：R4-1 把「人来没来」放在 attendance_status，不再只靠 task.status */
+  private attendanceOf(task: TaskRow): 'PRESENT' | 'LATE' | 'UNKNOWN' {
+    const callTime =
+      task.callTime ??
+      resolveCallTime({ startAt: task.slotStartAt, endAt: task.slotEndAt }).callTime;
+    const onTime = isOnTime(nowLocal(), callTime);
+    if (onTime === null) {
+      return 'UNKNOWN';
+    }
+    return onTime ? 'PRESENT' : 'LATE';
+  }
+
   async checkin(user: AuthUser, taskId: string) {
     const task = await this.loadTask(Number(taskId), user);
     if (task.status !== 'CONFIRMED') {
@@ -238,8 +254,12 @@ export class TasksService {
     }
 
     await this.db.execute(
-      `UPDATE task SET status = 'CHECKED_IN', checkin_at = ? WHERE id = ? AND status = 'CONFIRMED'`,
-      [nowLocal(), task.id],
+      `UPDATE task
+          SET status = 'CHECKED_IN',
+              checkin_at = ?,
+              attendance_status = CASE WHEN attendance_status = 'UNKNOWN' THEN ? ELSE attendance_status END
+        WHERE id = ? AND status = 'CONFIRMED'`,
+      [nowLocal(), this.attendanceOf(task), task.id],
     );
 
     await this.audit.write({
@@ -252,14 +272,18 @@ export class TasksService {
     });
 
     // 出勤信用：到场即记准时 +2 / 迟到 −1（仅记分，同一任务只记一次）
-    await this.credit.recordArrival({
+    const credit = await this.credit.recordArrival({
       staffId: task.staffId,
       shopId: task.shopId,
+      slotId: task.slotId,
       taskId: task.id,
       arrivedAt: nowLocal(),
       callTime: task.callTime ?? resolveCallTime({ startAt: task.slotStartAt, endAt: task.slotEndAt }).callTime,
       actor: user,
     });
+    if (credit.error) {
+      this.logger.error(`到岗记分失败 task=${task.id}：${credit.error}`);
+    }
 
     return { taskId: String(task.id), status: 'CHECKED_IN' };
   }

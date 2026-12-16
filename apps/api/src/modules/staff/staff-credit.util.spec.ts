@@ -1,4 +1,5 @@
 import {
+  clampDailyDelta,
   CREDIT_DEFAULT,
   CREDIT_DELTA,
   CREDIT_MAX,
@@ -7,16 +8,22 @@ import {
   creditLevel,
   isOnTime,
   nextScore,
+  NO_SHOW_AFTER_MIN,
   sortCandidates,
 } from './staff-credit.util';
 
 describe('出勤信用口径（B2.5 ⑤）', () => {
-  it('四类核心事件与迟到扩展分值固定', () => {
+  it('6 类事件分值固定（规格 v1.2 §4.1.1）', () => {
     expect(CREDIT_DELTA.ACCEPT).toBe(1);
-    expect(CREDIT_DELTA.DECLINE).toBe(-2);
-    expect(CREDIT_DELTA.NO_SHOW).toBe(-5);
     expect(CREDIT_DELTA.ON_TIME).toBe(2);
     expect(CREDIT_DELTA.LATE).toBe(-1);
+    expect(CREDIT_DELTA.DECLINE).toBe(-2);
+    expect(CREDIT_DELTA.NO_SHOW).toBe(-5);
+    expect(CREDIT_DELTA.COMPLETE).toBe(1);
+    // 单场净额区间 [−5, +4]
+    expect(CREDIT_DELTA.ACCEPT + CREDIT_DELTA.ON_TIME + CREDIT_DELTA.COMPLETE).toBe(4);
+    expect(CREDIT_DELTA.NO_SHOW).toBe(-5);
+    expect(NO_SHOW_AFTER_MIN).toBe(30);
   });
 
   it('加分上限 120、扣分下限 0', () => {
@@ -31,8 +38,23 @@ describe('出勤信用口径（B2.5 ⑤）', () => {
     expect(nextScore(Number.NaN, 'ACCEPT')).toBe(101);
   });
 
+  it('单日上限：ACCEPT 最多 +3 次、DECLINE 最多 −4', () => {
+    expect(clampDailyDelta('ACCEPT', 1, 0, 0)).toBe(1);
+    expect(clampDailyDelta('ACCEPT', 1, 2, 2)).toBe(1);
+    expect(clampDailyDelta('ACCEPT', 1, 3, 3)).toBe(0);
+    expect(clampDailyDelta('DECLINE', -2, 0, 0)).toBe(-2);
+    expect(clampDailyDelta('DECLINE', -2, 1, -2)).toBe(-2);
+    // 已扣 4 分后不再扣
+    expect(clampDailyDelta('DECLINE', -2, 2, -4)).toBe(0);
+    // 只差 1 分额度时只扣 1
+    expect(clampDailyDelta('DECLINE', -2, 1, -3)).toBe(-1);
+    // 无日上限的事件原样返回
+    expect(clampDailyDelta('NO_SHOW', -5, 99, -99)).toBe(-5);
+  });
+
   it('事件与计数器列一一对应', () => {
     expect(counterColumnOf('ACCEPT')).toBe('accept_count');
+    expect(counterColumnOf('COMPLETE')).toBe('complete_count');
     expect(counterColumnOf('DECLINE')).toBe('decline_count');
     expect(counterColumnOf('NO_SHOW')).toBe('no_show_count');
     expect(counterColumnOf('ON_TIME')).toBe('on_time_count');

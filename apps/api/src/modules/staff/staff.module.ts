@@ -7,7 +7,7 @@ import { StaffAuthController, StaffEntryController } from './staff-auth.controll
 import { StaffAuthService } from './staff-auth.service';
 import { StaffContextService } from './staff-context.service';
 import { StaffCreditService } from './staff-credit.service';
-import { StaffGapInviteController, StoreStaffGapController } from './staff-gap.controller';
+import { StaffGapInviteController, StoreStaffGapController, StoreTaskAttendanceController } from './staff-gap.controller';
 import { StaffGapService } from './staff-gap.service';
 import { StaffIncomeController } from './staff-income.controller';
 import { StaffIncomeService } from './staff-income.service';
@@ -40,6 +40,7 @@ import { StoreStaffController } from './store-staff.controller';
     StaffShiftController,
     StoreStaffController,
     StoreStaffGapController,
+    StoreTaskAttendanceController,
     StaffGapInviteController,
   ],
   providers: [

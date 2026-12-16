@@ -636,7 +636,7 @@ export interface GapInviteItem {
   slotId: string;
   roleType: string;
   roleLabel: string;
-  status: 'INVITED' | 'ACCEPTED';
+  status: 'SENT' | 'ACCEPTED';
   shopName: string;
   themeName: string;
   roomName: string;
@@ -645,6 +645,7 @@ export interface GapInviteItem {
   callTime: string;
   expiresAt: string;
   expired: boolean;
+  cooldownUntil: string | null;
   taskId: string | null;
   declineReason: string | null;
   invitedAt: string | null;
@@ -654,15 +655,17 @@ export function fetchGapInvites() {
   return staffRequest<{ items: GapInviteItem[] }>('/staff/gap-invites');
 }
 
-export function respondGapInvite(inviteId: string, action: 'ACCEPT' | 'DECLINE', reason?: string) {
+export function respondGapInvite(inviteId: string, action: 'ACCEPT' | 'DECLINE', declineReason?: string) {
   return staffRequest<{
     inviteId: string;
     status: string;
     taskId: string | null;
     slotId: string;
-    roleType?: string;
+    requiredRole?: string;
     gap?: number;
-  }>(`/staff/gap-invites/${inviteId}/respond`, { method: 'POST', body: { action, reason } });
+    cooldownUntil?: string | null;
+    credit?: { applied: boolean; delta: number; scoreAfter: number | null; error: string | null };
+  }>(`/staff/gap-invites/${inviteId}/respond`, { method: 'POST', body: { action, declineReason } });
 }
 
 /** 员工页统一守卫：未绑定回绑定页 */

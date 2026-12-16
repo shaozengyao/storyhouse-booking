@@ -98,10 +98,14 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       // 员工缺下班卡日结：每日 00:10 后跑一次
       await this.settleStaffAttendance();
 
-      // B2.5 ⑤：爽约记分（只记分不改状态）+ 开场前 2h 缺口汇总（N-22，按场次幂等）
+      // B2.5 ⑤：爽约记分（只改 attendance_status，不改 task.status）+ 完成记分 + 开场前 2h 缺口汇总
       const noShows = await this.staffGap.scanNoShow();
       if (noShows > 0) {
         this.logger.log(`NPC 爽约记分 ${noShows} 条`);
+      }
+      const completed = await this.staffGap.scanCompleted();
+      if (completed > 0) {
+        this.logger.log(`NPC 完成记分 ${completed} 条`);
       }
       const gapAlerts = await this.staffGap.scanGapAlerts();
       if (gapAlerts > 0) {

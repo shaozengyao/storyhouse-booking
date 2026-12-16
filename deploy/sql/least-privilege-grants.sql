@@ -36,7 +36,7 @@ BEGIN
           UNION ALL SELECT 'staff_shift_request'
           UNION ALL SELECT 'staff_credit'
           UNION ALL SELECT 'staff_credit_log'
-          UNION ALL SELECT 'npc_gap_invite') t
+          UNION ALL SELECT 'gap_invite') t
    WHERE NOT EXISTS (
      SELECT 1 FROM information_schema.tables
       WHERE table_schema = 'storyhouse' AND table_name = t.name
@@ -135,11 +135,11 @@ GRANT SELECT, INSERT ON storyhouse.ops_ticket_action TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT ON storyhouse.task_time_log TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_shift_request TO 'sh_app'@'10.20.%';
 
--- B2.5 ⑤ NPC 缺口：信用分需要累加更新，给读写；信用流水只追加；
--- 补位邀请需要状态流转（INVITED→ACCEPTED/DECLINED/EXPIRED），给读写。三张表均无 DELETE。
+-- B2.5 ⑤ NPC 缺口（规格 v1.2）：信用分需要累加更新，给读写；信用流水只追加（不 UPDATE）；
+-- 补位邀请需要状态流转（SENT→ACCEPTED/DECLINED/EXPIRED）与冷却写入，给读写。三张表均无 DELETE。
 GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_credit TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT ON storyhouse.staff_credit_log TO 'sh_app'@'10.20.%';
-GRANT SELECT, INSERT, UPDATE ON storyhouse.npc_gap_invite TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.gap_invite TO 'sh_app'@'10.20.%';
 
 -- 统计视图：只读（B1-3 归因矩阵 / 看板实收同源）
 GRANT SELECT ON storyhouse.v_slot_role_coverage TO 'sh_app'@'10.20.%';
@@ -163,7 +163,7 @@ SELECT t.table_name AS missing_table
    AND t.table_name IN ('shop_attendance_site','staff_attendance','staff_makeup_request',
                         'staff_leave','staff_wechat_bind','ops_ticket','ops_ticket_action',
                         'task_time_log','staff_shift_request','staff_credit','staff_credit_log',
-                        'npc_gap_invite')
+                        'gap_invite')
    AND NOT EXISTS (
      SELECT 1 FROM information_schema.table_privileges p
       WHERE p.table_schema = t.table_schema

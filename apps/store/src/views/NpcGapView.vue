@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Refresh } from '@element-plus/icons-vue';
 import { slotsApi } from '@/api/slots';
-import { staffGapApi, type GapBoard, type GapCandidate, type GapRole } from '@/api/staff-gap';
+import {
+  ATTENDANCE_LABEL,
+  staffGapApi,
+  type AttendanceStatus,
+  type GapBoard,
+  type GapCandidate,
+  type GapRole,
+} from '@/api/staff-gap';
 import { useShopStore } from '@/stores/shop';
 import type { Slot } from '@/types/domain';
 import { ROLE_TYPE_LABELS, dateTime, statusOf, SLOT_STATUS, timeOf, todayStr } from '@/utils/format';
@@ -25,8 +32,9 @@ const totals = computed(() => {
     slots: list.length,
     gap: list.reduce((sum, item) => sum + item.summary.gap, 0),
     pending: list.reduce((sum, item) => sum + item.summary.pending, 0),
+    absent: list.reduce((sum, item) => sum + (item.summary.absent ?? 0), 0),
     waiting: list.reduce(
-      (sum, item) => sum + item.invites.filter((invite) => invite.status === 'INVITED').length,
+      (sum, item) => sum + item.invites.filter((invite) => invite.status === 'SENT').length,
       0,
     ),
   };
@@ -86,7 +94,7 @@ function candidateStatus(row: GapCandidate): string {
   if (!row.invite) {
     return '';
   }
-  if (row.invite.status === 'INVITED') {
+  if (row.invite.status === 'SENT') {
     return '待回应';
   }
   if (row.invite.status === 'DECLINED') {
@@ -95,7 +103,10 @@ function candidateStatus(row: GapCandidate): string {
   if (row.invite.status === 'EXPIRED') {
     return '邀请已过期';
   }
-  return '已接受';
+  if (row.invite.status === 'ACCEPTED') {
+    return '已接受';
+  }
+  return '';
 }
 
 async function submitInvite(role: GapRole): Promise<void> {
@@ -130,11 +141,59 @@ function selectSlot(slotId: string): void {
   selectedSlotId.value = slotId;
 }
 
+/** 员工在手机上接受邀请后，门店这一屏要自己跟上：15s 轮询 + 回到前台立即刷新 */
+let timer: ReturnType<typeof setInterval> | null = null;
+
+async function silentRefresh(): Promise<void> {
+  const slotId = selectedSlotId.value;
+  if (!slotId || inviting.value) {
+    return;
+  }
+  try {
+    await refreshBoard(slotId);
+  } catch {
+    // 轮询失败不打扰操作，下一次自动重试
+  }
+}
+
+function onVisible(): void {
+  if (document.visibilityState === 'visible') {
+    void silentRefresh();
+  }
+}
+
+async function recordAttendance(taskId: string, status: AttendanceStatus): Promise<void> {
+  try {
+    const result = await staffGapApi.attendance(taskId, status);
+    const parts = [`已登记${ATTENDANCE_LABEL[status]}`];
+    if (result.credit?.applied) {
+      parts.push(`信用 ${result.credit.delta > 0 ? '+' : ''}${result.credit.delta} → ${result.credit.scoreAfter}`);
+    }
+    if (result.credit?.error) {
+      parts.push(`记分失败：${result.credit.error}`);
+    }
+    ElMessage.success(parts.join('，'));
+    await refreshBoard(selectedSlotId.value);
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  }
+}
+
 watch(date, load);
 
 onMounted(async () => {
   await shopStore.ensureLoaded();
   await load();
+  timer = setInterval(() => void silentRefresh(), 15000);
+  document.addEventListener('visibilitychange', onVisible);
+});
+
+onUnmounted(() => {
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+  document.removeEventListener('visibilitychange', onVisible);
 });
 </script>
 
@@ -166,6 +225,11 @@ onMounted(async () => {
         <div class="metric-label">待确认</div>
         <div class="metric-value">{{ totals.pending }}</div>
         <div class="metric-foot">已派单未接，不计入已补</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">爽约</div>
+        <div class="metric-value" :class="{ warn: totals.absent > 0 }">{{ totals.absent }}</div>
+        <div class="metric-foot">不算已补，缺口已回加</div>
       </div>
       <div class="metric">
         <div class="metric-label">待回应邀请</div>
@@ -235,10 +299,10 @@ onMounted(async () => {
             </div>
             <div class="coverage">
               <div class="coverage-row">
-                <span>需求 / 已补 / 待确认</span>
+                <span>需求 / 已补 / 待确认<template v-if="board.summary.absent > 0"> / 爽约</template></span>
                 <span class="small" :class="{ warn: board.summary.gap > 0 }">
                   {{ board.summary.required }} / {{ board.summary.confirmed }} /
-                  {{ board.summary.pending }}
+                  {{ board.summary.pending }}<template v-if="board.summary.absent > 0"> / {{ board.summary.absent }}</template>
                   <template v-if="board.summary.gap > 0"> · 缺 {{ board.summary.gap }}</template>
                 </span>
               </div>
@@ -325,9 +389,15 @@ onMounted(async () => {
               <span class="small muted">{{ board.invites.length }} 条</span>
             </div>
             <div v-for="item in board.invites" :key="item.inviteId" class="invite-row">
-              <span>{{ item.staffName }} · {{ ROLE_TYPE_LABELS[item.roleType] ?? item.roleType }}</span>
-              <span class="small" :class="{ warn: item.status === 'DECLINED' }">
-                {{ item.status === 'INVITED' ? '待回应' : item.status === 'ACCEPTED' ? '已接受' : item.declineReason || '已拒绝' }}
+              <span>{{ item.staffName }} · {{ ROLE_TYPE_LABELS[item.requiredRole] ?? item.requiredRole }}</span>
+              <span v-if="item.status === 'ACCEPTED' && item.taskId" class="invite-actions">
+                <el-button size="small" text type="primary" @click="recordAttendance(item.taskId, 'PRESENT')">到场</el-button>
+                <el-button size="small" text type="warning" @click="recordAttendance(item.taskId, 'LATE')">迟到</el-button>
+                <el-button size="small" text type="danger" @click="recordAttendance(item.taskId, 'ABSENT')">爽约</el-button>
+              </span>
+              <span v-else class="small" :class="{ warn: item.status === 'DECLINED' }">
+                {{ item.status === 'SENT' ? '待回应' : item.status === 'ACCEPTED' ? '已接受' : item.declineReason || '已拒绝' }}
+                <template v-if="item.cooldownUntil">（冷却至 {{ dateTime(item.cooldownUntil) }}）</template>
               </span>
             </div>
           </div>
@@ -386,6 +456,11 @@ onMounted(async () => {
 
 .invite-tip {
   margin-top: 6px;
+}
+
+.invite-actions {
+  display: flex;
+  gap: 2px;
 }
 
 .invite-row {

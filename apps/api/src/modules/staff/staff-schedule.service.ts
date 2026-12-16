@@ -2,6 +2,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -11,6 +12,7 @@ import { addDays, dateOnly, nowLocal, parseLocal, toIso, todayLocal } from '../.
 import { DatabaseService } from '../../database/database.service';
 import { StaffContextService } from './staff-context.service';
 import { StaffCreditService } from './staff-credit.service';
+import { isOnTime } from './staff-credit.util';
 import { toStaffTaskStatus } from './staff.types';
 import {
   resolveCallTime,
@@ -87,6 +89,8 @@ const SCHEDULE_FROM = `FROM task k
  */
 @Injectable()
 export class StaffScheduleService {
+  private readonly logger = new Logger('StaffSchedule');
+
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
@@ -263,25 +267,35 @@ export class StaffScheduleService {
 
     let taskStatus = task.status;
     if (!idempotent && event === 'ARRIVED' && task.status === 'CONFIRMED') {
+      // 出勤状态与任务状态解耦（R4-1）：到岗只写 attendance_status
+      const arrivedOnTime = isOnTime(now, task.callTime);
+      const attendance = arrivedOnTime === false ? 'LATE' : arrivedOnTime === true ? 'PRESENT' : 'UNKNOWN';
       const updated = await this.db.execute(
-        `UPDATE task SET status = 'CHECKED_IN', checkin_at = ?
-          WHERE id = ? AND status = 'CONFIRMED'`,
-        [now, task.id],
+        `UPDATE task
+            SET status = CASE WHEN status = 'CONFIRMED' THEN 'CHECKED_IN' ELSE status END,
+                checkin_at = ?,
+                attendance_status = CASE WHEN attendance_status = 'UNKNOWN' THEN ? ELSE attendance_status END
+          WHERE id = ?`,
+        [now, attendance, task.id],
       );
-      if (updated.affectedRows > 0) {
+      if (updated.affectedRows > 0 && task.status === 'CONFIRMED') {
         taskStatus = 'CHECKED_IN';
       }
     }
     // 出勤信用：到场即记准时 +2 / 迟到 −1（仅记分，同一任务只记一次）
     if (!idempotent && event === 'ARRIVED') {
-      await this.credit.recordArrival({
+      const credit = await this.credit.recordArrival({
         staffId: context.staffId,
         shopId: task.shopId,
+        slotId: task.slotId,
         taskId: task.id,
         arrivedAt: now,
         callTime: task.callTime,
         actor: user,
       });
+      if (credit.error) {
+        this.logger.error(`到岗记分失败 task=${task.id}：${credit.error}`);
+      }
     }
     if (!idempotent && event === 'RELEASED' && task.status === 'CHECKED_IN') {
       await this.db.execute(

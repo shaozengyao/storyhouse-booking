@@ -2,6 +2,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -58,6 +59,8 @@ const TASK_SELECT = `k.id, k.shop_id AS shopId, k.slot_id AS slotId, k.staff_id 
 
 @Injectable()
 export class StaffTasksService {
+  private readonly logger = new Logger('StaffTasks');
+
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
@@ -234,9 +237,10 @@ export class StaffTasksService {
     });
 
     // 出勤信用：接受任务 +1（仅记分，不做惩罚；同一任务只记一次）
-    await this.credit.apply({
+    const acceptCredit = await this.credit.applyQuiet({
       staffId: context.staffId,
       shopId: task.shopId,
+      slotId: task.slotId,
       event: 'ACCEPT',
       refType: 'TASK',
       refId: task.id,
@@ -244,6 +248,9 @@ export class StaffTasksService {
       reason: '员工接受派单',
       actor: user,
     });
+    if (acceptCredit.error) {
+      this.logger.error(`接单记分失败 task=${task.id}：${acceptCredit.error}`);
+    }
 
     return {
       taskId: String(task.id),
@@ -447,9 +454,10 @@ export class StaffTasksService {
     });
 
     // 出勤信用：拒单 −2（仅记分；缺口由门店改派处理）
-    await this.credit.apply({
+    const declineCredit = await this.credit.applyQuiet({
       staffId: context.staffId,
       shopId: task.shopId,
+      slotId: task.slotId,
       event: 'DECLINE',
       refType: 'TASK',
       refId: task.id,
@@ -457,6 +465,9 @@ export class StaffTasksService {
       reason: `员工拒单：${reasonText}`.slice(0, 200),
       actor: user,
     });
+    if (declineCredit.error) {
+      this.logger.error(`拒单记分失败 task=${task.id}：${declineCredit.error}`);
+    }
 
     return {
       taskId: String(task.id),

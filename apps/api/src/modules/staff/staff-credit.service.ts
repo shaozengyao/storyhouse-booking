@@ -3,22 +3,26 @@ import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { AuditService } from '../../common/audit/audit.service';
 import { DatabaseService } from '../../database/database.service';
 import {
+  clampDailyDelta,
   CREDIT_DEFAULT,
   CREDIT_DELTA,
   CREDIT_EVENT_LABEL,
+  CREDIT_MAX,
+  CREDIT_MIN,
   counterColumnOf,
   creditLevel,
   isOnTime,
-  nextScore,
   ON_TIME_GRACE_MIN,
   type CreditEvent,
 } from './staff-credit.util';
 
 export interface CreditApplyResult {
-  /** 是否真正写入流水并改分；false 可能是重复事件或记分失败（看 error） */
+  /** 是否真正写入流水并改分；false 可能是重复事件、日上限命中或记分失败（看 error） */
   applied: boolean;
   /** true = 该 ref+event 之前已经记过（幂等命中） */
   duplicate: boolean;
+  /** true = 单日上限已用完，本次不记流水 */
+  capped: boolean;
   scoreBefore: number | null;
   scoreAfter: number | null;
   delta: number;
@@ -35,18 +39,22 @@ export interface CreditView {
   noShowCount: number;
   onTimeCount: number;
   lateCount: number;
+  completeCount: number;
   lastAttendAt: string | null;
 }
 
 export interface CreditApplyInput {
   staffId: number;
   shopId: number;
+  slotId?: number | null;
   event: CreditEvent;
-  /** 事件来源：任务（爽约/准时/迟到）或补位邀请（接受/拒绝） */
+  /** 事件来源：任务（准时/迟到/爽约/完成）或补位邀请（接受/拒绝） */
   refType: 'TASK' | 'INVITE';
   refId: number;
   taskId?: number | null;
   reason?: string | null;
+  /** NO_SHOW 升级：该场已记过 LATE，需要把 −1 一并回滚（§4.1.1 L598） */
+  reverseLate?: boolean;
   actor?: AuthUser | null;
 }
 
@@ -82,7 +90,7 @@ export class StaffCreditService {
     const rows = await this.db.query<Record<string, unknown>>(
       `SELECT staff_id AS staffId, score, accept_count AS acceptCount, decline_count AS declineCount,
               no_show_count AS noShowCount, on_time_count AS onTimeCount, late_count AS lateCount,
-              last_attend_at AS lastAttendAt
+              complete_count AS completeCount, last_attend_at AS lastAttendAt
          FROM staff_credit
         WHERE staff_id IN (${ids.map(() => '?').join(',')})`,
       ids,
@@ -98,6 +106,7 @@ export class StaffCreditService {
         noShowCount: Number(row.noShowCount ?? 0),
         onTimeCount: Number(row.onTimeCount ?? 0),
         lateCount: Number(row.lateCount ?? 0),
+        completeCount: Number(row.completeCount ?? 0),
         lastAttendAt: row.lastAttendAt ? String(row.lastAttendAt).replace(' ', 'T') : null,
       });
     }
@@ -111,12 +120,12 @@ export class StaffCreditService {
 
   /**
    * 记一次信用变动（只追加流水，不 UPDATE 旧行）：
-   * - 事务内 `SELECT ... FOR UPDATE` 取当前分，算出 score_before/score_after 后**一次 INSERT** 流水；
-   * - 流水唯一键（ref_type + ref_id + event）冲突 = 该事件已记过，返回 applied=false（不重复加减分）；
+   * - 事务内 `SELECT ... FOR UPDATE` 取当前分 → 按单日上限裁剪 delta → 算 score_before/score_after → 一次 INSERT；
+   * - 流水唯一键（ref_type + ref_id + event_code / task_id + event_code）冲突 = 该事件已记过，返回 duplicate；
    * - 失败**不再静默**：抛出原始异常，由 applyQuiet 记 error 日志 + 审计失败记录，或由调用方直接感知。
    */
   async apply(input: CreditApplyInput): Promise<CreditApplyResult> {
-    const delta = CREDIT_DELTA[input.event];
+    const baseDelta = CREDIT_DELTA[input.event];
     if (!this.db.enabled) {
       throw new Error('数据库未启用，信用记分未执行');
     }
@@ -132,16 +141,37 @@ export class StaffCreditService {
         [input.staffId],
       )) as Array<{ score: number }>;
       const scoreBefore = Number(current[0]?.score ?? CREDIT_DEFAULT);
-      const scoreAfter = nextScore(scoreBefore, input.event);
+
+      // 单日上限（ACCEPT 最多 +3 / DECLINE 最多 −4）：按当日流水条数与累加值裁剪
+      const today = (await runner.query(
+        `SELECT COUNT(*) AS cnt, COALESCE(SUM(delta), 0) AS sumDelta FROM staff_credit_log
+          WHERE staff_id = ? AND event_code = ? AND created_at >= CURDATE()`,
+        [input.staffId, input.event],
+      )) as Array<{ cnt: number; sumDelta: number }>;
+      const capped = clampDailyDelta(
+        input.event,
+        baseDelta,
+        Number(today[0]?.cnt ?? 0),
+        Number(today[0]?.sumDelta ?? 0),
+      );
+      if (capped === 0) {
+        return { applied: false, duplicate: false, capped: true, scoreBefore, scoreAfter: scoreBefore, delta: 0 };
+      }
+
+      // 迟到升级爽约：把已记的 LATE −1 一并回滚，最终该场净 −5（§4.1.1 L598）
+      const delta = input.event === 'NO_SHOW' && input.reverseLate ? capped + 1 : capped;
+      const scoreAfter = Math.min(CREDIT_MAX, Math.max(CREDIT_MIN, scoreBefore + delta));
 
       try {
         await runner.query(
           `INSERT INTO staff_credit_log
-             (staff_id, shop_id, task_id, ref_type, ref_id, event, delta, score_before, score_after, reason)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (staff_id, shop_id, slot_id, task_id, ref_type, ref_id, event_code, delta,
+              score_before, score_after, reason)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             input.staffId,
             input.shopId,
+            input.slotId ?? null,
             input.taskId ?? null,
             input.refType,
             input.refId,
@@ -149,12 +179,12 @@ export class StaffCreditService {
             delta,
             scoreBefore,
             scoreAfter,
-            input.reason?.slice(0, 200) ?? CREDIT_EVENT_LABEL[input.event],
+            (input.reason ?? CREDIT_EVENT_LABEL[input.event]).slice(0, 200),
           ],
         );
       } catch (error) {
         if (this.isDuplicate(error)) {
-          return { applied: false, scoreBefore, scoreAfter, duplicate: true };
+          return { applied: false, duplicate: true, capped: false, scoreBefore, scoreAfter, delta };
         }
         throw error;
       }
@@ -168,7 +198,7 @@ export class StaffCreditService {
         [scoreAfter, input.staffId],
       );
 
-      return { applied: true, scoreBefore, scoreAfter, duplicate: false };
+      return { applied: true, duplicate: false, capped: false, scoreBefore, scoreAfter, delta };
     });
 
     if (result.applied) {
@@ -184,15 +214,16 @@ export class StaffCreditService {
         after: {
           score: result.scoreAfter,
           event: input.event,
-          delta,
+          delta: result.delta,
           taskId: input.taskId ?? null,
+          slotId: input.slotId ?? null,
           refType: input.refType,
           refId: input.refId,
         },
       });
     }
 
-    return { ...result, delta };
+    return result;
   }
 
   /**
@@ -226,6 +257,7 @@ export class StaffCreditService {
       return {
         applied: false,
         duplicate: false,
+        capped: false,
         scoreBefore: null,
         scoreAfter: null,
         delta: CREDIT_DELTA[input.event],
@@ -238,6 +270,7 @@ export class StaffCreditService {
   async recordArrival(input: {
     staffId: number;
     shopId: number;
+    slotId?: number | null;
     taskId: number;
     arrivedAt: string;
     callTime: string | null;
@@ -252,6 +285,7 @@ export class StaffCreditService {
     const result = await this.applyQuiet({
       staffId: input.staffId,
       shopId: input.shopId,
+      slotId: input.slotId ?? null,
       event,
       refType: 'TASK',
       refId: input.taskId,
@@ -275,6 +309,7 @@ export class StaffCreditService {
       noShowCount: 0,
       onTimeCount: 0,
       lateCount: 0,
+      completeCount: 0,
       lastAttendAt: null,
     };
   }
