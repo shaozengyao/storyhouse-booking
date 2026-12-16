@@ -45,8 +45,21 @@ describe('平台菜单按权限码过滤', () => {
     expect(visiblePlatformMenu([])).toEqual([]);
   });
 
-  it('菜单项仍是 B3-1b 待接入状态，不铺业务页', () => {
-    expect(PLATFORM_MENU.flatMap((group) => group.items).every((item) => !item.ready)).toBe(true);
+  it('B3-1b 起全部业务入口已接入（ready=true）', () => {
+    expect(PLATFORM_MENU.flatMap((group) => group.items).every((item) => item.ready)).toBe(true);
+  });
+
+  it('每个菜单项都指向已注册的平台路由名', () => {
+    const names = PLATFORM_MENU.flatMap((group) => group.items).map((item) => item.routeName);
+    expect(names).toEqual([
+      'platform-onboard',
+      'platform-inspections',
+      'platform-tickets',
+      'platform-reviews',
+      'platform-templates',
+      'platform-banners',
+      'platform-accounts',
+    ]);
   });
 });
 

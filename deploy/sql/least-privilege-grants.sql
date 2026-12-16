@@ -373,8 +373,9 @@ GRANT SELECT ON storyhouse.v_finance_daily TO 'sh_app'@'10.20.%';
 -- 平台/运营：只读
 GRANT SELECT ON storyhouse.tenant TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.tenant_plan TO 'sh_app'@'10.20.%';
--- B3-1 平台登录：ops_user 需 UPDATE 记 last_login_at / 改密（历史仅 SELECT 会导致 1142）
-GRANT SELECT, UPDATE ON storyhouse.ops_user TO 'sh_app'@'10.20.%';
+-- B3-1 平台登录：ops_user 需 UPDATE 记 last_login_at / 改密（历史仅 SELECT 会导致 1142）；
+-- B3-1b 平台账号页（OPS-07）需 INSERT 新建账号，仍不授予 DELETE
+GRANT SELECT, INSERT, UPDATE ON storyhouse.ops_user TO 'sh_app'@'10.20.%';
 -- 平台角色与权限码：登录时解析 ops_role_permission，只读
 GRANT SELECT ON storyhouse.ops_role TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.ops_role_permission TO 'sh_app'@'10.20.%';
@@ -383,6 +384,8 @@ GRANT SELECT, INSERT ON storyhouse.shop_inspection TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT ON storyhouse.shop_inspection_item TO 'sh_app'@'10.20.%';
 -- 运营位：新建/编辑/发布走状态流转，不物理删除
 GRANT SELECT, INSERT, UPDATE ON storyhouse.promo_banner TO 'sh_app'@'10.20.%';
+-- B3-1b 巡检模板：读 dict_item(inspection_item) 的 12 项文案；历史上该表零授权会导致 1142
+GRANT SELECT ON storyhouse.dict_item TO 'sh_app'@'10.20.%';
 
 FLUSH PRIVILEGES;
 
@@ -506,6 +509,7 @@ SELECT p.table_name AS b27_2_unexpected_delete, p.privilege_type
 SELECT t.table_name AS b31_table, p.privilege_type AS missing_privilege
   FROM information_schema.tables t
   JOIN (SELECT 'ops_user' AS table_name, 'SELECT' AS privilege_type
+        UNION ALL SELECT 'ops_user', 'INSERT'
         UNION ALL SELECT 'ops_user', 'UPDATE'
         UNION ALL SELECT 'ops_role', 'SELECT'
         UNION ALL SELECT 'ops_role_permission', 'SELECT'
@@ -515,7 +519,8 @@ SELECT t.table_name AS b31_table, p.privilege_type AS missing_privilege
         UNION ALL SELECT 'shop_inspection_item', 'INSERT'
         UNION ALL SELECT 'promo_banner', 'SELECT'
         UNION ALL SELECT 'promo_banner', 'INSERT'
-        UNION ALL SELECT 'promo_banner', 'UPDATE') p
+        UNION ALL SELECT 'promo_banner', 'UPDATE'
+        UNION ALL SELECT 'dict_item', 'SELECT') p
  WHERE t.table_schema = 'storyhouse'
    AND t.table_name = p.table_name
    AND NOT EXISTS (
@@ -531,6 +536,6 @@ SELECT p.table_name AS b31_unexpected_delete, p.privilege_type
   FROM information_schema.table_privileges p
  WHERE p.table_schema = 'storyhouse'
    AND p.table_name IN ('ops_user','ops_role','ops_role_permission','shop_inspection',
-                        'shop_inspection_item','promo_banner')
+                        'shop_inspection_item','promo_banner','dict_item')
    AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
    AND p.privilege_type = 'DELETE';

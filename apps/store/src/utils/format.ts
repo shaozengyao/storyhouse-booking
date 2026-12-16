@@ -32,6 +32,14 @@ export function dateTime(value: string | null | undefined): string {
   return `${date.getMonth() + 1}月${date.getDate()}日 ${timeOf(value)}`;
 }
 
+/** 运营端统一时间：YYYY-MM-DD HH:mm（Asia/Shanghai，显示到分钟） */
+export function stamp(value: string | null | undefined): string {
+  if (!value) {
+    return '—';
+  }
+  return value.replace('T', ' ').slice(0, 16);
+}
+
 export function dayLabel(value: string): string {
   const date = toDate(value);
   if (!date) {

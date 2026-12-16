@@ -35,11 +35,12 @@ export class PlatformPermissionGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const required = this.reflector.getAllAndOverride<string>(REQUIRE_PERMISSION_KEY, [
+    const raw = this.reflector.getAllAndOverride<string | string[]>(REQUIRE_PERMISSION_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
-    if (!required) {
+    const required = Array.isArray(raw) ? raw.filter(Boolean) : raw ? [raw] : [];
+    if (!required.length) {
       return true;
     }
 
@@ -56,7 +57,7 @@ export class PlatformPermissionGuard implements CanActivate {
       return true;
     }
 
-    if (user.permissions?.includes(required)) {
+    if (required.some((code) => user.permissions?.includes(code))) {
       return true;
     }
 
@@ -66,7 +67,7 @@ export class PlatformPermissionGuard implements CanActivate {
       action: 'OPS_PERMISSION_DENIED',
       objectType: 'ops.auth',
       objectId: Number(user.userId) || 0,
-      reason: `缺少权限码 ${required}`,
+      reason: `缺少权限码 ${required.join(' / ')}`,
       appSource: 'OPS',
       ip: clientIp(request),
       after: {
@@ -74,7 +75,7 @@ export class PlatformPermissionGuard implements CanActivate {
         operator_id: Number(user.userId) || 0,
         role_code: user.platformRole ?? user.roles?.[0] ?? null,
         scope: user.scope,
-        required_permission: required,
+        required_permission: required.join('|'),
         path,
         method: request.method ?? null,
         result: 'DENIED',

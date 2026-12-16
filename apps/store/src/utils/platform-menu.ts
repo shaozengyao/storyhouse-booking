@@ -7,7 +7,10 @@ export interface PlatformMenuItem {
   key: string;
   label: string;
   permission?: string;
-  /** B3-1b 交付前只展示入口，不铺业务页 */
+  /** 对应 vue-router name；B3-1b 起全部业务页已接入 */
+  routeName: string;
+  /** 用于高亮父级菜单（详情页共享同一前缀） */
+  path: string;
   ready: boolean;
 }
 
@@ -19,22 +22,73 @@ export const PLATFORM_MENU: PlatformMenuGroup[] = [
   {
     label: '运营',
     items: [
-      { key: 'onboard', label: '门店开户', permission: 'ops.tenant.manage', ready: false },
-      { key: 'inspections', label: '门店巡检', permission: 'ops.shop.inspect', ready: false },
-      { key: 'tickets', label: '工单处理', permission: 'ops.ticket.handle', ready: false },
+      {
+        key: 'onboard',
+        label: '门店开户',
+        permission: 'ops.tenant.manage',
+        routeName: 'platform-onboard',
+        path: '/platform/onboard',
+        ready: true,
+      },
+      {
+        key: 'inspections',
+        label: '门店巡检',
+        permission: 'ops.shop.inspect',
+        routeName: 'platform-inspections',
+        path: '/platform/inspections',
+        ready: true,
+      },
+      {
+        key: 'tickets',
+        label: '工单处理',
+        permission: 'ops.ticket.handle',
+        routeName: 'platform-tickets',
+        path: '/platform/tickets',
+        ready: true,
+      },
     ],
   },
   {
     label: '内容',
     items: [
-      { key: 'reviews', label: '主题审核', permission: 'ops.theme.review', ready: false },
-      { key: 'templates', label: '消息模板', permission: 'ops.template.manage', ready: false },
-      { key: 'banners', label: '运营位', permission: 'ops.banner.manage', ready: false },
+      {
+        key: 'reviews',
+        label: '主题审核',
+        permission: 'ops.theme.review',
+        routeName: 'platform-reviews',
+        path: '/platform/reviews',
+        ready: true,
+      },
+      {
+        key: 'templates',
+        label: '消息模板',
+        permission: 'ops.template.manage',
+        routeName: 'platform-templates',
+        path: '/platform/config/templates',
+        ready: true,
+      },
+      {
+        key: 'banners',
+        label: '运营位',
+        permission: 'ops.banner.manage',
+        routeName: 'platform-banners',
+        path: '/platform/config/banners',
+        ready: true,
+      },
     ],
   },
   {
     label: '系统',
-    items: [{ key: 'accounts', label: '平台账号', permission: 'ops.user.manage', ready: false }],
+    items: [
+      {
+        key: 'accounts',
+        label: '平台账号',
+        permission: 'ops.user.manage',
+        routeName: 'platform-accounts',
+        path: '/platform/config/accounts',
+        ready: true,
+      },
+    ],
   },
 ];
 

@@ -33,6 +33,11 @@ const iconMap: Record<string, unknown> = {
 const menuGroups = computed(() => visiblePlatformMenu(auth.permissions));
 const activePath = computed(() => route.path);
 
+/** 详情页与列表页共享同一菜单前缀（如 /platform/tickets/:id 高亮「工单处理」） */
+function isActive(prefix: string): boolean {
+  return activePath.value === prefix || activePath.value.startsWith(`${prefix}/`);
+}
+
 const narrow = ref(!isDesktopViewport(window.innerWidth));
 let query: MediaQueryList | null = null;
 
@@ -110,23 +115,22 @@ async function handleLogout(): Promise<void> {
         <template v-for="group in menuGroups" :key="group.label">
           <div class="side-label group-label">{{ group.label }}</div>
           <nav class="nav">
-            <button
+            <router-link
               v-for="item in group.items"
               :key="item.key"
-              class="nav-item nav-disabled"
-              type="button"
-              disabled
+              :to="{ name: item.routeName }"
+              class="nav-item"
+              :class="{ on: isActive(item.path) }"
             >
               <el-icon class="nav-icon"><component :is="iconMap[item.key] ?? Setting" /></el-icon>
               <span>{{ item.label }}</span>
-              <span v-if="!item.ready" class="soon">待开放</span>
-            </button>
+            </router-link>
           </nav>
         </template>
 
         <div class="side-foot">
-          菜单按权限码显示；业务页将在 B3-1b 接入。<br />
-          平台账号不可进入门店/员工/玩家接口。
+          菜单按权限码显示。平台账号不可进入门店/员工/玩家接口；<br />
+          窄屏（&lt;768px）仅显示桌面端提示。
         </div>
       </aside>
 
@@ -305,27 +309,8 @@ async function handleLogout(): Promise<void> {
   font-weight: 600;
 }
 
-.nav-disabled {
-  cursor: not-allowed;
-  opacity: 0.62;
-}
-
-.nav-disabled:hover {
-  background: transparent;
-  border-color: transparent;
-}
-
 .nav-icon {
   font-size: 15px;
-}
-
-.soon {
-  margin-left: auto;
-  padding: 1px 5px;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  color: var(--faint);
-  font-size: 9.5px;
 }
 
 .platform-main {

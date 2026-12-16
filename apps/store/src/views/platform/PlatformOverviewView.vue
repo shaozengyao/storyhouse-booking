@@ -85,7 +85,7 @@ onMounted(() => {
     <div class="page-head">
       <div>
         <div class="page-title">运营概览</div>
-        <div class="page-sub">平台身份、权限范围与租户上下文 · 业务模块在 B3-1b 接入</div>
+        <div class="page-sub">平台身份、权限范围与租户上下文 · 业务模块已接入</div>
       </div>
       <el-button size="small" :icon="Refresh" :loading="refreshing" @click="refresh">刷新</el-button>
     </div>
@@ -175,7 +175,7 @@ onMounted(() => {
           <div class="module-items">
             <div v-for="item in group.items" :key="item.key" class="module-item">
               <span class="module-name">{{ item.label }}</span>
-              <span class="module-state">{{ item.ready ? '已接入' : 'B3-1b 接入' }}</span>
+              <span class="module-state">{{ item.ready ? '已接入' : '待接入' }}</span>
             </div>
           </div>
         </div>

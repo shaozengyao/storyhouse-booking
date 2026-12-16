@@ -181,6 +181,106 @@ const router = createRouter({
           meta: { title: '运营概览', platform: true },
         },
         {
+          path: 'onboard',
+          name: 'platform-onboard',
+          component: () => import('@/views/platform/PlatformOnboardView.vue'),
+          meta: {
+            title: '门店开户',
+            platform: true,
+            platformPermission: 'ops.tenant.manage',
+          },
+        },
+        {
+          path: 'onboard/:shopId',
+          name: 'platform-onboard-detail',
+          component: () => import('@/views/platform/PlatformOnboardDetailView.vue'),
+          meta: {
+            title: '开户复核',
+            platform: true,
+            platformPermission: 'ops.tenant.manage',
+          },
+        },
+        {
+          path: 'inspections',
+          name: 'platform-inspections',
+          component: () => import('@/views/platform/PlatformInspectionView.vue'),
+          meta: {
+            title: '门店巡检',
+            platform: true,
+            platformPermission: 'ops.shop.inspect',
+          },
+        },
+        {
+          path: 'tickets',
+          name: 'platform-tickets',
+          component: () => import('@/views/platform/PlatformTicketListView.vue'),
+          meta: {
+            title: '工单处理',
+            platform: true,
+            platformPermission: 'ops.ticket.handle',
+          },
+        },
+        {
+          path: 'tickets/:ticketId',
+          name: 'platform-ticket-detail',
+          component: () => import('@/views/platform/PlatformTicketDetailView.vue'),
+          meta: {
+            title: '工单详情',
+            platform: true,
+            platformPermission: 'ops.ticket.handle',
+          },
+        },
+        {
+          path: 'reviews',
+          name: 'platform-reviews',
+          component: () => import('@/views/ops/OpsReviewListView.vue'),
+          meta: {
+            title: '主题审核',
+            platform: true,
+            platformPermission: 'ops.theme.review',
+          },
+        },
+        {
+          path: 'reviews/:reviewId',
+          name: 'platform-review-detail',
+          component: () => import('@/views/ops/OpsReviewDetailView.vue'),
+          meta: {
+            title: '审核详情',
+            platform: true,
+            platformPermission: 'ops.theme.review',
+          },
+        },
+        {
+          path: 'config/templates',
+          name: 'platform-templates',
+          component: () => import('@/views/platform/PlatformTemplateView.vue'),
+          meta: {
+            title: '消息模板',
+            platform: true,
+            platformPermission: 'ops.template.manage',
+          },
+        },
+        {
+          path: 'config/banners',
+          name: 'platform-banners',
+          component: () => import('@/views/platform/PlatformBannerView.vue'),
+          meta: {
+            title: '运营位',
+            platform: true,
+            platformPermission: 'ops.banner.manage',
+          },
+        },
+        {
+          path: 'config/accounts',
+          name: 'platform-accounts',
+          component: () => import('@/views/platform/PlatformAccountView.vue'),
+          meta: {
+            title: '平台账号',
+            platform: true,
+            platformPermission: 'ops.user.manage',
+          },
+        },
+        {
           path: '403',
           name: 'platform-forbidden',
           component: () => import('@/views/platform/PlatformForbiddenView.vue'),

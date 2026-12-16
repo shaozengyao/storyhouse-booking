@@ -2,12 +2,26 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { ArrowLeft, Refresh } from '@element-plus/icons-vue';
+import { ArrowLeft, Refresh, Tickets } from '@element-plus/icons-vue';
 import { opsReviewApi, type ReviewDetail } from '@/api/reviews';
+import { newIdempotencyKey } from '@/api/platform-http';
+import { platformTicketApi } from '@/api/platform-tickets';
 import { money } from '@/utils/format';
 
 const route = useRoute();
 const router = useRouter();
+
+/** 迁壳：同一页面同时挂在 /ops/reviews/:id 与 /platform/reviews/:id */
+const isPlatformShell = computed(() => route.path.startsWith('/platform'));
+const backRouteName = computed(() => (isPlatformShell.value ? 'platform-reviews' : 'ops-reviews'));
+
+/** 驳回原因快捷模板（brief §6.2 增量 3）：减少自由文本，口径统一 */
+const rejectTemplates = [
+  '主题名称与实际内容不符',
+  '价格/定金与公示口径不一致',
+  '缺少必要资质或备案信息',
+  '图文描述含夸大或违规表述',
+];
 
 const loading = ref(false);
 const submitting = ref(false);
@@ -246,7 +260,29 @@ async function submitTakeDown(): Promise<void> {
 }
 
 function goBack(): void {
-  void router.push({ name: 'ops-reviews' });
+  void router.push({ name: backRouteName.value });
+}
+
+/** 一键建单：把当前审核上下文带进工单，减少二次填写（brief §6.2 增量 5） */
+async function createTicket(): Promise<void> {
+  if (!detail.value) return;
+  const theme = detail.value.theme;
+  try {
+    const created = await platformTicketApi.create(
+      {
+        type: 'THEME_REVIEW',
+        shopId: detail.value.shop.id,
+        themeId: theme.id,
+        subject: `[审核] ${theme.name} 需跟进处理`,
+        description: `审核单 #${detail.value.submitNo}（reviewId ${detail.value.reviewId}）关联主题 ${theme.id}。风险等级：${detail.value.riskLevel}。`,
+        priority: detail.value.riskLevel === 'HIGH' ? 'P1' : 'P2',
+      },
+      newIdempotencyKey(),
+    );
+    ElMessage.success(`已建工单 ${created.ticketNo}`);
+  } catch {
+    // 拦截器已提示
+  }
 }
 
 onMounted(load);
@@ -267,6 +303,15 @@ onMounted(load);
       </div>
       <div class="head-actions">
         <el-button size="small" :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+        <el-button
+          v-if="detail && isPlatformShell"
+          size="small"
+          :icon="Tickets"
+          :loading="submitting"
+          @click="createTicket"
+        >
+          建工单
+        </el-button>
         <el-button
           v-if="detail && detail.theme.reviewStatus === 'APPROVED'"
           size="small"
@@ -390,6 +435,17 @@ onMounted(load);
 
     <el-dialog v-model="rejectOpen" title="驳回主题" width="460px" destroy-on-close>
       <div class="small muted">驳回后玩家端不可见，门店可修改后重新提交。</div>
+      <div class="reason-chips">
+        <el-tag
+          v-for="template in rejectTemplates"
+          :key="template"
+          size="small"
+          class="reason-chip"
+          @click="rejectReason = template"
+        >
+          {{ template }}
+        </el-tag>
+      </div>
       <el-input
         v-model="rejectReason"
         type="textarea"
@@ -445,6 +501,28 @@ onMounted(load);
 </template>
 
 <style scoped>
+.head-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.reason-chip {
+  cursor: pointer;
+}
+
+.reason-chip:hover {
+  color: var(--brand);
+  border-color: var(--brand-line);
+}
+
 .detail-head {
   display: flex;
   align-items: flex-end;

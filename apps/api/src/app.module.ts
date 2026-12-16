@@ -31,6 +31,7 @@ import { MiniModule } from './modules/mini/mini.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OffersModule } from './modules/offers/offers.module';
 import { OpsAuthModule } from './modules/ops-auth/ops-auth.module';
+import { OpsConsoleModule } from './modules/ops-console/ops-console.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PublicModule } from './modules/public/public.module';
@@ -80,6 +81,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     CastingModule,
     AddonsModule,
     OpsAuthModule,
+    OpsConsoleModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

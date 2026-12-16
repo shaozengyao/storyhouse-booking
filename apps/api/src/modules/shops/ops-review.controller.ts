@@ -72,10 +72,6 @@ export class OpsReviewController {
     return this.reviews.takeDown(user, themeId, dto);
   }
 
-  /** 4-12 运营可见门店：只读，独立权限码 ops.shop.read（不复用主题审核权限） */
-  @Get('shops')
-  @RequirePermission('ops.shop.read')
-  shops(@CurrentUser() user: AuthUser) {
-    return this.reviews.listShops(user);
-  }
+  // 4-12 运营可见门店 GET /ops/shops 已迁移到 OpsTenantController（B3-1b）：
+  // 路径、返回字段与 ops.shop.read 权限码不变，额外支持租户/开通状态/关键字筛选。
 }

@@ -69,6 +69,8 @@ client.interceptors.response.use(
 interface PlatformRequestOptions {
   silent?: boolean;
   noRedirect?: boolean;
+  /** 写接口幂等键等自定义头 */
+  headers?: Record<string, string>;
 }
 
 async function request<T>(
@@ -77,6 +79,7 @@ async function request<T>(
 ): Promise<T> {
   const response = await client.request<ApiResponse<T>>({
     ...config,
+    headers: { ...(config.headers ?? {}), ...(options.headers ?? {}) },
     // 自定义标记供拦截器读取
     platformSilent: options.silent,
     platformNoRedirect: options.noRedirect,
@@ -106,3 +109,11 @@ export const platformHttp = {
   post: <T>(url: string, data?: unknown, options?: PlatformRequestOptions): Promise<T> =>
     request<T>({ method: 'POST', url, data }, options),
 };
+
+/** 写操作幂等键：同一次提交重试复用同一个 key（brief §2 统一交互） */
+export function newIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
