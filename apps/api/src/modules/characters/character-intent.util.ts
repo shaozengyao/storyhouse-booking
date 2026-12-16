@@ -56,12 +56,19 @@ export function normalizeCharacterIds(raw: unknown): { ids: number[]; error?: st
 /**
  * 意愿可编辑性：订单未关闭 + 距开场仍大于 4 小时 + 未用掉唯一一次修改。
  * 首次登记不受 editNo 影响（editNo=0 表示尚未登记）。
+ *
+ * 二期修复的死角：门店释放角色不消耗玩家的修改次数，且释放后必须允许重新登记，
+ * 否则会出现「角色没了、`editNo>=2` 又不能再选」的死局。
+ * 因此 `releasedSinceSubmit=true`（释放发生在最后一次提交之后）时，即使 `editNo>=2`
+ * 也放行，且调用方不得再增加 `editNo`（见 CharactersService.saveOrderIntents）。
  */
 export function intentEditState(params: {
   slotStartAt: string | null | undefined;
   orderStatus: string;
   editNo: number;
   now?: string;
+  /** 门店释放是否发生在最后一次意愿提交之后（重新登记不消耗修改次数） */
+  releasedSinceSubmit?: boolean;
 }): IntentEditState {
   const startAt = params.slotStartAt ? String(params.slotStartAt).slice(0, 19) : '';
   const deadlineLocal = startAt ? addMinutes(startAt, -INTENT_EDIT_WINDOW_MINUTES) : '';
@@ -77,8 +84,24 @@ export function intentEditState(params: {
   if (current >= deadlineLocal) {
     return { editable: false, reason: '已过开场前 4 小时，意愿不可再修改', deadline };
   }
-  if (params.editNo >= 2) {
+  if (params.editNo >= 2 && !params.releasedSinceSubmit) {
     return { editable: false, reason: '每单仅可修改一次意愿，已使用', deadline };
   }
   return { editable: true, reason: null, deadline };
+}
+
+/**
+ * 提交后应写入的 `edit_no`：
+ * - 首次登记 → 1；
+ * - 门店释放后的重新登记 → 保持当前值（释放责任不在玩家，不消耗修改次数）；
+ * - 玩家主动修改 → +1（先用掉唯一一次修改）。
+ */
+export function nextEditNo(params: {
+  currentEditNo: number;
+  releasedSinceSubmit?: boolean;
+}): number {
+  if (params.currentEditNo === 0) {
+    return 1;
+  }
+  return params.releasedSinceSubmit ? params.currentEditNo : params.currentEditNo + 1;
 }

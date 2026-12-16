@@ -112,6 +112,125 @@ export interface CharacterIntentOrder {
   editable: boolean;
   editDeadline: string | null;
   blockedReason: string | null;
+  /** B2.6 二期：订单维度角色 5 态 */
+  castState?: PlayerCastState;
+  castStateText?: string;
+  castHint?: string;
+  /** 已分配的角色卡（未分配时为 null） */
+  cast?: OrderCastCharacter | null;
+  changeUsed?: boolean;
+  changeEditable?: boolean;
+  changeBlockedReason?: string | null;
+  changeDeadline?: string | null;
+}
+
+/** 玩家端角色 5 态：未登记 / 已登记 / 已分配 / 已更换 / 已释放 */
+export type PlayerCastState =
+  | 'NOT_REGISTERED'
+  | 'REGISTERED'
+  | 'ASSIGNED'
+  | 'CHANGED'
+  | 'RELEASED';
+
+/** 订单已分配的角色卡 + 更换申请状态 */
+export interface OrderCastCharacter {
+  id: string;
+  name: string;
+  archetype: string;
+  portraitUrl?: string | null;
+  costumeCount: number;
+  changeRequested: boolean;
+  changeUsed: boolean;
+  changeEditable: boolean;
+  changeBlockedReason: string | null;
+  changeDeadline: string | null;
+}
+
+/** 订单维度角色状态（GET /mini/orders/:orderId/character） */
+export interface OrderCharacterState {
+  orderId: string;
+  orderNo: string;
+  orderStatus: string;
+  themeId: string;
+  themeName: string;
+  shopName?: string;
+  slotId: string;
+  slotStartAt: string | null;
+  state: PlayerCastState;
+  stateText: string;
+  stateHint: string;
+  character: OrderCastCharacter | null;
+  change: {
+    used: boolean;
+    requested: boolean;
+    reason: string;
+    editable: boolean;
+    blockedReason: string | null;
+    deadline: string | null;
+  };
+  intents: Array<{ characterId: string; name: string; archetype: string; rank: number }>;
+  edit: {
+    editNo: number;
+    editable: boolean;
+    blockedReason: string | null;
+    deadline: string | null;
+  };
+}
+
+/** 门店选角工作台：本场分配 + 意愿清单 */
+export interface CastingBoardCast {
+  castId: string;
+  orderId: string;
+  orderNo: string;
+  playerName: string;
+  characterId: string;
+  characterName: string;
+  changeRequested: boolean;
+  changeReason: string;
+  assignedAt: string | null;
+}
+
+export interface CastingBoardCharacter {
+  id: string;
+  name: string;
+  archetype: string;
+  difficulty: number;
+  portraitUrl?: string | null;
+  cast: CastingBoardCast | null;
+}
+
+export interface CastingBoardOrder {
+  orderId: string;
+  orderNo: string;
+  playerName: string;
+  orderStatus: string;
+  seats: number;
+  intents: Array<{ characterId: string; name: string; archetype: string; rank: number }>;
+  cast: CastingBoardCast | null;
+  stateText: string;
+}
+
+export interface CastingBoard {
+  slot: {
+    id: string;
+    shopId: string;
+    themeId: string;
+    themeName: string;
+    roomName: string;
+    startAt: string | null;
+    status: string;
+    soldSeats: number;
+    maxPlayers: number;
+  };
+  window: { operable: boolean; blockedReason: string | null; changeDeadline: string | null };
+  stats: {
+    characterCount: number;
+    assignedCount: number;
+    orderCount: number;
+    pendingOrderCount: number;
+  };
+  characters: CastingBoardCharacter[];
+  orders: CastingBoardOrder[];
 }
 
 export interface Theme {

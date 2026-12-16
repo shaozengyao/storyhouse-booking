@@ -1,0 +1,74 @@
+[
+  {
+    "page": "my-characters",
+    "width": 375,
+    "cards": 3,
+    "states": [
+      "已更换",
+      "已分配",
+      "已登记"
+    ],
+    "castCards": 2,
+    "releasedBlocks": 0,
+    "overflow": false,
+    "buttons": [
+      "申请更换",
+      "申请更换",
+      "修改意愿"
+    ],
+    "consoleErrors": [],
+    "shots": [
+      "my-characters-375.png"
+    ]
+  },
+  {
+    "page": "my-characters",
+    "width": 320,
+    "cards": 3,
+    "states": [
+      "已更换",
+      "已分配",
+      "已登记"
+    ],
+    "castCards": 2,
+    "releasedBlocks": 0,
+    "overflow": false,
+    "buttons": [
+      "申请更换",
+      "申请更换",
+      "修改意愿"
+    ],
+    "consoleErrors": [],
+    "shots": [
+      "my-characters-320.png"
+    ]
+  },
+  {
+    "page": "store-casting-board",
+    "width": 1440,
+    "roleRows": 3,
+    "orderRows": 2,
+    "stats": "角色 1/3 已定意愿 2 单 · 待处理 1",
+    "assigned": 1,
+    "consoleErrors": [],
+    "shots": [
+      "store-casting-board-1440.png"
+    ]
+  },
+  {
+    "page": "store-casting-board",
+    "width": 375,
+    "overflowX": 0,
+    "shots": [
+      "store-casting-board-375.png"
+    ]
+  },
+  {
+    "page": "store-casting-board",
+    "width": 320,
+    "overflowX": 0,
+    "shots": [
+      "store-casting-board-320.png"
+    ]
+  }
+]

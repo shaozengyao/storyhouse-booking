@@ -5,10 +5,12 @@ import type { CharacterIntentOrder } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
 import { dateLabel, timeOf } from '@/utils/format';
 import CharacterIntentSheet from '@/components/CharacterIntentSheet.vue';
+import CastChangeSheet from '@/components/CastChangeSheet.vue';
 
 /**
- * 我的角色：查看已登记的角色意愿，并在允许窗口内登记/修改一次。
- * 不涉及订单状态、座位与门店分配结果。
+ * 我的角色：5 态展示（未登记/已登记/已分配/已更换/已释放）。
+ * - 门店分配即生效（B-01 采用 C），每单可申请更换 1 次，门店处理前角色仍保留；
+ * - 只登记意愿、不锁座，不改订单状态。
  */
 const themeId = ref('');
 const themeNameParam = ref('');
@@ -17,6 +19,8 @@ const loading = ref(true);
 const error = ref('');
 const sheetOpen = ref(false);
 const activeOrder = ref<CharacterIntentOrder | null>(null);
+const changeOpen = ref(false);
+const changeOrder = ref<CharacterIntentOrder | null>(null);
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
@@ -27,7 +31,7 @@ const headerHint = computed(() => {
   if (themeId.value) {
     return themeNameParam.value ? `只看《${themeNameParam.value}》的订单` : '只看当前主题的订单';
   }
-  return '这里汇总你在各订单登记的角色意愿';
+  return '这里汇总你在各订单的角色状态';
 });
 
 function goBack(): void {
@@ -61,6 +65,24 @@ function onSaved(order: CharacterIntentOrder): void {
   list.value = list.value.map((item) => (item.orderId === order.orderId ? order : item));
 }
 
+/** 申请更换：门店处理前角色仍保留，每单 1 次 */
+function openChange(order: CharacterIntentOrder): void {
+  if (!order.changeEditable) {
+    uni.showToast({ title: order.changeBlockedReason ?? '当前不可申请更换', icon: 'none' });
+    return;
+  }
+  changeOrder.value = order;
+  changeOpen.value = true;
+}
+
+function onChanged(): void {
+  void load();
+}
+
+function stateClass(order: CharacterIntentOrder): string {
+  return `state--${String(order.castState ?? 'NOT_REGISTERED').toLowerCase()}`;
+}
+
 function openTheme(order: CharacterIntentOrder): void {
   uni.navigateTo({ url: `/pages/theme/index?id=${order.themeId}&entryScene=orders` });
 }
@@ -88,10 +110,10 @@ onShow(() => {
     </view>
 
     <view class="intro">
-      <view class="intro__title">角色意愿</view>
+      <view class="intro__title">角色状态</view>
       <view class="intro__desc">
-        {{ headerHint }}。只登记意愿、不锁座；门店确认前统一显示「已登记」，
-        开场前 4 小时可修改一次。
+        {{ headerHint }}。门店分配即生效；如需更换，可在开场前 4 小时申请 1 次。
+        只登记意愿、不锁座，拼场阵容以现场安排为准。
       </view>
     </view>
 
@@ -112,14 +134,43 @@ onShow(() => {
       <view v-for="order in visibleList" :key="order.orderId" class="order">
         <view class="order__head">
           <view class="order__theme" @tap="openTheme(order)">{{ order.themeName }}</view>
-          <text class="order__no sh-mono">{{ order.orderNo }}</text>
+          <text class="state" :class="stateClass(order)">
+            {{ order.castStateText || '未登记' }}
+          </text>
         </view>
         <view class="order__meta">
           {{ dateLabel(order.slotStartAt) }} · {{ timeOf(order.slotStartAt) }}
           <text v-if="order.shopName"> · {{ order.shopName }}</text>
+          <text class="order__no sh-mono"> · {{ order.orderNo }}</text>
         </view>
 
-        <view v-if="order.intents.length" class="intents">
+        <!-- 已分配 / 已更换：角色卡（门店分配即生效） -->
+        <view v-if="order.cast" class="cast">
+          <view class="cast__avatar">
+            <image
+              v-if="order.cast.portraitUrl"
+              class="cast__img"
+              :src="order.cast.portraitUrl"
+              mode="aspectFill"
+            />
+            <text v-else class="cast__initial">{{ order.cast.name.slice(0, 1) }}</text>
+          </view>
+          <view class="cast__body">
+            <view class="cast__name">{{ order.cast.name }}</view>
+            <view class="cast__meta">
+              {{ order.cast.archetype || '角色' }} · {{ order.cast.costumeCount }} 套服装可试装
+            </view>
+            <view class="cast__hint">
+              {{
+                order.cast.changeRequested
+                  ? '已申请更换，门店处理前仍保留当前角色'
+                  : '到店后凭核销码换装'
+              }}
+            </view>
+          </view>
+        </view>
+
+        <view v-else-if="order.intents.length" class="intents">
           <view v-for="intent in order.intents" :key="intent.characterId" class="intent">
             <text class="intent__rank sh-mono">{{ intent.rank }}</text>
             <text class="intent__name">{{ intent.name }}</text>
@@ -129,15 +180,38 @@ onShow(() => {
         </view>
         <view v-else class="order__none">还未登记角色意愿</view>
 
+        <view v-if="order.castState === 'RELEASED'" class="released">
+          <text class="released__text">{{ order.castHint || '门店已释放该角色' }}</text>
+          <text class="released__sub">门店释放不占用你的修改次数，可以重新登记意愿。</text>
+        </view>
+
         <view class="order__foot">
           <view class="order__hint">
-            <text v-if="order.editable">
+            <text v-if="order.cast">
+              {{
+                order.cast.changeRequested
+                  ? '已提交更换申请，等待门店处理'
+                  : order.changeEditable
+                    ? '如需更换角色，可在截止前申请 1 次'
+                    : order.changeBlockedReason || '当前不可申请更换'
+              }}
+            </text>
+            <text v-else-if="order.editable">
               <text v-if="order.editNo > 0">已修改 {{ order.editNo - 1 }} 次 · </text>
               截至 {{ dateLabel(order.editDeadline) }} {{ timeOf(order.editDeadline) }} 可改一次
             </text>
             <text v-else>{{ order.blockedReason ?? '当前不可登记' }}</text>
           </view>
           <view
+            v-if="order.cast"
+            class="order__btn"
+            :class="{ 'order__btn--off': !order.changeEditable }"
+            @tap="openChange(order)"
+          >
+            {{ order.cast.changeRequested ? '已申请更换' : '申请更换' }}
+          </view>
+          <view
+            v-else
             class="order__btn"
             :class="{ 'order__btn--off': !order.editable }"
             @tap="openSheet(order)"
@@ -155,6 +229,13 @@ onShow(() => {
       :order="activeOrder"
       @close="sheetOpen = false"
       @saved="onSaved"
+    />
+
+    <CastChangeSheet
+      :visible="changeOpen"
+      :order="changeOrder"
+      @close="changeOpen = false"
+      @saved="onChanged"
     />
   </view>
 </template>
@@ -214,6 +295,119 @@ onShow(() => {
 .order__no {
   color: $m-faint;
   font-size: 19rpx;
+}
+
+/* 角色 5 态：未登记 / 已登记 / 已分配 / 已更换 / 已释放 */
+.state {
+  flex-shrink: 0;
+  padding: 2rpx 14rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 999rpx;
+  color: $m-muted;
+  font-size: 19rpx;
+}
+
+.state--registered {
+  border-color: $m-brandline;
+  color: $m-brand;
+}
+
+.state--assigned {
+  border-color: $m-goldline;
+  background: $m-gold-bg;
+  color: $m-gold;
+}
+
+.state--changed {
+  border-color: $m-amberline;
+  background: $m-amber-bg;
+  color: $m-amber;
+}
+
+.state--released {
+  border-color: $m-line;
+  background: $m-card-2;
+  color: $m-faint;
+}
+
+.cast {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 18rpx;
+  padding: 18rpx;
+  border: 1rpx solid $m-goldline;
+  border-radius: 20rpx;
+  background: $m-gold-bg;
+}
+
+.cast__avatar {
+  width: 104rpx;
+  height: 104rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: $m-card-2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cast__img {
+  width: 100%;
+  height: 100%;
+}
+
+.cast__initial {
+  color: $m-gold;
+  font-size: 42rpx;
+  font-weight: 700;
+}
+
+.cast__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.cast__name {
+  color: $m-ink;
+  font-size: 28rpx;
+  font-weight: 650;
+}
+
+.cast__meta {
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.cast__hint {
+  margin-top: 6rpx;
+  color: $m-gold;
+  font-size: 20rpx;
+  line-height: 1.6;
+}
+
+.released {
+  margin-top: 16rpx;
+  padding: 14rpx 18rpx;
+  border: 1rpx dashed $m-amberline;
+  border-radius: 16rpx;
+  background: $m-amber-bg;
+}
+
+.released__text {
+  display: block;
+  color: $m-amber;
+  font-size: 22rpx;
+  line-height: 1.6;
+}
+
+.released__sub {
+  display: block;
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 20rpx;
+  line-height: 1.6;
 }
 
 .order__meta {

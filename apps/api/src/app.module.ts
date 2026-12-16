@@ -17,6 +17,7 @@ import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { AiModule } from './modules/ai/ai.module';
+import { CastingModule } from './modules/casting/casting.module';
 import { CharactersModule } from './modules/characters/characters.module';
 import { ChecklistsModule } from './modules/checklists/checklists.module';
 import { ImportsModule } from './modules/imports/imports.module';
@@ -64,6 +65,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     SchedulerModule,
     StaffModule,
     CharactersModule,
+    CastingModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

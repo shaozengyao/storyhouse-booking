@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ArrowLeft, ArrowRight, Plus, Refresh } from '@element-plus/icons-vue';
 import StatusPill from '@/components/StatusPill.vue';
-import { slotsApi, type SlotConflictResult } from '@/api/slots';
+import { slotsApi, type CastingBoard, type SlotConflictResult } from '@/api/slots';
 import { shopsApi } from '@/api/shops';
 import { checklistsApi } from '@/api/ops';
 import { useShopStore } from '@/stores/shop';
@@ -82,6 +82,98 @@ const boardRef = ref<HTMLElement | null>(null);
 const boardWidth = ref(720);
 let boardObserver: ResizeObserver | null = null;
 const nowTick = ref(Date.now());
+
+// B2.6 二期：本场选角工作台
+const casting = ref<CastingBoard | null>(null);
+const castingLoading = ref(false);
+const castDialogOpen = ref(false);
+const castSaving = ref(false);
+const castForm = reactive({ characterId: '', orderId: '' });
+const releaseOpen = ref(false);
+const releaseSaving = ref(false);
+const releaseForm = reactive({ orderId: '', orderNo: '', reason: '' });
+
+async function loadCasting(slotId: string): Promise<void> {
+  castingLoading.value = true;
+  try {
+    casting.value = await slotsApi.castingBoard(slotId);
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+    casting.value = null;
+  } finally {
+    castingLoading.value = false;
+  }
+}
+
+watch(activeTab, (tab) => {
+  if (tab === 'casting' && detail.value) {
+    void loadCasting(detail.value.slot.id);
+  }
+});
+
+function openCastAssign(characterId?: string, orderId?: string): void {
+  if (!casting.value?.window.operable) {
+    ElMessage.warning(casting.value?.window.blockedReason ?? '当前场次不可调整角色');
+    return;
+  }
+  castForm.characterId = characterId ?? '';
+  castForm.orderId = orderId ?? '';
+  castDialogOpen.value = true;
+}
+
+async function submitCastAssign(): Promise<void> {
+  if (!detail.value) return;
+  if (!castForm.characterId || !castForm.orderId) {
+    ElMessage.warning('请选择角色与订单');
+    return;
+  }
+  castSaving.value = true;
+  try {
+    casting.value = await slotsApi.castingAssign(detail.value.slot.id, {
+      characterId: castForm.characterId,
+      orderId: castForm.orderId,
+    });
+    castDialogOpen.value = false;
+    ElMessage.success('已分配，玩家端立即生效');
+    void load();
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    castSaving.value = false;
+  }
+}
+
+function openRelease(orderId: string, orderNo: string): void {
+  if (!casting.value?.window.operable) {
+    ElMessage.warning(casting.value?.window.blockedReason ?? '当前场次不可调整角色');
+    return;
+  }
+  releaseForm.orderId = orderId;
+  releaseForm.orderNo = orderNo;
+  releaseForm.reason = '';
+  releaseOpen.value = true;
+}
+
+async function submitRelease(): Promise<void> {
+  if (!detail.value) return;
+  if (releaseForm.reason.trim().length < 2) {
+    ElMessage.warning('请填写释放原因（至少 2 个字），玩家会看到');
+    return;
+  }
+  releaseSaving.value = true;
+  try {
+    casting.value = await slotsApi.castingRelease(detail.value.slot.id, {
+      orderId: releaseForm.orderId,
+      reason: releaseForm.reason.trim(),
+    });
+    releaseOpen.value = false;
+    ElMessage.success('已释放，角色回到可分配池');
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    releaseSaving.value = false;
+  }
+}
 
 const hours = Array.from({ length: END_HOUR - DAY_START_HOUR + 1 }, (_, index) => DAY_START_HOUR + index);
 const ppm = computed(() => calcPpm(boardWidth.value));
@@ -167,6 +259,7 @@ async function load(): Promise<void> {
 async function openDetail(slotId: string): Promise<void> {
   drawerOpen.value = true;
   activeTab.value = 'overview';
+  casting.value = null;
   detailLoading.value = true;
   try {
     const [slotDetail, conflict] = await Promise.all([
@@ -746,6 +839,85 @@ watch(date, load);
             <div v-else class="empty">暂无派单，点击上方「派单」安排人员</div>
           </el-tab-pane>
 
+          <el-tab-pane :label="`选角 ${casting ? casting.stats.assignedCount : 0}/${casting ? casting.stats.characterCount : detail ? '…' : 0}`" name="casting">
+            <div v-if="castingLoading" class="empty">加载中…</div>
+            <div v-else-if="casting">
+              <div class="cast-stats">
+                <span>角色 {{ casting.stats.assignedCount }}/{{ casting.stats.characterCount }} 已定</span>
+                <span>意愿 {{ casting.stats.orderCount }} 单 · 待处理 {{ casting.stats.pendingOrderCount }}</span>
+                <span v-if="!casting.window.operable" class="cast-lock">{{ casting.window.blockedReason }}</span>
+              </div>
+
+              <div class="section-title">角色池</div>
+              <div v-for="item in casting.characters" :key="item.id" class="role-row cast-role">
+                <div class="cast-role-main">
+                  <span class="strong">{{ item.name }}</span>
+                  <span class="small muted">{{ item.archetype || '—' }} · 难度 {{ item.difficulty }}</span>
+                </div>
+                <span v-if="item.cast" class="cast-owner">
+                  {{ item.cast.orderNo }} · {{ item.cast.playerName }}
+                  <el-tag v-if="item.cast.changeRequested" size="small" type="warning">申请更换</el-tag>
+                </span>
+                <span v-else class="small muted">未分配</span>
+                <div class="cast-actions">
+                  <el-button
+                    size="small"
+                    :disabled="!casting.window.operable"
+                    @click="openCastAssign(item.id, item.cast?.orderId)"
+                  >
+                    {{ item.cast ? '改派' : '分配' }}
+                  </el-button>
+                  <el-button
+                    v-if="item.cast"
+                    size="small"
+                    text
+                    type="danger"
+                    :disabled="!casting.window.operable"
+                    @click="openRelease(item.cast.orderId, item.cast.orderNo)"
+                  >
+                    释放
+                  </el-button>
+                </div>
+              </div>
+              <div v-if="!casting.characters.length" class="empty">本主题还没有上架角色</div>
+
+              <div class="section-title">意愿清单（{{ casting.orders.length }} 单）</div>
+              <div v-for="order in casting.orders" :key="order.orderId" class="list-row cast-order">
+                <div class="cast-order-main">
+                  <div class="strong">
+                    {{ order.orderNo }} · {{ order.playerName }}
+                    <span class="small muted">{{ order.seats }} 人</span>
+                    <el-tag size="small" :type="order.cast ? 'success' : 'info'">{{ order.stateText }}</el-tag>
+                  </div>
+                  <div class="small muted">
+                    意愿：
+                    <template v-if="order.intents.length">
+                      {{ order.intents.map((it) => `${it.rank}. ${it.name || '已下架角色'}`).join(' / ') }}
+                    </template>
+                    <template v-else>未登记意愿</template>
+                  </div>
+                  <div v-if="order.cast" class="small cast-mark">
+                    已分配 {{ order.cast.characterName || order.cast.characterId }}
+                    <span v-if="order.cast.changeRequested" class="cast-change">
+                      玩家申请更换：{{ order.cast.changeReason || '未填写原因' }}
+                    </span>
+                  </div>
+                </div>
+                <div class="cast-actions">
+                  <el-button
+                    size="small"
+                    :disabled="!casting.window.operable || !casting.characters.length"
+                    @click="openCastAssign(undefined, order.orderId)"
+                  >
+                    分配
+                  </el-button>
+                </div>
+              </div>
+              <div v-if="!casting.orders.length" class="empty">本场暂无订单</div>
+            </div>
+            <div v-else class="empty">暂无选角数据</div>
+          </el-tab-pane>
+
           <el-tab-pane label="检查" name="checks">
             <div v-if="detail.checklists.length">
               <div v-for="item in detail.checklists" :key="item.type" class="list-row">
@@ -880,6 +1052,55 @@ watch(date, load);
       <template #footer>
         <el-button @click="assignOpen = false">取消</el-button>
         <el-button type="primary" @click="submitAssign">派单</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="castDialogOpen" title="分配角色" width="440px">
+      <el-form label-width="76px" label-position="left">
+        <el-form-item label="角色">
+          <el-select v-model="castForm.characterId" style="width: 100%" placeholder="选择角色">
+            <el-option
+              v-for="item in casting?.characters ?? []"
+              :key="item.id"
+              :label="item.cast ? `${item.name}（已分配给 ${item.cast.orderNo}）` : item.name"
+              :value="item.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="订单">
+          <el-select v-model="castForm.orderId" style="width: 100%" placeholder="选择订单">
+            <el-option
+              v-for="order in casting?.orders ?? []"
+              :key="order.orderId"
+              :label="`${order.orderNo} · ${order.playerName}（${order.stateText}）`"
+              :value="order.orderId"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <div class="small muted">
+        同场同角色只能分配给一单；改派会先释放原角色，玩家端显示「已更换」。
+      </div>
+      <template #footer>
+        <el-button @click="castDialogOpen = false">取消</el-button>
+        <el-button type="primary" :loading="castSaving" @click="submitCastAssign">确定分配</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="releaseOpen" title="释放角色" width="420px">
+      <div class="small muted">
+        {{ releaseForm.orderNo }} 的角色将回到可分配池，玩家状态变为「已释放」，且不消耗玩家的修改次数。
+      </div>
+      <el-input
+        v-model="releaseForm.reason"
+        class="mt"
+        maxlength="100"
+        show-word-limit
+        placeholder="释放原因（玩家可见，至少 2 个字）"
+      />
+      <template #footer>
+        <el-button @click="releaseOpen = false">取消</el-button>
+        <el-button type="danger" :loading="releaseSaving" @click="submitRelease">确认释放</el-button>
       </template>
     </el-dialog>
   </div>
@@ -1443,6 +1664,60 @@ watch(date, load);
   border-color: var(--amber-line);
   background: var(--amber-tint);
   color: var(--amber);
+}
+
+/* B2.6 二期：选角工作台（320/375 窄屏不横向溢出） */
+.cast-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  font-size: 11.5px;
+}
+
+.cast-lock {
+  color: var(--amber);
+}
+
+.cast-role,
+.cast-order {
+  flex-wrap: wrap;
+}
+
+.cast-role-main,
+.cast-order-main {
+  min-width: 0;
+  flex: 1 1 160px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.cast-owner {
+  font-size: 11.5px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cast-mark {
+  color: var(--muted);
+}
+
+.cast-change {
+  color: var(--amber);
+  margin-left: 6px;
+}
+
+.cast-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  min-height: 28px;
 }
 
 .mt {

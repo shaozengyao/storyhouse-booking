@@ -11,9 +11,12 @@ import { AuditService } from '../../common/audit/audit.service';
 import { addMinutes, nowLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import { OrdersService } from '../orders/orders.service';
+import { castChangeState } from '../casting/character-cast.util';
+import { CastingService, type OrderPlayerCastView } from '../casting/casting.service';
 import {
   intentEditState,
   joinFitTags,
+  nextEditNo,
   normalizeCharacterIds,
   splitFitTags,
 } from './character-intent.util';
@@ -58,6 +61,7 @@ export class CharactersService {
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
     private readonly orders: OrdersService,
+    private readonly casting: CastingService,
   ) {}
 
   /** 门店级「基础换装是否含票价」：默认 false，页面不承诺含服装（Q-10） */
@@ -561,9 +565,10 @@ export class CharactersService {
     }
     const themeIds = [...new Set(rows.map((row) => Number(row.themeId)))];
     const orderIds = rows.map((row) => Number(row.orderId));
-    const [characters, intents] = await Promise.all([
+    const [characters, intents, castViews] = await Promise.all([
       this.loadIntentCharacters(themeIds),
       this.loadOrderIntents(orderIds),
+      this.casting.loadPlayerCastViews(orderIds),
     ]);
     return {
       list: rows.map((row) =>
@@ -571,6 +576,7 @@ export class CharactersService {
           row,
           characters.get(Number(row.themeId)) ?? [],
           intents.get(Number(row.orderId)) ?? [],
+          castViews.get(Number(row.orderId)),
         ),
       ),
     };
@@ -580,6 +586,7 @@ export class CharactersService {
     const context = await this.requirePlayerOrder(user, orderId);
     const characters = await this.loadIntentCharacters([context.order.themeId]);
     const intents = await this.loadOrderIntents([Number(orderId)]);
+    const castViews = await this.casting.loadPlayerCastViews([Number(orderId)]);
     return this.buildIntentOrderView(
       {
         orderId: context.order.orderId,
@@ -593,6 +600,7 @@ export class CharactersService {
       },
       characters.get(Number(context.order.themeId)) ?? [],
       intents.get(Number(orderId)) ?? [],
+      castViews.get(Number(orderId)),
     );
   }
 
@@ -608,10 +616,22 @@ export class CharactersService {
       [Number(orderId)],
     );
     const currentEditNo = Number(editNoRow?.editNo ?? 0);
+    const castView = (await this.casting.loadPlayerCastViews([Number(orderId)])).get(
+      Number(orderId),
+    );
+    if (castView?.resolution.activeCastId) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '门店已为你分配角色，如需调整请在开场前 4 小时前申请更换',
+      });
+    }
+    // 门店释放后必须能重新登记，且不消耗玩家的修改次数（修复一期 edit_no>=2 死角）
+    const releasedSinceSubmit = castView?.resolution.state === 'RELEASED';
     const state = intentEditState({
       slotStartAt: context.order.slotStartAt,
       orderStatus: context.order.status,
       editNo: currentEditNo,
+      releasedSinceSubmit,
     });
     if (!state.editable) {
       throw new UnprocessableEntityException({
@@ -629,7 +649,7 @@ export class CharactersService {
       throw new UnprocessableEntityException({ code: 42200, message: '所选角色已下架，请刷新后重试' });
     }
 
-    const editNo = currentEditNo === 0 ? 1 : currentEditNo + 1;
+    const editNo = nextEditNo({ currentEditNo, releasedSinceSubmit });
     await this.db.transaction(async (runner) => {
       await runner.query(
         `UPDATE theme_character_intent SET status = 'CANCELLED'
@@ -666,12 +686,23 @@ export class CharactersService {
     row: Record<string, unknown>,
     characters: IntentCharacterView[],
     intents: IntentRow[],
+    castView?: OrderPlayerCastView,
   ) {
     const editNo = intents.reduce((max, item) => Math.max(max, item.editNo), 0);
+    // 门店释放后（无 active 分配且释放晚于最后一次提交）允许重新登记且不增 edit_no
+    const releasedSinceSubmit = castView?.resolution.state === 'RELEASED';
     const state = intentEditState({
       slotStartAt: row.slotStartAt ? String(row.slotStartAt) : null,
       orderStatus: String(row.orderStatus ?? ''),
       editNo,
+      releasedSinceSubmit,
+    });
+    const hasActiveCast = Boolean(castView?.resolution.activeCastId);
+    const change = castChangeState({
+      slotStartAt: row.slotStartAt ? String(row.slotStartAt) : null,
+      orderStatus: String(row.orderStatus ?? ''),
+      changeUsed: castView?.resolution.changeUsed ?? false,
+      hasActiveCast,
     });
     return {
       orderId: String(row.orderId),
@@ -696,10 +727,33 @@ export class CharactersService {
           status: item.status,
           statusText: '已登记',
         })),
+      // 玩家 5 态：未登记 / 已登记 / 已分配 / 已更换 / 已释放
+      castState: castView?.resolution.state ?? 'NOT_REGISTERED',
+      castStateText: castView?.resolution.stateText ?? '未登记',
+      castHint: castView?.resolution.hint ?? '',
+      cast: castView?.character
+        ? {
+            ...castView.character,
+            changeRequested: castView.resolution.changeRequested,
+            changeUsed: castView.resolution.changeUsed,
+            changeEditable: change.editable,
+            changeBlockedReason: change.reason,
+            changeDeadline: change.deadline,
+          }
+        : null,
+      changeUsed: castView?.resolution.changeUsed ?? false,
+      changeEditable: change.editable,
+      changeBlockedReason: change.reason,
+      changeDeadline: change.deadline,
       editNo,
-      editable: state.editable && characters.length > 0,
+      editable: state.editable && characters.length > 0 && !hasActiveCast,
       editDeadline: state.deadline,
-      blockedReason: characters.length === 0 ? '本主题暂未开放可扮演角色' : state.reason,
+      blockedReason:
+        characters.length === 0
+          ? '本主题暂未开放可扮演角色'
+          : hasActiveCast
+            ? castView?.resolution.hint || '门店已分配角色'
+            : state.reason,
     };
   }
 

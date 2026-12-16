@@ -3,7 +3,8 @@
 -- 用法：由 DBA 在目标库执行；__APP_DB_PASSWORD__ 由密钥管理替换，禁止入库。
 -- 原则：不 GRANT ALL、不使用 '%'、审计/同意/核销流水只允许 SELECT+INSERT。
 -- 顺序：本脚本必须在 db-v2/migration.sql、migration-b0-notification.sql、
---       migration-b2-1-staff.sql、migration-b2-1-fix.sql、migration-b26-role.sql
+--       migration-b2-1-staff.sql、migration-b2-1-fix.sql、migration-b26-role.sql、
+--       migration-b26-cast.sql
 --       全部执行完之后运行。
 --       MySQL 对不存在的表执行 GRANT 会报 1146 并中断，导致后面的授权整段丢失
 --       （历史上因此出现过 B2-1 五张表零授权、应用侧 1142）。脚本开头有前置守卫，
@@ -97,6 +98,30 @@ CALL sp_grant_preflight_b26();
 DROP PROCEDURE IF EXISTS `sp_grant_preflight_b26`;
 
 
+-- -----------------------------------------------------------------------------
+-- 0.2 前置守卫：B2.6 二期「场次角色分配」表必须已由迁移创建，
+--     否则在任何 GRANT 之前中止（避免选角工作台 1142）
+-- -----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b26_cast`;
+
+DELIMITER $$
+CREATE PROCEDURE `sp_grant_preflight_b26_cast`()
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.tables
+     WHERE table_schema = 'storyhouse' AND table_name = 'slot_character_cast'
+  ) THEN
+    SELECT 'slot_character_cast' AS missing_b26_cast_tables;
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'B2.6 二期授权中止（未授权）：缺 slot_character_cast，请先执行 migration-b26-cast.sql';
+  END IF;
+END$$
+DELIMITER ;
+
+CALL sp_grant_preflight_b26_cast();
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b26_cast`;
+
+
 -- 业务主数据：读写（无 DELETE）
 GRANT SELECT, INSERT, UPDATE ON storyhouse.shop TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.shop_rule_config TO 'sh_app'@'10.20.%';
@@ -179,6 +204,10 @@ GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_character TO 'sh_app'@'10.20.%'
 GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_costume TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_character_intent TO 'sh_app'@'10.20.%';
 
+-- B2.6 二期：场次角色分配。释放 = status='RELEASED' + active_flag=NULL，不物理删除，
+-- 因此同样不放开 DELETE（唯一键靠 active_flag 的 NULL 复用）。
+GRANT SELECT, INSERT, UPDATE ON storyhouse.slot_character_cast TO 'sh_app'@'10.20.%';
+
 -- 统计视图：只读（B1-3 归因矩阵 / 看板实收同源）
 GRANT SELECT ON storyhouse.v_slot_role_coverage TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.v_order_attribution TO 'sh_app'@'10.20.%';
@@ -229,5 +258,29 @@ SELECT p.table_name AS b26_unexpected_delete
   FROM information_schema.table_privileges p
  WHERE p.table_schema = 'storyhouse'
    AND p.table_name IN ('theme_character','theme_costume','theme_character_intent')
+   AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+   AND p.privilege_type = 'DELETE';
+
+-- B2.6 二期自检：slot_character_cast 必须同时具备 SELECT / INSERT / UPDATE，返回 0 行才算通过
+SELECT t.table_name AS b26_cast_table, p.privilege_type AS missing_privilege
+  FROM information_schema.tables t
+  JOIN (SELECT 'SELECT' AS privilege_type
+        UNION ALL SELECT 'INSERT'
+        UNION ALL SELECT 'UPDATE') p
+ WHERE t.table_schema = 'storyhouse'
+   AND t.table_name = 'slot_character_cast'
+   AND NOT EXISTS (
+     SELECT 1 FROM information_schema.table_privileges tp
+      WHERE tp.table_schema = t.table_schema
+        AND tp.table_name = t.table_name
+        AND tp.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+        AND tp.privilege_type = p.privilege_type
+   );
+
+-- B2.6 二期自检：slot_character_cast 不得有 DELETE，返回 0 行才算通过
+SELECT p.table_name AS b26_cast_unexpected_delete
+  FROM information_schema.table_privileges p
+ WHERE p.table_schema = 'storyhouse'
+   AND p.table_name = 'slot_character_cast'
    AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
    AND p.privilege_type = 'DELETE';
