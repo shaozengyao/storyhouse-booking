@@ -37,6 +37,9 @@ describe('最小权限脚本覆盖（F1）', () => {
     ['v_slot_role_coverage', ['SELECT'], ['INSERT', 'UPDATE']],
     ['theme_asset', ['SELECT', 'INSERT', 'UPDATE'], ['DELETE']],
     ['room_theme', ['SELECT', 'INSERT', 'UPDATE'], ['DELETE']],
+    ['theme_character', ['SELECT', 'INSERT', 'UPDATE'], ['DELETE']],
+    ['theme_costume', ['SELECT', 'INSERT', 'UPDATE'], ['DELETE']],
+    ['theme_character_intent', ['SELECT', 'INSERT', 'UPDATE'], ['DELETE']],
   ])('%s 权限符合最小化要求', (table, allowed, forbidden) => {
     const line = grantLine(table);
     for (const privilege of allowed) {
@@ -45,6 +48,18 @@ describe('最小权限脚本覆盖（F1）', () => {
     for (const privilege of forbidden) {
       expect(line).not.toContain(privilege);
     }
+  });
+
+  it('B2.6 三张表在首个 GRANT 前完成缺表守卫（避免半授权）', () => {
+    const firstGrant = sql.indexOf('\nGRANT ');
+    const guard = sql.slice(0, firstGrant);
+    expect(firstGrant).toBeGreaterThan(0);
+    expect(guard).toContain('sp_grant_preflight_b26');
+    for (const table of ['theme_character', 'theme_costume', 'theme_character_intent']) {
+      expect(guard).toContain(`'${table}'`);
+    }
+    expect(guard).toContain('costume_included');
+    expect(sql).toContain('b26_unexpected_delete');
   });
 
   it('审计/同意/核销流水保持只追加', () => {
