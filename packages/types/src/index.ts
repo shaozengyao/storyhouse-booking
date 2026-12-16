@@ -22,6 +22,8 @@ export interface Shop {
   phone: string;
   businessOpenTime: string;
   businessCloseTime: string;
+  /** 可售主题数（B2.5 门店页） */
+  themeCount?: number;
 }
 
 export interface ThemeRole {
@@ -44,6 +46,11 @@ export interface Theme {
   pricePackage: number;
   description: string;
   ageNotice?: string;
+  /** 恐怖度 / 难度 0–5（PL-03） */
+  horrorLevel?: number;
+  difficultyLevel?: number;
+  /** 卖点最多 3 条，后端按 `|` 拆分后下发 */
+  sellingPoints?: string[];
   filingStatus?: string;
   /** 主题级 AI 开关：关闭后小程序不展示 AI 入口（D-25） */
   aiEnabled?: boolean;
@@ -144,6 +151,8 @@ export interface Order {
   cancelReason?: string | null;
   themeName?: string | null;
   roomName?: string | null;
+  /** 门店名（B2.5 C-08：订单卡与详情展示、跨店分组） */
+  shopName?: string | null;
 }
 
 export interface OrderDetail {

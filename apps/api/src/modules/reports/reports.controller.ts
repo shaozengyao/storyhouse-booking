@@ -60,6 +60,18 @@ export class ReportsController {
     return this.reportsService.channels(user, shopId, from, to);
   }
 
+  /** B2.5 分享漏斗：分享 → 访问 → 下单 → 支付 */
+  @Get('share-funnel')
+  @Roles(Role.SHOP_MANAGER, Role.REGIONAL_OPS)
+  shareFunnel(
+    @CurrentUser() user: AuthUser,
+    @Query('shopId') shopId: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.reportsService.shareFunnel(user, shopId, from, to);
+  }
+
   /** B1-3 来源归因：groupBy = material | channel | card */
   @Get('attribution')
   attribution(

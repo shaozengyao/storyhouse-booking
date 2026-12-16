@@ -5,10 +5,12 @@ import type { PublicSlot, Theme } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { money, timeOf, dateLabel } from '@/utils/format';
+import { resolveShopContext } from '@/utils/shop-context';
 
 const slotId = ref('');
 const themeId = ref('1');
 const date = ref('');
+const shopId = ref('');
 const shareNo = ref('');
 const qrScene = ref('');
 const qrCodeId = ref('');
@@ -121,6 +123,7 @@ onLoad(async (options) => {
   slotId.value = String(options?.slotId ?? '');
   themeId.value = String(options?.themeId ?? '1');
   date.value = String(options?.date ?? '');
+  shopId.value = String(options?.shopId ?? '');
   shareNo.value = String(options?.shareNo ?? '');
   qrScene.value = String(options?.qr ?? '');
   if (qrScene.value) {
@@ -138,7 +141,14 @@ onLoad(async (options) => {
       slot.value = slotRes.data;
       themeId.value = slotRes.data.themeId;
     } else {
-      const listRes = await api.listSlots('1', themeId.value, date.value);
+      if (!shopId.value) {
+        const context = await resolveShopContext({ shareNo: shareNo.value, scene: qrScene.value });
+        shopId.value = context?.shopId ?? '';
+      }
+      if (!shopId.value) {
+        throw new Error('请扫描门店或海报上的小程序码进入');
+      }
+      const listRes = await api.listSlots(shopId.value, themeId.value, date.value);
       slot.value = listRes.data[0] ?? null;
       if (slot.value) {
         themeId.value = slot.value.themeId;

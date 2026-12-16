@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
-import { ensureLogin } from '@/utils/api';
+import { ensureLogin, getUserName } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { refreshUnread } from '@/utils/unread';
 
-const nickname = ref('小满');
+const nickname = ref(getUserName() || '玩家');
 const logged = ref(false);
 const unreadCount = ref(0);
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
@@ -18,6 +18,10 @@ function openMessages(): void {
   uni.navigateTo({ url: '/pages/messages/index' });
 }
 
+function openPage(url: string): void {
+  uni.navigateTo({ url });
+}
+
 function toggleMotion(event: Event): void {
   const detail = (event as unknown as { detail: { value: boolean } }).detail;
   motionOn.value = Boolean(detail?.value);
@@ -28,6 +32,7 @@ onShow(async () => {
   try {
     await ensureLogin();
     logged.value = true;
+    nickname.value = getUserName() || '玩家';
     const unread = await refreshUnread();
     unreadCount.value = unread.count;
   } catch {
@@ -39,7 +44,7 @@ onShow(async () => {
 <template>
   <view class="sh-page">
     <view class="profile">
-      <view class="avatar">满</view>
+      <view class="avatar">{{ nickname.slice(0, 1) }}</view>
       <view>
         <view class="name">{{ nickname }}</view>
         <view class="sub">{{ logged ? '已登录' : '未登录' }}</view>
@@ -57,14 +62,17 @@ onShow(async () => {
       <view class="cell" @tap="openOrders">
         <text>我的订单</text><text class="arrow">›</text>
       </view>
-      <view class="cell">
-        <text>优惠券</text><text class="arrow">›</text>
+      <view class="cell" @tap="openPage('/pages/favorites/index')">
+        <text>关注与提醒</text><text class="arrow">›</text>
       </view>
-      <view class="cell">
-        <text>帮助与客服</text><text class="arrow">›</text>
+      <view class="cell" @tap="openPage('/pages/help/index')">
+        <text>客服与帮助</text><text class="arrow">›</text>
       </view>
-      <view class="cell">
-        <text>适龄与退改规则</text><text class="arrow">›</text>
+      <view class="cell" @tap="openPage('/pages/legal/index')">
+        <text>协议与隐私</text><text class="arrow">›</text>
+      </view>
+      <view class="cell" @tap="openPage('/pages/account-close/index')">
+        <text>账号注销</text><text class="arrow">›</text>
       </view>
       <view class="cell">
         <text>动效</text>
@@ -72,7 +80,7 @@ onShow(async () => {
       </view>
     </view>
 
-    <view v-if="DEMO_MODE" class="note">V2.0 骨架：微信授权、订阅消息、优惠券与客服将在后续版本接入。</view>
+    <view v-if="DEMO_MODE" class="note">V2.0 骨架：微信授权、订阅消息与优惠券将在后续版本接入。</view>
   </view>
 </template>
 

@@ -11,7 +11,7 @@ import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { assertShopAccess } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
-import { toIso } from '../../common/utils/datetime';
+import { toIso, todayLocal } from '../../common/utils/datetime';
 import { nowLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 
@@ -25,7 +25,8 @@ export type NotificationTemplate =
   | 'CLASS_REMINDER'
   | 'REFUND_RESULT'
   | 'TASK_ASSIGNED'
-  | 'WEEKLY_REPORT';
+  | 'WEEKLY_REPORT'
+  | 'FAVORITE_NEW_SLOT';
 
 /** PRD §7.5 通知场景码：落 notification_record.scene_code（D-27） */
 export const SCENE_CODES: Record<NotificationTemplate, string> = {
@@ -37,6 +38,8 @@ export const SCENE_CODES: Record<NotificationTemplate, string> = {
   REFUND_RESULT: 'N-07',
   TASK_ASSIGNED: 'N-11',
   WEEKLY_REPORT: 'N-16',
+  /** B2.5 C-11 关注门店新场次（站内） */
+  FAVORITE_NEW_SLOT: 'N-18',
 };
 
 /** 关键节点（成局/流局/开场提醒/退款结果）订阅消息失败时补站内 + 短信兜底（D-11） */
@@ -219,6 +222,7 @@ export class NotificationsService {
       { key: 'REFUND_RESULT', channels: ['WECHAT_SUBSCRIBE', 'IN_APP', 'SMS'] },
       { key: 'TASK_ASSIGNED', channels: ['WECHAT_SUBSCRIBE', 'SMS', 'WECOM'] },
       { key: 'WEEKLY_REPORT', channels: ['IN_APP', 'WECHAT_SUBSCRIBE', 'WECOM'] },
+      { key: 'FAVORITE_NEW_SLOT', channels: ['IN_APP'] },
     ];
   }
 
@@ -598,6 +602,77 @@ export class NotificationsService {
     return sent;
   }
 
+  /**
+   * N-18 关注门店新场次（B2.5 C-11）：
+   * 每日 10:00 扫描「近 24h 新建 + 未来 7 天开场 + 仍有位」的场次，只发站内信；
+   * bizKey = fav:<wxUserId>:<slotId> 保证同一场次重复扫描不重复生成；
+   * 频控：同一玩家同一门店每日最多 1 条（不推送营销）。
+   */
+  async scanFavoriteNewSlots(): Promise<number> {
+    if (!this.db.enabled) {
+      return 0;
+    }
+    const slots = await this.db.query<Record<string, unknown>>(
+      `SELECT f.wx_user_id AS wxUserId, f.shop_id AS shopId, s.id AS slotId,
+              s.start_at AS startAt, s.min_players AS minPlayers, s.sold_seats AS soldSeats,
+              t.name AS themeName, r.name AS roomName, sh.name AS shopName
+         FROM customer_favorite f
+         JOIN slot s ON s.shop_id = f.shop_id
+         JOIN theme t ON t.id = s.theme_id
+         JOIN room r ON r.id = s.room_id
+         JOIN shop sh ON sh.id = s.shop_id
+        WHERE f.target_type = 'SHOP' AND f.removed_at IS NULL AND sh.status = 'ACTIVE'
+          AND s.status IN ('PUBLISHED','LOCKED') AND s.mini_visible = 1
+          AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'
+          AND s.start_at > NOW() AND s.start_at <= DATE_ADD(NOW(), INTERVAL 7 DAY)
+          AND s.created_at >= DATE_SUB(NOW(), INTERVAL 1 DAY)
+          AND s.sold_seats < s.max_players
+        ORDER BY s.start_at, f.wx_user_id LIMIT 200`,
+    );
+    if (!slots.length) {
+      return 0;
+    }
+
+    // 当日已发过的（玩家, 门店）组合不再发送，避免关注多家场次时刷屏
+    const sentToday = await this.db.query<{ wxUserId: number; shopId: number }>(
+      `SELECT receiver_id AS wxUserId, shop_id AS shopId FROM notification_record
+        WHERE channel = 'INBOX' AND scene_code = 'N-18' AND status NOT IN ('CANCELLED','FAILED')
+          AND shop_id IS NOT NULL AND created_at >= ?`,
+      [`${todayLocal()} 00:00:00`],
+    );
+    const capped = new Set(sentToday.map((row) => `${Number(row.wxUserId)}:${Number(row.shopId)}`));
+
+    let sent = 0;
+    for (const slot of slots) {
+      const wxUserId = Number(slot.wxUserId);
+      const shopId = Number(slot.shopId);
+      const capKey = `${wxUserId}:${shopId}`;
+      if (capped.has(capKey)) {
+        continue;
+      }
+      await this.send({
+        template: 'FAVORITE_NEW_SLOT',
+        channel: 'IN_APP',
+        shopId,
+        receiverType: 'WX_USER',
+        receiverId: wxUserId,
+        slotId: Number(slot.slotId),
+        bizKey: `fav:${wxUserId}:${slot.slotId}`,
+        data: {
+          slotId: Number(slot.slotId),
+          diff: Math.max(0, Number(slot.minPlayers) - Number(slot.soldSeats)),
+          shopName: String(slot.shopName),
+          themeName: String(slot.themeName),
+          roomName: String(slot.roomName),
+          startAt: toIso(slot.startAt as string) ?? '',
+        },
+      });
+      capped.add(capKey);
+      sent += 1;
+    }
+    return sent;
+  }
+
   private buildMessage(row: Record<string, unknown>): Record<string, unknown> {
     const scene = String(row.sceneCode);
     const data = parsePayloadData(row.payload);
@@ -638,6 +713,13 @@ export class NotificationsService {
         : `${themeName} 退款处理中`;
       actionLabel = '退款进度';
       actionType = 'ORDER';
+    } else if (scene === 'N-18') {
+      const shopName = String(data.shopName ?? '你关注的门店');
+      const diff = Number(data.diff ?? 0);
+      title = `${shopName} 有新场次`;
+      body = `${themeName} ${startLabel} 开场，${diff > 0 ? `还差 ${diff} 人成局` : '已成局，可预订'}`;
+      actionLabel = '去看看';
+      actionType = 'SLOT';
     }
     return {
       id: String(row.id),
@@ -663,6 +745,7 @@ const MESSAGE_GROUPS: Record<string, 'GROUP' | 'ORDER' | 'REFUND' | 'SYSTEM'> = 
   'N-11': 'ORDER',
   'N-06': 'REFUND',
   'N-07': 'REFUND',
+  'N-18': 'SYSTEM',
 };
 
 const MESSAGE_SCENES: Record<string, string[] | null> = {
@@ -670,7 +753,7 @@ const MESSAGE_SCENES: Record<string, string[] | null> = {
   GROUP: ['N-02', 'N-03'],
   ORDER: ['N-04', 'N-05', 'N-11'],
   REFUND: ['N-06', 'N-07'],
-  SYSTEM: [],
+  SYSTEM: ['N-18'],
 };
 
 export interface SlotReminderState {

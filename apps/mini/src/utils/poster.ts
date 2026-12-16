@@ -4,6 +4,10 @@ interface PosterInput {
   shareNo: string;
   brand?: string;
   footer?: string;
+  /** 场次信息块：门店名 / 时间 / 还差几人（Q-14：无真码时不画码） */
+  shopName?: string;
+  whenText?: string;
+  needText?: string;
 }
 
 function escapeXml(value: string): string {
@@ -29,7 +33,8 @@ function wrap(text: string, perLine: number): string[] {
 
 /**
  * 生成海报 SVG（1080×1440）。
- * H5 演示环境直接下载该文件，不调用相册与真实图片合成能力。
+ * Q-14 口径：没有真实小程序码时不绘制任何二维码矩阵，
+ * 右下角改为「场次信息块」（门店名 + 时间 + 分享编号），避免误导扫码。
  */
 export function buildPosterSvg(input: PosterInput): string {
   const width = 1080;
@@ -37,13 +42,16 @@ export function buildPosterSvg(input: PosterInput): string {
   const brand = escapeXml(input.brand ?? '戏舍 · STORYHOUSE');
   const title = escapeXml(input.title);
   const copyLines = wrap(input.copy, 22).map((line) => escapeXml(line));
-  const footer = escapeXml(input.footer ?? '扫码一起开场');
+  const footer = escapeXml(input.footer ?? '一起开场');
   const shareNo = escapeXml(input.shareNo);
+  const shopName = escapeXml(input.shopName ?? '');
+  const whenText = escapeXml(input.whenText ?? '');
+  const needText = escapeXml(input.needText ?? '');
 
   const copySvg = copyLines
     .map(
       (line, index) =>
-        `<text x="96" y="${760 + index * 52}" fill="#C7D3CE" font-family="sans-serif" font-size="34">${line}</text>`,
+        `<text x="96" y="${700 + index * 52}" fill="#C7D3CE" font-family="sans-serif" font-size="34">${line}</text>`,
     )
     .join('\n  ');
 
@@ -64,19 +72,16 @@ export function buildPosterSvg(input: PosterInput): string {
   <rect width="100%" height="100%" fill="url(#gold)"/>
   <rect x="48" y="48" width="${width - 96}" height="${height - 96}" fill="none" stroke="#3FD1B4" stroke-opacity="0.3"/>
   <text x="96" y="180" fill="#D9B678" font-family="sans-serif" font-size="30" letter-spacing="10">${brand}</text>
-  <text x="96" y="380" fill="#E8F0ED" font-family="serif" font-size="96">${title}</text>
+  <text x="96" y="360" fill="#E8F0ED" font-family="serif" font-size="92">${title}</text>
   ${copySvg}
-  <line x1="96" y1="1020" x2="984" y2="1020" stroke="#E8F0ED" stroke-opacity="0.12"/>
-  <rect x="96" y="1090" width="240" height="240" rx="20" fill="#F4F8F6"/>
-  <g fill="#0A0E10">
-    <rect x="124" y="1118" width="56" height="56"/><rect x="252" y="1118" width="56" height="56"/>
-    <rect x="124" y="1246" width="56" height="56"/><rect x="200" y="1200" width="28" height="28"/>
-    <rect x="252" y="1246" width="56" height="56"/><rect x="176" y="1150" width="24" height="24"/>
-    <rect x="284" y="1180" width="24" height="24"/><rect x="150" y="1194" width="18" height="18"/>
-  </g>
-  <text x="376" y="1150" fill="#E8F0ED" font-family="sans-serif" font-size="36">${footer}</text>
+  <line x1="96" y1="1000" x2="984" y2="1000" stroke="#E8F0ED" stroke-opacity="0.12"/>
+  <rect x="96" y="1056" width="${width - 192}" height="210" rx="20" fill="#111A1C" stroke="#1F2A2C"/>
+  <text x="132" y="1116" fill="#E8F0ED" font-family="sans-serif" font-size="34">${shopName || '戏舍门店'}</text>
+  <text x="132" y="1170" fill="#96A49F" font-family="sans-serif" font-size="26">${whenText}</text>
+  <text x="132" y="1222" fill="#3FD1B4" font-family="sans-serif" font-size="26">${needText}</text>
+  <text x="376" y="1150" fill="#E8F0ED" font-family="sans-serif" font-size="34">${footer}</text>
   <text x="376" y="1206" fill="#94A29D" font-family="sans-serif" font-size="24">分享编号 ${shareNo}</text>
-  <text x="${width - 96}" y="${height - 96}" text-anchor="end" fill="#D9B678" font-family="sans-serif" font-size="26">AI 生成</text>
+  <text x="${width - 96}" y="${height - 96}" text-anchor="end" fill="#D9B678" font-family="sans-serif" font-size="26">体验版海报</text>
 </svg>`;
 }
 

@@ -4,9 +4,11 @@ import { onLoad } from '@dcloudio/uni-app';
 import type { Theme } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { dayChip, GROUP_STATE_LABELS, money, timeOf } from '@/utils/format';
+import { resolveShopContext } from '@/utils/shop-context';
 import type { PublicSlot } from '@storyhouse/types';
 
 const themeId = ref('1');
+const shopId = ref('');
 const theme = ref<Theme | null>(null);
 const activeDate = ref(dayChip(0).date);
 const dates = Array.from({ length: 7 }, (_, index) => dayChip(index));
@@ -25,7 +27,7 @@ async function loadSlots(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
-    const res = await api.listSlots('1', themeId.value, activeDate.value);
+    const res = await api.listSlots(shopId.value, themeId.value, activeDate.value);
     slots.value = res.data;
     if (targetSlotId.value) {
       const target = slots.value.find((item) => item.id === targetSlotId.value);
@@ -80,6 +82,7 @@ function goBack(): void {
 
 onLoad(async (options) => {
   if (options?.themeId) themeId.value = String(options.themeId);
+  if (options?.shopId) shopId.value = String(options.shopId);
   if (options?.shareNo) shareNo.value = String(options.shareNo);
   if (options?.qr) qrScene.value = String(options.qr);
   if (options?.slotId) targetSlotId.value = String(options.slotId);
@@ -90,8 +93,19 @@ onLoad(async (options) => {
   try {
     const res = await api.getTheme(themeId.value);
     theme.value = res.data;
+    if (!shopId.value) shopId.value = res.data.shopId;
   } catch {
     // 主题加载失败不阻断场次列表
+  }
+  if (!shopId.value) {
+    // 兜底走门店上下文；仍无上下文则不请求任何门店数据（不默认落到 1 号店）
+    const context = await resolveShopContext({ shareNo: shareNo.value, scene: qrScene.value });
+    shopId.value = context?.shopId ?? '';
+  }
+  if (!shopId.value) {
+    error.value = '请扫描门店或海报上的小程序码进入';
+    loading.value = false;
+    return;
   }
   await loadSlots();
 });

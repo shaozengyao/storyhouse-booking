@@ -11,6 +11,7 @@ if (import.meta.env.VITE_API_BASE_URL) {
 }
 BASE_URL = BASE_URL.replace(/\/$/, '');
 const TOKEN_KEY = 'sh_mini_token';
+const USER_NAME_KEY = 'sh_user_name';
 
 function buildUrl(path: string, query?: ApiRequestOptions['query']): string {
   const pairs = Object.entries(query ?? {})
@@ -55,9 +56,18 @@ export function getToken(): string {
   return uni.getStorageSync(TOKEN_KEY) || '';
 }
 
+/** 当前登录玩家昵称；未登录返回空串（分享卡回落「一位玩家」） */
+export function getUserName(): string {
+  return uni.getStorageSync(USER_NAME_KEY) || '';
+}
+
 export async function ensureLogin(): Promise<void> {
-  if (getToken()) return;
+  if (getToken() && getUserName()) return;
   // 占位登录只接受受控 code（非生产）；真实接入后改为 wx.login + code2session
   const login = await api.miniLogin({ code: 'demo' });
   setToken(login.data.token);
+  const name = login.data.user?.name;
+  if (name) {
+    uni.setStorageSync(USER_NAME_KEY, name);
+  }
 }

@@ -23,6 +23,18 @@ const submitting = ref(false);
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
+/** C-11 再来一场：完成态推荐同店最近可约主题 */
+interface ReorderCard {
+  themeId: string;
+  themeName: string;
+  startAt: string;
+  seatPrice: number;
+  remainingSeats: number;
+}
+const reorders = ref<ReorderCard[]>([]);
+const reorderLoading = ref(false);
+const favorited = ref(false);
+
 const order = computed(() => detail.value?.order ?? null);
 const slot = computed(() => detail.value?.slot ?? null);
 const paid = computed(() => (detail.value?.payments ?? []).find((item) => item.status === 'SUCCESS'));
@@ -163,6 +175,7 @@ async function load(): Promise<void> {
     await ensureLogin();
     const res = await api.getOrder(orderId.value);
     detail.value = res.data;
+    await loadReorder();
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -206,6 +219,84 @@ function goHome(): void {
   uni.switchTab({ url: '/pages/home/index' });
 }
 
+/**
+ * C-11 再来一场：同店、未来 7 天最早有位，最多 3 张。
+ * 数据复用公开场次接口（7 天内），按主题取最早可约场次后排序，无需新增接口。
+ */
+async function loadReorder(): Promise<void> {
+  const current = order.value;
+  if (!current || current.status !== 'FINISHED') {
+    return;
+  }
+  reorderLoading.value = true;
+  try {
+    const res = await api.listSlots(current.shopId, '', '');
+    const byTheme = new Map<string, ReorderCard>();
+    for (const slot of res.data) {
+      if (slot.remainingSeats <= 0) continue;
+      if (!['PUBLISHED', 'LOCKED'].includes(String(slot.status))) continue;
+      const existing = byTheme.get(slot.themeId);
+      if (!existing || slot.startAt < existing.startAt) {
+        byTheme.set(slot.themeId, {
+          themeId: slot.themeId,
+          themeName: slot.themeName ?? '主题场次',
+          startAt: slot.startAt,
+          seatPrice: slot.seatPrice,
+          remainingSeats: slot.remainingSeats,
+        });
+      }
+    }
+    reorders.value = [...byTheme.values()]
+      .sort((a, b) => (a.startAt < b.startAt ? -1 : 1))
+      .slice(0, 3);
+    try {
+      const favorites = await api.listFavorites('SHOP');
+      favorited.value = favorites.data.list.some((item) => item.shopId === current.shopId);
+    } catch {
+      favorited.value = false;
+    }
+  } catch {
+    reorders.value = [];
+  } finally {
+    reorderLoading.value = false;
+  }
+}
+
+function openReorder(card: ReorderCard): void {
+  const current = order.value;
+  if (!current) return;
+  // 归因：reorder_click 带 orderId，看板可按来源拆分（AC-B25-3-13）
+  void api
+    .trackEvent({
+      event: 'reorder_click',
+      shopId: current.shopId,
+      themeId: card.themeId,
+      orderId: current.id,
+      source: 'reorder',
+      props: { from: 'reorder' },
+    })
+    .catch(() => undefined);
+  uni.navigateTo({
+    url: `/pages/theme/index?id=${card.themeId}&from=reorder&orderId=${current.id}`,
+  });
+}
+
+async function followShop(): Promise<void> {
+  const current = order.value;
+  if (!current) return;
+  try {
+    const res = await api.toggleFavorite({ targetType: 'SHOP', targetId: current.shopId });
+    favorited.value = res.data.favorited;
+    uni.showToast({ title: res.data.message, icon: 'none' });
+  } catch (err) {
+    uni.showToast({ title: (err as Error).message, icon: 'none' });
+  }
+}
+
+function scrollToReorder(): void {
+  uni.pageScrollTo({ selector: '#reorder', duration: 300, fail: () => undefined });
+}
+
 function onPrimary(): void {
   const status = order.value?.status;
   if (submitting.value || !status) return;
@@ -219,6 +310,11 @@ function onPrimary(): void {
   }
   if (status === 'UPCOMING' || status === 'ONGOING') {
     goCheckin();
+    return;
+  }
+  if (status === 'FINISHED') {
+    // 「再约一场」滚动到推荐区，不再直接回首页（规格 §2.2 PL-09）
+    scrollToReorder();
     return;
   }
   if (status === 'CLOSED' && order.value?.refundSubStatus === 'PENDING') return;
@@ -318,6 +414,7 @@ onShow(() => {
         <view class="section__title">订单信息</view>
         <view class="rows">
           <view class="row"><text class="row__label">订单号</text><text class="row__value sh-mono">{{ order.orderNo }}</text></view>
+          <view v-if="order.shopName" class="row"><text class="row__label">门店</text><text class="row__value">{{ order.shopName }}</text></view>
           <view class="row"><text class="row__label">联系人</text><text class="row__value">{{ order.contactName }}</text></view>
           <view class="row"><text class="row__label">手机号</text><text class="row__value sh-mono">{{ order.contactPhone }}</text></view>
           <view class="row"><text class="row__label">实付金额</text><text class="row__value sh-mono">{{ amountText }}</text></view>
@@ -335,6 +432,30 @@ onShow(() => {
           <view class="row"><text class="row__label">金额</text><text class="row__value sh-mono">{{ money(refund.amount) }}</text></view>
           <view class="row"><text class="row__label">原因</text><text class="row__value">{{ refund.reason }}</text></view>
           <view class="row"><text class="row__label">状态</text><text class="row__value">{{ refund.status }}</text></view>
+        </view>
+      </view>
+
+      <view v-if="order.status === 'FINISHED'" id="reorder" class="section reorder">
+        <view class="section__head">
+          <text class="section__title">下一场，换个故事</text>
+          <text class="section__more" @tap="loadReorder">换一批</text>
+        </view>
+        <view v-if="reorderLoading" class="reorder__loading skeleton" />
+        <view v-else-if="reorders.length" class="reorder__list">
+          <view v-for="card in reorders" :key="card.themeId" class="reorder__card" @tap="openReorder(card)">
+            <view class="reorder__name">{{ card.themeName }}</view>
+            <view class="reorder__meta">{{ dateLabel(card.startAt) }} · {{ timeOf(card.startAt) }} · 余 {{ card.remainingSeats }}</view>
+            <view class="reorder__foot">
+              <text class="reorder__price sh-mono">{{ money(card.seatPrice) }}</text>
+              <text class="reorder__cta">去看</text>
+            </view>
+          </view>
+        </view>
+        <view v-else class="reorder__empty">
+          <view class="reorder__empty-text">本店新戏筹备中，关注后开场提醒你</view>
+          <view class="sh-btn sh-btn--ghost reorder__follow" @tap="followShop">
+            {{ favorited ? '已关注本店' : '关注本店' }}
+          </view>
         </view>
       </view>
 
@@ -457,6 +578,91 @@ onShow(() => {
   color: $m-ink;
   font-size: 28rpx;
   font-weight: 650;
+}
+
+.section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 18rpx;
+}
+
+.section__head .section__title {
+  margin-bottom: 0;
+}
+
+.section__more {
+  color: $m-muted;
+  font-size: 22rpx;
+}
+
+.reorder__list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.reorder__card {
+  padding: 22rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 24rpx;
+  background: $m-card;
+}
+
+.reorder__name {
+  color: $m-ink;
+  font-size: 28rpx;
+  font-weight: 650;
+}
+
+.reorder__meta {
+  margin-top: 6rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.reorder__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 14rpx;
+}
+
+.reorder__price {
+  color: $m-amber;
+  font-size: 26rpx;
+}
+
+.reorder__cta {
+  padding: 4rpx 16rpx;
+  border: 1rpx solid $m-brandline;
+  border-radius: 999rpx;
+  color: $m-brand;
+  font-size: 20rpx;
+}
+
+.reorder__empty {
+  padding: 28rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 24rpx;
+  background: $m-card;
+  text-align: center;
+}
+
+.reorder__empty-text {
+  color: $m-muted;
+  font-size: 23rpx;
+}
+
+.reorder__follow {
+  width: 260rpx;
+  height: 76rpx;
+  margin: 18rpx auto 0;
+  font-size: 24rpx;
+}
+
+.reorder__loading {
+  height: 150rpx;
 }
 
 .timeline {

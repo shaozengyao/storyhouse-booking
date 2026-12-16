@@ -36,22 +36,26 @@ export class PublicService {
 
   async getShop(shopId: string) {
     const row = await this.db.queryOne<Record<string, unknown>>(
-      `SELECT id, name, city, address, phone, business_open_time AS businessOpenTime,
-              business_close_time AS businessCloseTime, status
-         FROM shop WHERE id = ? AND status = 'ACTIVE'`,
+      `SELECT s.id, s.name, s.city, s.address, s.phone, s.business_open_time AS businessOpenTime,
+              s.business_close_time AS businessCloseTime, s.status,
+              (SELECT COUNT(*) FROM theme t
+                WHERE t.shop_id = s.id AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED') AS themeCount
+         FROM shop s WHERE s.id = ? AND s.status = 'ACTIVE'`,
       [Number(shopId)],
     );
     if (!row) {
       throw new NotFoundException({ code: 40400, message: '门店不存在或已停用' });
     }
-    return { ...row, id: String(row.id) };
+    return { ...row, id: String(row.id), themeCount: Number(row.themeCount ?? 0) };
   }
 
   async listThemes(shopId: string) {
     const themes = await this.db.query<Record<string, unknown>>(
       `SELECT t.id, t.name, t.type, t.duration_min AS durationMin, t.min_players AS minPlayers,
               t.max_players AS maxPlayers, t.age_min AS ageMin, t.price_seat AS priceSeat,
-              t.price_package AS pricePackage, t.description, t.age_notice AS ageNotice
+              t.price_package AS pricePackage, t.description, t.age_notice AS ageNotice,
+              t.horror_level AS horrorLevel, t.difficulty_level AS difficultyLevel,
+              t.selling_points AS sellingPoints
          FROM theme t JOIN shop sh ON sh.id = t.shop_id
         WHERE t.shop_id = ? AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'
           AND sh.status = 'ACTIVE'
@@ -91,6 +95,9 @@ export class PublicService {
       pricePackage: Number(theme.pricePackage),
       description: theme.description,
       ageNotice: theme.ageNotice,
+      horrorLevel: Number(theme.horrorLevel ?? 0),
+      difficultyLevel: Number(theme.difficultyLevel ?? 0),
+      sellingPoints: this.splitSellingPoints(theme.sellingPoints),
       tags: tags.filter((item) => Number(item.themeId) === Number(theme.id)).map((item) => item.tag),
       coverUrl: covers.find((item) => Number(item.themeId) === Number(theme.id))?.url ?? null,
       nextSlotAt: toIso(
@@ -105,6 +112,8 @@ export class PublicService {
               t.min_players AS minPlayers, t.max_players AS maxPlayers, t.age_min AS ageMin,
               t.price_seat AS priceSeat, t.price_package AS pricePackage, t.description,
               t.age_notice AS ageNotice, t.filing_status AS filingStatus, t.status,
+              t.horror_level AS horrorLevel, t.difficulty_level AS difficultyLevel,
+              t.selling_points AS sellingPoints,
               t.ai_enabled AS aiEnabled, s.name AS shopName
          FROM theme t JOIN shop s ON s.id = t.shop_id
         WHERE t.id = ? AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'
@@ -143,6 +152,9 @@ export class PublicService {
       pricePackage: Number(row.pricePackage),
       description: row.description,
       ageNotice: row.ageNotice,
+      horrorLevel: Number(row.horrorLevel ?? 0),
+      difficultyLevel: Number(row.difficultyLevel ?? 0),
+      sellingPoints: this.splitSellingPoints(row.sellingPoints),
       filingStatus: row.filingStatus,
       // 主题级 AI 开关下发给玩家端，用于隐藏入口（D-25）
       aiEnabled: Number(row.aiEnabled ?? 0) === 1,
@@ -244,6 +256,106 @@ export class PublicService {
       status: row.status,
       groupState: soldSeats >= minPlayers ? 'READY' : soldSeats === 0 ? 'EMPTY' : 'WAITING',
     };
+  }
+
+  /**
+   * 分享落地（PL-13 / AC-B25-3-03）：免登录返回门店、主题与场次进度。
+   * 门店归属只认 share_link.shop_id，不接受 query 覆盖，避免归因污染；
+   * 一律不返回内部枚举（review_status / slot.status 原值）与任何订单、玩家信息。
+   */
+  async getShareLanding(shareNo: string) {
+    const no = String(shareNo ?? '').trim();
+    if (!no) {
+      throw new NotFoundException({ code: 40400, message: '分享链接不存在' });
+    }
+    const row = await this.db.queryOne<Record<string, unknown>>(
+      `SELECT l.share_no AS shareNo, sh.id AS shopId, sh.name AS shopName, sh.address, sh.phone,
+              t.id AS themeId, t.name AS themeName,
+              s.id AS slotId, s.start_at AS startAt, s.sold_seats AS soldSeats,
+              s.min_players AS minPlayers, s.max_players AS maxPlayers, s.status AS slotStatus,
+              r.name AS roomName,
+              (SELECT a.url FROM theme_asset a
+                WHERE a.theme_id = t.id AND a.asset_type = 'COVER'
+                ORDER BY a.sort_no LIMIT 1) AS coverUrl
+         FROM share_link l
+         JOIN shop sh ON sh.id = l.shop_id
+         JOIN theme t ON t.id = l.theme_id
+         JOIN slot s ON s.id = l.slot_id
+         JOIN room r ON r.id = s.room_id
+        WHERE l.share_no = ? AND l.status = 'ACTIVE'
+          AND sh.status = 'ACTIVE' AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'`,
+      [no],
+    );
+    if (!row) {
+      throw new NotFoundException({ code: 40400, message: '这场戏的邀请已结束，去看看其他场次' });
+    }
+
+    const slotStatus = String(row.slotStatus);
+    const statusText = this.shareSlotStatusText(slotStatus);
+    const minPlayers = Number(row.minPlayers);
+    const soldSeats = Number(row.soldSeats);
+    const need = Math.max(0, minPlayers - soldSeats);
+    const needText = ['CANCELLED'].includes(slotStatus)
+      ? '本场已取消'
+      : ['CONFIRMED', 'IN_PROGRESS'].includes(slotStatus) || need === 0
+        ? '已成局，等你入场'
+        : `还差 ${need} 人`;
+    return {
+      shareNo: no,
+      needText,
+      shareable: slotStatus !== 'CANCELLED' && slotStatus !== 'DONE',
+      shop: {
+        id: String(row.shopId),
+        name: row.shopName,
+        address: row.address,
+        phone: row.phone ?? null,
+      },
+      theme: {
+        id: String(row.themeId),
+        name: row.themeName,
+        coverUrl: row.coverUrl ?? null,
+      },
+      slot: {
+        id: String(row.slotId),
+        startAt: toIso(row.startAt as string),
+        roomName: row.roomName,
+        soldSeats,
+        minPlayers,
+        remainingSeats: Math.max(0, Number(row.maxPlayers) - soldSeats),
+        status: statusText,
+      },
+    };
+  }
+
+  /** 分享文案回写（≤40 字，卡片可编辑后分享） */
+  async updateShareCopy(shareNo: string, copy: string) {
+    const no = String(shareNo ?? '').trim();
+    const text = String(copy ?? '').trim();
+    const updated = await this.db.execute(
+      `UPDATE share_link SET card_copy = ? WHERE share_no = ? AND status = 'ACTIVE'`,
+      [text, no],
+    );
+    if (!no || Number(updated.affectedRows ?? 0) === 0) {
+      throw new NotFoundException({ code: 40400, message: '分享链接不存在或已失效' });
+    }
+    return { shareNo: no, cardCopy: text };
+  }
+
+  /** 场次状态对外文案：内部枚举不外泄（规格 §2.5） */
+  private shareSlotStatusText(status: string): string {
+    if (status === 'CANCELLED') return '已取消';
+    if (status === 'DONE') return '已结束';
+    if (['CONFIRMED', 'IN_PROGRESS'].includes(status)) return '已成局';
+    return '可拼场';
+  }
+
+  /** 卖点字段按 `|` 拆分，最多 3 条，空值不占位（AC-B25-3-07） */
+  private splitSellingPoints(raw: unknown): string[] {
+    return String(raw ?? '')
+      .split('|')
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .slice(0, 3);
   }
 
   async getOrder(user: AuthUser, orderId: string) {

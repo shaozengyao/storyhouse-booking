@@ -4,6 +4,9 @@ import { onLoad } from '@dcloudio/uni-app';
 import type { DailyOffer } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { dayChip, money, timeOf } from '@/utils/format';
+import { resolveShopContext } from '@/utils/shop-context';
+
+const shopId = ref('');
 
 const dates = Array.from({ length: 3 }, (_, index) => {
   const chip = dayChip(index);
@@ -28,7 +31,14 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
-    const res = await api.listDailyOffers('1', activeDate.value);
+    if (!shopId.value) {
+      const context = await resolveShopContext();
+      shopId.value = context?.shopId ?? '';
+    }
+    if (!shopId.value) {
+      throw new Error('请扫描门店或海报上的小程序码进入');
+    }
+    const res = await api.listDailyOffers(shopId.value, activeDate.value);
     offers.value = res.data;
   } catch (err) {
     error.value = (err as Error).message;

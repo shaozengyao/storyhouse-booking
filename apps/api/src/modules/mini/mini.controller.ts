@@ -1,4 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Req } from '@nestjs/common';
 import {
   IsBoolean,
   IsIn,
@@ -13,6 +13,20 @@ import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../common/enums/role.enum';
 import { MiniService } from './mini.service';
+
+class FavoriteToggleBody {
+  @IsIn(['SHOP', 'THEME'], { message: 'targetType 仅支持 SHOP 或 THEME' })
+  targetType!: 'SHOP' | 'THEME';
+
+  @Matches(/^\d+$/, { message: 'targetId 不合法' })
+  targetId!: string;
+}
+
+class AccountCloseBody {
+  @IsString()
+  @MaxLength(20)
+  confirmText!: string;
+}
 
 class WechatLoginDto {
   /** 微信 wx.login 返回的 code；mock 环境下只接受受控 code */
@@ -88,5 +102,41 @@ export class MiniController {
   @Roles(Role.PLAYER)
   subscribeGrant(@CurrentUser() user: AuthUser, @Body() dto: SubscribeGrantDto) {
     return this.miniService.recordSubscribeGrant(user, dto);
+  }
+
+  /** PL-26 关注列表（V1 仅门店） */
+  @Get('favorites')
+  @Roles(Role.PLAYER)
+  favorites(@CurrentUser() user: AuthUser, @Query('type') type?: string) {
+    return this.miniService.listFavorites(user, type);
+  }
+
+  /** PL-02/PL-26 关注 / 取消关注（幂等） */
+  @Post('favorites/toggle')
+  @Roles(Role.PLAYER)
+  toggleFavorite(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: FavoriteToggleBody,
+    @Req() req: { ip?: string },
+  ) {
+    return this.miniService.toggleFavorite(user, dto, req.ip ?? null);
+  }
+
+  /** PL-22 注销影响预览（只读） */
+  @Get('account/close-preview')
+  @Roles(Role.PLAYER)
+  closePreview(@CurrentUser() user: AuthUser) {
+    return this.miniService.accountClosePreview(user);
+  }
+
+  /** PL-22 账号注销（立即生效，不可恢复） */
+  @Post('account/close')
+  @Roles(Role.PLAYER)
+  closeAccount(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: AccountCloseBody,
+    @Req() req: { ip?: string },
+  ) {
+    return this.miniService.closeAccount(user, dto, req.ip ?? null);
   }
 }
