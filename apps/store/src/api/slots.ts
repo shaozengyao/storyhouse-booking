@@ -10,7 +10,9 @@ export interface CastingBoardCast {
   characterId: string;
   characterName: string;
   changeRequested: boolean;
+  changeRejected?: boolean;
   changeReason: string;
+  changeRejectReason?: string;
   /** INTENT / MANUAL / ONSITE / AUTO */
   source: string;
   autoBatch: string | null;
@@ -192,6 +194,18 @@ export const slotsApi = {
     slotId: string,
     payload: { orderId: string; reason: string },
   ): Promise<CastingBoard> => http.post<CastingBoard>(`/store/slots/${slotId}/casting/reject`, payload),
+  /** 处理玩家更换申请：同意（释放旧角色，玩家可重新登记或门店改派） */
+  castingApproveChange: (
+    slotId: string,
+    payload: { orderId: string; reason?: string },
+  ): Promise<CastingBoard> =>
+    http.post<CastingBoard>(`/store/slots/${slotId}/casting/change-request/approve`, payload),
+  /** 处理玩家更换申请：拒绝（保留角色，原因 ≥5 字且玩家可见） */
+  castingRejectChange: (
+    slotId: string,
+    payload: { orderId: string; reason: string },
+  ): Promise<CastingBoard> =>
+    http.post<CastingBoard>(`/store/slots/${slotId}/casting/change-request/reject`, payload),
   /** 一键按第一意愿分配；overrideReject=true 表示店长二次确认覆盖已拒绝的单 */
   castingAutoAssign: (
     slotId: string,

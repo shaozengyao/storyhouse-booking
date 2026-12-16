@@ -266,7 +266,10 @@ export interface CastingBoardCast {
   characterId: string;
   characterName: string;
   changeRequested: boolean;
+  changeRejected?: boolean;
   changeReason: string;
+  /** 门店拒绝更换申请的原因（保留角色，玩家可见） */
+  changeRejectReason?: string;
   /** INTENT / MANUAL / ONSITE / AUTO（AUTO 可整批撤销） */
   source: string;
   autoBatch: string | null;
@@ -736,7 +739,7 @@ export interface DailyOffer {
 
 // ---------------------------------------------------------------- B1-2 消息中心（PL-17）
 
-export type MiniMessageGroup = 'GROUP' | 'ORDER' | 'REFUND' | 'SYSTEM';
+export type MiniMessageGroup = 'GROUP' | 'ORDER' | 'REFUND' | 'CAST' | 'SYSTEM';
 
 export interface MiniMessage {
   id: string;

@@ -110,6 +110,10 @@ describe('character-cast.util', () => {
     expect(editable.editable).toBe(true);
     expect(editable.deadline).toBe('2026-12-20T15:00:00+08:00');
 
+    // 边界前 1 分钟可改，边界后 1 分钟不可改
+    expect(castChangeState({ ...base, now: '2026-12-20 14:59:00' }).editable).toBe(true);
+    expect(castChangeState({ ...base, now: '2026-12-20 15:01:00' }).editable).toBe(false);
+
     // 正好 4 小时按不可改
     expect(castChangeState({ ...base, now: '2026-12-20 15:00:00' }).editable).toBe(false);
     expect(
@@ -122,6 +126,24 @@ describe('character-cast.util', () => {
     expect(
       castChangeState({ ...base, hasActiveCast: false, now: '2026-12-20 10:00:00' }).editable,
     ).toBe(false);
+  });
+
+  it('门店拒绝更换申请后：角色仍为已分配，提示拒绝原因且更换机会已用', () => {
+    const view = resolvePlayerCastState({
+      intents: 1,
+      casts: [
+        cast({
+          changeRequested: 1,
+          changeReason: '想演阿蘅',
+          changeRejectReason: '本场角色已排满，无法调整',
+        }),
+      ],
+    });
+    expect(view.state).toBe('ASSIGNED');
+    expect(view.changeRequested).toBe(false);
+    expect(view.changeUsed).toBe(true);
+    expect(view.hint).toContain('更换申请未通过');
+    expect(view.hint).toContain('本场角色已排满');
   });
 
   it('释放原因至少 2 个字', () => {

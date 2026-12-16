@@ -102,6 +102,10 @@ const releaseForm = reactive({ orderId: '', orderNo: '', reason: '' });
 const rejectOpen = ref(false);
 const rejectSaving = ref(false);
 const rejectForm = reactive({ orderId: '', orderNo: '', playerName: '', reason: '' });
+const changeRejectOpen = ref(false);
+const changeRejectSaving = ref(false);
+const changeRejectForm = reactive({ orderId: '', orderNo: '', playerName: '', reason: '' });
+const changeApproving = ref(false);
 const autoAssigning = ref(false);
 const autoResult = ref<CastingAutoAssignResult | null>(null);
 
@@ -222,6 +226,66 @@ async function submitReject(): Promise<void> {
     ElMessage.error((err as Error).message);
   } finally {
     rejectSaving.value = false;
+  }
+}
+
+/** 同意玩家更换：释放旧角色，玩家可重新登记；不影响其他角色 */
+async function approveChange(orderId: string, orderNo: string, playerName: string): Promise<void> {
+  if (!detail.value) return;
+  if (!casting.value?.window.operable) {
+    ElMessage.warning(casting.value?.window.blockedReason ?? '当前场次不可调整角色');
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      `同意 ${orderNo}（${playerName}）的更换申请后，当前角色会释放并回到可分配池，玩家可重新登记。确认同意？`,
+      '同意更换申请',
+      { confirmButtonText: '确认同意', cancelButtonText: '取消', type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+  changeApproving.value = true;
+  try {
+    casting.value = await slotsApi.castingApproveChange(detail.value.slot.id, { orderId });
+    ElMessage.success('已同意更换，角色已释放，可继续为玩家改派');
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    changeApproving.value = false;
+  }
+}
+
+function openChangeReject(orderId: string, orderNo: string, playerName: string): void {
+  if (!casting.value?.window.operable) {
+    ElMessage.warning(casting.value?.window.blockedReason ?? '当前场次不可调整角色');
+    return;
+  }
+  changeRejectForm.orderId = orderId;
+  changeRejectForm.orderNo = orderNo;
+  changeRejectForm.playerName = playerName;
+  changeRejectForm.reason = '';
+  changeRejectOpen.value = true;
+}
+
+async function submitChangeReject(): Promise<void> {
+  if (!detail.value) return;
+  if (changeRejectForm.reason.trim().length < 5) {
+    ElMessage.warning('请填写拒绝原因（至少 5 个字），玩家会看到');
+    return;
+  }
+  changeRejectSaving.value = true;
+  try {
+    casting.value = await slotsApi.castingRejectChange(detail.value.slot.id, {
+      orderId: changeRejectForm.orderId,
+      reason: changeRejectForm.reason.trim(),
+    });
+    changeRejectOpen.value = false;
+    ElMessage.success('已拒绝更换申请，玩家仍保留当前角色');
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    changeRejectSaving.value = false;
   }
 }
 
@@ -1055,9 +1119,32 @@ watch(
                 <span v-if="item.cast" class="cast-owner">
                   {{ item.cast.orderNo }} · {{ item.cast.playerName }}
                   <el-tag v-if="item.cast.changeRequested" size="small" type="warning">申请更换</el-tag>
+                  <el-tag v-else-if="item.cast.changeRejected" size="small" type="info">
+                    更换被拒
+                  </el-tag>
                 </span>
                 <span v-else class="small muted">未分配</span>
                 <div class="cast-actions">
+                  <el-button
+                    v-if="item.cast?.changeRequested"
+                    size="small"
+                    type="warning"
+                    :loading="changeApproving"
+                    :disabled="!casting.window.operable"
+                    @click="approveChange(item.cast.orderId, item.cast.orderNo, item.cast.playerName)"
+                  >
+                    同意更换
+                  </el-button>
+                  <el-button
+                    v-if="item.cast?.changeRequested"
+                    size="small"
+                    text
+                    type="danger"
+                    :disabled="!casting.window.operable"
+                    @click="openChangeReject(item.cast.orderId, item.cast.orderNo, item.cast.playerName)"
+                  >
+                    拒绝申请
+                  </el-button>
                   <el-button
                     size="small"
                     :disabled="!casting.window.operable"
@@ -1107,12 +1194,35 @@ watch(
                     <span v-if="order.cast.changeRequested" class="cast-change">
                       玩家申请更换：{{ order.cast.changeReason || '未填写原因' }}
                     </span>
+                    <span v-else-if="order.cast.changeRejected" class="cast-change">
+                      更换申请已拒绝：{{ order.cast.changeRejectReason || '未填写原因' }}
+                    </span>
                   </div>
                   <div v-else-if="order.rejected" class="small cast-mark">
                     未匹配：{{ order.rejectReason || '门店未匹配到合适角色' }}
                   </div>
                 </div>
                 <div class="cast-actions">
+                  <el-button
+                    v-if="order.cast?.changeRequested"
+                    size="small"
+                    type="warning"
+                    :loading="changeApproving"
+                    :disabled="!casting.window.operable"
+                    @click="approveChange(order.orderId, order.orderNo, order.playerName)"
+                  >
+                    同意更换
+                  </el-button>
+                  <el-button
+                    v-if="order.cast?.changeRequested"
+                    size="small"
+                    text
+                    type="danger"
+                    :disabled="!casting.window.operable"
+                    @click="openChangeReject(order.orderId, order.orderNo, order.playerName)"
+                  >
+                    拒绝申请
+                  </el-button>
                   <el-button
                     size="small"
                     :disabled="!casting.window.operable || !casting.characters.length"
@@ -1339,6 +1449,27 @@ watch(
       <template #footer>
         <el-button @click="rejectOpen = false">取消</el-button>
         <el-button type="warning" :loading="rejectSaving" @click="submitReject">确认拒绝</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-model="changeRejectOpen" title="拒绝更换申请" width="440px">
+      <div class="small muted">
+        {{ changeRejectForm.orderNo }} · {{ changeRejectForm.playerName }}
+        仍保留当前角色，玩家会看到「更换申请未通过」及原因。
+      </div>
+      <el-input
+        v-model="changeRejectForm.reason"
+        class="mt"
+        type="textarea"
+        :rows="3"
+        maxlength="100"
+        show-word-limit
+        placeholder="拒绝原因（玩家可见，至少 5 个字）"
+      />
+      <template #footer>
+        <el-button @click="changeRejectOpen = false">取消</el-button>
+        <el-button type="warning" :loading="changeRejectSaving" @click="submitChangeReject">
+          确认拒绝
+        </el-button>
       </template>
     </el-dialog>
   </div>

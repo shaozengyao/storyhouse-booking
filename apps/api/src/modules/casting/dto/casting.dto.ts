@@ -43,6 +43,17 @@ export class ChangeCastRequestDto {
   reason?: string;
 }
 
+/** 门店处理玩家的更换申请：同意（释放旧角色）或拒绝（保留角色 + 原因） */
+export class HandleChangeRequestDto {
+  @IsString()
+  @Matches(/^\d+$/, { message: '订单参数不合法' })
+  orderId!: string;
+
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}
+
 /**
  * 一键分配：默认跳过「门店已拒绝且晚于最后一次登记」的订单，
  * 店长二次确认后传 overrideReject=true 才覆盖拒绝决定。

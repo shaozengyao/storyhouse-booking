@@ -68,7 +68,7 @@ describe('B2.5 自动退款 worker 回写 (e2e)', () => {
     }
   });
 
-  it('worker 成功退全款：订单 REFUNDED、名额回退、N-20 通知，重跑不重复扣减', async () => {
+  it('worker 成功退全款：订单 REFUNDED、名额回退、N-23 通知，重跑不重复扣减', async () => {
     const start = new Date(Date.now() + 8 * 60 * 60 * 1000);
     const end = new Date(start.getTime() + 90 * 60 * 1000);
     const inserted = await adminExecute(
@@ -146,10 +146,10 @@ describe('B2.5 自动退款 worker 回写 (e2e)', () => {
 
     const notice = await db.queryOne<{ sceneCode: string }>(
       `SELECT scene_code AS sceneCode FROM notification_record
-        WHERE order_id = ? AND scene_code = 'N-20' ORDER BY id DESC LIMIT 1`,
+        WHERE order_id = ? AND scene_code = 'N-23' ORDER BY id DESC LIMIT 1`,
       [orderId],
     );
-    expect(notice?.sceneCode).toBe('N-20');
+    expect(notice?.sceneCode).toBe('N-23');
 
     // 重跑 worker：退款单已 SUCCESS，不得再次累加金额或释放名额
     await ordersService.processDueRefunds();

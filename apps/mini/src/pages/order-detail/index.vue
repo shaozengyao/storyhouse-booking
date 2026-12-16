@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
-import type { OrderAddonItem, OrderDetail } from '@storyhouse/types';
+import type { OrderAddonItem, OrderCharacterState, OrderDetail } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { dateLabel, money, timeOf } from '@/utils/format';
@@ -45,6 +45,8 @@ const favorited = ref(false);
 
 const order = computed(() => detail.value?.order ?? null);
 const slot = computed(() => detail.value?.slot ?? null);
+/** B2.6-2b：订单详情的「我的角色」，与「我的角色」页共用同一份 5 态数据 */
+const characterState = ref<OrderCharacterState | null>(null);
 const paid = computed(() =>
   (detail.value?.payments ?? []).find((item) => item.status === 'SUCCESS'),
 );
@@ -326,6 +328,21 @@ function goBack(): void {
   uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/orders/index' }) });
 }
 
+async function loadCharacterState(): Promise<void> {
+  if (!orderId.value) return;
+  try {
+    const res = await api.orderCharacter(orderId.value);
+    characterState.value = res.data;
+  } catch {
+    // 角色信息为增强信息，失败不阻断订单详情
+    characterState.value = null;
+  }
+}
+
+function goMyCharacters(): void {
+  uni.navigateTo({ url: '/pages/my-characters/index' });
+}
+
 async function load(): Promise<void> {
   if (!orderId.value) return;
   loading.value = true;
@@ -334,7 +351,7 @@ async function load(): Promise<void> {
     await ensureLogin();
     const res = await api.getOrder(orderId.value);
     detail.value = res.data;
-    await Promise.all([loadReorder(), loadAddons()]);
+    await Promise.all([loadReorder(), loadAddons(), loadCharacterState()]);
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -700,6 +717,54 @@ onShow(() => {
         </view>
       </view>
 
+      <view v-if="characterState" class="section">
+        <view class="section__head">
+          <text class="section__title">我的角色</text>
+          <text class="section__more section__more--link" @tap="goMyCharacters">角色中心 ›</text>
+        </view>
+        <view class="cast-state">
+          <text class="cast-state__tag">{{ characterState.stateText }}</text>
+          <text v-if="characterState.stateHint" class="cast-state__hint">
+            {{ characterState.stateHint }}
+          </text>
+        </view>
+        <view v-if="characterState.character" class="cast-card">
+          <view class="cast-card__avatar">
+            <image
+              v-if="characterState.character.portraitUrl"
+              class="cast-card__img"
+              :src="characterState.character.portraitUrl"
+              mode="aspectFill"
+            />
+            <text v-else class="cast-card__initial">{{ characterState.character.name.slice(0, 1) }}</text>
+          </view>
+          <view class="cast-card__body">
+            <view class="cast-card__name">{{ characterState.character.name }}</view>
+            <view class="cast-card__meta">
+              {{ characterState.character.archetype || '角色' }} ·
+              {{ characterState.character.costumeCount }} 套服装可试装
+            </view>
+            <view v-if="characterState.change.requested" class="cast-card__note">
+              已申请更换，门店处理前仍保留当前角色
+            </view>
+          </view>
+        </view>
+        <view v-else-if="characterState.unmatched" class="cast-unmatched">
+          未匹配：{{ characterState.unmatchedReason || '门店本场未能匹配到合适角色' }}
+        </view>
+        <view v-else class="cast-card__note">到店后由主持安排角色。</view>
+        <view v-if="characterState.change.blockedReason" class="cast-note">
+          {{ characterState.change.blockedReason }}
+        </view>
+        <view
+          v-else-if="characterState.character && characterState.change.deadline"
+          class="cast-note"
+        >
+          如需更换角色，请在开场前 4 小时（{{ dateLabel(characterState.change.deadline) }}
+          {{ timeOf(characterState.change.deadline) }}）前申请。
+        </view>
+      </view>
+
       <view v-if="addons.length || onlineReservable" class="section">
         <view class="section__head">
           <text class="section__title">加购服务</text>
@@ -1026,6 +1091,104 @@ onShow(() => {
 
 .section {
   margin-top: 36rpx;
+}
+
+.cast-state {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.cast-state__tag {
+  flex-shrink: 0;
+  padding: 2rpx 14rpx;
+  border: 1rpx solid $m-goldline;
+  border-radius: 999rpx;
+  background: $m-gold-bg;
+  color: $m-gold;
+  font-size: 20rpx;
+}
+
+.cast-state__hint {
+  flex: 1;
+  color: $m-muted;
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.cast-card {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 16rpx;
+  padding: 18rpx;
+  border: 1rpx solid $m-goldline;
+  border-radius: 20rpx;
+  background: $m-gold-bg;
+}
+
+.cast-card__avatar {
+  width: 104rpx;
+  height: 104rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: $m-card-2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cast-card__img {
+  width: 100%;
+  height: 100%;
+}
+
+.cast-card__initial {
+  color: $m-gold;
+  font-size: 42rpx;
+  font-weight: 700;
+}
+
+.cast-card__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.cast-card__name {
+  color: $m-ink;
+  font-size: 28rpx;
+  font-weight: 650;
+}
+
+.cast-card__meta {
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.cast-card__note {
+  margin-top: 8rpx;
+  color: $m-gold;
+  font-size: 20rpx;
+  line-height: 1.6;
+}
+
+.cast-unmatched {
+  margin-top: 16rpx;
+  padding: 14rpx 18rpx;
+  border: 1rpx solid $m-amberline;
+  border-radius: 16rpx;
+  background: $m-amber-bg;
+  color: $m-amber;
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.cast-note {
+  margin-top: 10rpx;
+  color: $m-faint;
+  font-size: 20rpx;
+  line-height: 1.6;
 }
 
 .section__title {

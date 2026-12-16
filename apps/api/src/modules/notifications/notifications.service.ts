@@ -30,7 +30,8 @@ export type NotificationTemplate =
   | 'WEEKLY_REPORT'
   | 'FAVORITE_NEW_SLOT'
   | 'NPC_GAP_INVITE'
-  | 'NPC_GAP_ALERT';
+  | 'NPC_GAP_ALERT'
+  | 'CHARACTER_ASSIGNED';
 
 /** PRD §7.5 通知场景码：落 notification_record.scene_code（D-27） */
 export const SCENE_CODES: Record<NotificationTemplate, string> = {
@@ -40,8 +41,8 @@ export const SCENE_CODES: Record<NotificationTemplate, string> = {
   CLASS_REMINDER: 'N-05',
   GROUP_CANCELLED_REFUND: 'N-06',
   REFUND_RESULT: 'N-07',
-  /** B2.5 C-03/C-04 退款结果（玩家）：规格 N-20，与旧 N-07 退款进度分开 */
-  REFUND_RESULT_B25: 'N-20',
+  /** B2.5 C-03/C-04 退款结果（玩家）：B2.6-2b 起改用 N-23，N-20 让位给角色确认 */
+  REFUND_RESULT_B25: 'N-23',
   /** B2.5 C-04 玩家退款申请（门店待办） */
   REFUND_REQUESTED: 'N-19',
   TASK_ASSIGNED: 'N-11',
@@ -52,6 +53,8 @@ export const SCENE_CODES: Record<NotificationTemplate, string> = {
   NPC_GAP_INVITE: 'N-21',
   /** B2.5 ⑤ 开场前 2h 缺口汇总（店长站内） */
   NPC_GAP_ALERT: 'N-22',
+  /** B2.6-2b 开场前 24h 角色已定（玩家站内） */
+  CHARACTER_ASSIGNED: 'N-20',
 };
 
 /** 关键节点（成局/流局/开场提醒/退款结果）订阅消息失败时补站内 + 短信兜底（D-11） */
@@ -242,6 +245,7 @@ export class NotificationsService {
       { key: 'FAVORITE_NEW_SLOT', channels: ['IN_APP'] },
       { key: 'NPC_GAP_INVITE', channels: ['IN_APP'] },
       { key: 'NPC_GAP_ALERT', channels: ['IN_APP'] },
+      { key: 'CHARACTER_ASSIGNED', channels: ['IN_APP'] },
     ];
   }
 
@@ -259,8 +263,9 @@ export class NotificationsService {
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN scene_code IN ('N-02','N-03') THEN 1 ELSE 0 END) AS groupCount,
               SUM(CASE WHEN scene_code IN ('N-04','N-05','N-11') THEN 1 ELSE 0 END) AS orderCount,
-              SUM(CASE WHEN scene_code IN ('N-06','N-07','N-20') THEN 1 ELSE 0 END) AS refundCount,
-              SUM(CASE WHEN scene_code NOT IN ('N-02','N-03','N-04','N-05','N-06','N-07','N-11','N-18','N-19','N-20')
+              SUM(CASE WHEN scene_code IN ('N-06','N-07','N-23') THEN 1 ELSE 0 END) AS refundCount,
+              SUM(CASE WHEN scene_code = 'N-20' THEN 1 ELSE 0 END) AS castCount,
+              SUM(CASE WHEN scene_code NOT IN ('N-02','N-03','N-04','N-05','N-06','N-07','N-11','N-18','N-19','N-20','N-23')
                         THEN 1 ELSE 0 END) AS systemCount
         FROM notification_record
         WHERE channel = 'INBOX' AND receiver_type = 'WX_USER' AND receiver_id = ?
@@ -273,6 +278,7 @@ export class NotificationsService {
         GROUP: Number(row?.groupCount ?? 0),
         ORDER: Number(row?.orderCount ?? 0),
         REFUND: Number(row?.refundCount ?? 0),
+        CAST: Number(row?.castCount ?? 0),
         SYSTEM: Number(row?.systemCount ?? 0),
       },
     };
@@ -692,6 +698,100 @@ export class NotificationsService {
     return sent;
   }
 
+  /**
+   * N-20 角色确认（B2.6-2b）：开场前 24h ± 30min 扫描。
+   * - 只对仍生效（active_flag=1）的分配发「你的角色已定」；
+   * - 从未分配过的订单发「由主持安排」兜底；已释放/已拒绝的订单不发；
+   * - 场次/订单取消或退款不发；bizKey=N-20:<orderId>，重复扫描只落一条；
+   * - 发送成功后写 slot_character_cast.notified_at，供对账与人工兜底。
+   */
+  async scanCharacterAssignedReminders(now: string = nowLocal()): Promise<number> {
+    if (!this.db.enabled) {
+      return 0;
+    }
+    const slots = await this.db.query<Record<string, unknown>>(
+      `SELECT s.id AS slotId, s.shop_id AS shopId, s.start_at AS startAt,
+              t.name AS themeName
+         FROM slot s JOIN theme t ON t.id = s.theme_id
+        WHERE s.status IN ('PUBLISHED','LOCKED','CONFIRMED')
+          AND s.start_at > ?
+          AND s.start_at >= DATE_ADD(?, INTERVAL 1410 MINUTE)
+          AND s.start_at <= DATE_ADD(?, INTERVAL 1470 MINUTE)
+        ORDER BY s.start_at, s.id LIMIT 100`,
+      [now, now, now],
+    );
+    let sent = 0;
+    for (const slot of slots) {
+      const orders = await this.db.query<Record<string, unknown>>(
+        `SELECT o.id AS orderId, o.wx_user_id AS wxUserId, o.user_id AS userId,
+                o.contact_phone AS contactPhone,
+                k.id AS castId, k.character_id AS characterId,
+                c.name AS characterName, c.archetype AS characterArchetype,
+                (SELECT COUNT(*) FROM slot_character_cast h WHERE h.order_id = o.id) AS castHistory,
+                (SELECT COUNT(*) FROM notification_record n
+                  WHERE n.order_id = o.id AND n.scene_code = 'N-20') AS notified
+           FROM booking_order o
+           LEFT JOIN slot_character_cast k ON k.order_id = o.id AND k.active_flag = 1
+           LEFT JOIN theme_character c ON c.id = k.character_id
+          WHERE o.slot_id = ? AND o.status IN ('PENDING_PAY','PENDING_GROUP','CONFIRMED')
+          ORDER BY o.id`,
+        [Number(slot.slotId)],
+      );
+      for (const order of orders) {
+        if (Number(order.notified ?? 0) > 0) {
+          continue;
+        }
+        const hasActiveCast = Boolean(order.castId);
+        // 释放/拒绝后不再发：有历史但当前没有生效角色
+        if (!hasActiveCast && Number(order.castHistory ?? 0) > 0) {
+          continue;
+        }
+        const result = await this.send({
+          template: 'CHARACTER_ASSIGNED',
+          channel: 'IN_APP',
+          shopId: Number(slot.shopId),
+          receiverType: order.wxUserId ? 'WX_USER' : 'USER_ACCOUNT',
+          receiverId: Number(order.wxUserId ?? order.userId ?? 0),
+          phone: order.contactPhone ? String(order.contactPhone) : undefined,
+          orderId: Number(order.orderId),
+          slotId: Number(slot.slotId),
+          bizKey: `N-20:${order.orderId}`,
+          data: hasActiveCast
+            ? {
+                variant: 'ASSIGNED',
+                orderId: Number(order.orderId),
+                themeName: String(slot.themeName ?? ''),
+                startAt: toIso(slot.startAt as string) ?? '',
+                characterId: Number(order.characterId),
+                characterName: String(order.characterName ?? ''),
+                archetype: String(order.characterArchetype ?? ''),
+              }
+            : {
+                variant: 'UNASSIGNED',
+                orderId: Number(order.orderId),
+                themeName: String(slot.themeName ?? ''),
+                startAt: toIso(slot.startAt as string) ?? '',
+              },
+        });
+        if (!result.notificationId) {
+          continue;
+        }
+        sent += 1;
+        if (hasActiveCast) {
+          await this.db
+            .execute(
+              `UPDATE slot_character_cast
+                  SET notified_at = COALESCE(notified_at, NOW(3))
+                WHERE id = ? AND active_flag = 1`,
+              [Number(order.castId)],
+            )
+            .catch(() => undefined);
+        }
+      }
+    }
+    return sent;
+  }
+
   private buildMessage(row: Record<string, unknown>): Record<string, unknown> {
     const scene = String(row.sceneCode);
     const data = parsePayloadData(row.payload);
@@ -733,6 +833,20 @@ export class NotificationsService {
       actionLabel = '退款进度';
       actionType = 'ORDER';
     } else if (scene === 'N-20') {
+      const characterName = String(data.characterName ?? '');
+      const archetype = String(data.archetype ?? '');
+      if (String(data.variant ?? 'ASSIGNED') === 'UNASSIGNED') {
+        title = '角色安排提醒';
+        body = `${themeName} ${startLabel}，你的角色将由主持在开场前安排，到店后凭核销码换装`;
+      } else {
+        title = '你的角色已定';
+        body = `${themeName} ${startLabel}，你演${characterName}${
+          archetype ? `（${archetype}）` : ''
+        }。到店后凭核销码换装`;
+      }
+      actionLabel = '查看角色';
+      actionType = 'ORDER';
+    } else if (scene === 'N-23') {
       const status = String(data.status ?? 'PENDING');
       const amount = Number(data.amount ?? 0);
       if (status === 'SUCCESS') {
@@ -776,7 +890,7 @@ export class NotificationsService {
   }
 }
 
-const MESSAGE_GROUPS: Record<string, 'GROUP' | 'ORDER' | 'REFUND' | 'SYSTEM'> = {
+const MESSAGE_GROUPS: Record<string, 'GROUP' | 'ORDER' | 'REFUND' | 'CAST' | 'SYSTEM'> = {
   'N-02': 'GROUP',
   'N-03': 'GROUP',
   'N-04': 'ORDER',
@@ -784,7 +898,8 @@ const MESSAGE_GROUPS: Record<string, 'GROUP' | 'ORDER' | 'REFUND' | 'SYSTEM'> = 
   'N-11': 'ORDER',
   'N-06': 'REFUND',
   'N-07': 'REFUND',
-  'N-20': 'REFUND',
+  'N-23': 'REFUND',
+  'N-20': 'CAST',
   'N-18': 'SYSTEM',
 };
 
@@ -792,7 +907,8 @@ const MESSAGE_SCENES: Record<string, string[] | null> = {
   ALL: null,
   GROUP: ['N-02', 'N-03'],
   ORDER: ['N-04', 'N-05', 'N-11'],
-  REFUND: ['N-06', 'N-07', 'N-20'],
+  REFUND: ['N-06', 'N-07', 'N-23'],
+  CAST: ['N-20'],
   SYSTEM: ['N-18'],
 };
 

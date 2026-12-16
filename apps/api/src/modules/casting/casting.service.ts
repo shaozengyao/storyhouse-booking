@@ -27,6 +27,7 @@ import {
 import type {
   AssignCastDto,
   AutoAssignDto,
+  HandleChangeRequestDto,
   RejectCastDto,
   ReleaseCastDto,
   UndoAutoAssignDto,
@@ -35,10 +36,12 @@ import type {
 const CAST_SELECT = `SELECT k.id, k.shop_id AS shopId, k.slot_id AS slotId, k.theme_id AS themeId,
     k.character_id AS characterId, k.order_id AS orderId, k.wx_user_id AS wxUserId,
     k.status, k.active_flag AS activeFlag, k.change_requested AS changeRequested,
-    k.change_reason AS changeReason, k.release_cause AS releaseCause,
+    k.change_reason AS changeReason, k.change_reject_reason AS changeRejectReason,
+    k.release_cause AS releaseCause,
     k.release_reason AS releaseReason, k.reject_reason AS rejectReason,
     k.rejected_at AS rejectedAt, k.assigned_by AS assignedBy,
-    k.assigned_at AS assignedAt, k.released_by AS releasedBy, k.released_at AS releasedAt
+    k.assigned_at AS assignedAt, k.released_by AS releasedBy, k.released_at AS releasedAt,
+    k.notified_at AS notifiedAt
   FROM slot_character_cast k`;
 
 /** 场次不允许再调整角色的状态（开场后只记录最终结果，不做临场换角） */
@@ -93,6 +96,7 @@ export class CastingService {
       this.db.query<Record<string, unknown>>(
         `SELECT k.id, k.character_id AS characterId, k.order_id AS orderId,
                 k.change_requested AS changeRequested, k.change_reason AS changeReason,
+                k.change_reject_reason AS changeRejectReason,
                 k.source, k.auto_batch AS autoBatch, k.assigned_at AS assignedAt,
                 o.order_no AS orderNo, o.contact_name AS contactName, c.name AS characterName
            FROM slot_character_cast k
@@ -188,9 +192,11 @@ export class CastingService {
         rejected: Boolean(rejection) && !cast,
         rejectReason: rejection ? String(rejection.rejectReason ?? '') : '',
         stateText: cast
-          ? Number(cast.changeRequested ?? 0) === 1
+          ? Number(cast.changeRequested ?? 0) === 1 && !String(cast.changeRejectReason ?? '')
             ? '已更换（待处理）'
-            : '已分配'
+            : String(cast.changeRejectReason ?? '')
+              ? '已分配（更换被拒）'
+              : '已分配'
           : rejection
             ? '未匹配'
             : intents.length
@@ -455,6 +461,138 @@ export class CastingService {
         activeFlag: null,
         orderNo: order.orderNo,
         rejectReason: reason,
+      },
+    });
+
+    return this.getBoard(user, slotId);
+  }
+
+  /**
+   * 同意玩家更换：释放旧角色（release_cause=CHANGE），角色回到池。
+   * 门店可在开场前任意时间操作，不受玩家 4h 限制；玩家可随后重新登记或由门店直接改派。
+   */
+  async approveChangeRequest(user: AuthUser, slotId: string, dto: HandleChangeRequestDto) {
+    const slot = await this.loadSlotForStore(user, slotId);
+    this.assertOperable(slot);
+    await this.releaseInactiveOrderCasts(slot.shopId, slot.id);
+    const orderId = this.parseId(dto.orderId, '订单');
+    const reason = String(dto.reason ?? '').trim().slice(0, 100) || '门店已同意更换角色，可重新登记意愿';
+
+    const current = await this.db.queryOne<{
+      id: number;
+      characterId: number;
+      changeRequested: number;
+      changeRejectReason: string;
+    }>(
+      `SELECT id, character_id AS characterId, change_requested AS changeRequested,
+              change_reject_reason AS changeRejectReason
+         FROM slot_character_cast
+        WHERE order_id = ? AND slot_id = ? AND active_flag = 1`,
+      [orderId, slot.id],
+    );
+    if (!current) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该订单当前没有分配角色，无需处理更换申请',
+      });
+    }
+    if (Number(current.changeRequested ?? 0) !== 1 || current.changeRejectReason) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该订单没有待处理的更换申请',
+      });
+    }
+
+    await this.db.transaction(async (runner) => {
+      await this.releaseRow(runner, current.id, 'CHANGE', reason, user);
+    });
+
+    await this.audit.write({
+      shopId: slot.shopId,
+      actor: user,
+      action: 'CHARACTER_CAST_CHANGE_APPROVE',
+      objectType: 'slot_character_cast',
+      objectId: orderId,
+      reason,
+      before: { characterId: String(current.characterId), changeRequested: 1 },
+      after: { status: 'RELEASED', activeFlag: null, releaseCause: 'CHANGE' },
+    });
+
+    return this.getBoard(user, slotId);
+  }
+
+  /**
+   * 拒绝玩家更换：保留当前角色，记录拒绝原因供玩家查看。
+   * `change_requested` 保持为 1（玩家更换机会已消耗），避免拒绝后玩家再次申请。
+   */
+  async rejectChangeRequest(user: AuthUser, slotId: string, dto: HandleChangeRequestDto) {
+    const slot = await this.loadSlotForStore(user, slotId);
+    this.assertOperable(slot);
+    await this.releaseInactiveOrderCasts(slot.shopId, slot.id);
+    const orderId = this.parseId(dto.orderId, '订单');
+    const { reason, error } = normalizeRejectReason(dto.reason);
+    if (error) {
+      throw new UnprocessableEntityException({ code: 42200, message: error });
+    }
+
+    const current = await this.db.queryOne<{
+      id: number;
+      characterId: number;
+      changeRequested: number;
+      changeRejectReason: string;
+    }>(
+      `SELECT id, character_id AS characterId, change_requested AS changeRequested,
+              change_reject_reason AS changeRejectReason
+         FROM slot_character_cast
+        WHERE order_id = ? AND slot_id = ? AND active_flag = 1`,
+      [orderId, slot.id],
+    );
+    if (!current) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该订单当前没有分配角色，无需处理更换申请',
+      });
+    }
+    if (Number(current.changeRequested ?? 0) !== 1) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该订单没有待处理的更换申请',
+      });
+    }
+    if (current.changeRejectReason) {
+      throw new ConflictException({
+        code: 40900,
+        message: '该更换申请已被处理，请刷新后查看',
+      });
+    }
+
+    const result = await this.db.execute(
+      `UPDATE slot_character_cast
+          SET change_reject_reason = ?, updated_at = NOW(3)
+        WHERE id = ? AND active_flag = 1 AND change_requested = 1
+          AND change_reject_reason = ''`,
+      [reason, current.id],
+    );
+    if (Number(result.affectedRows ?? 0) === 0) {
+      throw new ConflictException({
+        code: 40900,
+        message: '该更换申请已被其他账号处理，请刷新后查看',
+      });
+    }
+
+    await this.audit.write({
+      shopId: slot.shopId,
+      actor: user,
+      action: 'CHARACTER_CAST_CHANGE_REJECT',
+      objectType: 'slot_character_cast',
+      objectId: orderId,
+      reason,
+      before: { characterId: String(current.characterId), changeRequested: 1 },
+      after: {
+        status: 'ASSIGNED',
+        changeRequested: 1,
+        changeRejectReason: reason,
+        playerVisible: true,
       },
     });
 
@@ -871,6 +1009,7 @@ export class CastingService {
   }
 
   private mapBoardCast(row: Record<string, unknown>) {
+    const changeRejectReason = String(row.changeRejectReason ?? '');
     return {
       castId: String(row.id),
       orderId: String(row.orderId),
@@ -878,8 +1017,11 @@ export class CastingService {
       playerName: String(row.contactName ?? ''),
       characterId: String(row.characterId),
       characterName: String(row.characterName ?? ''),
-      changeRequested: Number(row.changeRequested ?? 0) === 1,
+      // 已拒绝的申请不再算「待处理」，但 change_requested 保留用于消耗玩家 1 次机会
+      changeRequested: Number(row.changeRequested ?? 0) === 1 && !changeRejectReason,
+      changeRejected: Boolean(changeRejectReason),
       changeReason: String(row.changeReason ?? ''),
+      changeRejectReason,
       source: String(row.source ?? 'MANUAL'),
       autoBatch: row.autoBatch ? String(row.autoBatch) : null,
       assignedAt: toIso(row.assignedAt as string),
@@ -1080,6 +1222,7 @@ export class CastingService {
         activeFlag: row.activeFlag === null ? null : Number(row.activeFlag),
         changeRequested: Number(row.changeRequested ?? 0),
         changeReason: String(row.changeReason ?? ''),
+        changeRejectReason: String(row.changeRejectReason ?? ''),
         releaseCause: String(row.releaseCause ?? 'NONE'),
         releaseReason: String(row.releaseReason ?? ''),
         rejectReason: String(row.rejectReason ?? ''),
