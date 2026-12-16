@@ -3,10 +3,13 @@ import { computed, ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import StaffTabbar from '../../components/staff-tabbar.vue';
 import {
+  APPEAL_STATUS_LABEL,
+  ATTENDANCE_TYPE_LABEL,
   createAppeal,
   ensureStaffSession,
   fetchAttendance,
   formatTime,
+  labelOf,
   punch,
   type AttendanceMonth,
 } from '@/utils/staff-api';
@@ -221,11 +224,11 @@ onShow(() => {
         <view v-else class="st-card">
           <view v-for="item in data.items" :key="item.id" class="st-row">
             <view>
-              <view>{{ item.date }} · {{ item.type === 'IN' ? '上班' : '下班' }}</view>
+              <view>{{ item.date }} · {{ labelOf(ATTENDANCE_TYPE_LABEL, item.type) }}</view>
               <view class="st-muted">{{ formatTime(item.punchAt) }} · {{ SOURCE_LABEL[item.source] || item.source }}</view>
             </view>
-            <text class="st-tag" :class="item.status === 'VALID' ? 'st-tag--accepted' : ''">
-              {{ item.status === 'VALID' ? '有效' : item.status }}
+            <text class="st-tag" :class="item.status === 'VALID' ? 'st-tag--accepted' : item.status === 'MISSING_OUT' ? 'st-tag--pending' : ''">
+              {{ item.status === 'VALID' ? '有效' : labelOf(APPEAL_STATUS_LABEL, item.status) }}
             </text>
           </view>
         </view>
@@ -235,10 +238,10 @@ onShow(() => {
           <view class="st-card">
             <view v-for="item in data.appeals" :key="item.id" class="st-row">
               <view>
-                <view>{{ item.date }} · {{ item.type === 'IN' ? '上班' : '下班' }}</view>
+                <view>{{ item.date }} · {{ labelOf(ATTENDANCE_TYPE_LABEL, item.type) }}</view>
                 <view class="st-muted">{{ item.reason }}</view>
               </view>
-              <text class="st-tag">{{ item.status }}</text>
+              <text class="st-tag">{{ labelOf(APPEAL_STATUS_LABEL, item.status) }}</text>
             </view>
           </view>
         </template>
@@ -268,7 +271,7 @@ onShow(() => {
 }
 
 .st-btn--checkin {
-  height: 100rpx;
+  height: 56px;
   font-size: 30rpx;
 }
 

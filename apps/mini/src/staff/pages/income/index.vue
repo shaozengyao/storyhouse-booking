@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import StaffTabbar from '../../components/staff-tabbar.vue';
 import { ensureStaffSession, fetchIncome, formatTime, yuan, type IncomeResult } from '@/utils/staff-api';
@@ -8,6 +8,17 @@ const data = ref<IncomeResult | null>(null);
 const month = ref('');
 const loading = ref(true);
 const error = ref('');
+
+/** 合计一致性守卫（AC-B2U-6-05 / E-09）：合计 ≠ 明细之和时不要渲染错数 */
+const detailSum = computed(() =>
+  (data.value?.items ?? []).reduce((sum, item) => sum + Number(item.amount ?? 0), 0),
+);
+const consistent = computed(
+  () => !!data.value && detailSum.value === Number(data.value.totalAmount ?? 0),
+);
+const unsettledAmount = computed(() =>
+  data.value ? Math.max(0, Number(data.value.totalAmount) - Number(data.value.settledAmount)) : 0,
+);
 
 function currentMonth(): string {
   return new Date().toISOString().slice(0, 7);
@@ -73,8 +84,16 @@ onShow(() => {
       <template v-else-if="data">
         <view class="total">
           <view class="total__label">本月合计</view>
-          <view class="total__value">¥{{ yuan(data.totalAmount) }}</view>
-          <view class="st-muted">{{ data.totalCount }} 场 · 已结算 ¥{{ yuan(data.settledAmount) }}</view>
+          <template v-if="consistent">
+            <view class="total__value">¥{{ yuan(data.totalAmount) }}</view>
+            <view class="st-muted">
+              {{ data.totalCount }} 场 · 已结算 ¥{{ yuan(data.settledAmount) }} · 待结算 ¥{{ yuan(unsettledAmount) }}
+            </view>
+          </template>
+          <template v-else>
+            <view class="total__value total__value--pending">数据同步中，请稍后</view>
+            <view class="st-muted">合计与明细暂不一致，暂不展示金额</view>
+          </template>
         </view>
 
         <view v-if="!data.items.length" class="st-empty">
@@ -100,12 +119,18 @@ onShow(() => {
     </view>
 
     <text class="back-player st-link" @tap="switchToPlayer">返回玩家版 ›</text>
-    <StaffTabbar active="income" />
+    <StaffTabbar active="my" />
   </view>
 </template>
 
 <style lang="scss" scoped>
 @import '../../styles/staff.scss';
+
+.total__value--pending {
+  color: $m-muted;
+  font-size: 32rpx;
+  font-weight: 500;
+}
 
 .total {
   padding: 28rpx 26rpx;

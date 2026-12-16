@@ -20,7 +20,7 @@ import {
 import type { AppConfiguration } from '../../config/configuration';
 import { DatabaseService } from '../../database/database.service';
 import { StaffContextService } from './staff-context.service';
-import { dailyAttendanceCode, distanceMeters, parseAttendanceScene } from './attendance-code';
+import { dailyAttendanceCode, distanceMeters, parseAttendanceScene, staffInviteCode } from './attendance-code';
 import type { MakeupAppealDto, PunchDto } from './dto/staff-attendance.dto';
 
 interface NearestTask {
@@ -69,6 +69,7 @@ export class StaffAttendanceService {
     }
     const now = nowLocal();
     const task = await this.findNearestTask(context.staffId, now);
+    const bizDate = task ? dateOnly(task.startAt) : todayLocal();
 
     if (type === 'IN' && task) {
       const windowStart = addMinutes(task.startAt, -120);
@@ -85,7 +86,7 @@ export class StaffAttendanceService {
         `SELECT id FROM staff_attendance
           WHERE staff_id = ? AND biz_date = ? AND attendance_type = 'IN' AND status = 'VALID'
           LIMIT 1`,
-        [context.staffId, task ? dateOnly(task.startAt) : todayLocal()],
+        [context.staffId, bizDate],
       );
       if (!checkedIn) {
         throw new UnprocessableEntityException({ code: 42200, message: '请先完成上班打卡' });
@@ -96,10 +97,28 @@ export class StaffAttendanceService {
           message: '还未到下班打卡时间，请场次结束后再试',
         });
       }
+      // 下班窗口上界：结束后 60 分钟；窗外一律引导补卡，不允许绕过审批
+      if (task && now > addMinutes(task.endAt, 60)) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '已过下班打卡时间（场次结束后 60 分钟内），请提交补卡申请',
+        });
+      }
+      const existingOut = await this.db.queryOne<{ id: number; status: string }>(
+        `SELECT id, status FROM staff_attendance
+          WHERE staff_id = ? AND biz_date = ? AND attendance_type = 'OUT' AND task_key = ?
+          LIMIT 1`,
+        [context.staffId, bizDate, task?.id ?? 0],
+      );
+      if (existingOut && String(existingOut.status) === 'MISSING_OUT') {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '该班次已记为缺下班卡，请提交补卡申请，不能直接打卡',
+        });
+      }
     }
 
     const proof = await this.verifyProof(context.shopId, dto);
-    const bizDate = task ? dateOnly(task.startAt) : todayLocal();
     const lateMinutes =
       type === 'IN' && task ? Math.max(0, diffMinutes(task.startAt, now)) : 0;
 
@@ -167,13 +186,19 @@ export class StaffAttendanceService {
     } catch (error) {
       if (this.isDuplicate(error)) {
         const existing = await this.db.queryOne<Record<string, unknown>>(
-          `SELECT id, punch_at AS punchAt, biz_date AS bizDate, source
+          `SELECT id, punch_at AS punchAt, biz_date AS bizDate, source, status
              FROM staff_attendance
             WHERE staff_id = ? AND biz_date = ? AND attendance_type = ?
               AND task_key = ?
             LIMIT 1`,
           [context.staffId, bizDate, type, task?.id ?? 0],
         );
+        if (existing && String(existing.status) === 'MISSING_OUT') {
+          throw new UnprocessableEntityException({
+            code: 42200,
+            message: '该班次已记为缺下班卡，请提交补卡申请，不能直接打卡',
+          });
+        }
         if (existing) {
           return {
             recordId: String(existing.id),
@@ -210,6 +235,16 @@ export class StaffAttendanceService {
     const secret = this.configService.get('jwt.secret', { infer: true });
     const code = dailyAttendanceCode(shopId, today, secret);
     const expiresAt = addDays(`${today} 00:00:00`, 1);
+
+    // 员工绑定邀请码（6 位，30 分钟轮换）：给不扫码的员工一条入口，页面不暴露 bind:<shopId>
+    const now = nowLocal();
+    const inviteCode = staffInviteCode(shopId, now, secret);
+    const minute = Number(now.slice(14, 16));
+    const inviteExpiresAt =
+      minute < 30
+        ? `${now.slice(0, 13)}:30:00`
+        : addMinutes(`${now.slice(0, 10)} ${now.slice(11, 13)}:00:00`, 60);
+
     return {
       shopId: String(shopId),
       shopName: shop.name,
@@ -217,6 +252,8 @@ export class StaffAttendanceService {
       code,
       scene: `att:${shopId}:${today.replace(/-/g, '')}:${code}`,
       expiresAt: toIso(expiresAt),
+      inviteCode,
+      inviteExpiresAt: toIso(inviteExpiresAt),
     };
   }
 

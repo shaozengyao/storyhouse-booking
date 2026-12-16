@@ -41,11 +41,25 @@
 }
 
 .st-chip {
-  padding: 10rpx 26rpx;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 26rpx;
   border-radius: 999rpx;
   border: 1rpx solid $m-line;
   color: $m-muted;
   font-size: 23rpx;
+  position: relative;
+}
+
+/* chip 视觉高 28px，热区补到 44px（上下各 8px） */
+.st-chip::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -8px;
+  bottom: -8px;
 }
 
 .st-chip--on {
@@ -111,11 +125,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 88rpx;
+  height: 56px;
   border-radius: 18rpx;
   background: $m-brand;
   color: #0d1416;
-  font-size: 28rpx;
+  font-size: 30rpx;
   font-weight: 650;
   margin: 18rpx 0;
 }
@@ -128,12 +142,16 @@
 }
 
 .st-btn--sm {
-  height: 64rpx;
-  padding: 0 26rpx;
+  height: 44px;
+  padding: 0 30rpx;
   margin: 0;
-  font-size: 24rpx;
-  border-radius: 14rpx;
+  font-size: 25rpx;
+  border-radius: 16rpx;
   display: inline-flex;
+}
+
+.st-btn--disabled {
+  opacity: 0.45;
 }
 
 .st-btn--danger {
@@ -212,7 +230,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 108rpx;
+  height: 56px;
   padding-bottom: env(safe-area-inset-bottom);
   display: flex;
   background: rgba(12, 18, 20, 0.96);
@@ -226,9 +244,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4rpx;
+  gap: 6rpx;
   color: $m-faint;
   font-size: 20rpx;
+  position: relative;
 }
 
 .st-tabbar__item--on {
@@ -236,6 +255,22 @@
 }
 
 .st-tabbar__icon {
-  font-size: 30rpx;
-  line-height: 1;
+  width: 48rpx;
+  height: 48rpx;
+}
+
+.st-tabbar__badge {
+  position: absolute;
+  top: 10rpx;
+  right: 50%;
+  transform: translateX(34rpx);
+  min-width: 28rpx;
+  height: 28rpx;
+  padding: 0 8rpx;
+  border-radius: 999rpx;
+  background: #ff6b6b;
+  color: #fff;
+  font-size: 18rpx;
+  line-height: 28rpx;
+  text-align: center;
 }

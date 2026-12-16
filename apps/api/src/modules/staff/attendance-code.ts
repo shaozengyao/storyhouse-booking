@@ -10,6 +10,25 @@ export function dailyAttendanceCode(shopId: number, date: string, secret: string
   return value.toString().padStart(8, '0');
 }
 
+/** 邀请码时间片：30 分钟一档，格式 YYYYMMDDHHMM（MM 只取 00/30） */
+export function inviteBucket(at: string): string {
+  const half = Number(at.slice(14, 16)) < 30 ? '00' : '30';
+  return `${at.slice(0, 13).replace(/[-: ]/g, '')}${half}`;
+}
+
+/**
+ * 员工绑定邀请码：门店 + 30 分钟窗口派生的 6 位数字。
+ * 店长在门店端「员工打卡码」页展示，员工输入即可绑定，避免暴露 bind:<shopId> 技术串；
+ * 过期自动失效（当前窗口与上一窗口均可用，容忍跨窗口边界）。
+ */
+export function staffInviteCode(shopId: number, at: string, secret: string): string {
+  const digest = createHmac('sha256', secret)
+    .update(`staff-invite:${shopId}:${inviteBucket(at)}`)
+    .digest('hex');
+  const value = BigInt(`0x${digest.slice(0, 12)}`) % 1_000_000n;
+  return value.toString().padStart(6, '0');
+}
+
 export interface AttendanceScene {
   shopId: number;
   date: string;

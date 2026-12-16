@@ -47,6 +47,9 @@ export interface StaffAttendanceCode {
   code: string;
   scene: string;
   expiresAt: string;
+  /** 员工绑定邀请码（6 位，30 分钟轮换） */
+  inviteCode?: string;
+  inviteExpiresAt?: string;
 }
 
 export const staffCodeApi = {

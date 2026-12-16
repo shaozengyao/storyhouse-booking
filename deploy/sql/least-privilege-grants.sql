@@ -22,6 +22,7 @@ CREATE PROCEDURE `sp_grant_preflight`()
 BEGIN
   DECLARE v_missing TEXT DEFAULT NULL;
   DECLARE v_msg TEXT DEFAULT NULL;
+  DECLARE v_count INT DEFAULT 0;
   SELECT GROUP_CONCAT(t.name ORDER BY t.name SEPARATOR ',') INTO v_missing
     FROM (SELECT 'shop_attendance_site' AS name
           UNION ALL SELECT 'staff_attendance'
@@ -35,8 +36,10 @@ BEGIN
       WHERE table_schema = 'storyhouse' AND table_name = t.name
    );
   IF v_missing IS NOT NULL THEN
-    SET v_msg = CONCAT('B2-1 授权中止（未做任何授权）：缺少表 ', v_missing,
-                       '，请先执行 db-v2/migration-b2-1-staff.sql 与 migration-b2-1-fix.sql');
+    -- MESSAGE_TEXT 上限 128 字节：缺多张表时先单独输出名单，再用短消息中止（避免 1648 丢名单）
+    SET v_count = CHAR_LENGTH(v_missing) - CHAR_LENGTH(REPLACE(v_missing, ',', '')) + 1;
+    SELECT v_missing AS missing_b2_1_tables;
+    SET v_msg = CONCAT('B2-1 授权中止（未授权）：缺 ', v_count, ' 张表，名单见上一行');
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
 END$$

@@ -1,10 +1,12 @@
 import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
-/** 请假类型：库内 ENUM 仅有 SICK/PERSONAL/OTHER，调休等归 OTHER + 事由说明 */
-export const LEAVE_TYPES = ['SICK', 'PERSONAL', 'OTHER'] as const;
+/** 请假类型：事假/病假/调休/其他（COMPENSATORY 由 migration-b2-1-fix.sql 扩枚举） */
+export const LEAVE_TYPES = ['SICK', 'PERSONAL', 'COMPENSATORY', 'OTHER'] as const;
 
 export class CreateLeaveDto {
-  @IsIn(LEAVE_TYPES as unknown as string[], { message: '请假类型仅支持 SICK/PERSONAL/OTHER' })
+  @IsIn(LEAVE_TYPES as unknown as string[], {
+    message: '请假类型仅支持 SICK/PERSONAL/COMPENSATORY/OTHER',
+  })
   type!: (typeof LEAVE_TYPES)[number];
 
   @Matches(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/, {

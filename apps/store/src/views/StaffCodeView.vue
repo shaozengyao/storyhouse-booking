@@ -95,6 +95,15 @@ onBeforeUnmount(() => {
               <el-button size="small" @click="copyScene">复制打卡串</el-button>
               <span class="small muted">每日 00:00 自动轮换，跨天失效</span>
             </div>
+            <div class="invite">
+              <div>
+                <div class="small muted">员工绑定邀请码（30 分钟轮换）</div>
+                <div class="invite__code">{{ data.inviteCode ?? '------' }}</div>
+              </div>
+              <div class="small muted">
+                员工在绑定页输入即可绑定，避免把技术串交出去；{{ data.inviteExpiresAt?.slice(11, 16) }} 过期
+              </div>
+            </div>
           </div>
         </div>
         <div v-else class="empty">加载中…</div>
@@ -163,6 +172,23 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   margin-top: 4px;
+}
+
+.invite {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.invite__code {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 6px;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
 }
 
 .tips {

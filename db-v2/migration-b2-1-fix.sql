@@ -135,6 +135,10 @@ CALL sp_b21f_add_column('staff_leave','platform_ticket_no',
 
 DROP PROCEDURE IF EXISTS `sp_b21f_add_column`;
 
+-- 请假类型扩「调休」（UI S-04 四类：事假/病假/调休/其他）
+CALL sp_b21f_ensure_enum('staff_leave','reason_type','COMPENSATORY',
+  "ENUM('SICK','PERSONAL','COMPENSATORY','OTHER') NOT NULL DEFAULT 'PERSONAL'");
+
 CALL sp_b21f_ensure_enum('ops_ticket','type','LEAVE_PLATFORM_CONFIRM',
   "ENUM('REFUND_FAIL','SUPPORT','INSPECTION','CONSISTENCY','THEME_REVIEW','LEAVE_PLATFORM_CONFIRM') NOT NULL");
 

@@ -9,9 +9,10 @@ import { AuthService } from '../../auth/auth.service';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
-import { addDays, maskPhone, nowLocal, todayLocal } from '../../common/utils/datetime';
+import { addDays, addMinutes, maskPhone, nowLocal, todayLocal } from '../../common/utils/datetime';
 import type { AppConfiguration } from '../../config/configuration';
 import { DatabaseService } from '../../database/database.service';
+import { staffInviteCode } from './attendance-code';
 import { StaffContextService } from './staff-context.service';
 import { toRoleEnum } from './staff.types';
 import type { StaffBindDto } from './dto/staff-auth.dto';
@@ -41,24 +42,20 @@ export class StaffAuthService {
   ) {}
 
   /**
-   * 扫码绑定：门店员工二维码 scene=bind:<shopId> + 手机号 + 短信验证码。
-   * 邀请码（6 位）需要门店端生成与存储，B2-1 未纳入，返回明确未开放而不是统一"绑定失败"。
+   * 扫码绑定：门店员工二维码 scene=bind:<shopId>；
+   * 邀请码绑定：店长在门店端展示的 6 位邀请码（30 分钟轮换），服务端反查门店。
+   * 两条路径都要手机号 + 短信验证码，避免技术串暴露给员工。
    */
   async bind(user: AuthUser, dto: StaffBindDto) {
     if (!user.wxUserId) {
       throw new UnauthorizedException({ code: 40100, message: '请在微信小程序内完成绑定' });
     }
-    if (dto.code) {
-      throw new UnprocessableEntityException({
-        code: 42200,
-        message: '邀请码绑定暂未开放，请扫描门店员工二维码',
-      });
-    }
     const mockCode = this.configService.get('auth.mockCode', { infer: true });
     if (!mockCode || dto.smsCode !== mockCode) {
       throw new UnauthorizedException({ code: 40100, message: '验证码不正确，请重新获取' });
     }
-    const shopId = this.parseScene(dto.scene);
+    const shopId =
+      dto.scene || !dto.code ? this.parseScene(dto.scene) : await this.shopIdByInviteCode(dto.code);
 
     const openid = await this.openidOf(Number(user.wxUserId));
     const staff = await this.findStaffByPhone(dto.phone, shopId);
@@ -293,6 +290,39 @@ export class StaffAuthService {
       status: String(row.status),
       roleCode: null,
     };
+  }
+
+  /**
+   * 6 位邀请码反查门店：按「门店 + 30 分钟窗口」派生，匹配当前与上一窗口。
+   * 不做落库，避免多一张邀请码表；店长在门店端可随时查看当前码。
+   */
+  private async shopIdByInviteCode(code: string | undefined): Promise<number> {
+    const value = (code ?? '').trim();
+    if (!/^\d{6}$/.test(value)) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '邀请码应为 6 位数字，请让店长重新生成',
+      });
+    }
+    const secret = this.configService.get('jwt.secret', { infer: true });
+    const now = nowLocal();
+    const previous = addMinutes(now, -30);
+    const shops = await this.db.query<{ id: number }>(
+      `SELECT id FROM shop WHERE status = 'ACTIVE'`,
+    );
+    for (const shop of shops) {
+      const shopId = Number(shop.id);
+      if (
+        staffInviteCode(shopId, now, secret) === value ||
+        staffInviteCode(shopId, previous, secret) === value
+      ) {
+        return shopId;
+      }
+    }
+    throw new UnprocessableEntityException({
+      code: 42200,
+      message: '邀请码不正确或已过期，请让店长重新生成',
+    });
   }
 
   private parseScene(scene: string | undefined): number {

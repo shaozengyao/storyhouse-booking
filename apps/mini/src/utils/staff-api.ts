@@ -57,7 +57,12 @@ export function staffRequest<T>(path: string, options: RequestOptions = {}): Pro
 }
 
 /** 员工绑定：用玩家令牌调用，成功返回员工令牌 */
-export function bindStaff(input: { scene: string; phone: string; smsCode: string; code?: string }) {
+export function bindStaff(input: {
+  scene?: string;
+  code?: string;
+  phone: string;
+  smsCode: string;
+}) {
   return staffRequest<{ accessToken: string; staff: StaffProfile }>('/staff/auth/bind', {
     method: 'POST',
     body: input,
@@ -368,4 +373,56 @@ export function yuan(fen: number): string {
 
 export function formatTime(iso: string): string {
   return iso ? `${iso.slice(5, 10)} ${iso.slice(11, 16)}` : '';
+}
+
+/** 状态/类型中文化：接口只返回枚举，展示层统一走这里，禁止直出英文 */
+export const LEAVE_TYPE_LABEL: Record<string, string> = {
+  SICK: '病假',
+  PERSONAL: '事假',
+  COMPENSATORY: '调休',
+  OTHER: '其他',
+};
+
+export const LEAVE_STATUS_LABEL: Record<string, string> = {
+  PENDING: '待审批',
+  APPROVED: '已通过',
+  REJECTED: '已驳回',
+  CANCELLED: '已撤销',
+};
+
+export const APPEAL_STATUS_LABEL: Record<string, string> = {
+  PENDING: '待审批',
+  VALID: '已补卡',
+  MISSING_OUT: '缺卡',
+  REJECTED: '已驳回',
+  REVOKED: '已撤销',
+};
+
+export const ATTENDANCE_TYPE_LABEL: Record<string, string> = {
+  IN: '上班',
+  OUT: '下班',
+};
+
+export const TASK_STATUS_LABEL: Record<string, string> = {
+  OPEN: '待接单',
+  ACCEPTED: '已接单',
+  CHECKED_IN: '已到岗',
+  DONE: '已完成',
+  PENDING_REASSIGN: '待改派',
+  ABSENT: '缺岗',
+  CANCELLED: '已取消',
+};
+
+export const INCOME_STATUS_LABEL: Record<string, string> = {
+  PENDING: '待结算',
+  SETTLED: '已结算',
+  PAID: '已发放',
+  VOID: '已作废',
+};
+
+export function labelOf(map: Record<string, string>, key: string | null | undefined): string {
+  if (!key) {
+    return '—';
+  }
+  return map[key] ?? '—';
 }

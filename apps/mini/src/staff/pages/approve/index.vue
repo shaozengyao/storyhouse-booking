@@ -2,11 +2,14 @@
 import { ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import {
+  ATTENDANCE_TYPE_LABEL,
   approveAppeal,
   approveLeave,
   ensureStaffSession,
   fetchPending,
   formatTime,
+  labelOf,
+  LEAVE_TYPE_LABEL,
   rejectAppeal,
   rejectLeave,
   type PendingResult,
@@ -110,7 +113,7 @@ onShow(() => {
           <view v-for="item in data.leaves" :key="item.id" class="pending">
             <view class="pending__head">
               <text class="pending__name">{{ item.staffName }}</text>
-              <text class="st-tag">{{ item.type }}</text>
+              <text class="st-tag">{{ labelOf(LEAVE_TYPE_LABEL, item.type) }}</text>
             </view>
             <view class="st-muted">{{ formatTime(item.startAt) }} - {{ formatTime(item.endAt).slice(6) }}</view>
             <view class="pending__reason">{{ item.reason }}</view>
@@ -133,7 +136,7 @@ onShow(() => {
           <view v-for="item in data.appeals" :key="item.id" class="pending">
             <view class="pending__head">
               <text class="pending__name">{{ item.staffName }}</text>
-              <text class="st-tag">{{ item.type === 'IN' ? '上班' : '下班' }}</text>
+              <text class="st-tag">{{ labelOf(ATTENDANCE_TYPE_LABEL, item.type) }}</text>
             </view>
             <view class="st-muted">{{ item.date }} · 申请补 {{ formatTime(item.targetAt).slice(6) }}</view>
             <view class="pending__reason">{{ item.reason }}</view>

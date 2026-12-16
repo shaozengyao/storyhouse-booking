@@ -14,6 +14,7 @@ SET time_zone = '+08:00';
 
 UPDATE `staff_attendance` SET `status` = 'VALID' WHERE `status` = 'MISSING_OUT';
 UPDATE `ops_ticket` SET `type` = 'SUPPORT' WHERE `type` = 'LEAVE_PLATFORM_CONFIRM';
+UPDATE `staff_leave` SET `reason_type` = 'OTHER' WHERE `reason_type` = 'COMPENSATORY';
 
 -- =============================================================================
 -- 2. 枚举回退
@@ -48,6 +49,9 @@ CALL sp_b21f_drop_enum('staff_attendance','status','MISSING_OUT',
 
 CALL sp_b21f_drop_enum('ops_ticket','type','LEAVE_PLATFORM_CONFIRM',
   "ENUM('REFUND_FAIL','SUPPORT','INSPECTION','CONSISTENCY','THEME_REVIEW') NOT NULL");
+
+CALL sp_b21f_drop_enum('staff_leave','reason_type','COMPENSATORY',
+  "ENUM('SICK','PERSONAL','OTHER') NOT NULL DEFAULT 'PERSONAL'");
 
 DROP PROCEDURE IF EXISTS `sp_b21f_drop_enum`;
 

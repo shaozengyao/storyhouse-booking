@@ -8,7 +8,7 @@ import {
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
-import { addDays, addMinutes, nowLocal, parseLocal, toIso, todayLocal } from '../../common/utils/datetime';
+import { addDays, addMinutes, dateOnly, nowLocal, parseLocal, toIso, todayLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import { StaffContextService } from './staff-context.service';
 import { ACCEPTABLE_TASK_STATUS, toStaffTaskStatus, type StaffTaskStatus } from './staff.types';
@@ -54,7 +54,15 @@ export class StaffTasksService {
   async list(user: AuthUser, query: { date?: string; scope?: string }) {
     await this.releaseExpiredHolds();
     const scope = await this.resolveScope(user);
-    const date = query.date || (query.scope === 'tomorrow' ? addDays(todayLocal(), 1) : todayLocal());
+    // date/scope 统一归一化为 YYYY-MM-DD：addDays 返回带时分秒的本地时间，
+    // 直接拼 `${date} 00:00:00` 会产生 "YYYY-MM-DD hh:mm:ss 00:00:00"，parseLocal 抛错（scope=tomorrow 500）。
+    const date = dateOnly(
+      query.date?.trim()
+        ? query.date.trim()
+        : query.scope === 'tomorrow'
+          ? addDays(`${todayLocal()} 00:00:00`, 1)
+          : todayLocal(),
+    );
     const dayStart = `${date} 00:00:00`;
     const dayEnd = addDays(dayStart, 1);
 

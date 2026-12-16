@@ -342,19 +342,12 @@ export class StaffLeaveService {
         throw new ConflictException({ code: 40900, message: '该请假已处理，请刷新' });
       }
 
+      // 冲突任务只转「待改派」（DECLINED，员工视角 PENDING_REASSIGN），不再复制一条仍挂请假人的 OPEN 任务；
+      // 否则请假人在休假期间仍会看到「待接单」。补位由店长在派单/排班里重新指派。
       for (const taskId of taskIds) {
         await runner.query(
           `UPDATE task SET status = 'DECLINED', decline_reason = '请假获批，待店长改派'
             WHERE id = ? AND status IN ('PENDING','CONFIRMED')`,
-          [taskId],
-        );
-        await runner.query(
-          `INSERT INTO task
-             (shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount,
-              status, substitute_for_task_id, note)
-           SELECT shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount,
-                  'OPEN', id, '请假获批，待店长改派'
-             FROM task WHERE id = ?`,
           [taskId],
         );
       }
@@ -461,15 +454,6 @@ export class StaffLeaveService {
         await runner.query(
           `UPDATE task SET status = 'DECLINED', decline_reason = '请假获批，待店长改派'
             WHERE id = ? AND status IN ('PENDING','CONFIRMED')`,
-          [taskId],
-        );
-        await runner.query(
-          `INSERT INTO task
-             (shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount,
-              status, substitute_for_task_id, note)
-           SELECT shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount,
-                  'OPEN', id, '请假获批，待店长改派'
-             FROM task WHERE id = ?`,
           [taskId],
         );
       }

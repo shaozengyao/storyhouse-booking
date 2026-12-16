@@ -151,6 +151,7 @@ describe('B2-1 员工自助 (e2e)', () => {
     await adminExecute(`DELETE FROM staff_wechat_bind WHERE staff_id = 1`);
     await adminExecute(`DELETE FROM staff_makeup_request WHERE staff_id = 1`);
     await adminExecute(`DELETE FROM staff_attendance WHERE staff_id = 1`);
+    await adminExecute(`DELETE FROM staff_attendance WHERE staff_id = 2`);
     await adminExecute(`DELETE FROM staff_leave WHERE staff_id = 1`);
     if (soleManagerStaffId) {
       await adminExecute(`DELETE FROM staff_leave WHERE staff_id = ?`, [soleManagerStaffId]);
@@ -560,6 +561,60 @@ describe('B2-1 员工自助 (e2e)', () => {
     expect(response.body.message).toContain('跨店');
   });
 
+  it('P0-01 邀请码绑定：店长取 6 位码后可绑定，格式错误 422', async () => {
+    const codeRes = await request(app.getHttpServer())
+      .get('/api/store/staff/attendance-code')
+      .query({ shopId: '1' })
+      .set('Authorization', `Bearer ${managerToken}`)
+      .expect(200);
+    const inviteCode = codeRes.body.data.inviteCode;
+    expect(inviteCode).toMatch(/^\d{6}$/);
+
+    const bound = await request(app.getHttpServer())
+      .post('/api/staff/auth/bind')
+      .set('Authorization', `Bearer ${playerToken}`)
+      .send({ code: inviteCode, phone: '13800000003', smsCode: '123456' })
+      .expect(200);
+    expect(bound.body.data.staff.staffId).toBe('1');
+
+    const invalid = await request(app.getHttpServer())
+      .post('/api/staff/auth/bind')
+      .set('Authorization', `Bearer ${playerToken}`)
+      .send({ code: 'abcdef', phone: '13800000003', smsCode: '123456' })
+      .expect(400);
+    expect(String(invalid.body.message)).toContain('邀请码');
+  });
+
+  it('P1-01 任务列表 today/tomorrow/date 三种入口均 200 且日期正确', async () => {
+    const today = await request(app.getHttpServer())
+      .get('/api/staff/tasks')
+      .query({ scope: 'today' })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(today.body.data.date).toBe(localDate(0));
+
+    const tomorrow = await request(app.getHttpServer())
+      .get('/api/staff/tasks')
+      .query({ scope: 'tomorrow' })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(tomorrow.body.data.date).toBe(localDate(1));
+
+    const byDate = await request(app.getHttpServer())
+      .get('/api/staff/tasks')
+      .query({ date: localDate(1) })
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(byDate.body.data.date).toBe(localDate(1));
+
+    // 默认（不带参数）等价 today
+    const fallback = await request(app.getHttpServer())
+      .get('/api/staff/tasks')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(fallback.body.data.date).toBe(localDate(0));
+  });
+
   it('P1-01 冲突接单进入挂起：OPEN+PENDING，他人 409 TASK_HELD，店长确认转 ACCEPTED', async () => {
     const baseSlot = await createSlot(localAt(600));
     const baseTask = await createTask(baseSlot, 'PENDING');
@@ -902,6 +957,79 @@ describe('B2-1 员工自助 (e2e)', () => {
     );
     expect(updated?.status).toBe('VALID');
     expect(updated?.source).toBe('MAKEUP');
+  });
+
+  it('P2 下班打卡上界：场次结束 60 分钟后拒绝，引导补卡', async () => {
+    // 用员工 2 隔离：员工 1 还有其它最近场次会干扰 findNearestTask
+    const otherToken = await signStaffToken(2);
+    const slotId = await createSlot(localAt(-230));
+    const taskId = await createTask(slotId, 'CHECKED_IN', 2);
+    const bizDate = localDate(0);
+    await adminExecute(
+      `INSERT INTO staff_attendance
+         (shop_id, staff_id, biz_date, attendance_type, punch_at, source, task_id, slot_id, status)
+       VALUES (1, 2, ?, 'IN', ?, 'SHOP_CODE', ?, ?, 'VALID')`,
+      [bizDate, `${bizDate} 09:00:00`, taskId, slotId],
+    );
+
+    const response = await request(app.getHttpServer())
+      .post('/api/staff/attendance/check-out')
+      .set('Authorization', `Bearer ${otherToken}`)
+      .send({ source: 'GPS', lat: 31.2304, lng: 121.4737, accuracy: 20 })
+      .expect(422);
+    expect(response.body.message).toContain('已过下班打卡时间');
+  });
+
+  it('P2 MISSING_OUT 已记录后再次下班打卡不假成功', async () => {
+    const otherToken = await signStaffToken(2);
+    const slotId = await createSlot(localAt(-130));
+    const taskId = await createTask(slotId, 'CHECKED_IN', 2);
+    const bizDate = localDate(0);
+    await adminExecute(
+      `INSERT INTO staff_attendance
+         (shop_id, staff_id, biz_date, attendance_type, punch_at, source, task_id, slot_id, status)
+       VALUES (1, 2, ?, 'IN', ?, 'SHOP_CODE', ?, ?, 'VALID')`,
+      [bizDate, `${bizDate} 09:00:00`, taskId, slotId],
+    );
+    await adminExecute(
+      `INSERT INTO staff_attendance
+         (shop_id, staff_id, biz_date, attendance_type, punch_at, source, task_id, slot_id,
+          status, remark)
+       VALUES (1, 2, ?, 'OUT', ?, 'SYSTEM', ?, ?, 'MISSING_OUT', '缺下班卡，日结自动记录')`,
+      [bizDate, localAt(-10), taskId, slotId],
+    );
+
+    const response = await request(app.getHttpServer())
+      .post('/api/staff/attendance/check-out')
+      .set('Authorization', `Bearer ${otherToken}`)
+      .send({ source: 'GPS', lat: 31.2304, lng: 121.4737, accuracy: 20 })
+      .expect(422);
+    expect(response.body.message).toContain('缺下班卡');
+  });
+
+  it('P1 请假支持调休（COMPENSATORY）类型', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/api/staff/leaves')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        type: 'COMPENSATORY',
+        startAt: `${localDate(5)} 09:00`,
+        endAt: `${localDate(5)} 18:00`,
+        reason: '加班调休，提前报备店长',
+      })
+      .expect(200);
+    expect(created.body.data.leaveId).toBeTruthy();
+
+    const list = await request(app.getHttpServer())
+      .get('/api/staff/leaves')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(200);
+    expect(
+      list.body.data.items.some(
+        (item: { id: string; type: string }) =>
+          item.id === created.body.data.leaveId && item.type === 'COMPENSATORY',
+      ),
+    ).toBe(true);
   });
 
   it('AC-24 开关关闭时 /api/staff/* 全部 404', async () => {
