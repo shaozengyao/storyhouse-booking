@@ -117,6 +117,21 @@ export class IdempotencyService {
       throw error;
     }
   }
+  /**
+   * 清理长时间停留在 PROCESSING 的幂等记录（进程崩溃/请求中断会留下死记录）：
+   * 超时后置 FAILED，允许同一 Key 重试，避免前端「刷新页面」后一直卡在 409。
+   */
+  async cleanupStaleProcessing(minutes = 30): Promise<number> {
+    const result = await this.db.execute(
+      `UPDATE idempotency_record
+          SET status = 'FAILED', response_code = 409,
+              response_body = ?, updated_at = NOW()
+        WHERE status = 'PROCESSING'
+          AND updated_at < DATE_SUB(NOW(), INTERVAL ? MINUTE)`,
+      [JSON.stringify({ message: '处理超时，已释放幂等键，可重新提交' }), minutes],
+    );
+    return Number(result.affectedRows ?? 0);
+  }
 }
 
 function isDuplicateKey(error: unknown): boolean {

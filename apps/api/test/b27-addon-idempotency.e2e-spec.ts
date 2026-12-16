@@ -105,6 +105,7 @@ describe('B2.7-1 幂等与释放 (e2e)', () => {
   async function addonRow(orderId: number, skuId: number) {
     const rows = (await adminExecute(
       `SELECT id, qty, amount, deposit_amount AS depositAmount, paid_amount AS paidAmount,
+              refunded_amount AS refundedAmount, slot_id AS slotId,
               status, active_flag AS activeFlag, cancel_reason AS cancelReason
          FROM order_addon WHERE order_id = ? AND sku_id = ? ORDER BY id DESC LIMIT 1`,
       [orderId, skuId],
@@ -359,11 +360,13 @@ describe('B2.7-1 幂等与释放 (e2e)', () => {
 
     expect(await soldOf(slotId, PHOTO_SKU)).toBe(0);
     const row = await addonRow(orderId, PHOTO_SKU);
-    expect(String(row.status)).toBe('CANCELLED');
+    // B2.7-2：整单退按分项执行，已收款的跟拍项随票款一起退成功
+    expect(String(row.status)).toBe('REFUNDED');
+    expect(Number(row.refundedAmount)).toBe(19900);
     expect(String((await orderAmounts(orderId)).status)).toBe('REFUNDED');
   }, 60000);
 
-  it('订单改期：原场次加购项在改期事务内取消并释放容量', async () => {
+  it('订单改期：加购项迁移到新场次并释放原场次容量', async () => {
     const sourceSlot = await makeSlot({ confirmed: true, seatPrice: 12000 });
     const targetSlot = await makeSlot({ confirmed: true, seatPrice: 12000 });
     const orderId = await makeOrder(sourceSlot, { paid: 24000, total: 24000 });
@@ -379,8 +382,11 @@ describe('B2.7-1 幂等与释放 (e2e)', () => {
 
     expect(await soldOf(sourceSlot, MAKEUP_SKU)).toBe(0);
     const row = await addonRow(orderId, MAKEUP_SKU);
-    expect(String(row.status)).toBe('CANCELLED');
-    expect(String(row.cancelReason)).toContain('改期');
+    // B2.7-2：新场次有余量时自动迁移，不取消、不产生退款单
+    expect(String(row.status)).toBe('PENDING');
+    expect(Number(row.slotId)).toBe(targetSlot);
+    expect(Number(row.activeFlag)).toBe(1);
+    expect(await soldOf(targetSlot, MAKEUP_SKU)).toBe(1);
 
     // 兜底扫描不重复释放：再打开加购面板，容量仍为 0 而不是负数
     await http()

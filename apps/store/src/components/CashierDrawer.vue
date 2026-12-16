@@ -169,6 +169,8 @@ async function submit(): Promise<void> {
     visible.value = false;
     resetForm();
   } catch (err) {
+    // B2.7-1 收尾：开单失败后重置幂等键，避免同键复用失败结果导致「刷新页面」死路
+    idempotencyKey.value = `cashier-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     ElMessage.error((err as Error).message);
   } finally {
     submitting.value = false;
@@ -193,6 +195,8 @@ watch(
     if (form.mode === 'PACKAGE') form.seats = slot.maxPlayers;
     else form.seats = Math.min(Math.max(1, form.seats), Math.max(1, slot.remaining));
     if (form.overrideYuan <= 0) syncCollected();
+    // 场次/模式/人数变化后必须换幂等键：否则同键不同请求体会被判 422 或回放旧结果
+    idempotencyKey.value = `cashier-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   },
 );
 
