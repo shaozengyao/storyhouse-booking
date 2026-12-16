@@ -29,6 +29,10 @@
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "订单详情" }
     },
     {
+      "path": "pages/reschedule/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "改签" }
+    },
+    {
       "path": "pages/success/index",
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "支付结果" }
     },
