@@ -1,0 +1,42 @@
+q
+Q1 订单导出：店 × 支付日（半开区间）
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	o	NULL	range	idx_order_shop_created,idx_order_shop_status_created,idx_order_shop_paid,idx_order_phone_last4	idx_order_shop_paid	14	NULL	134	100.00	Using index condition
+q
+Q2 退款导出：店 × 退款完成日
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	r	NULL	range	idx_refund_shop_finished	idx_refund_shop_finished	15	NULL	54	100.00	Using index condition
+q
+Q3 加购导出：按订单取加购项
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	a	NULL	ref	uk_addon_order_active,idx_addon_order,idx_addon_reserved	uk_addon_order_active	8	const	1	74.40	Using where
+q
+Q4 日终对账：票款/加购实收（按店 × 日）
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	p	NULL	range	idx_pay_order_status,idx_pay_status_created,idx_pay_status_paid	idx_pay_status_paid	7	NULL	535	100.00	Using index condition
+1	SIMPLE	o	NULL	eq_ref	PRIMARY,idx_order_shop_created,idx_order_shop_status_created,idx_order_shop_paid,idx_order_phone_last4	PRIMARY	8	storyhouse_upgrade.p.order_id	1	37.18	Using where
+q
+Q5 日终对账：台账侧（v_revenue_ledger）
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	PRIMARY	<derived2>	NULL	ALL	NULL	NULL	NULL	NULL	4928	100.00	NULL
+2	DERIVED	o	NULL	ref	PRIMARY,idx_order_shop_created,idx_order_shop_status_created,idx_order_shop_paid,idx_order_phone_last4	idx_order_phone_last4	8	const	4000	100.00	Using index
+2	DERIVED	p	NULL	ref	idx_pay_order_status,idx_pay_status_created,idx_pay_status_paid	idx_pay_order_status	9	storyhouse_upgrade.o.id,const	1	90.00	Using index condition; Using where
+3	UNION	r	NULL	ref	idx_refund_order,idx_refund_retry,idx_refund_waiting	idx_refund_waiting	1	const	3972	90.00	Using index condition; Using where
+3	UNION	o	NULL	eq_ref	PRIMARY,idx_order_shop_created,idx_order_shop_status_created,idx_order_shop_paid,idx_order_phone_last4	PRIMARY	8	storyhouse_upgrade.r.order_id	1	37.18	Using where
+q
+Q6 差异队列：按批次取 OPEN 明细
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	PRIMARY	d	NULL	ref	idx_diff_rec,uk_diff_biz	idx_diff_rec	9	const,const	20	100.00	Using index condition
+2	SUBQUERY	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	Select tables optimized away
+q
+Q7 导出中心列表：店 × 时间倒序
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	e	NULL	ref	idx_export_shop_created	idx_export_shop_created	9	const	100	100.00	Backward index scan
+q
+Q8 对账批次幂等查找（uk_reconcile）
+id	select_type	table	partitions	type	possible_keys	key	key_len	ref	rows	filtered	Extra
+1	SIMPLE	payment_reconcile	NULL	const	uk_reconcile,fk_rec_shop	uk_reconcile	12	const,const,const	1	100.00	Using index
+q
+Q9 口径对拍：业务实收 vs v_revenue_ledger（店 9001 / 2026-12-10）
+ticket_cnt	ticket_fen	addon_cnt	addon_fen	refund_cnt	refund_fen	biz_net	pay_cnt	ledger_cnt	ledger_fen	delta_fen	delta_cnt
+107	802500	0	0	54	32400	770100	107	161	770100	0	0

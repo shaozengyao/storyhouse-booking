@@ -1,0 +1,9 @@
+=== 授权脚本（渲染后重跑）输出：应为 0 行 ===
+(以上无输出 = 尾置自检 0 行)
+
+=== sh_app 读写冒烟与 DELETE 拒绝 ===
+export_task_read=500
+payment_reconcile_read=150
+payment_reconcile_diff_read=3000
+write_smoke=OK
+ERROR 1142 (42000) at line 1: DELETE command denied to user 'sh_app'@'localhost' for table 'export_task'

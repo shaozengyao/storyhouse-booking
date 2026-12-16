@@ -1,0 +1,55 @@
+=== 环境 ===
+version=8.4.13  time_zone=Asia/Shanghai  charset=utf8mb4
+=== 对象数（期望 96 表 / 9 视图 / 105） ===
+tables=96  views=9  total=105
+=== B3-2 新增/扩展对象 ===
+export_task [BASE TABLE]
+payment_reconcile [BASE TABLE]
+payment_reconcile_diff [BASE TABLE]
+=== payment_reconcile 列（B3-2 追加） ===
+timezone varchar(40)
+trigger_type enum('MANUAL','CRON')
+operator_id bigint unsigned
+ticket_count int unsigned
+ticket_fen bigint
+addon_count int unsigned
+addon_fen bigint
+refund_count int unsigned
+refund_fen bigint
+ledger_count int unsigned
+ledger_fen bigint
+started_at datetime
+finished_at datetime
+fail_reason varchar(500)
+=== payment_reconcile_diff 列（B3-2 追加） ===
+biz_type enum('PAYMENT','ADDON','REFUND')
+biz_key varchar(64)
+biz_fen bigint
+ledger_fen bigint
+delta_fen bigint
+resolution_code enum('SUPPLEMENT','SUSPEND','IGNORE')
+resolved_by bigint unsigned
+resolved_at datetime
+=== 枚举 ===
+payment_reconcile.status=enum('PENDING','MATCHED','DIFF','RESOLVED','RUNNING','PARTIAL','FAILED')
+payment_reconcile.provider=enum('WECHAT','OFFLINE')
+=== 目标索引 ===
+booking_order.idx_order_shop_paid (shop_id,paid_at)
+order_addon.idx_addon_order (order_id,status)
+refund_record.idx_refund_shop_finished (shop_id,finished_at)
+=== 触发器 ===
+trg_refund_record_shop_bi on refund_record BEFORE INSERT
+=== sh_app 授权（B3-2 三表） ===
+export_task:INSERT,SELECT,UPDATE
+payment_reconcile:INSERT,SELECT,UPDATE
+payment_reconcile_diff:INSERT,SELECT,UPDATE
+=== 数据量（合成验证数据） ===
+booking_order=20000
+payment_record=16000
+refund_record=8000
+order_addon=10000
+export_task=500
+payment_reconcile=150
+payment_reconcile_diff=3000
+=== 回滚后对象数（B3-1 等价态，见 04 日志） ===
+tables=95  views=9  total=104

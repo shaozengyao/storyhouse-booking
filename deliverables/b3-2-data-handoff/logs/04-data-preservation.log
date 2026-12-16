@@ -1,0 +1,29 @@
+=== B3-1 四表数据签名（升级态，回滚前） ===
+orders|20000|249000000|42723782429803
+payments|16000|87200000|34306759012413
+refunds|8000|4760000|17120426163513
+addons|10000|24500000|21392500543066
+
+=== 回滚后签名（应与上一段完全一致） ===
+orders|20000|249000000|42723782429803
+payments|16000|87200000|34306759012413
+refunds|8000|4760000|17120426163513
+addons|10000|24500000|21392500543066
+
+=== diff 结果 ===
+SIGNATURE_MATCH
+
+=== 对象数 ===
+升级态: tables=96 views=9 total=105
+回滚后: tables=95 views=9 total=104
+再升级: tables=96 views=9 total=105, refund_null_shop=0
+
+=== 回滚执行摘要（尾部） ===
+result
+DROP   COLUMN payment_reconcile.ticket_count
+result
+DROP   COLUMN payment_reconcile.operator_id
+result
+DROP   COLUMN payment_reconcile.trigger_type
+result
+DROP   COLUMN payment_reconcile.timezone
