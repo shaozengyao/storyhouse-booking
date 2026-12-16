@@ -1,0 +1,18 @@
+# B3-2 账实一致数据层 交付清单
+# 基线 f04bb83b6f4a06c5d2d5b79a27e3e356641c5383
+# 分支 feature/v1.3-b3-2-data
+# 提交1 127880c5d59fd77d0ef8d259e889db846644d064 (feat: 数据层与迁移链)
+# 提交2 e0f0eab9a2b017deaa60a518df835431eca7b15f (docs: 验证日志)
+c81bf8bc3d7157684d707d14a6ffc5351a160484e7c961accc55bb15d3bae12b  migration-b3-2-finance.sql
+20293ffeb8a89a59bd520a7e224c85f7ec3c6410ee098202e370524de3fff138  rollback-b3-finance.sql
+8a70456051c07c7a76fb56b72b01d8396cec78c8776404ec5407e5e363c38ee0  数据设计说明.md
+a9f92155ef567fa06024af40b1116137ff9d01a3aa62b44d428295b312c00f28  验证日志.md
+da459bd96bbaf11f234afb81fbe3d64bbcf9328546cca01388845f4d1e65ef67  logs/01-verify-fresh-db-2runs.log
+c6419e1bf6b283ed00b12d5d4c74390a8700f29f0548d8fd86bc020bd9e5de22  logs/02-upgrade-rollback-upgrade.log
+8ad62ddd70f8341d458d9275b4cea332205d7537889a7c0a30489af76eb7fbd6  logs/03-rollback-guard.log
+a86047f55ca339c672561e58721ff0aef9d84288e911b959f0f94e467c9933f4  logs/04-data-preservation.log
+2aa86941ac972d184b09b348d18955300e95feb23a9d3114bc15e14a03635080  logs/05-grants-selfcheck-and-smoke.log
+2c4e2a401f0e4001a938726823081c6ff0cfa99cf890e98dbb2beee9d97fd6d2  logs/06-explain.log
+b18580feac0a1ec6b792ea6b2daf1bc7263488f24ba3239ba3fc332d71156973  logs/07-explain-analyze.log
+9aabf234181700de15724bbcdc8b09543c8091a9e7c0f53d6fc83daaf7a36a43  logs/08-object-snapshot.txt
+d537ba5e00480b68a2dcc8a0e46f0d0dcb057b8bed7828e50f957bd818e18222  storyhouse-booking-b32-data-e0f0eab.bundle

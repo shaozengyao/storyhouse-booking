@@ -7,3 +7,6 @@ payment_reconcile_read=150
 payment_reconcile_diff_read=3000
 write_smoke=OK
 ERROR 1142 (42000) at line 1: DELETE command denied to user 'sh_app'@'localhost' for table 'export_task'
+=== 尾置自检显式计数（期望 0 / 0） ===
+missing_priv=0
+unexpected_delete=0
