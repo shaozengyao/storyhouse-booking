@@ -277,7 +277,7 @@ export class PublicService {
               s.min_players AS minPlayers, s.max_players AS maxPlayers, s.status AS slotStatus,
               r.name AS roomName,
               (SELECT a.url FROM theme_asset a
-                WHERE a.theme_id = t.id AND a.asset_type = 'COVER'
+                WHERE a.theme_id = t.id AND a.asset_type = 'COVER' AND a.deleted_at IS NULL
                 ORDER BY a.sort_no LIMIT 1) AS coverUrl
          FROM share_link l
          JOIN shop sh ON sh.id = l.shop_id
