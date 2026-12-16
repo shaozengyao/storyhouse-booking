@@ -1,0 +1,68 @@
+[
+  {
+    "id": "M5",
+    "name": "SMS 渠道兜底文案为空 42200",
+    "pass": true,
+    "detail": "status=422 code=42200 msg=SMS 渠道必须填写短信兜底文案"
+  },
+  {
+    "id": "M6",
+    "name": "SMS 补兜底文案后可存新版本 201",
+    "pass": true,
+    "detail": "status=201 version=3"
+  },
+  {
+    "id": "R1",
+    "name": "审核列表/详情可读（含风险与等待时长）",
+    "pass": true,
+    "detail": "listTotal=1 detailKeys=reviewId,status,submitNo,riskLevel,submittedAt,submittedBy,submittedById,reviewedAt,reviewerUserId,reviewerOpsUserId,reviewerName,reviewNote,rejectReason,shop,theme,snapshot,current,diffFields,ai,canDecide"
+  },
+  {
+    "id": "R2",
+    "name": "审核驳回原因 <5 字 42200",
+    "pass": true,
+    "detail": "status=422 code=42200 msg=驳回原因需为 5-200 字"
+  },
+  {
+    "id": "R3",
+    "name": "审核驳回 201",
+    "pass": true,
+    "detail": "status=201"
+  },
+  {
+    "id": "R4",
+    "name": "重复审核 40900",
+    "pass": true,
+    "detail": "status=409 code=40900 msg=这次提交已被处理，请刷新"
+  },
+  {
+    "id": "R5",
+    "name": "审核结论写审计",
+    "pass": false,
+    "detail": "rows=0"
+  },
+  {
+    "id": "R6",
+    "name": "驳回后 theme.review_status=REJECTED",
+    "pass": true,
+    "detail": "review_status=REJECTED"
+  },
+  {
+    "id": "R7",
+    "name": "批量通过逐条独立返回（两条低风险均 201）",
+    "pass": true,
+    "detail": "2:201,3:201"
+  },
+  {
+    "id": "U3",
+    "name": "越权尝试留痕",
+    "pass": true,
+    "detail": "denied_rows=7"
+  },
+  {
+    "id": "P1",
+    "name": "7 个列表统一 {list,total,page,pageSize}",
+    "pass": true,
+    "detail": "200:1 | 200:4 | 200:1 | 200:2 | 200:26 | 200:1 | 200:5"
+  }
+]
