@@ -22,6 +22,11 @@
     "test": "npm run test -w @storyhouse/api && npm run test -w @storyhouse/store && npm run test -w @storyhouse/mini",
     "test:e2e": "npm run test:e2e -w @storyhouse/api",
     "seed": "npm run seed -w @storyhouse/api",
+    "contracts:generate": "npm run generate -w @storyhouse/contracts",
+    "contracts:verify": "npm run verify -w @storyhouse/contracts",
+    "contracts:test": "npm run test -w @storyhouse/contracts",
+    "contracts:coverage": "npm run coverage -w @storyhouse/contracts",
+    "contracts:check": "npm run verify -w @storyhouse/contracts && node --test packages/contracts/test/*.test.mjs",
     "onboarding:dry-run": "node deploy/onboarding/import-onboarding.mjs --dry-run",
     "onboarding:import": "node deploy/onboarding/import-onboarding.mjs"
   },

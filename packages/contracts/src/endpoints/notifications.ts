@@ -1,0 +1,148 @@
+/**
+ * 消息通知端点登记（notifications）。
+ *
+ * 只登记现网行为：路径/方法/请求/响应/错误码与 apps/api 控制器一致；
+ * 修改本文件后必须执行 npm run generate，再 npm run verify。
+ */
+import { MiniMessageListSchema } from '../schemas/responses.js';
+import { envelope, jsonObject, paged } from '../common/envelope.js';
+import { errorsOf, paramsOf, queryOf, type ContractEndpoint } from '../registry.js';
+
+export const notificationsEndpoints: ContractEndpoint[] = [
+  {
+    method: 'GET',
+    paths: ['/api/mini/messages'],
+    summary: '消息通知：list',
+    tag: '消息通知',
+    controller: 'MiniMessagesController',
+    handler: 'list',
+    source: 'apps/api/src/modules/notifications/notifications.controller.ts',
+    auth: { kind: 'player', roles: ['PLAYER'] },
+    request: {
+      query: queryOf(['cursor', 'group', 'limit']),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(MiniMessageListSchema) },
+    errors: errorsOf([400, 401, 403, 500]),
+  },
+  {
+    method: 'POST',
+    paths: ['/api/mini/messages/:messageId/read'],
+    summary: '消息通知：read',
+    tag: '消息通知',
+    controller: 'MiniMessagesController',
+    handler: 'read',
+    source: 'apps/api/src/modules/notifications/notifications.controller.ts',
+    auth: { kind: 'player', roles: ['PLAYER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf(['messageId']),
+      body: null,
+    },
+    success: { status: 201, schema: envelope(jsonObject()) },
+    errors: errorsOf([401, 403, 404, 409, 422, 500]),
+  },
+  {
+    method: 'POST',
+    paths: ['/api/mini/messages/read-all'],
+    summary: '消息通知：readAll',
+    tag: '消息通知',
+    controller: 'MiniMessagesController',
+    handler: 'readAll',
+    source: 'apps/api/src/modules/notifications/notifications.controller.ts',
+    auth: { kind: 'player', roles: ['PLAYER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 201, schema: envelope(jsonObject()) },
+    errors: errorsOf([401, 403, 409, 422, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/mini/messages/unread-count'],
+    summary: '消息通知：unreadCount',
+    tag: '消息通知',
+    controller: 'MiniMessagesController',
+    handler: 'unreadCount',
+    source: 'apps/api/src/modules/notifications/notifications.controller.ts',
+    auth: { kind: 'player', roles: ['PLAYER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(jsonObject()) },
+    errors: errorsOf([401, 403, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/store/notifications/slots'],
+    summary: '消息通知：slotReminderStates',
+    tag: '消息通知',
+    controller: 'NotificationsController',
+    handler: 'slotReminderStates',
+    source: 'apps/api/src/modules/notifications/notifications.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER', 'FRONT_DESK', 'REGIONAL_OPS'] },
+    request: {
+      query: queryOf(['shopId', 'slotIds']),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(jsonObject()) },
+    errors: errorsOf([400, 401, 403, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/store/notifications/templates'],
+    summary: '消息通知：templates',
+    tag: '消息通知',
+    controller: 'NotificationsController',
+    handler: 'templates',
+    source: 'apps/api/src/modules/notifications/notifications.controller.ts',
+    auth: { kind: 'store' },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(paged(jsonObject())) },
+    errors: errorsOf([401, 500]),
+  },
+  {
+    method: 'POST',
+    paths: ['/api/store/slots/:slotId/remind'],
+    summary: '消息通知：remind',
+    tag: '消息通知',
+    controller: 'SlotRemindersController',
+    handler: 'remind',
+    source: 'apps/api/src/modules/notifications/notifications.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER', 'FRONT_DESK'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf(['slotId']),
+      body: null,
+    },
+    success: { status: 201, schema: envelope(jsonObject()) },
+    errors: errorsOf([401, 403, 404, 409, 422, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/store/slots/:slotId/reminders'],
+    summary: '消息通知：logs',
+    tag: '消息通知',
+    controller: 'SlotRemindersController',
+    handler: 'logs',
+    source: 'apps/api/src/modules/notifications/notifications.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER', 'FRONT_DESK', 'REGIONAL_OPS'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf(['slotId']),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(jsonObject()) },
+    errors: errorsOf([401, 403, 404, 500]),
+  },
+];

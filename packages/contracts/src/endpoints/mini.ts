@@ -1,0 +1,148 @@
+/**
+ * 小程序端点登记（mini）。
+ *
+ * 只登记现网行为：路径/方法/请求/响应/错误码与 apps/api 控制器一致；
+ * 修改本文件后必须执行 npm run generate，再 npm run verify。
+ */
+import { AccountCloseBodySchema, ConsentDtoSchema, FavoriteToggleBodySchema, SubscribeGrantDtoSchema, WechatLoginDtoSchema } from '../schemas/bodies.js';
+import { envelope, jsonObject, paged } from '../common/envelope.js';
+import { errorsOf, paramsOf, queryOf, type ContractEndpoint } from '../registry.js';
+
+export const miniEndpoints: ContractEndpoint[] = [
+  {
+    method: 'POST',
+    paths: ['/api/mini/account/close'],
+    summary: '小程序：closeAccount',
+    tag: '小程序',
+    controller: 'MiniController',
+    handler: 'closeAccount',
+    source: 'apps/api/src/modules/mini/mini.controller.ts',
+    auth: { kind: 'player', roles: ['PLAYER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: AccountCloseBodySchema,
+    },
+    success: { status: 201, schema: envelope(jsonObject()) },
+    errors: errorsOf([400, 401, 403, 422, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/mini/account/close-preview'],
+    summary: '小程序：closePreview',
+    tag: '小程序',
+    controller: 'MiniController',
+    handler: 'closePreview',
+    source: 'apps/api/src/modules/mini/mini.controller.ts',
+    auth: { kind: 'player', roles: ['PLAYER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(jsonObject()) },
+    errors: errorsOf([401, 403, 500]),
+  },
+  {
+    method: 'POST',
+    paths: ['/api/mini/auth/login'],
+    summary: '小程序：login',
+    tag: '小程序',
+    controller: 'MiniController',
+    handler: 'login',
+    source: 'apps/api/src/modules/mini/mini.controller.ts',
+    auth: { kind: 'public' },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: WechatLoginDtoSchema,
+    },
+    success: { status: 201, schema: envelope(jsonObject()) },
+    errors: errorsOf([400, 422, 500]),
+  },
+  {
+    method: 'POST',
+    paths: ['/api/mini/consents'],
+    summary: '小程序：consent',
+    tag: '小程序',
+    controller: 'MiniController',
+    handler: 'consent',
+    source: 'apps/api/src/modules/mini/mini.controller.ts',
+    auth: { kind: 'player', roles: ['PLAYER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: ConsentDtoSchema,
+    },
+    success: { status: 201, schema: envelope(jsonObject()) },
+    errors: errorsOf([400, 401, 403, 422, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/mini/favorites'],
+    summary: '小程序：favorites',
+    tag: '小程序',
+    controller: 'MiniController',
+    handler: 'favorites',
+    source: 'apps/api/src/modules/mini/mini.controller.ts',
+    auth: { kind: 'player', roles: ['PLAYER'] },
+    request: {
+      query: queryOf(['type']),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(paged(jsonObject())) },
+    errors: errorsOf([400, 401, 403, 500]),
+  },
+  {
+    method: 'POST',
+    paths: ['/api/mini/favorites/toggle'],
+    summary: '小程序：toggleFavorite',
+    tag: '小程序',
+    controller: 'MiniController',
+    handler: 'toggleFavorite',
+    source: 'apps/api/src/modules/mini/mini.controller.ts',
+    auth: { kind: 'player', roles: ['PLAYER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: FavoriteToggleBodySchema,
+    },
+    success: { status: 201, schema: envelope(jsonObject()) },
+    errors: errorsOf([400, 401, 403, 422, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/mini/promo-banners'],
+    summary: '小程序：promoBanners',
+    tag: '小程序',
+    controller: 'MiniController',
+    handler: 'promoBanners',
+    source: 'apps/api/src/modules/mini/mini.controller.ts',
+    auth: { kind: 'player', roles: ['PLAYER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(jsonObject()) },
+    errors: errorsOf([401, 403, 500]),
+  },
+  {
+    method: 'POST',
+    paths: ['/api/mini/subscribe-grants'],
+    summary: '小程序：subscribeGrant',
+    tag: '小程序',
+    controller: 'MiniController',
+    handler: 'subscribeGrant',
+    source: 'apps/api/src/modules/mini/mini.controller.ts',
+    auth: { kind: 'player', roles: ['PLAYER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: SubscribeGrantDtoSchema,
+    },
+    success: { status: 201, schema: envelope(jsonObject()) },
+    errors: errorsOf([400, 401, 403, 422, 500]),
+  },
+];

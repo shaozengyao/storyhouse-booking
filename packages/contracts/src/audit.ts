@@ -1,0 +1,155 @@
+/**
+ * 契约校验的纯函数部分（可单测）。
+ *
+ * 校验的目标是双向一致：
+ * 1. 源码端点 ⊆ 登记（未登记端点必须失败并列出）；
+ * 2. 登记 ⊆ 源码端点（登记了但实现已删除也必须失败）；
+ * 3. 登记细节（查询参数/路径参数/请求体）与控制器签名一致；
+ * 4. 生成物与登记源一致（手工改生成物必须失败并给出差异路径）。
+ */
+import type { ExpandedOperation } from './registry.js';
+
+/** 扫描结果的最小结构（避免 src 反向依赖 scripts） */
+export interface ScannedRoute {
+  httpMethod: string;
+  path: string;
+  file: string;
+  controllerClass: string;
+  handler: string;
+  queryParams: string[];
+  pathParams: string[];
+  hasQueryObject: boolean;
+  bodyType: string | null;
+}
+
+const key = (method: string, path: string) => `${method} ${path}`;
+
+/** 端点集合差异：missing = 源码有但未登记；extra = 已登记但源码已无 */
+export function diffRoutes(
+  scanned: readonly ScannedRoute[],
+  operations: readonly ExpandedOperation[],
+): { missing: string[]; extra: string[] } {
+  const scannedKeys = new Set(scanned.map((r) => key(r.httpMethod, r.path)));
+  const registeredKeys = new Set(operations.map((o) => key(o.method, o.path)));
+  return {
+    missing: [...scannedKeys].filter((k) => !registeredKeys.has(k)).sort(),
+    extra: [...registeredKeys].filter((k) => !scannedKeys.has(k)).sort(),
+  };
+}
+
+/** 逐端点的登记细节比对（查询参数、路径参数、请求体、来源文件/处理函数） */
+export function diffEndpointDetails(
+  scanned: readonly ScannedRoute[],
+  operations: readonly ExpandedOperation[],
+): string[] {
+  const problems: string[] = [];
+  const byKey = new Map(scanned.map((r) => [key(r.httpMethod, r.path), r]));
+
+  for (const op of operations) {
+    const route = byKey.get(key(op.method, op.path));
+    if (!route) continue; // 集合差异由 diffRoutes 报告
+    const label = key(op.method, op.path);
+
+    if (route.file !== op.endpoint.source) {
+      problems.push(`${label}：source 登记为 ${op.endpoint.source}，源码在 ${route.file}`);
+    }
+    if (route.controllerClass !== op.endpoint.controller) {
+      problems.push(`${label}：controller 登记为 ${op.endpoint.controller}，源码为 ${route.controllerClass}`);
+    }
+    if (route.handler !== op.endpoint.handler) {
+      problems.push(`${label}：handler 登记为 ${op.endpoint.handler}，源码为 ${route.handler}`);
+    }
+
+    const registeredQuery = Object.keys(op.endpoint.request.query?.shape ?? {}).sort();
+    const sourceQuery = [...route.queryParams].sort();
+    if (!route.hasQueryObject) {
+      const missing = sourceQuery.filter((q) => !registeredQuery.includes(q));
+      const extra = registeredQuery.filter((q) => !sourceQuery.includes(q));
+      if (missing.length) problems.push(`${label}：@Query 未登记 ${missing.join(', ')}`);
+      if (extra.length) problems.push(`${label}：登记了源码没有的 @Query ${extra.join(', ')}`);
+    }
+
+    const registeredParams = Object.keys(op.endpoint.request.params?.shape ?? {}).sort();
+    const sourceParams = [...new Set(route.pathParams)].sort();
+    const missingParams = sourceParams.filter((p) => !registeredParams.includes(p));
+    const extraParams = registeredParams.filter((p) => !sourceParams.includes(p));
+    if (missingParams.length) problems.push(`${label}：路径参数未登记 ${missingParams.join(', ')}`);
+    if (extraParams.length) problems.push(`${label}：登记了源码没有的路径参数 ${extraParams.join(', ')}`);
+
+    const registeredBody = Boolean(op.endpoint.request.body);
+    const sourceBody = Boolean(route.bodyType);
+    if (registeredBody !== sourceBody) {
+      problems.push(
+        `${label}：请求体登记${registeredBody ? '存在' : '缺失'}，源码${sourceBody ? `为 ${route.bodyType}` : '无 @Body'}`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** 逐键深度比对两个 JSON 值，返回形如 `paths./api/x.get.responses.200` 的差异列表 */
+export function diffJson(
+  expected: unknown,
+  actual: unknown,
+  path = '',
+  out: string[] = [],
+): string[] {
+  if (expected === actual) return out;
+  const type = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+  if (type(expected) !== type(actual)) {
+    out.push(`${path || '<root>'}：期望 ${type(expected)}，实际 ${type(actual)}`);
+    return out;
+  }
+  if (type(expected) === 'array') {
+    const a = expected as unknown[];
+    const b = actual as unknown[];
+    if (a.length !== b.length) out.push(`${path}：数组长度期望 ${a.length}，实际 ${b.length}`);
+    const len = Math.max(a.length, b.length);
+    for (let i = 0; i < len; i++) diffJson(a[i], b[i], `${path}[${i}]`, out);
+    return out;
+  }
+  if (type(expected) === 'object') {
+    const a = expected as Record<string, unknown>;
+    const b = actual as Record<string, unknown>;
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
+    for (const k of keys) {
+      if (!(k in a)) out.push(`${path}.${k}：生成物独有（源未声明）`);
+      else if (!(k in b)) out.push(`${path}.${k}：源已声明但生成物缺失`);
+      else diffJson(a[k], b[k], `${path}.${k}`, out);
+    }
+    return out;
+  }
+  out.push(`${path}：期望 ${JSON.stringify(expected)}，实际 ${JSON.stringify(actual)}`);
+  return out;
+}
+
+/** 文本生成物比对：按行给出首个差异位置 */
+export function diffText(expected: string, actual: string | null, label: string): string[] {
+  if (actual === null) return [`${label}：文件不存在（应提交生成物）`];
+  if (expected === actual) return [];
+  const a = expected.split('\n');
+  const b = actual.split('\n');
+  const out: string[] = [];
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    if (a[i] !== b[i]) {
+      out.push(`${label}:${i + 1}：期望 ${JSON.stringify(a[i] ?? '<无>')}，实际 ${JSON.stringify(b[i] ?? '<无>')}`);
+      if (out.length >= 10) {
+        out.push(`${label}：差异超过 10 行，仅列前 10 条`);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** 解析 apps/api 的 ErrorCode 枚举，用于校验错误码唯一来源未漂移 */
+export function parseErrorCodeEnum(source: string): Record<string, number> {
+  const body = /export enum ErrorCode\s*\{([\s\S]*?)\}/.exec(source)?.[1];
+  if (!body) return {};
+  const result: Record<string, number> = {};
+  for (const m of body.matchAll(/^\s*([A-Z_]+)\s*=\s*(-?\d+)\s*,?/gm)) {
+    result[m[1]!] = Number(m[2]);
+  }
+  return result;
+}
