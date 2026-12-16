@@ -26,18 +26,22 @@ CREATE TABLE IF NOT EXISTS `slot_character_cast` (
   `character_id`     BIGINT UNSIGNED NOT NULL COMMENT '被分配的角色 ID',
   `order_id`         BIGINT UNSIGNED NOT NULL COMMENT '承接角色的订单 ID',
   `wx_user_id`       BIGINT UNSIGNED NULL COMMENT '玩家 wx_user.id，便于「我的角色」聚合',
-  `status`           ENUM('ASSIGNED','RELEASED') NOT NULL DEFAULT 'ASSIGNED'
-                     COMMENT 'ASSIGNED=分配生效（B-01 采用 C：门店分配即生效）；RELEASED=已释放',
+  `status`           ENUM('ASSIGNED','RELEASED','REJECTED') NOT NULL DEFAULT 'ASSIGNED'
+                     COMMENT 'ASSIGNED=分配生效（B-01 采用 C：门店分配即生效）；RELEASED=已释放；REJECTED=拒绝且不分配（玩家端显示未匹配）',
   `active_flag`      TINYINT NULL DEFAULT 1
                      COMMENT '1=占用；NULL=已释放（无 DELETE 权限下复用唯一键的技巧）',
-  `source`           ENUM('INTENT','MANUAL','ONSITE') NOT NULL DEFAULT 'INTENT'
-                     COMMENT '来自玩家意愿 / 店长手动指定 / 到店分配',
+  `source`           ENUM('INTENT','MANUAL','ONSITE','AUTO') NOT NULL DEFAULT 'INTENT'
+                     COMMENT '来自玩家意愿 / 店长手动指定 / 到店分配 / 一键按第一意愿自动分配（可撤销）',
+  `auto_batch`       VARCHAR(32) NULL COMMENT '一键分配的批次号；仅 source=AUTO 写入，撤销按批次释放',
   `change_requested` TINYINT(1) NOT NULL DEFAULT 0
                      COMMENT '玩家是否已申请更换本角色（每单仅 1 次）',
   `change_reason`    VARCHAR(200) NOT NULL DEFAULT '' COMMENT '玩家申请更换的原因，门店可见',
-  `release_cause`    ENUM('NONE','SHOP','CHANGE','ORDER','REASSIGN') NOT NULL DEFAULT 'NONE'
-                     COMMENT 'NONE=未释放；SHOP=门店释放；CHANGE=同意玩家更换后释放；ORDER=订单取消/退款自动释放；REASSIGN=门店改派旧角色释放',
+  `release_cause`    ENUM('NONE','SHOP','CHANGE','ORDER','REASSIGN','REFUND') NOT NULL DEFAULT 'NONE'
+                     COMMENT 'NONE=未释放；SHOP=门店释放；CHANGE=同意玩家更换后释放；ORDER=订单取消自动释放；REASSIGN=门店改派旧角色释放；REFUND=订单退款自动释放',
   `release_reason`   VARCHAR(200) NOT NULL DEFAULT '' COMMENT '释放原因，玩家可见',
+  `reject_reason`    VARCHAR(200) NOT NULL DEFAULT '' COMMENT '拒绝原因（≥5 字），玩家端「未匹配」时原样可见',
+  `rejected_by`      BIGINT UNSIGNED NULL COMMENT '拒绝操作人 user_account.id',
+  `rejected_at`      DATETIME(3) NULL COMMENT '拒绝时间（毫秒，用于判定玩家是否已重新登记）',
   `assigned_by`      BIGINT UNSIGNED NOT NULL COMMENT '操作人 user_account.id（0 表示系统）',
   `assigned_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `released_by`      BIGINT UNSIGNED NULL,
@@ -92,3 +96,83 @@ DELIMITER ;
 
 CALL `sp_b26_cast_intent_ms`();
 DROP PROCEDURE IF EXISTS `sp_b26_cast_intent_ms`;
+
+-- -----------------------------------------------------------------------------
+-- 拒绝通道（AC-P2-04）与退款释放（AC-P2-12）的增量升级：
+--   status 增 'REJECTED'、release_cause 增 'REFUND'，并补 reject_reason/rejected_by/rejected_at。
+-- 幂等：按 INFORMATION_SCHEMA 判断当前定义，已升级的环境不会重复 ALTER。
+-- 拒绝行不占用角色：active_flag=NULL + character_id=0（无 DELETE 权限下的历史留痕）。
+-- -----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_b26_cast_reject_upgrade`;
+
+DELIMITER $$
+CREATE PROCEDURE `sp_b26_cast_reject_upgrade`()
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'slot_character_cast'
+       AND column_name = 'status'
+       AND column_type LIKE '%REJECTED%'
+  ) THEN
+    ALTER TABLE `slot_character_cast`
+      MODIFY COLUMN `status` ENUM('ASSIGNED','RELEASED','REJECTED') NOT NULL DEFAULT 'ASSIGNED'
+        COMMENT 'ASSIGNED=分配生效（B-01 采用 C）；RELEASED=已释放；REJECTED=拒绝且不分配（玩家端显示未匹配）';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'slot_character_cast'
+       AND column_name = 'release_cause'
+       AND column_type LIKE '%REFUND%'
+  ) THEN
+    ALTER TABLE `slot_character_cast`
+      MODIFY COLUMN `release_cause`
+        ENUM('NONE','SHOP','CHANGE','ORDER','REASSIGN','REFUND') NOT NULL DEFAULT 'NONE'
+        COMMENT 'NONE=未释放；SHOP=门店释放；CHANGE=同意玩家更换；ORDER=订单取消自动释放；REASSIGN=门店改派；REFUND=订单退款自动释放';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'slot_character_cast'
+       AND column_name = 'reject_reason'
+  ) THEN
+    ALTER TABLE `slot_character_cast`
+      ADD COLUMN `reject_reason` VARCHAR(200) NOT NULL DEFAULT ''
+        COMMENT '拒绝原因（≥5 字），玩家端「未匹配」时原样可见' AFTER `release_reason`,
+      ADD COLUMN `rejected_by` BIGINT UNSIGNED NULL
+        COMMENT '拒绝操作人 user_account.id' AFTER `reject_reason`,
+      ADD COLUMN `rejected_at` DATETIME(3) NULL
+        COMMENT '拒绝时间（毫秒，用于判定玩家是否已重新登记）' AFTER `rejected_by`;
+  END IF;
+
+  -- 一键分配（可撤销）：source 增 'AUTO'，并补批次号列
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'slot_character_cast'
+       AND column_name = 'source'
+       AND column_type LIKE '%AUTO%'
+  ) THEN
+    ALTER TABLE `slot_character_cast`
+      MODIFY COLUMN `source` ENUM('INTENT','MANUAL','ONSITE','AUTO') NOT NULL DEFAULT 'INTENT'
+        COMMENT '来自玩家意愿 / 店长手动指定 / 到店分配 / 一键按第一意愿自动分配（可撤销）';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'slot_character_cast'
+       AND column_name = 'auto_batch'
+  ) THEN
+    ALTER TABLE `slot_character_cast`
+      ADD COLUMN `auto_batch` VARCHAR(32) NULL
+        COMMENT '一键分配的批次号；仅 source=AUTO 写入，撤销按批次释放' AFTER `source`;
+  END IF;
+END$$
+DELIMITER ;
+
+CALL `sp_b26_cast_reject_upgrade`();
+DROP PROCEDURE IF EXISTS `sp_b26_cast_reject_upgrade`;

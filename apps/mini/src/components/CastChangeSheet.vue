@@ -244,7 +244,7 @@ async function submit(): Promise<void> {
 
 .cc-foot__btn {
   flex: 1;
-  height: 84rpx;
+  height: 88rpx;
   font-size: 24rpx;
 }
 </style>

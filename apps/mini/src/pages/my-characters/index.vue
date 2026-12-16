@@ -185,6 +185,21 @@ onShow(() => {
           <text class="released__sub">门店释放不占用你的修改次数，可以重新登记意愿。</text>
         </view>
 
+        <view v-if="order.unmatched" class="unmatched">
+          <view class="unmatched__head">
+            <text class="unmatched__tag">未匹配</text>
+            <text class="unmatched__title">门店本场没能匹配到合适的角色</text>
+          </view>
+          <text class="unmatched__reason">原因：{{ order.unmatchedReason || '本场角色安排已满' }}</text>
+          <text class="unmatched__sub">
+            {{
+              order.editable
+                ? '可以改选一次角色意愿，或到店与主持沟通现场协调。'
+                : '可到店与主持沟通现场协调。'
+            }}
+          </text>
+        </view>
+
         <view class="order__foot">
           <view class="order__hint">
             <text v-if="order.cast">
@@ -410,6 +425,50 @@ onShow(() => {
   line-height: 1.6;
 }
 
+.unmatched {
+  margin-top: 16rpx;
+  padding: 16rpx 18rpx;
+  border: 1rpx solid $m-amberline;
+  border-radius: 16rpx;
+  background: $m-amber-bg;
+}
+
+.unmatched__head {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.unmatched__tag {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: $m-amber;
+  color: #1b1206;
+  font-size: 18rpx;
+}
+
+.unmatched__title {
+  color: $m-ink;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+
+.unmatched__reason {
+  display: block;
+  margin-top: 8rpx;
+  color: $m-amber;
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.unmatched__sub {
+  display: block;
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 20rpx;
+  line-height: 1.6;
+}
+
 .order__meta {
   margin-top: 6rpx;
   color: $m-muted;
@@ -492,7 +551,13 @@ onShow(() => {
 }
 
 .order__btn {
-  padding: 12rpx 26rpx;
+  /* 热区 ≥88rpx（44px）：与 CharacterIntentSheet 底部按钮一致 */
+  min-height: 88rpx;
+  padding: 0 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   border: 1rpx solid $m-brandline;
   border-radius: 999rpx;
   background: $m-tint;

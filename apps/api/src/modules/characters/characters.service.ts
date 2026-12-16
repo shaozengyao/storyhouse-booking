@@ -731,6 +731,9 @@ export class CharactersService {
       castState: castView?.resolution.state ?? 'NOT_REGISTERED',
       castStateText: castView?.resolution.stateText ?? '未登记',
       castHint: castView?.resolution.hint ?? '',
+      // 门店拒绝后的结果标签（不新增状态）
+      unmatched: castView?.resolution.unmatched ?? false,
+      unmatchedReason: castView?.resolution.unmatchedReason ?? '',
       cast: castView?.character
         ? {
             ...castView.character,

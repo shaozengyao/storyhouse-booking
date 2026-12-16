@@ -1,7 +1,9 @@
 import type {
   AiResult,
   ApiEnvelope,
+  CastingAutoAssignResult,
   CastingBoard,
+  CastingUndoResult,
   CharacterIntentOrder,
   ComplianceRecord,
   ComplianceResult,
@@ -135,6 +137,24 @@ export function createApiClient(options: ApiClientOptions) {
         method: 'POST',
         path: `/store/slots/${slotId}/casting/release`,
         body: { orderId, reason },
+      }),
+    castingReject: (slotId: string, orderId: string, reason: string) =>
+      call<CastingBoard>({
+        method: 'POST',
+        path: `/store/slots/${slotId}/casting/reject`,
+        body: { orderId, reason },
+      }),
+    castingAutoAssign: (slotId: string, payload: { overrideReject?: boolean } = {}) =>
+      call<CastingAutoAssignResult>({
+        method: 'POST',
+        path: `/store/slots/${slotId}/casting/auto-assign`,
+        body: payload,
+      }),
+    castingUndoAutoAssign: (slotId: string, payload: { autoBatchId?: string } = {}) =>
+      call<CastingUndoResult>({
+        method: 'POST',
+        path: `/store/slots/${slotId}/casting/auto-assign/undo`,
+        body: payload,
       }),
     listSlots: (shopId: string, themeId: string, date: string) =>
       call<PublicSlot[]>({ path: '/public/slots', query: { shopId, themeId, date } }),
