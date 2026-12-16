@@ -17,7 +17,7 @@
 | 3 | 门店缺口页接受邀请后不刷新 | 15s 轮询当前场次看板 + `visibilitychange` 回前台立即刷新；邀请成功后也立即 `refreshBoard` | `NpcGapView.vue` |
 | 4 | N-22 gap=0 与 N-21 唯一键未动态验证 | e2e 新增：缺口 0 的场次不发 N-22、同场次重复扫描仍只 1 条；直接 INSERT 同一 `(slot_id, staff_id)` 换角色 → 断言 `ER_DUP_ENTRY` | `apps/api/test/npc-gap.e2e-spec.ts` |
 | 5 | LATE −1 待产品确认 | 产品已把「迟到 −1」写进 §4.1.1 L585，本批保留并补齐：宽限 10 分钟、`>30 分钟`升级 NO_SHOW 并回滚 −1（净 −5）、`ON_TIME/LATE/NO_SHOW` 三态互斥、单场净额 `[−5,+4]` | `staff-credit.util.ts`、`registerAttendance` |
-| 6 | 测试沙箱无 MySQL，e2e/迁移未动态跑 | 提供测试库建表/种子脚本 + 本轮已在 MySQL 8.0.41 真跑：`npc-gap` e2e 11/11 通过（应用账号 `sh_app`，无 DELETE）、迁移/回滚双向幂等、`sh_app` 实跑无 1142 | 见 §6 |
+| 6 | 测试沙箱无 MySQL，e2e/迁移未动态跑 | 测试库改由**真实 schema + 全部迁移**建起（见 §6），并删除手写桩 schema `apps/api/test/sql/npc-gap-schema.sql`、`npc-gap-data.sql`（桩库把 STORED 生成列写成普通列、缺 `ck_slot_mixed_price` / `uk_slot_room_start`，不能作门禁基线） | 见 §6 |
 
 ## 2. 数据模型（`db-v2/migration-npc-gap.sql`，幂等）
 
@@ -62,35 +62,59 @@
 
 ## 6. 验证（本轮全部真跑）
 
-环境：MySQL 8.0.41（本地 3307），应用连接账号 `sh_app`（仅 SELECT/INSERT/UPDATE，**无 DELETE**），清理走 `root` 管理连接。
+环境：MySQL 8.0.41（本地 3306），库 `storyhouse` 由**真实 schema + 全部迁移**建起；应用连接账号 `sh_app`（仅 SELECT/INSERT/UPDATE，**无 DELETE**），清理走 `DB_ADMIN_*`（root）管理连接。
 
-```
-# 1) 测试库（schema 为 e2e 专用最小库，含所需桩表）
-mysql -uroot -e "DROP DATABASE IF EXISTS storyhouse_test; CREATE DATABASE storyhouse_test DEFAULT CHARSET utf8mb4"
-mysql -uroot storyhouse_test < apps/api/test/sql/npc-gap-schema.sql
-mysql -uroot storyhouse_test < db-v2/migration-npc-gap.sql
-mysql -uroot storyhouse_test < apps/api/test/sql/npc-gap-data.sql
+### 6.1 门禁基线（禁止简化 schema 自证）
+
+```bash
+# 1) 真实 schema（生产导出，仓库不携带，取团队材料的 storyhouse-booking/schema.sql 与 db-v2/migration.sql）
+#    + 仓库内全部业务迁移 + 种子
+mysql -uroot -e "DROP DATABASE IF EXISTS storyhouse; CREATE DATABASE storyhouse DEFAULT CHARSET utf8mb4"
+mysql -uroot storyhouse < <材料>/schema.sql          # 生产 schema 导出（V1）
+mysql -uroot storyhouse < <材料>/db-v2/migration.sql # V2 增量（建 notification_record 等）
+for f in db-v2/migration-b0-notification.sql db-v2/migration-b2-1-staff.sql db-v2/migration-b2-1-fix.sql \
+         db-v2/migration-b25-block3.sql db-v2/migration-b25-block4.sql db-v2/migration-b25-block4-soft-delete.sql \
+         db-v2/migration-npc-p0.sql db-v2/migration-npc-gap.sql; do mysql -uroot storyhouse < "$f"; done
+mysql -uroot storyhouse < <材料>/db-v2/seed.sql      # sys/dict/通知模板
+DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=storyhouse DB_USERNAME=root DB_PASSWORD= \
+  ALLOW_DEMO_SEED=1 npm run seed -w @storyhouse/api  # 业务种子：shop/theme/room/staff/slot/task
+
 # 2) 最小权限账号（生产用 deploy/sql/least-privilege-grants.sql）
-mysql -uroot -e "CREATE USER 'sh_app'@'%' IDENTIFIED BY '<pwd>'; GRANT SELECT,INSERT,UPDATE ON storyhouse_test.* TO 'sh_app'@'%'"
-# 3) 跑 e2e
-DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=storyhouse_test \
-DB_USERNAME=sh_app DB_PASSWORD=<pwd> \
-DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD=<root_pwd> \
+mysql -uroot -e "CREATE USER 'sh_app'@'%' IDENTIFIED BY '<pwd>'; GRANT SELECT,INSERT,UPDATE ON storyhouse.* TO 'sh_app'@'%'"
+
+# 3) 跑 e2e（必须 --forceExit：调度器 timer/连接池句柄导致 Jest 不自动退出）
+DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=storyhouse \
+DB_USERNAME=sh_app DB_PASSWORD=<pwd> DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD=<root_pwd> \
 npx jest --config apps/api/test/jest-e2e.json --runInBand --forceExit npc-gap
 ```
 
+- **运行时硬门禁**：`npc-gap.e2e-spec.ts` 的 `assertRealSchema()` 在 `beforeAll` 里查 `information_schema`，断言 `slot.buffer_end_at` 为 `STORED GENERATED` 且 `uk_slot_room_start` 存在；任何手写/简化 schema 会直接失败，不允许再出现「自造 schema 跑绿」。文件头注释同样写明该基线与 CI 用法。
+- `createSlot()` 夹具不再写 `buffer_end_at`（真实 schema 是 `end_at + buffer_min + extension_min` 的 STORED 生成列），并补齐 `duration_min / min_players / max_players` 以满足 `ck_slot_players`、`ck_slot_mixed_price`。
+
+### 6.2 本轮夹具修复
+
+| 问题 | 修复 |
+|---|---|
+| `npc-gap.e2e-spec.ts:64` 给 STORED 生成列 `slot.buffer_end_at` 赋值 → 真实库失败 | `createSlot` 只写可写列；新增 `assertRealSchema()` 前置断言；删除手写桩 schema/data |
+| `b2-1 AC-11` 下班打卡必然 422 | 造一条「刚结束且已完成（DONE）」任务，并把该员工 now±4h 内的活跃任务收敛为 `DONE`，使打卡走「无进行中任务」常规分支（`bizDate=今天`、不参与场次窗口校验），不再依赖时间窗抖动 |
+| `b2-1 AC-07` 深夜跑 `/staff/tasks` 今日列表为空 | `todaySlotAt()`：`now+90min` 跨日时收敛到当天 23:50，today 入口与上班打卡窗口不随墙钟漂移 |
+
+### 6.3 结果
+
 | 项 | 结果 |
 |---|---|
-| `npm run typecheck`（api/store/mini） | 通过 |
-| `npm test` | 19 套 129 例全绿（含信用口径 12 例：6 类事件、日上限、准时/迟到判定、排序） |
-| `npm run build` + `build:mini`（mp-weixin） | 通过 |
-| `npc-gap` e2e（`sh_app` 实跑） | **11/11 通过**（6.4s）：AC-NPC-01/01b/02/03/04/05/06/07/07b/08 + 看板快照刷新 |
-| 全量 e2e（同一测试库） | 1 套通过（npc-gap），14 套失败；**失败全部是「测试库缺生产表」**（`staff_wechat_bind` 31 次、`booking_order` 15 次、`task_time_log` 10 次等），无时间窗断言失败 |
-| 迁移/回滚（MySQL 8.0.41） | 迁移跑 2 遍列/索引数一致（61 列 / 10 索引）；`gap_invite` 换角色重插被唯一键拦截；`staff_credit_log` 同 task 同事件被拦截；回滚跑 2 遍幂等（列回到 19、索引 0）；再重放恢复原状 |
+| `npm run typecheck -w @storyhouse/api` | 通过（0 error） |
+| `npm test -w @storyhouse/api` | 19 套 **129 例全绿** |
+| `npm run build -w @storyhouse/api` | 通过 |
+| `npc-gap` e2e（真实 schema + `sh_app`） | **11/11 通过**：AC-NPC-01/01b/02/03/04/05/06/07/07b/08 + 看板快照刷新 |
+| `b2-1` e2e（真实 schema + `sh_app`） | **30/30 通过**，含 AC-11 收入条目、AC-07/08 接单、AC-13/16 打卡 |
+| 全量 e2e（真实 schema + `sh_app`，`--runInBand --forceExit`） | **15 套 136 例全绿**（迁移/回滚往返后复跑仍全绿） |
+| 迁移/回滚往返 | 回滚后 `gap_invite`/`staff_credit`/`staff_credit_log` 与 `task` 三列两索引全部清除；重放完整恢复；再跑一遍幂等 |
+| `sh_app` 最小权限实跑 | `SELECT/INSERT/UPDATE` 正常；对三张表 `DELETE` 均返回 `ER_TABLEACCESS_DENIED_ERROR`（1142） |
 | 截图 | `screenshots/`：`store-gap-board-1440.png`、`store-gap-invited-1440.png`、`store-gap-attendance-1440.png`、`home-invite-320.png`、`home-invite-375.png` |
 
-> e2e 使用 `--forceExit`：仓库调度器有常驻 timer（已 `unref`），Jest 会因连接池浮动句柄不自动退出；不影响断言结果。
-> 全量 e2e 若要全绿，需要生产 schema（仓库不带），不在本批范围。
+> 本轮只改测试夹具与交付文档，**未改任何业务规则**（`slots.service.ts` 请假派单守卫仍保持 P0 状态）。
+> 日志：`evidence/`（`e2e-npcgap.txt` 11/11、`e2e-b21.txt` 30/30、`e2e-full.txt` 136/136、`unit.txt`、`typecheck.txt`、`build.txt`、`migration-rollback.txt`）。
 
 ## 7. 关联但未改动
 

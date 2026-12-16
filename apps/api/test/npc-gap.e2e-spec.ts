@@ -11,7 +11,28 @@ import { adminExecute } from './support/admin-db';
 
 /**
  * B2.5 ⑤ NPC 缺口闭环 e2e（规格 v1.2 §4.1.1 / §4.2 / §4.3 / §4.4，AC-NPC-01～08）。
- * 前置见 apps/api/test/sql/npc-gap-schema.sql 顶部注释（测试库 + 迁移 + 种子）。
+ *
+ * 门禁基线（必须遵守，禁止用简化 schema 自证）：
+ *   1. 测试库必须由**真实 schema** 建起：生产导出的 `schema.sql` + 其配套 `db-v2/migration.sql`（V2 增量）
+ *      + 仓库内全部 `db-v2/migration-*.sql`
+ *      （b0-notification / b2-1 / b2-1-fix / b25-block3 / b25-block4 / b25-block4-soft-delete / npc-p0 / npc-gap）
+ *      + `seed.sql`（或 `npm run seed -w @storyhouse/api`）。
+ *      注：仓库只带 `db-v2/migration-*.sql`；`schema.sql` / `migration.sql` / `seed.sql` 来自生产导出材料，需由 CI 提供。
+ *   2. 应用连接账号固定为 `sh_app`（SELECT/INSERT/UPDATE，无 DELETE），清理走 `DB_ADMIN_*`。
+ *   3. 运行时 `assertRealSchema()` 会校验 `slot.buffer_end_at` 是 STORED 生成列、`slot.uk_slot_room_start` 存在；
+ *      任何手写桩表都会在这里直接失败，避免再次出现「自造 schema 跑绿」。
+ *
+ * 命令（<材料> = 生产 schema 导出目录）：
+ *   mysql -uroot -e "DROP DATABASE IF EXISTS storyhouse; CREATE DATABASE storyhouse DEFAULT CHARSET utf8mb4"
+ *   mysql -uroot storyhouse < <材料>/schema.sql
+ *   mysql -uroot storyhouse < <材料>/db-v2/migration.sql
+ *   for f in db-v2/migration-b0-notification.sql db-v2/migration-b2-1-staff.sql db-v2/migration-b2-1-fix.sql \
+ *            db-v2/migration-b25-block3.sql db-v2/migration-b25-block4.sql db-v2/migration-b25-block4-soft-delete.sql \
+ *            db-v2/migration-npc-p0.sql db-v2/migration-npc-gap.sql; do mysql -uroot storyhouse < $f; done
+ *   mysql -uroot storyhouse < <材料>/db-v2/seed.sql
+ *   DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=storyhouse DB_USERNAME=sh_app DB_PASSWORD=<pwd> \
+ *   DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD=<root_pwd> \
+ *   npx jest --config apps/api/test/jest-e2e.json --runInBand --forceExit npc-gap
  */
 const NOTE = 'npc-gap-e2e';
 /** 种子里的本店 NPC：staff 2 / 3 / 4（theme 1） */
@@ -60,14 +81,46 @@ describe('门店 NPC 缺口最小闭环 (e2e)', () => {
     return app.get(AuthService).signToken(payload as never, 3600);
   }
 
-  async function createSlot(startAt: string, note: string, endOffsetMin = 150): Promise<number> {
+  /**
+   * 建场次：`buffer_end_at` 在真实 schema 里是 STORED 生成列（end_at + buffer_min + extension_min），
+   * 夹具不得写入；`duration_min / min_players / max_players` 是 NOT NULL，必须显式给值以满足
+   * ck_slot_players 与 ck_slot_mixed_price，`uk_slot_room_start(room_id, start_at)` 由各用例错开时间自行保证。
+   */
+  async function createSlot(startAt: string, note: string, durationMin = 150): Promise<number> {
     const result = (await adminExecute(
       `INSERT INTO slot
-         (shop_id, theme_id, room_id, start_at, end_at, buffer_end_at, status, note, published_at)
-       VALUES (1, 1, 1, ?, ?, ?, 'PUBLISHED', ?, ?)`,
-      [startAt, plusMinutes(startAt, endOffsetMin), plusMinutes(startAt, endOffsetMin + 30), note, startAt],
+         (shop_id, theme_id, room_id, start_at, end_at, duration_min, buffer_min, sale_mode,
+          min_players, max_players, package_price, seat_price, status, source, note, published_at)
+       VALUES (1, 1, 1, ?, ?, ?, 30, 'MIXED', 4, 8, 128800, 16800, 'PUBLISHED', 'SELF', ?, ?)`,
+      [startAt, plusMinutes(startAt, durationMin), durationMin, note, startAt],
     )) as { insertId: number };
     return Number(result.insertId);
+  }
+
+  /**
+   * 门禁前置：e2e 必须跑在真实 schema.sql + 全部迁移建出的库上。
+   * 防止「自造简化 schema」把生成列/约束写成普通列后自证通过（上一轮就栽在这里）。
+   */
+  async function assertRealSchema(): Promise<void> {
+    const column = await db.queryOne<{ extra: string; generation: string | null }>(
+      // MySQL 8 对 information_schema 列名返回大写（EXTRA），必须显式起别名才能按小写取值
+      `SELECT EXTRA AS extra, generation_expression AS generation FROM information_schema.columns
+        WHERE table_schema = DATABASE() AND table_name = 'slot' AND column_name = 'buffer_end_at'`,
+    );
+    const generated =
+      Boolean(column) &&
+      String(column?.extra ?? '').toUpperCase().includes('STORED GENERATED') &&
+      String(column?.generation ?? '').length > 0;
+    const uniqueKey = await db.queryOne<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM information_schema.statistics
+        WHERE table_schema = DATABASE() AND table_name = 'slot' AND index_name = 'uk_slot_room_start'`,
+    );
+    if (!generated || Number(uniqueKey?.total ?? 0) === 0) {
+      throw new Error(
+        'npc-gap e2e 必须使用真实 schema（生产导出的 schema.sql）+ 全部 db-v2 迁移建库：' +
+          'slot.buffer_end_at 应为 STORED 生成列且存在 uk_slot_room_start。禁用简化/手写 schema 自证。',
+      );
+    }
   }
 
   async function requireRole(slotId: number, roleType: string, count: number): Promise<void> {
@@ -173,6 +226,7 @@ describe('门店 NPC 缺口最小闭环 (e2e)', () => {
     await app.init();
     db = app.get(DatabaseService);
     gap = app.get(StaffGapService);
+    await assertRealSchema();
     await cleanUp();
 
     storeToken = await sign({

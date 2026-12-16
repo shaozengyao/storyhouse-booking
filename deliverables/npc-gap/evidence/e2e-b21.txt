@@ -1,0 +1,67 @@
+  console.log
+    query failed: INSERT INTO staff_attendance
+               (shop_id, staff_id, biz_date, attendance_type, punch_at, source, site_id,
+                geo_lat, geo_lng, geo_distance_m, task_id, slot_id, late_flag, late_minutes,
+                early_leave_flag, status, device_fingerprint)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALID', ?) -- PARAMETERS: [1,1,"2026-12-16","IN","2026-12-16 23:13:31","GEO",7,31.2304,121.4737,0,222,234,0,0,0,null]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+  console.log
+    error: Error: Duplicate entry '1-2026-12-16-IN-222' for key 'staff_attendance.uk_att_dedup'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+  console.log
+    query failed: INSERT INTO staff_attendance
+               (shop_id, staff_id, biz_date, attendance_type, punch_at, source, site_id,
+                geo_lat, geo_lng, geo_distance_m, task_id, slot_id, late_flag, late_minutes,
+                early_leave_flag, status, device_fingerprint)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALID', ?) -- PARAMETERS: [1,1,"2026-12-16","IN","2026-12-16 23:13:31","SHOP_CODE",null,null,null,null,222,234,0,0,0,null]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+  console.log
+    error: Error: Duplicate entry '1-2026-12-16-IN-222' for key 'staff_attendance.uk_att_dedup'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+PASS apps/api/test/b2-1.e2e-spec.ts (5.449 s)
+  B2-1 员工自助 (e2e)
+    ✓ AC-05 玩家令牌访问员工接口返回 403 (7 ms)
+    ✓ AC-04 员工令牌读玩家订单返回 403，不返回订单字段 (8 ms)
+    ✓ AC-02 扫码绑定成功，/staff/me 返回本人档案 (7 ms)
+    ✓ AC-03 绑定失败：手机号不在本店员工名单 (6 ms)
+    ✓ AC-07/08 接单成功且重复接单幂等 (41 ms)
+    ✓ AC-06 只能看本人任务：他人任务 403 (12 ms)
+    ✓ AC-09/10 拒单 → 待改派并保留原任务，生成新的待接任务 (26 ms)
+    ✓ AC-13/16 定位打卡成功且重复打卡幂等 (58 ms)
+    ✓ AC-14 定位越界 422 并给出距离 (5 ms)
+    ✓ AC-13 门店码打卡：正确码幂等，错误码 422 (12 ms)
+    ✓ AC-11 完成后收入条目出现，且合计=明细之和 (30 ms)
+    ✓ AC-15 窗口外打卡 422 并引导补卡 (9 ms)
+    ✓ AC-18/19/20 请假：无冲突直接提交；有冲突需确认；审批通过后任务转待改派 (41 ms)
+    ✓ AC-21/22 驳回理由必填 ≥5 字；非店长不能审批 (26 ms)
+    ✓ AC-17 补卡申请：提交 → 店长通过 → 生成补卡记录；驳回给理由 (38 ms)
+    ✓ P0-01 同一微信重复绑定同一档案幂等 200，令牌过期后仍可重绑 (17 ms)
+    ✓ P0-01 同一微信绑定另一门店档案仍返回 409 (8 ms)
+    ✓ P0-01 邀请码绑定：店长取 6 位码后可绑定，格式错误 422 (16 ms)
+    ✓ P1-01 任务列表 today/tomorrow/date 三种入口均 200 且日期正确 (19 ms)
+    ✓ P1-01 冲突接单进入挂起：OPEN+PENDING，他人 409 TASK_HELD，店长确认转 ACCEPTED (41 ms)
+    ✓ P1-01 店长改派挂起任务：原任务 PENDING_REASSIGN，生成新的待接任务 (41 ms)
+    ✓ P1-01 挂起到期自动释放：RELEASED + 任务回 OPEN + SYSTEM 审计 (30 ms)
+    ✓ P1-01 同一员工第二条挂起被拦；撤销后可重新发起 (57 ms)
+    ✓ P1-02 门店端打卡码：店长可取当日码，员工 403 (5 ms)
+    ✓ P1-03 唯一店长本人请假生成平台工单，可由受控脚本确认 (25 ms)
+    ✓ P1-04 缺下班卡：判定 + 日结 MISSING_OUT + 补卡回填 VALID (30 ms)
+    ✓ P2 下班打卡上界：场次结束 60 分钟后拒绝，引导补卡 (17 ms)
+    ✓ P2 MISSING_OUT 已记录后再次下班打卡不假成功 (18 ms)
+    ✓ P1 请假支持调休（COMPENSATORY）类型 (16 ms)
+    ✓ AC-24 开关关闭时 /api/staff/* 全部 404 (3 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       30 passed, 30 total
+Snapshots:   0 total
+Time:        5.719 s, estimated 6 s
+Ran all test suites matching /b2-1/i.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?
