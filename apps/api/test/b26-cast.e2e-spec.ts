@@ -27,6 +27,9 @@ describe('B2.6 二期 场次角色分配 (e2e)', () => {
   let orderId = 0;
   let otherOrderId = 0;
   let cancelledOrderId = 0;
+  let rejectOrderId = 0;
+  let shop2Id = 0;
+  let slot2Id = 0;
   let originalCharacters: Array<{ id: number; status: string }> = [];
 
   const http = () => request(app.getHttpServer());
@@ -143,6 +146,26 @@ describe('B2.6 二期 场次角色分配 (e2e)', () => {
       [`CX${String(Date.now()).slice(-8)}`, slotId],
     )) as { insertId?: number };
     cancelledOrderId = Number(cancelled.insertId);
+
+    // 拒绝通道用：与玩家同属一单的「可拒绝」订单（玩家令牌可读状态）
+    const playerUserId = (
+      (await adminExecute('SELECT user_id AS userId FROM booking_order WHERE id = ?', [
+        orderId,
+      ])) as Array<{ userId: number }>
+    )[0].userId;
+    const rejectable = (await adminExecute(
+      `INSERT INTO booking_order (order_no, shop_id, slot_id, user_id, mode, seats, contact_name,
+         contact_phone, total_amount, deposit_amount, paid_amount, status, channel)
+       VALUES (?, 1, ?, ?, 'GROUP', 1, 'B2.6拒绝单', '13800000012', 12000, 3600, 0, 'CONFIRMED', 'OFFLINE')`,
+      [`CR${String(Date.now()).slice(-8)}`, slotId, playerUserId],
+    )) as { insertId?: number };
+    rejectOrderId = Number(rejectable.insertId);
+    await adminExecute(
+      `INSERT INTO theme_character_intent
+         (order_id, wx_user_id, theme_id, slot_id, character_id, rank_no, status, edit_no)
+       VALUES (?, NULL, 1, ?, 102, 1, 'REGISTERED', 1)`,
+      [rejectOrderId, slotId],
+    );
   }, 60000);
 
   afterAll(async () => {
@@ -154,7 +177,7 @@ describe('B2.6 二期 场次角色分配 (e2e)', () => {
         ]).catch(() => undefined);
       }
     }
-    const orderIds = [orderId, otherOrderId, cancelledOrderId].filter(Boolean);
+    const orderIds = [orderId, otherOrderId, cancelledOrderId, rejectOrderId].filter(Boolean);
     for (const id of orderIds) {
       await adminExecute('DELETE FROM slot_character_cast WHERE order_id = ?', [id]).catch(
         () => undefined,
@@ -172,6 +195,11 @@ describe('B2.6 二期 场次角色分配 (e2e)', () => {
     }
     if (slotId) {
       await adminExecute('DELETE FROM slot WHERE id = ?', [slotId]).catch(() => undefined);
+    }
+    if (shop2Id) {
+      await adminExecute('DELETE FROM audit_log WHERE shop_id = ?', [shop2Id]).catch(() => undefined);
+      await adminExecute('DELETE FROM slot WHERE shop_id = ?', [shop2Id]).catch(() => undefined);
+      await adminExecute('DELETE FROM shop WHERE id = ?', [shop2Id]).catch(() => undefined);
     }
     if (app) {
       await app.close();
@@ -331,11 +359,19 @@ describe('B2.6 二期 场次角色分配 (e2e)', () => {
   });
 
   it('门店释放：回到可分配池、不增 edit_no、玩家看到「已释放」并可重新登记', async () => {
+    // D5：原因为空/过短统一返回 422（不再是 DTO 的 400）
+    const emptyReason = await http()
+      .post(`/api/store/slots/${slotId}/casting/release`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .send({ orderId: String(orderId), reason: '' })
+      .expect(422);
+    expect(emptyReason.body.message).toContain('释放原因');
+
     const shortReason = await http()
       .post(`/api/store/slots/${slotId}/casting/release`)
       .set('Authorization', `Bearer ${storeToken}`)
       .send({ orderId: String(orderId), reason: '不' })
-      .expect(400);
+      .expect(422);
     expect(JSON.stringify(shortReason.body)).toContain('释放原因');
 
     const released = await http()
@@ -391,6 +427,201 @@ describe('B2.6 二期 场次角色分配 (e2e)', () => {
     expect(rows.every((row) => row.status === 'RELEASED')).toBe(true);
     expect(rows.every((row) => row.activeFlag === null)).toBe(true);
     expect(rows.every((row) => row.releaseCause === 'ORDER')).toBe(true);
+  });
+
+  it('订单退款后其分配自动释放（release_cause=REFUND），订单移出选角订单池', async () => {
+    await assign('102', orderId).expect(201);
+    await adminExecute("UPDATE booking_order SET status = 'REFUNDED' WHERE id = ?", [orderId]);
+
+    const data = await board();
+    const lin = data.characters.find((item: { id: string }) => item.id === '102');
+    expect(lin?.cast).toBeNull();
+    // 已退款订单不再出现在订单池
+    expect(data.orders.some((item: { orderId: string }) => item.orderId === String(orderId))).toBe(
+      false,
+    );
+
+    const rows = (await adminExecute(
+      `SELECT status, active_flag AS activeFlag, release_cause AS releaseCause,
+              release_reason AS releaseReason
+         FROM slot_character_cast WHERE order_id = ? ORDER BY id DESC`,
+      [orderId],
+    )) as Array<{
+      status: string;
+      activeFlag: number | null;
+      releaseCause: string;
+      releaseReason: string;
+    }>;
+    expect(rows[0].status).toBe('RELEASED');
+    expect(rows[0].activeFlag).toBeNull();
+    expect(rows[0].releaseCause).toBe('REFUND');
+    expect(rows[0].releaseReason).toContain('退款');
+
+    // 玩家看到已释放 + 退款原因
+    const state = await playerState();
+    expect(state.state).toBe('RELEASED');
+    expect(state.stateHint).toContain('退款');
+  });
+
+  it('拒绝并说明：原因 ≥5 字，玩家端「未匹配 + 原因」，拒绝不占用角色', async () => {
+    const tooShort = await http()
+      .post(`/api/store/slots/${slotId}/casting/reject`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .send({ orderId: String(rejectOrderId), reason: '不行' })
+      .expect(422);
+    expect(tooShort.body.message).toContain('拒绝原因');
+
+    const empty = await http()
+      .post(`/api/store/slots/${slotId}/casting/reject`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .send({ orderId: String(rejectOrderId) })
+      .expect(422);
+    expect(empty.body.message).toContain('拒绝原因');
+
+    const reason = '本场角色已排满，无法安排该角色';
+    const rejected = await http()
+      .post(`/api/store/slots/${slotId}/casting/reject`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .send({ orderId: String(rejectOrderId), reason })
+      .expect(201);
+    const target = rejected.body.data.orders.find(
+      (item: { orderId: string }) => item.orderId === String(rejectOrderId),
+    );
+    expect(target.stateText).toBe('未匹配');
+    expect(target.rejected).toBe(true);
+    expect(target.rejectReason).toBe(reason);
+    expect(rejected.body.data.stats.unmatchedOrderCount).toBeGreaterThanOrEqual(1);
+
+    // 玩家端：5 态仍为已登记 + 未匹配标签与原因
+    const state = await http()
+      .get(`/api/mini/orders/${rejectOrderId}/character`)
+      .set('Authorization', `Bearer ${playerToken}`)
+      .expect(200);
+    expect(state.body.data.castState ?? state.body.data.state).toBe('REGISTERED');
+    expect(state.body.data.unmatched).toBe(true);
+    expect(state.body.data.unmatchedReason).toBe(reason);
+    expect(state.body.data.stateHint).toContain('未匹配');
+
+    const mine = await http()
+      .get('/api/mini/me/character-intents')
+      .set('Authorization', `Bearer ${playerToken}`)
+      .expect(200);
+    const card = mine.body.data.list.find(
+      (item: { orderId: string }) => item.orderId === String(rejectOrderId),
+    );
+    expect(card.unmatched).toBe(true);
+    expect(card.unmatchedReason).toBe(reason);
+
+    // 拒绝行 active_flag=NULL，不占用角色：102 可正常分配给别的单
+    const rows = (await adminExecute(
+      `SELECT status, active_flag AS activeFlag, reject_reason AS rejectReason
+         FROM slot_character_cast WHERE order_id = ? ORDER BY id DESC`,
+      [rejectOrderId],
+    )) as Array<{ status: string; activeFlag: number | null; rejectReason: string }>;
+    expect(rows[0].status).toBe('REJECTED');
+    expect(rows[0].activeFlag).toBeNull();
+    expect(rows[0].rejectReason).toBe(reason);
+
+    const audit = (await adminExecute(
+      `SELECT COUNT(*) AS cnt FROM audit_log
+        WHERE action = 'CHARACTER_CAST_REJECT' AND object_id = ?`,
+      [rejectOrderId],
+    )) as Array<{ cnt: number }>;
+    expect(Number(audit[0].cnt)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('一键按第一意愿分配：成功与冲突分别返回，冲突不静默跳过', async () => {
+    // 清理：两单都以 101 为第一意愿，且都还没有角色（orderId 已退款，不再参与）
+    for (const id of [orderId, otherOrderId, rejectOrderId]) {
+      await adminExecute('DELETE FROM slot_character_cast WHERE order_id = ?', [id]);
+      await adminExecute('DELETE FROM theme_character_intent WHERE order_id = ?', [id]);
+    }
+    for (const id of [otherOrderId, rejectOrderId]) {
+      await adminExecute(
+        `INSERT INTO theme_character_intent
+           (order_id, wx_user_id, theme_id, slot_id, character_id, rank_no, status, edit_no)
+         VALUES (?, NULL, 1, ?, 101, 1, 'REGISTERED', 1)`,
+        [id, slotId],
+      );
+    }
+
+    const result = await http()
+      .post(`/api/store/slots/${slotId}/casting/auto-assign`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .send({})
+      .expect(201);
+    const data = result.body.data as {
+      assigned: Array<{ characterId: string }>;
+      conflicts: Array<{ reason: string }>;
+      stats: { assignedCount: number; conflictCount: number };
+    };
+    expect(data.stats.assignedCount).toBe(1);
+    expect(data.stats.conflictCount).toBe(1);
+    expect(data.conflicts[0].reason).toContain('占用');
+
+    const active = (await adminExecute(
+      `SELECT COUNT(*) AS cnt FROM slot_character_cast
+        WHERE slot_id = ? AND character_id = 101 AND active_flag = 1`,
+      [slotId],
+    )) as Array<{ cnt: number }>;
+    expect(Number(active[0].cnt)).toBe(1);
+
+    const audit = (await adminExecute(
+      `SELECT COUNT(*) AS cnt FROM audit_log
+        WHERE action = 'CHARACTER_CAST_AUTO_ASSIGN' AND object_id = ?`,
+      [slotId],
+    )) as Array<{ cnt: number }>;
+    expect(Number(audit[0].cnt)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('区域运营只读：工作台 200，写操作 403', async () => {
+    const regional = await http()
+      .post('/api/auth/login')
+      .send({ phone: '13800000005', code: '123456' })
+      .expect(200);
+    const token = regional.body.data.accessToken;
+
+    await http()
+      .get(`/api/store/slots/${slotId}/casting`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    await http()
+      .post(`/api/store/slots/${slotId}/casting/assign`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ characterId: '101', orderId: String(otherOrderId) })
+      .expect(403);
+  });
+
+  it('越权访问工作台返回 403 并写审计', async () => {
+    const shop = (await adminExecute(
+      `INSERT INTO shop (name, city, address, phone, business_open_time, business_close_time)
+       VALUES ('越权测试二店', '上海', '测试路 1 号', '021-00000000', '10:00:00', '23:00:00')`,
+    )) as { insertId?: number };
+    shop2Id = Number(shop.insertId);
+    const start = new Date(Date.now() + 72 * 60 * 60 * 1000);
+    const end = new Date(start.getTime() + 90 * 60 * 1000);
+    const slot = (await adminExecute(
+      `INSERT INTO slot (shop_id, theme_id, room_id, start_at, end_at, duration_min, buffer_min,
+                         sale_mode, min_players, max_players, package_price, seat_price,
+                         deposit_type, deposit_value, status, mini_visible, group_deadline, sold_seats)
+       VALUES (?, 1, 1, ?, ?, 90, 30, 'GROUP', 2, 8, 120000, 12000, 'RATE', 0.3000,
+               'PUBLISHED', 1, ?, 0)`,
+      [shop2Id, formatLocal(start), formatLocal(end), formatLocal(new Date(Date.now() + 70 * 60 * 60 * 1000))],
+    )) as { insertId?: number };
+    slot2Id = Number(slot.insertId);
+
+    await http()
+      .get(`/api/store/slots/${slot2Id}/casting`)
+      .set('Authorization', `Bearer ${storeToken}`)
+      .expect(403);
+
+    const audit = (await adminExecute(
+      `SELECT COUNT(*) AS cnt FROM audit_log
+        WHERE action = 'CHARACTER_CAST_ACCESS_DENIED' AND object_id = ?`,
+      [slot2Id],
+    )) as Array<{ cnt: number }>;
+    expect(Number(audit[0].cnt)).toBeGreaterThanOrEqual(1);
   });
 
   it('分配参数与归属校验', async () => {

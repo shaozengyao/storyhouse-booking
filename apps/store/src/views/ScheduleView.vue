@@ -4,7 +4,13 @@ import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ArrowLeft, ArrowRight, Plus, Refresh } from '@element-plus/icons-vue';
 import StatusPill from '@/components/StatusPill.vue';
-import { slotsApi, type CastingBoard, type SlotConflictResult } from '@/api/slots';
+import {
+  slotsApi,
+  type CastingAutoAssignResult,
+  type CastingBoard,
+  type CastingBoardOrder,
+  type SlotConflictResult,
+} from '@/api/slots';
 import { shopsApi } from '@/api/shops';
 import { checklistsApi } from '@/api/ops';
 import { useShopStore } from '@/stores/shop';
@@ -92,6 +98,15 @@ const castForm = reactive({ characterId: '', orderId: '' });
 const releaseOpen = ref(false);
 const releaseSaving = ref(false);
 const releaseForm = reactive({ orderId: '', orderNo: '', reason: '' });
+const rejectOpen = ref(false);
+const rejectSaving = ref(false);
+const rejectForm = reactive({ orderId: '', orderNo: '', playerName: '', reason: '' });
+const autoAssigning = ref(false);
+const autoResult = ref<CastingAutoAssignResult | null>(null);
+
+function payStatusText(status: string): string {
+  return status === 'PAID' ? '已付款' : status === 'PARTIAL' ? '部分付款' : '未付款';
+}
 
 async function loadCasting(slotId: string): Promise<void> {
   castingLoading.value = true;
@@ -172,6 +187,58 @@ async function submitRelease(): Promise<void> {
     ElMessage.error((err as Error).message);
   } finally {
     releaseSaving.value = false;
+  }
+}
+
+/** 拒绝并说明：原因 ≥5 字，玩家端显示「未匹配 + 原因」 */
+function openReject(order: CastingBoardOrder): void {
+  if (!casting.value?.window.operable) {
+    ElMessage.warning(casting.value?.window.blockedReason ?? '当前场次不可调整角色');
+    return;
+  }
+  rejectForm.orderId = order.orderId;
+  rejectForm.orderNo = order.orderNo;
+  rejectForm.playerName = order.playerName;
+  rejectForm.reason = '';
+  rejectOpen.value = true;
+}
+
+async function submitReject(): Promise<void> {
+  if (!detail.value) return;
+  if (rejectForm.reason.trim().length < 5) {
+    ElMessage.warning('请填写拒绝原因（至少 5 个字），玩家会看到');
+    return;
+  }
+  rejectSaving.value = true;
+  try {
+    casting.value = await slotsApi.castingReject(detail.value.slot.id, {
+      orderId: rejectForm.orderId,
+      reason: rejectForm.reason.trim(),
+    });
+    rejectOpen.value = false;
+    ElMessage.success('已拒绝，玩家端显示「未匹配」及原因');
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    rejectSaving.value = false;
+  }
+}
+
+/** 一键按第一意愿分配：成功与冲突都展示，不静默跳过 */
+async function runAutoAssign(): Promise<void> {
+  if (!detail.value) return;
+  autoAssigning.value = true;
+  try {
+    const result = await slotsApi.castingAutoAssign(detail.value.slot.id);
+    autoResult.value = result;
+    ElMessage.success(
+      `已分配 ${result.stats.assignedCount} 单，冲突 ${result.stats.conflictCount} 单`,
+    );
+    await loadCasting(detail.value.slot.id);
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    autoAssigning.value = false;
   }
 }
 
@@ -260,6 +327,7 @@ async function openDetail(slotId: string): Promise<void> {
   drawerOpen.value = true;
   activeTab.value = 'overview';
   casting.value = null;
+  autoResult.value = null;
   detailLoading.value = true;
   try {
     const [slotDetail, conflict] = await Promise.all([
@@ -845,7 +913,37 @@ watch(date, load);
               <div class="cast-stats">
                 <span>角色 {{ casting.stats.assignedCount }}/{{ casting.stats.characterCount }} 已定</span>
                 <span>意愿 {{ casting.stats.orderCount }} 单 · 待处理 {{ casting.stats.pendingOrderCount }}</span>
+                <span v-if="casting.stats.unmatchedOrderCount">未匹配 {{ casting.stats.unmatchedOrderCount }}</span>
                 <span v-if="!casting.window.operable" class="cast-lock">{{ casting.window.blockedReason }}</span>
+                <el-button
+                  size="small"
+                  class="cast-auto"
+                  :loading="autoAssigning"
+                  :disabled="!casting.window.operable || !casting.stats.pendingOrderCount"
+                  @click="runAutoAssign"
+                >
+                  按第一意愿一键分配
+                </el-button>
+              </div>
+
+              <div v-if="autoResult" class="auto-result">
+                <div class="auto-result__line">
+                  一键分配：成功 {{ autoResult.stats.assignedCount }} · 冲突
+                  {{ autoResult.stats.conflictCount }}
+                  <el-button size="small" text @click="autoResult = null">收起</el-button>
+                </div>
+                <div v-for="item in autoResult.assigned" :key="`ok-${item.orderId}`" class="auto-result__row">
+                  <span class="auto-ok">已分配</span>
+                  {{ item.orderNo }} → {{ item.characterName || item.characterId }}
+                </div>
+                <div
+                  v-for="item in autoResult.conflicts"
+                  :key="`cf-${item.orderId}`"
+                  class="auto-result__row auto-conflict"
+                >
+                  <span>冲突</span>
+                  {{ item.orderNo }} → {{ item.characterName || item.characterId }}：{{ item.reason }}
+                </div>
               </div>
 
               <div class="section-title">角色池</div>
@@ -887,7 +985,15 @@ watch(date, load);
                   <div class="strong">
                     {{ order.orderNo }} · {{ order.playerName }}
                     <span class="small muted">{{ order.seats }} 人</span>
-                    <el-tag size="small" :type="order.cast ? 'success' : 'info'">{{ order.stateText }}</el-tag>
+                    <el-tag
+                      size="small"
+                      :type="order.cast ? 'success' : order.rejected ? 'danger' : 'info'"
+                    >
+                      {{ order.stateText }}
+                    </el-tag>
+                    <el-tag size="small" :type="order.payStatus === 'PAID' ? 'success' : 'warning'">
+                      {{ payStatusText(order.payStatus) }}
+                    </el-tag>
                   </div>
                   <div class="small muted">
                     意愿：
@@ -902,6 +1008,9 @@ watch(date, load);
                       玩家申请更换：{{ order.cast.changeReason || '未填写原因' }}
                     </span>
                   </div>
+                  <div v-else-if="order.rejected" class="small cast-mark">
+                    未匹配：{{ order.rejectReason || '门店未匹配到合适角色' }}
+                  </div>
                 </div>
                 <div class="cast-actions">
                   <el-button
@@ -910,6 +1019,16 @@ watch(date, load);
                     @click="openCastAssign(undefined, order.orderId)"
                   >
                     分配
+                  </el-button>
+                  <el-button
+                    v-if="!order.cast"
+                    size="small"
+                    text
+                    type="warning"
+                    :disabled="!casting.window.operable"
+                    @click="openReject(order)"
+                  >
+                    拒绝
                   </el-button>
                 </div>
               </div>
@@ -1101,6 +1220,25 @@ watch(date, load);
       <template #footer>
         <el-button @click="releaseOpen = false">取消</el-button>
         <el-button type="danger" :loading="releaseSaving" @click="submitRelease">确认释放</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="rejectOpen" title="拒绝并说明" width="440px">
+      <div class="small muted">
+        {{ rejectForm.orderNo }} · {{ rejectForm.playerName }} 将不分配角色，玩家端显示「未匹配」及原因，可改选一次或到店沟通。
+      </div>
+      <el-input
+        v-model="rejectForm.reason"
+        class="mt"
+        type="textarea"
+        :rows="3"
+        maxlength="100"
+        show-word-limit
+        placeholder="拒绝原因（玩家可见，至少 5 个字）"
+      />
+      <template #footer>
+        <el-button @click="rejectOpen = false">取消</el-button>
+        <el-button type="warning" :loading="rejectSaving" @click="submitReject">确认拒绝</el-button>
       </template>
     </el-dialog>
   </div>
@@ -1718,6 +1856,44 @@ watch(date, load);
   flex: 0 0 auto;
   gap: 4px;
   min-height: 28px;
+}
+
+.cast-auto {
+  margin-left: auto;
+}
+
+.auto-result {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  font-size: 11.5px;
+}
+
+.auto-result__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.auto-result__row {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.auto-ok {
+  color: var(--green);
+  margin-right: 4px;
+}
+
+.auto-conflict {
+  color: var(--amber);
+}
+
+.auto-conflict span {
+  margin-right: 4px;
 }
 
 .mt {

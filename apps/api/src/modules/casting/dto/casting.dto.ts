@@ -1,4 +1,4 @@
-import { IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, Matches } from 'class-validator';
 
 /** 分配/改派：门店把一个角色给到某单 */
 export class AssignCastDto {
@@ -11,22 +11,34 @@ export class AssignCastDto {
   orderId!: string;
 }
 
-/** 释放：必须写原因，玩家端会原样看到 */
+/**
+ * 释放：原因必填（≥2 字）。
+ * 长度校验统一放在 service 返回 422（DTO 的 MinLength 会变 400，与错误码口径不一致）。
+ */
 export class ReleaseCastDto {
   @IsString()
   @Matches(/^\d+$/, { message: '订单参数不合法' })
   orderId!: string;
 
+  @IsOptional()
   @IsString()
-  @MinLength(2, { message: '请填写释放原因（至少 2 个字）' })
-  @MaxLength(100, { message: '释放原因最多 100 个字' })
-  reason!: string;
+  reason?: string;
+}
+
+/** 拒绝某单：原因必填（≥5 字），玩家端「未匹配」可见；长度校验同样在 service */
+export class RejectCastDto {
+  @IsString()
+  @Matches(/^\d+$/, { message: '订单参数不合法' })
+  orderId!: string;
+
+  @IsOptional()
+  @IsString()
+  reason?: string;
 }
 
 /** 玩家申请更换：原因可选，门店在选角工作台能看到 */
 export class ChangeCastRequestDto {
   @IsOptional()
   @IsString()
-  @MaxLength(100, { message: '更换原因最多 100 个字' })
   reason?: string;
 }

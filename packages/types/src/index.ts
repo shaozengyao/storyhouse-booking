@@ -116,6 +116,9 @@ export interface CharacterIntentOrder {
   castState?: PlayerCastState;
   castStateText?: string;
   castHint?: string;
+  /** 门店拒绝后的结果标签（不新增状态，仍属 5 态） */
+  unmatched?: boolean;
+  unmatchedReason?: string;
   /** 已分配的角色卡（未分配时为 null） */
   cast?: OrderCastCharacter | null;
   changeUsed?: boolean;
@@ -159,6 +162,9 @@ export interface OrderCharacterState {
   state: PlayerCastState;
   stateText: string;
   stateHint: string;
+  /** 门店拒绝且未分配：结果标签「未匹配」 */
+  unmatched: boolean;
+  unmatchedReason: string;
   character: OrderCastCharacter | null;
   change: {
     used: boolean;
@@ -208,6 +214,36 @@ export interface CastingBoardOrder {
   intents: Array<{ characterId: string; name: string; archetype: string; rank: number }>;
   cast: CastingBoardCast | null;
   stateText: string;
+  /** 付款状态：UNPAID / PARTIAL / PAID */
+  payStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  /** 金额仅对可见金额的角色下发（DM 为 null） */
+  paidAmount: number | null;
+  totalAmount: number | null;
+  /** 门店已拒绝（未分配） */
+  rejected: boolean;
+  rejectReason: string;
+}
+
+/** 一键按第一意愿分配的结果：成功项 + 冲突项（冲突不静默跳过） */
+export interface CastingAutoAssignResult {
+  assigned: Array<{
+    orderId: string;
+    orderNo: string;
+    playerName: string;
+    characterId: string;
+    characterName: string;
+    rank: number;
+  }>;
+  conflicts: Array<{
+    orderId: string;
+    orderNo: string;
+    playerName: string;
+    characterId: string;
+    characterName: string;
+    rank: number;
+    reason: string;
+  }>;
+  stats: { assignedCount: number; conflictCount: number };
 }
 
 export interface CastingBoard {
@@ -228,6 +264,7 @@ export interface CastingBoard {
     assignedCount: number;
     orderCount: number;
     pendingOrderCount: number;
+    unmatchedOrderCount: number;
   };
   characters: CastingBoardCharacter[];
   orders: CastingBoardOrder[];

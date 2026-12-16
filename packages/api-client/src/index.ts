@@ -1,6 +1,7 @@
 import type {
   AiResult,
   ApiEnvelope,
+  CastingAutoAssignResult,
   CastingBoard,
   CharacterIntentOrder,
   ComplianceRecord,
@@ -135,6 +136,17 @@ export function createApiClient(options: ApiClientOptions) {
         method: 'POST',
         path: `/store/slots/${slotId}/casting/release`,
         body: { orderId, reason },
+      }),
+    castingReject: (slotId: string, orderId: string, reason: string) =>
+      call<CastingBoard>({
+        method: 'POST',
+        path: `/store/slots/${slotId}/casting/reject`,
+        body: { orderId, reason },
+      }),
+    castingAutoAssign: (slotId: string) =>
+      call<CastingAutoAssignResult>({
+        method: 'POST',
+        path: `/store/slots/${slotId}/casting/auto-assign`,
       }),
     listSlots: (shopId: string, themeId: string, date: string) =>
       call<PublicSlot[]>({ path: '/public/slots', query: { shopId, themeId, date } }),

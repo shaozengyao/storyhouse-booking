@@ -34,6 +34,9 @@ export interface CastRowLite {
   releaseReason: string;
   assignedAt: string;
   releasedAt: string | null;
+  /** 拒绝原因（status=REJECTED 时有值），玩家端「未匹配」可见 */
+  rejectReason?: string;
+  rejectedAt?: string | null;
 }
 
 export interface PlayerCastResolution {
@@ -47,6 +50,9 @@ export interface PlayerCastResolution {
   changeUsed: boolean;
   /** 当前分配是否已提交更换申请（角色仍保留，不悬空） */
   changeRequested: boolean;
+  /** 门店拒绝且未分配：5 态之外的结果标签「未匹配」（D4：不改状态机命名） */
+  unmatched: boolean;
+  unmatchedReason: string;
 }
 
 /**
@@ -82,9 +88,10 @@ function latestReleasedRow(casts: CastRowLite[]): CastRowLite | null {
 }
 
 /**
- * 订单维度角色状态：优先级为「当前分配 > 最新释放 > 已登记 > 未登记」。
+ * 订单维度角色状态：优先级为「当前分配 > 最新释放 > 已登记（含未匹配）> 未登记」。
  * - 有 active 分配：曾因玩家申请更换而释放过 → 已更换；否则 → 已分配
  * - 无 active 分配且最新一条是释放、且释放后玩家没再登记 → 已释放
+ * - 门店拒绝且拒绝晚于最后一次登记 → 仍属「已登记」，额外打「未匹配」结果标签与原因
  * - 有意愿未分配 → 已登记
  * 全程不改订单主状态，不涉及座位与库存。
  */
@@ -114,6 +121,8 @@ export function resolvePlayerCastState(input: {
       activeCharacterId: active.characterId,
       changeUsed,
       changeRequested: active.changeRequested === 1,
+      unmatched: false,
+      unmatchedReason: '',
     };
   }
 
@@ -126,22 +135,45 @@ export function resolvePlayerCastState(input: {
       activeCharacterId: null,
       changeUsed,
       changeRequested: false,
+      unmatched: false,
+      unmatchedReason: '',
     };
   }
 
+  const rejection = latestRejectionAfterSubmit(input.casts, input.lastIntentAt);
   const state: PlayerCastState = input.intents > 0 ? 'REGISTERED' : 'NOT_REGISTERED';
   return {
     state,
     stateText: PLAYER_CAST_STATE_TEXT[state],
-    hint:
-      state === 'REGISTERED'
+    hint: rejection
+      ? `未匹配：${rejection.rejectReason || '门店本场未匹配到合适角色'}`
+      : state === 'REGISTERED'
         ? '门店还未处理，处理后会在这里显示结果'
         : '还没有登记角色意愿',
     activeCastId: null,
     activeCharacterId: null,
     changeUsed,
     changeRequested: false,
+    unmatched: Boolean(rejection),
+    unmatchedReason: rejection?.rejectReason ?? '',
   };
+}
+
+/** 最新一条「拒绝且晚于最后一次登记」的记录；重新登记后不再算未匹配 */
+export function latestRejectionAfterSubmit(
+  casts: CastRowLite[],
+  lastIntentAt?: string | null,
+): CastRowLite | null {
+  const latest = [...casts]
+    .filter((row) => row.status === 'REJECTED')
+    .sort((a, b) => Number(b.id) - Number(a.id))[0];
+  if (!latest) {
+    return null;
+  }
+  if (!lastIntentAt) {
+    return latest;
+  }
+  return String(latest.rejectedAt ?? '') > String(lastIntentAt) ? latest : null;
 }
 
 export interface CastChangeState {
@@ -194,6 +226,20 @@ export function normalizeReleaseReason(raw: unknown): { reason: string; error?: 
   const reason = String(raw ?? '').trim();
   if (reason.length < RELEASE_REASON_MIN_LENGTH) {
     return { reason: '', error: `请填写释放原因（至少 ${RELEASE_REASON_MIN_LENGTH} 个字），玩家会看到` };
+  }
+  return { reason: reason.slice(0, 100) };
+}
+
+/** 拒绝原因至少 5 个字：玩家端「未匹配」时会原样看到，必须写清楚 */
+export const REJECT_REASON_MIN_LENGTH = 5;
+
+export function normalizeRejectReason(raw: unknown): { reason: string; error?: string } {
+  const reason = String(raw ?? '').trim();
+  if (reason.length < REJECT_REASON_MIN_LENGTH) {
+    return {
+      reason: '',
+      error: `请填写拒绝原因（至少 ${REJECT_REASON_MIN_LENGTH} 个字），玩家会看到「未匹配」及原因`,
+    };
   }
   return { reason: reason.slice(0, 100) };
 }

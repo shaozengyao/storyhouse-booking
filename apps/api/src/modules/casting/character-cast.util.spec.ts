@@ -1,5 +1,6 @@
 import {
   castChangeState,
+  normalizeRejectReason,
   normalizeReleaseReason,
   releasedSinceLastSubmit,
   resolvePlayerCastState,
@@ -126,5 +127,51 @@ describe('character-cast.util', () => {
     expect(normalizeReleaseReason('').error).toContain('至少 2 个字');
     expect(normalizeReleaseReason('  ').error).toBeDefined();
     expect(normalizeReleaseReason('角色冲突').reason).toBe('角色冲突');
+  });
+
+  // 拒绝通道（AC-P2-04）：不新增第 6 个状态，未匹配是结果标签
+  it('拒绝后：状态仍是已登记，未匹配标签 + 原因；重新登记后清除', () => {
+    const rejected = cast({
+      id: 9,
+      status: 'REJECTED',
+      activeFlag: null,
+      rejectReason: '本场角色已排满',
+      rejectedAt: '2026-12-18 12:00:00.500',
+      characterId: 0,
+    });
+    const view = resolvePlayerCastState({
+      intents: 2,
+      casts: [rejected],
+      lastIntentAt: '2026-12-18 09:00:00.000',
+    });
+    expect(view.state).toBe('REGISTERED');
+    expect(view.stateText).toBe('已登记');
+    expect(view.unmatched).toBe(true);
+    expect(view.unmatchedReason).toBe('本场角色已排满');
+    expect(view.hint).toContain('未匹配');
+
+    // 玩家重新登记后（意愿更新晚于拒绝）不再算未匹配
+    const afterReRegister = resolvePlayerCastState({
+      intents: 2,
+      casts: [rejected],
+      lastIntentAt: '2026-12-18 12:05:00.000',
+    });
+    expect(afterReRegister.unmatched).toBe(false);
+    expect(afterReRegister.hint).not.toContain('未匹配');
+
+    // 有分配时拒绝历史不影响状态
+    const assigned = resolvePlayerCastState({
+      intents: 2,
+      casts: [rejected, cast({ id: 10, characterId: 101 })],
+      lastIntentAt: '2026-12-18 09:00:00.000',
+    });
+    expect(assigned.state).toBe('ASSIGNED');
+    expect(assigned.unmatched).toBe(false);
+  });
+
+  it('拒绝原因至少 5 个字', () => {
+    expect(normalizeRejectReason('').error).toContain('至少 5 个字');
+    expect(normalizeRejectReason('角色已满').error).toBeDefined();
+    expect(normalizeRejectReason('本场角色已排满').reason).toBe('本场角色已排满');
   });
 });

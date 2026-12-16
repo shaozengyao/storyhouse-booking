@@ -32,6 +32,32 @@ export interface CastingBoardOrder {
   intents: Array<{ characterId: string; name: string; archetype: string; rank: number }>;
   cast: CastingBoardCast | null;
   stateText: string;
+  payStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  paidAmount: number | null;
+  totalAmount: number | null;
+  rejected: boolean;
+  rejectReason: string;
+}
+
+export interface CastingAutoAssignResult {
+  assigned: Array<{
+    orderId: string;
+    orderNo: string;
+    playerName: string;
+    characterId: string;
+    characterName: string;
+    rank: number;
+  }>;
+  conflicts: Array<{
+    orderId: string;
+    orderNo: string;
+    playerName: string;
+    characterId: string;
+    characterName: string;
+    rank: number;
+    reason: string;
+  }>;
+  stats: { assignedCount: number; conflictCount: number };
 }
 
 export interface CastingBoard {
@@ -52,6 +78,7 @@ export interface CastingBoard {
     assignedCount: number;
     orderCount: number;
     pendingOrderCount: number;
+    unmatchedOrderCount: number;
   };
   characters: CastingBoardCharacter[];
   orders: CastingBoardOrder[];
@@ -138,6 +165,14 @@ export const slotsApi = {
     slotId: string,
     payload: { orderId: string; reason: string },
   ): Promise<CastingBoard> => http.post<CastingBoard>(`/store/slots/${slotId}/casting/release`, payload),
+  /** 拒绝并说明：原因 ≥5 字，玩家端显示「未匹配 + 原因」 */
+  castingReject: (
+    slotId: string,
+    payload: { orderId: string; reason: string },
+  ): Promise<CastingBoard> => http.post<CastingBoard>(`/store/slots/${slotId}/casting/reject`, payload),
+  /** 一键按第一意愿分配：返回成功项与冲突项 */
+  castingAutoAssign: (slotId: string): Promise<CastingAutoAssignResult> =>
+    http.post<CastingAutoAssignResult>(`/store/slots/${slotId}/casting/auto-assign`, {}),
 };
 
 export type { Room };
