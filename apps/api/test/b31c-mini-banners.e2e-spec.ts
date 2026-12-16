@@ -31,6 +31,9 @@ describe('AC-B31-10 玩家端运营位 (e2e)', () => {
   let tenantId = 0;
   let shopId = 0;
   let otherTenantId = 0;
+  let sameShopSlotId = 0;
+  let sameShopThemeId = 0;
+  let crossShopSlotId = 0;
 
   const PINNED_TITLES = {
     platform15: `B31C-${suffix}-平台15`,
@@ -38,6 +41,8 @@ describe('AC-B31-10 玩家端运营位 (e2e)', () => {
     platform35: `B31C-${suffix}-平台35`,
     tenant45: `B31C-${suffix}-租户45`,
     shop55: `B31C-${suffix}-门店55`,
+    slotSame: `B31C-${suffix}-同店场次`,
+    slotCross: `B31C-${suffix}-跨店场次`,
     otherTenant: `B31C-${suffix}-异租户`,
     otherShop: `B31C-${suffix}-异门店`,
     expired: `B31C-${suffix}-已过期`,
@@ -88,6 +93,40 @@ describe('AC-B31-10 玩家端运营位 (e2e)', () => {
     otherTenantId = Number(otherTenant?.id ?? 0);
     expect(otherTenantId).toBeGreaterThan(0);
 
+    // 同店场次：用于验证 SLOT 运营位补全 linkThemeId（BIGINT 读取为字符串的回归）
+    const theme = (await adminExecute(
+      `INSERT INTO theme (shop_id, name, type, duration_min, min_players, max_players, description)
+       VALUES (?, ?, 'SCRIPT', 90, 2, 8, '运营位跳转测试主题')`,
+      [shopId, `运营位主题${suffix.slice(-3)}`],
+    )) as { insertId: number };
+    sameShopThemeId = Number(theme.insertId);
+    const room = (await adminExecute(
+      `INSERT INTO room (shop_id, name, capacity) VALUES (?, ?, 8)`,
+      [shopId, `运营位场地${suffix.slice(-3)}`],
+    )) as { insertId: number };
+    const slot = (await adminExecute(
+      `INSERT INTO slot
+         (shop_id, theme_id, room_id, start_at, end_at, duration_min, sale_mode,
+          min_players, max_players, seat_price, status)
+       VALUES (?, ?, ?, ?, ?, 90, 'GROUP', 2, 8, 12800, 'PUBLISHED')`,
+      [
+        shopId,
+        sameShopThemeId,
+        Number(room.insertId),
+        addMinutes(nowLocal(), 180),
+        addMinutes(nowLocal(), 270),
+      ],
+    )) as { insertId: number };
+    sameShopSlotId = Number(slot.insertId);
+
+    // 跨店场次：取种子中其它门店的场次，用于验证不补全 linkThemeId
+    const crossSlot = await db.queryOne<{ id: number }>(
+      'SELECT id FROM slot WHERE shop_id <> ? ORDER BY id LIMIT 1',
+      [shopId],
+    );
+    crossShopSlotId = Number(crossSlot?.id ?? 0);
+    expect(crossShopSlotId).toBeGreaterThan(0);
+
     const platformPassword = 'ops-pass-123';
     await adminExecute(
       `INSERT IGNORE INTO ops_role (code, name, status) VALUES ('PLATFORM_ADMIN','平台超管','ACTIVE')`,
@@ -115,6 +154,19 @@ describe('AC-B31-10 玩家端运营位 (e2e)', () => {
       status: 'PUBLISHED',
     });
     await insertBanner('SHOP', PINNED_TITLES.shop55, 55, { shopId, status: 'PUBLISHED' });
+    // SLOT 跳转：同店场次应补全主题，跨店场次不得补全
+    await insertBanner('SHOP', PINNED_TITLES.slotSame, 65, {
+      shopId,
+      status: 'PUBLISHED',
+      linkType: 'SLOT',
+      linkValue: String(sameShopSlotId),
+    });
+    await insertBanner('SHOP', PINNED_TITLES.slotCross, 75, {
+      shopId,
+      status: 'PUBLISHED',
+      linkType: 'SLOT',
+      linkValue: String(crossShopSlotId),
+    });
 
     // 作用域不命中：其它租户 / 其它门店（sortNo 更小，若泄漏会排在最前）
     await insertBanner('TENANT', PINNED_TITLES.otherTenant, 5, {
@@ -157,6 +209,9 @@ describe('AC-B31-10 玩家端运营位 (e2e)', () => {
     if (createdOpsUserIds.length) {
       await adminExecute(`DELETE FROM ops_user WHERE id IN (${ids(createdOpsUserIds)})`);
     }
+    await adminExecute('DELETE FROM slot WHERE shop_id = ?', [shopId]);
+    await adminExecute('DELETE FROM room WHERE shop_id = ?', [shopId]);
+    await adminExecute('DELETE FROM theme WHERE shop_id = ?', [shopId]);
     await adminExecute('DELETE FROM shop WHERE id = ?', [shopId]);
     await adminExecute('DELETE FROM tenant WHERE id = ?', [tenantId]);
     await app.close();
@@ -173,6 +228,8 @@ describe('AC-B31-10 玩家端运营位 (e2e)', () => {
       shopId?: number;
       startAt?: string;
       endAt?: string;
+      linkType?: 'NONE' | 'THEME' | 'SLOT' | 'ACTIVITY' | 'PAGE';
+      linkValue?: string | null;
     } = {},
   ): Promise<number> {
     const startAt = options.startAt ?? addMinutes(nowLocal(), -30);
@@ -181,13 +238,15 @@ describe('AC-B31-10 玩家端运营位 (e2e)', () => {
       `INSERT INTO promo_banner
          (scope_type, tenant_id, shop_id, position, title, image_url, link_type, link_value,
           start_at, end_at, sort_no, status)
-       VALUES (?, ?, ?, ?, ?, 'https://cdn.example.com/b31c.png', 'NONE', NULL, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, 'https://cdn.example.com/b31c.png', ?, ?, ?, ?, ?, ?)`,
       [
         scopeType,
         options.tenantId ?? (scopeType === 'TENANT' ? tenantId : null),
         options.shopId ?? (scopeType === 'SHOP' ? shopId : null),
         options.position ?? 'MINI_ACTIVITY',
         title,
+        options.linkType ?? 'NONE',
+        options.linkValue ?? null,
         startAt,
         endAt,
         sortNo,
@@ -211,13 +270,15 @@ describe('AC-B31-10 玩家端运营位 (e2e)', () => {
 
     expect(response.body.code).toBe(0);
     expect(response.body.data.position).toBe('MINI_ACTIVITY');
-    expect(response.body.data.total).toBe(5);
+    expect(response.body.data.total).toBe(7);
     expect(response.body.data.list.map((row: { title: string }) => row.title)).toEqual([
       PINNED_TITLES.platform15,
       PINNED_TITLES.platform25,
       PINNED_TITLES.platform35,
       PINNED_TITLES.tenant45,
       PINNED_TITLES.shop55,
+      PINNED_TITLES.slotSame,
+      PINNED_TITLES.slotCross,
     ]);
     const first = response.body.data.list[0];
     expect(first).toMatchObject({
@@ -244,14 +305,38 @@ describe('AC-B31-10 玩家端运营位 (e2e)', () => {
     ]) {
       expect(titles).not.toContain(hidden);
     }
-    expect(response.body.data.total).toBe(5);
+    expect(response.body.data.total).toBe(7);
+  });
+
+  it('SLOT 跳转：同店场次补全 linkThemeId，跨店场次不补全', async () => {
+    const response = await queryBanners({ limit: 10 }).expect(200);
+    const list = response.body.data.list as Array<{
+      title: string;
+      linkType: string;
+      linkValue: string | null;
+      linkThemeId: string | null;
+    }>;
+
+    const same = list.find((row) => row.title === PINNED_TITLES.slotSame);
+    expect(same).toMatchObject({
+      linkType: 'SLOT',
+      linkValue: String(sameShopSlotId),
+      linkThemeId: String(sameShopThemeId),
+    });
+
+    const cross = list.find((row) => row.title === PINNED_TITLES.slotCross);
+    expect(cross).toMatchObject({
+      linkType: 'SLOT',
+      linkValue: String(crossShopSlotId),
+      linkThemeId: null,
+    });
   });
 
   it('按 sortNo 升序，limit 截断且默认展示 3 条', async () => {
     const limited = await queryBanners({ limit: 2 }).expect(200);
     expect(limited.body.data.list).toHaveLength(2);
     expect(limited.body.data.limit).toBe(2);
-    expect(limited.body.data.total).toBe(5);
+    expect(limited.body.data.total).toBe(7);
     expect(limited.body.data.list.map((row: { sortNo: number }) => row.sortNo)).toEqual([15, 25]);
 
     const byDefault = await queryBanners().expect(200);
@@ -261,7 +346,7 @@ describe('AC-B31-10 玩家端运营位 (e2e)', () => {
     // 超过上限时服务端收敛到 10，不返回全量
     const clamped = await queryBanners({ limit: 99 }).expect(200);
     expect(clamped.body.data.limit).toBe(10);
-    expect(clamped.body.data.list).toHaveLength(5);
+    expect(clamped.body.data.list).toHaveLength(7);
 
     // 不传 position 时默认小程序首页位
     const home = await http()

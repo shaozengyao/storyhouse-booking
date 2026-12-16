@@ -478,7 +478,7 @@ export class MiniService {
   /** SLOT 跳转补全：只认属于当前门店的场次，避免跨店或参数拼接越权 */
   private async resolveSlotThemes(
     rows: PromoBannerRow[],
-    shopId: number,
+    shopId: number | string,
   ): Promise<Map<string, string>> {
     const slotIds = rows
       .filter((row) => row.linkType === 'SLOT' && /^\d+$/.test(String(row.linkValue ?? '')))
@@ -486,14 +486,16 @@ export class MiniService {
     if (!slotIds.length) {
       return new Map();
     }
-    const slots = await this.db.query<{ id: number; themeId: number; shopId: number }>(
+    const slots = await this.db.query<{ id: number; themeId: number; shopId: number | string }>(
       `SELECT id, theme_id AS themeId, shop_id AS shopId FROM slot
         WHERE id IN (${slotIds.map(() => '?').join(',')})`,
       slotIds,
     );
+    // BIGINT 经 TypeORM 读取为字符串，比较前双方统一转数字
+    const currentShopId = Number(shopId);
     return new Map(
       slots
-        .filter((slot) => Number(slot.shopId) === shopId)
+        .filter((slot) => Number(slot.shopId) === currentShopId)
         .map((slot) => [String(slot.id), String(slot.themeId)]),
     );
   }
