@@ -3,7 +3,8 @@
 -- 用法：由 DBA 在目标库执行；__APP_DB_PASSWORD__ 由密钥管理替换，禁止入库。
 -- 原则：不 GRANT ALL、不使用 '%'、审计/同意/核销流水只允许 SELECT+INSERT。
 -- 顺序：本脚本必须在 db-v2/migration.sql、migration-b0-notification.sql、
---       migration-b2-1-staff.sql、migration-b2-1-fix.sql、migration-npc-p0.sql 全部执行完之后运行。
+--       migration-b2-1-staff.sql、migration-b2-1-fix.sql、migration-npc-p0.sql、
+--       migration-b26-role.sql 全部执行完之后运行。
 --       MySQL 对不存在的表执行 GRANT 会报 1146 并中断，导致后面的授权整段丢失
 --       （历史上因此出现过 B2-1 五张表零授权、应用侧 1142）。脚本开头有前置守卫，
 --       缺表时直接中止且不做任何授权，执行尾部有自检查询（返回 0 行才算通过）。
@@ -11,6 +12,10 @@
 -- =============================================================================
 
 CREATE USER IF NOT EXISTS 'sh_app'@'10.20.%' IDENTIFIED BY '__APP_DB_PASSWORD__';
+
+-- 本脚本所有对象都硬编码 storyhouse 库；显式选库，避免 DBA 直接按 README 执行时
+-- 因未带库名在 DROP PROCEDURE / GRANT 处报 1046。
+USE storyhouse;
 
 -- -----------------------------------------------------------------------------
 -- 0. 前置守卫：B2-1 依赖表必须已由迁移创建，否则立即中止（不留半授权状态）
@@ -49,6 +54,49 @@ DELIMITER ;
 
 CALL sp_grant_preflight();
 DROP PROCEDURE IF EXISTS `sp_grant_preflight`;
+
+
+-- -----------------------------------------------------------------------------
+-- 0.1 前置守卫：B2.6 角色/服装/选角意愿 3 张表必须已由迁移创建，
+--     否则在任何 GRANT 之前中止（避免发布后公开主题详情 1142）
+-- -----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b26`;
+
+DELIMITER $$
+CREATE PROCEDURE `sp_grant_preflight_b26`()
+BEGIN
+  DECLARE v_missing TEXT DEFAULT NULL;
+  DECLARE v_msg TEXT DEFAULT NULL;
+  DECLARE v_count INT DEFAULT 0;
+  SELECT GROUP_CONCAT(t.name ORDER BY t.name SEPARATOR ',') INTO v_missing
+    FROM (SELECT 'theme_character' AS name
+          UNION ALL SELECT 'theme_costume'
+          UNION ALL SELECT 'theme_character_intent') t
+   WHERE NOT EXISTS (
+     SELECT 1 FROM information_schema.tables
+      WHERE table_schema = 'storyhouse' AND table_name = t.name
+   );
+  IF v_missing IS NOT NULL THEN
+    SET v_count = CHAR_LENGTH(v_missing) - CHAR_LENGTH(REPLACE(v_missing, ',', '')) + 1;
+    SELECT v_missing AS missing_b26_tables;
+    SET v_msg = CONCAT('B2.6 授权中止（未授权）：缺 ', v_count, ' 张表，名单见上一行');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+  -- 表在但列缺失同样是半迁移：公开主题详情会查 costume_included
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'storyhouse'
+       AND table_name = 'shop_rule_config'
+       AND column_name = 'costume_included'
+  ) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'B2.6 授权中止（未授权）：shop_rule_config 缺 costume_included 列';
+  END IF;
+END$$
+DELIMITER ;
+
+CALL sp_grant_preflight_b26();
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b26`;
 
 
 -- 业务主数据：读写（无 DELETE）
@@ -131,6 +179,13 @@ GRANT SELECT, INSERT ON storyhouse.ops_ticket_action TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT ON storyhouse.task_time_log TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_shift_request TO 'sh_app'@'10.20.%';
 
+-- B2.6 角色 / 服装 / 选角意愿：读写（无 DELETE）
+-- 角色与服装的「移除」= 保存时置 status=OFFLINE；选角意愿的「改选」= 旧行置 CANCELLED，
+-- 均不物理删除，因此这里不放开 DELETE。
+GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_character TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_costume TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_character_intent TO 'sh_app'@'10.20.%';
+
 -- 统计视图：只读（B1-3 归因矩阵 / 看板实收同源）
 GRANT SELECT ON storyhouse.v_slot_role_coverage TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.v_order_attribution TO 'sh_app'@'10.20.%';
@@ -160,3 +215,27 @@ SELECT t.table_name AS missing_table
         AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
         AND p.privilege_type = 'SELECT'
    );
+
+-- B2.6 自检 1：3 张表必须同时具备 SELECT / INSERT / UPDATE，返回 0 行才算通过
+SELECT t.table_name AS b26_table, p.privilege_type AS missing_privilege
+  FROM information_schema.tables t
+  JOIN (SELECT 'SELECT' AS privilege_type
+        UNION ALL SELECT 'INSERT'
+        UNION ALL SELECT 'UPDATE') p
+ WHERE t.table_schema = 'storyhouse'
+   AND t.table_name IN ('theme_character','theme_costume','theme_character_intent')
+   AND NOT EXISTS (
+     SELECT 1 FROM information_schema.table_privileges tp
+      WHERE tp.table_schema = t.table_schema
+        AND tp.table_name = t.table_name
+        AND tp.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+        AND tp.privilege_type = p.privilege_type
+   );
+
+-- B2.6 自检 2：不得出现多授的 DELETE，返回 0 行才算通过
+SELECT p.table_name AS b26_unexpected_delete
+  FROM information_schema.table_privileges p
+ WHERE p.table_schema = 'storyhouse'
+   AND p.table_name IN ('theme_character','theme_costume','theme_character_intent')
+   AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+   AND p.privilege_type = 'DELETE';

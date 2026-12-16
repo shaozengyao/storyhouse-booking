@@ -22,6 +22,8 @@ export interface ShopRule {
   notifyMarketingDailyLimit: number;
   /** B2-3 经营周报推送开关 */
   weeklyReportEnabled: boolean;
+  /** B2.6 基础换装是否含票价，默认 false */
+  costumeIncluded: boolean;
 }
 
 export interface ShopConfig {
@@ -120,6 +122,43 @@ export interface RoomMeta {
   templates: Array<{ id: string; name: string; type: string }>;
 }
 
+// ---------- B2.6 角色与服装（与玩家端角色卡同源，门店全量保存） ----------
+export interface CostumeInput {
+  id?: string;
+  name: string;
+  imageUrl?: string | null;
+  rentable?: boolean;
+  sizes?: string;
+  /** 加价（分），仅到店口径 */
+  priceDelta?: number;
+  sortNo?: number;
+  status?: 'ONLINE' | 'OFFLINE';
+}
+
+export interface CharacterInput {
+  id?: string;
+  name: string;
+  genderHint?: 'MALE' | 'FEMALE' | 'ANY';
+  archetype?: string;
+  summary?: string;
+  bio?: string;
+  difficulty?: number;
+  fitTags?: string[];
+  isCrossGender?: boolean;
+  emotionalLine?: 'NONE' | 'LIGHT' | 'HEAVY';
+  intimacyLevel?: number;
+  portraitUrl?: string | null;
+  status?: 'ONLINE' | 'OFFLINE';
+  costumes: CostumeInput[];
+}
+
+export interface StoreCharacterConfig {
+  themeId: string;
+  themeName: string;
+  costumeIncluded: boolean;
+  characters: Array<CharacterInput & { id: string; costumeCount: number; tryonable: boolean }>;
+}
+
 export const shopsApi = {
   list: (): Promise<Shop[]> => http.get<Shop[]>('/shops'),
   themes: (shopId: string, status?: string): Promise<Theme[]> =>
@@ -167,4 +206,13 @@ export const shopsApi = {
     http.post(`/store/rooms?shopId=${encodeURIComponent(shopId)}`, payload),
   updateRoom: (roomId: string, payload: RoomFormPayload): Promise<{ roomId: string; warnings: string[] }> =>
     http.post(`/store/rooms/${roomId}/update`, payload),
+
+  // ---------- B2.6 角色与服装 ----------
+  themeCharacters: (themeId: string): Promise<StoreCharacterConfig> =>
+    http.get<StoreCharacterConfig>(`/store/themes/${themeId}/characters`),
+  saveThemeCharacters: (
+    themeId: string,
+    characters: CharacterInput[],
+  ): Promise<StoreCharacterConfig> =>
+    http.post<StoreCharacterConfig>(`/store/themes/${themeId}/characters`, { characters }),
 };

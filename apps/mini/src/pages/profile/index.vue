@@ -110,6 +110,9 @@ onShow(async () => {
       <view class="cell" @tap="openOrders">
         <text>我的订单</text><text class="arrow">›</text>
       </view>
+      <view class="cell" @tap="openPage('/pages/my-characters/index')">
+        <text>我的角色</text><text class="arrow">›</text>
+      </view>
       <view class="cell" @tap="openPage('/pages/favorites/index')">
         <text>关注与提醒</text><text class="arrow">›</text>
       </view>

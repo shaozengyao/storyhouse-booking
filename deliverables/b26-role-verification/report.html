@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>B2.6 第一阶段独立验收报告 · 角色/服装/选角意愿/无脸模板试装</title>
+<style>
+  :root { --bg:#0b1012; --card:#121a1c; --line:#1f2a2c; --ink:#e8f0ed; --muted:#96a49f; --faint:#7b8984; --brand:#3fd1b4; --gold:#d9b678; --red:#ff7a71; --green:#57d9a3; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 14px/1.7 -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 24px 80px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  h2 { font-size: 17px; margin: 36px 0 12px; padding-left: 10px; border-left: 3px solid var(--brand); }
+  h3 { font-size: 14px; margin: 20px 0 8px; color: var(--gold); }
+  p, li { color: #cfd9d5; }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  .verdict { margin: 18px 0 6px; padding: 16px 18px; border-radius: 12px; background: rgba(255,122,113,.08); border: 1px solid rgba(255,122,113,.35); }
+  .verdict b { color: var(--red); font-size: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .box .k { color: var(--muted); font-size: 12px; }
+  .box .v { font-size: 16px; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 6px; font-size: 13px; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; vertical-align: top; text-align: left; }
+  th { background: #0f1719; color: var(--muted); font-weight: 600; }
+  td code, p code, li code { background:#0f1719; border:1px solid var(--line); border-radius:4px; padding:0 4px; font-size:12px; color:#b9e8dd; }
+  .pass { color: var(--green); font-weight: 600; }
+  .fail { color: var(--red); font-weight: 600; }
+  .na { color: var(--faint); }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 10px; }
+  .shot { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #0f1719; }
+  .shot img { display: block; width: 100%; height: auto; }
+  .shot .cap { padding: 6px 8px; font-size: 11.5px; color: var(--muted); }
+  pre { background:#0f1719; border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow:auto; font-size:12px; color:#c9d6d2; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11.5px; border:1px solid var(--line); color:var(--muted); margin-right:6px; }
+  ul { padding-left: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>B2.6 第一阶段 · 独立验收报告</h1>
+  <div class="sub">角色 / 服装 / 选角意愿 / 无脸模板试装 · 分支 <code>feature/v1.2-b2.6-role</code> · 提交 <code>695ee80</code>（基线 <code>b0acadb</code>）· 验收时间 2026-12-16</div>
+
+  <div class="verdict">
+    <b>结论：NO-GO（1 个 P0 阻塞项）</b>
+    <div style="margin-top:6px;color:#ffd9d5">
+      功能面全部通过（后端 35/35 功能断言、B2.6 e2e 7/7、全量 e2e 119/123 且 4 条失败为基线既有）。
+      阻塞项：<b>最小权限授权脚本未包含 3 张新表</b>，按仓库文档以 <code>sh_app</code> 运行时，公开主题详情与全部角色/意愿接口返回 500（1142 无权限）。
+      补齐授权后可在 10 分钟内复测放行，无需改业务代码。
+    </div>
+  </div>
+
+  <div class="grid" style="margin-top:16px">
+    <div class="box"><div class="k">迁移 / 回滚幂等</div><div class="v pass">PASS（各执行 2 次）</div></div>
+    <div class="box"><div class="k">公开接口与页面</div><div class="v pass">PASS</div></div>
+    <div class="box"><div class="k">选角意愿规则</div><div class="v pass">PASS</div></div>
+    <div class="box"><div class="k">无脸模板合规</div><div class="v pass">PASS</div></div>
+    <div class="box"><div class="k">全量 e2e</div><div class="v">119 / 123（4 条基线）</div></div>
+    <div class="box"><div class="k">320 / 375 适配</div><div class="v pass">PASS（无溢出、无报错）</div></div>
+    <div class="box"><div class="k">sh_app 权限口径</div><div class="v fail">FAIL（授权缺口）</div></div>
+    <div class="box"><div class="k">T-24h 提醒</div><div class="v na">N/A（不在本期）</div></div>
+  </div>
+
+  <h2>1. 环境与方法</h2>
+  <table>
+    <tr><th style="width:170px">项</th><th>实际值</th></tr>
+    <tr><td>数据库</td><td>全新 MySQL <b>8.0.46</b>（Community，干净 datadir，<code>utf8mb4_0900_ai_ci</code>，<code>+08:00</code>），非 MariaDB</td></tr>
+    <tr><td>装库顺序</td><td>DBA <code>schema.sql</code> → <code>db-v2/migration.sql</code> → <code>db-v2/seed.sql</code> → <code>migration-b0-notification</code> → <code>b2-1-staff</code> → <code>b2-1-fix</code> → <code>b25-block3</code> → <code>b25-block4</code> → <code>b25-block4-soft-delete</code> → <code>b26-role</code></td></tr>
+    <tr><td>种子</td><td><code>ALLOW_DEMO_SEED=1 npm run seed</code>（主题 1 写入角色 101–103 / 服装 201–204）</td></tr>
+    <tr><td>服务</td><td>API <code>:3000</code>、门店端 <code>:5173</code>、小程序 H5 <code>:5174</code>（均本地实跑）</td></tr>
+    <tr><td>证据手法</td><td>curl/脚本断言 + Jest e2e + 真实 Chromium（CDP 设备模拟 320/375）截图与控制台采集；脚本与原始 JSON 在 <code>screenshots/ui-report-2.json</code></td></tr>
+  </table>
+
+  <h2>2. 逐条验收证据</h2>
+
+  <h3>2.1 迁移 / 回滚幂等（重点 1）</h3>
+  <table>
+    <tr><th style="width:280px">检查项</th><th style="width:76px">结果</th><th>证据</th></tr>
+    <tr><td>迁移前无 3 表、无 <code>costume_included</code></td><td class="pass">PASS</td><td>tables_before=0，col_before=0</td></tr>
+    <tr><td>首次迁移建 <code>theme_character</code>/<code>theme_costume</code>/<code>theme_character_intent</code></td><td class="pass">PASS</td><td>3 表存在；字段、索引、唯一键与规格一致</td></tr>
+    <tr><td><code>shop_rule_config.costume_included</code> 默认 0</td><td class="pass">PASS</td><td><code>tinyint(1) NOT NULL DEFAULT 0</code>，<code>SHOW COLUMNS</code> 实测 Default=0</td></tr>
+    <tr><td>重复执行幂等</td><td class="pass">PASS</td><td>第 2 次执行成功，列数仍为 1（过程内查 information_schema 守卫）</td></tr>
+    <tr><td>回滚可执行且清理干净</td><td class="pass">PASS</td><td>回滚后表数=0、列数=0</td></tr>
+    <tr><td>回滚重复执行幂等</td><td class="pass">PASS</td><td>第 2 次回滚仍成功，无报错</td></tr>
+    <tr><td>回滚后可再次前滚</td><td class="pass">PASS</td><td>再次迁移成功，Default=0</td></tr>
+    <tr><td>代码无物理删除（sh_app 无 DELETE 口径）</td><td class="pass">PASS</td><td>全仓无 <code>DELETE FROM theme_character/theme_costume/theme_character_intent</code>；下架=status 位；意愿取消=CANCELLED</td></tr>
+    <tr><td><b>sh_app 实际表权限</b></td><td class="fail">FAIL</td><td>见缺陷 D1：3 张新表 <b>零授权</b>，运行时报 1142</td></tr>
+  </table>
+
+  <h3>2.2 公开接口 / 主题页 / 门店端（重点 2）</h3>
+  <table>
+    <tr><th style="width:280px">检查项</th><th style="width:76px">结果</th><th>证据</th></tr>
+    <tr><td><code>GET /public/themes/1</code> 下发 <code>characters</code> + <code>costumeIncluded</code></td><td class="pass">PASS</td><td>3 个角色（沈砚/林望/阿蘅），<code>costumeIncluded=false</code>；无 <code>roles</code>；角色串内无 face/photo/avatar 字段</td></tr>
+    <tr><td><code>GET /public/themes/:id/characters</code></td><td class="pass">PASS</td><td>themeId/themeName/shopName/costumeIncluded + 角色（含 difficulty、fitTags、costumeCount、tryonable）</td></tr>
+    <tr><td><code>GET /public/characters/:id</code></td><td class="pass">PASS</td><td>沈砚 2 套服装含 rentable/sizes/priceDelta；不存在角色 404</td></tr>
+    <tr><td>主题页角色横滑 / 角色半屏 / 服装半屏</td><td class="pass">PASS</td><td>截图 375/320；无头像时首字占位，无 0 高空白框</td></tr>
+    <tr><td>试装合成卡</td><td class="pass">PASS</td><td>1080×1440 SVG，角色/服装双栏 + 尺码/可租 + 免责；无二维码</td></tr>
+    <tr><td>门店端角色/服装编辑</td><td class="pass">PASS</td><td>排序、上下架、尺码、可租、加价全量保存；玩家端即时生效</td></tr>
+    <tr><td>未提交项=下架（不物删）</td><td class="pass">PASS</td><td>下架阿蘅后公开列表 = 沈砚/林望，DB <code>status=OFFLINE</code></td></tr>
+    <tr><td>含服装开关</td><td class="pass">PASS</td><td>门店默认 false；开启后公开接口 true、主题页/吸底显示「含基础换装」；关闭即恢复「服装到店可选」</td></tr>
+    <tr><td>越权：玩家调门店接口</td><td class="pass">PASS</td><td>403</td></tr>
+  </table>
+  <div class="shots">
+    <div class="shot"><img src="screenshots/theme-characters-375.png" alt="主题页角色横滑 375" /><div class="cap">主题页角色横滑 375</div></div>
+    <div class="shot"><img src="screenshots/character-sheet-375.png" alt="角色半屏 375" /><div class="cap">角色半屏 375</div></div>
+    <div class="shot"><img src="screenshots/costume-sheet-375.png" alt="服装半屏 375" /><div class="cap">服装半屏 375</div></div>
+    <div class="shot"><img src="screenshots/store-character-editor-1440.png" alt="门店角色服装编辑" /><div class="cap">门店角色与服装抽屉 1440</div></div>
+  </div>
+
+  <h3>2.3 选角意愿（重点 3）</h3>
+  <table>
+    <tr><th style="width:280px">检查项</th><th style="width:76px">结果</th><th>证据</th></tr>
+    <tr><td>1–3 顺位、按提交顺序</td><td class="pass">PASS</td><td>提交 <code>['102','101']</code> → rank 1=102、rank 2=101；4 个=400；去重</td></tr>
+    <tr><td>只登记不锁座</td><td class="pass">PASS</td><td>登记前后 <code>slot.sold_seats</code> 均为 2；订单 seats=2</td></tr>
+    <tr><td>订单状态不变</td><td class="pass">PASS</td><td>TO_PAY → TO_PAY；无订单表写入</td></tr>
+    <tr><td>每单仅改一次</td><td class="pass">PASS</td><td>编辑 1 次后 editNo=2、editable=false；第 3 次 422「每单仅可修改一次意愿，已使用」；旧意愿 CANCELLED，仅 1 条 REGISTERED</td></tr>
+    <tr><td>开场前 4 小时截止</td><td class="pass">PASS</td><td>今日 19:00 场次（17:5x 操作）→ 422「已过开场前 4 小时，意愿不可再修改」；单测覆盖 14:00 可改 / 16:30 不可改</td></tr>
+    <tr><td>门店未确认只显示「已登记」</td><td class="pass">PASS</td><td>statusText 全为「已登记」；无「已分配/已锁定」</td></tr>
+    <tr><td>跨用户隔离</td><td class="pass">PASS</td><td>他人订单 GET/POST 意愿与订单详情均 403「只能查看自己的订单」</td></tr>
+    <tr><td>跨店隔离</td><td class="pass">PASS</td><td>门店 1 店长访问门店 2 主题角色：GET/POST 均 403「当前账号无权访问该门店数据」</td></tr>
+    <tr><td>未登录 / 非玩家账号</td><td class="pass">PASS</td><td>401；门店账号调玩家意愿接口 403</td></tr>
+    <tr><td>非本主题角色</td><td class="pass">PASS</td><td>422「所选角色已下架，请刷新后重试」</td></tr>
+  </table>
+  <div class="shots">
+    <div class="shot"><img src="screenshots/my-characters-375.png" alt="我的角色 375" /><div class="cap">我的角色（已登记 / 已用完修改 / 4h 截止原因）</div></div>
+    <div class="shot"><img src="screenshots/my-characters-320.png" alt="我的角色 320" /><div class="cap">我的角色 320</div></div>
+  </div>
+
+  <h3>2.4 无脸模板试装合规（重点 4）</h3>
+  <table>
+    <tr><th style="width:280px">检查项</th><th style="width:76px">结果</th><th>证据</th></tr>
+    <tr><td>不采集照片</td><td class="pass">PASS</td><td>新页面无 <code>chooseMedia</code>、无上传控件；文案「不上传照片 / 不采集人脸照片」</td></tr>
+    <tr><td>不调用生成接口</td><td class="pass">PASS</td><td>全仓无对 <code>/ai/tryon-tasks</code> 的调用；生成=本地 SVG 拼接</td></tr>
+    <tr><td>无「像你」等承诺</td><td class="pass">PASS</td><td>文案「仅作风格示意 / 现场以门店实际服装为准」；单测断言不含「像你」</td></tr>
+    <tr><td>无伪造二维码</td><td class="pass">PASS</td><td>卡面仅「小程序搜：戏舍」，SVG 无矩形码阵</td></tr>
+    <tr><td>H5 保存 SVG</td><td class="pass">PASS</td><td><code>downloadPoster</code> H5 分支 Blob 下载 <code>.svg</code> 并返回 true</td></tr>
+    <tr><td>小程序截屏降级</td><td class="pass">PASS（代码级）</td><td>非 H5 返回 false → toast「已生成，可截图保存或分享」；<code>build:mini</code> mp-weixin 构建成功。未在微信真机点按验证</td></tr>
+    <tr><td>空态 / 失败出口</td><td class="pass">PASS</td><td>无服装角色禁用并给原因；无角色时空态有「返回主题」出口</td></tr>
+  </table>
+  <div class="shots">
+    <div class="shot"><img src="screenshots/tryon-375.png" alt="模板试装页" /><div class="cap">模板试装页（三步说明 + 角色/服装）</div></div>
+    <div class="shot"><img src="screenshots/tryon-card-375.png" alt="概念卡 375" /><div class="cap">合成卡 + 保存/分享/看场次</div></div>
+    <div class="shot"><img src="screenshots/tryon-card-320.png" alt="概念卡 320" /><div class="cap">合成卡 320（无溢出）</div></div>
+  </div>
+
+  <h3>2.5 全量 e2e（重点 5）</h3>
+  <table>
+    <tr><th style="width:280px">口径</th><th style="width:76px">结果</th><th>证据</th></tr>
+    <tr><td>全量 e2e（干净 MySQL 8）</td><td class="pass">复现</td><td><b>123 total / 119 passed / 4 failed</b>，与开发自报一致；14 个 suite 中仅 b2-1 失败</td></tr>
+    <tr><td>失败是否为本期引入</td><td class="pass">否（基线既有）</td><td>在 <code>b0acadb</code> 上对同一干净库单跑 b2-1：<b>26/30，同样 4 条同名失败</b>；<code>695ee80</code> 同库复跑：同样 4 条。非回归</td></tr>
+    <tr><td>B2.6 自身 e2e</td><td class="pass">PASS</td><td><code>b26-role.e2e-spec.ts</code> 7/7 通过（含公开接口、门店保存、意愿 1–3/改一次/越权）</td></tr>
+    <tr><td>单元测试</td><td class="pass">PASS</td><td>API 107/107（含 <code>character-intent.util.spec</code>）；mini 24/24（含 <code>tryon-card.spec</code>）</td></tr>
+    <tr><td>类型检查</td><td class="pass">PASS</td><td><code>npm run typecheck</code> 三端全过</td></tr>
+    <tr><td>门店端 store 单测</td><td class="na">未能运行</td><td>vitest 报 <code>@asamuzakjp/css-color</code> 内嵌 <code>lru-cache</code> 文件缺失（本机 npm 安装产物，非本期代码）；store 本期无新增单测</td></tr>
+  </table>
+  <p class="sub">b2-1 的 4 条既有失败：AC-07/08 接单幂等（409）、AC-13/16 定位打卡 taskId（取到种子任务而非当日任务）、AC-11 完成收入（依赖前序打卡）、AC-15 窗口外打卡（期望 422 实得 200）。均与本批改动无交集。</p>
+
+  <h3>2.6 320 / 375 适配与控制台（重点 6）</h3>
+  <table>
+    <tr><th style="width:280px">页面（设备宽度）</th><th style="width:76px">横向溢出</th><th>console / 异常 / 网络失败</th></tr>
+    <tr><td>主题页 375 / 320</td><td class="pass">无（scrollWidth=viewport）</td><td class="pass">0 / 0 / 0</td></tr>
+    <tr><td>角色半屏 375 / 320</td><td class="pass">无</td><td class="pass">0 / 0 / 0</td></tr>
+    <tr><td>服装半屏 375 / 320</td><td class="pass">无</td><td class="pass">0 / 0 / 0</td></tr>
+    <tr><td>模板试装页 + 概念卡 375 / 320</td><td class="pass">无</td><td class="pass">0 / 0 / 0</td></tr>
+    <tr><td>我的角色 375 / 320</td><td class="pass">无</td><td class="pass">0 / 0 / 0</td></tr>
+    <tr><td>门店设置 / 角色抽屉 1440</td><td class="pass">无</td><td class="pass">0 / 0 / 0</td></tr>
+  </table>
+  <p class="sub">说明：角色横滑卡与试装角色 chip 在 RTL 检测中越出视口右边界，但其父容器为 <code>scroll-x</code>，文档 <code>scrollWidth</code> 等于视口宽度，不构成页面横向滚动。</p>
+
+  <h2>3. 缺陷与问题清单</h2>
+  <table>
+    <tr><th style="width:56px">编号</th><th style="width:74px">严重度</th><th>问题</th><th style="width:210px">复现路径 / 证据</th></tr>
+    <tr>
+      <td>D1</td><td class="fail">P0 阻塞</td>
+      <td><b>最小权限授权脚本未包含 B2.6 三张新表</b>。<code>deploy/sql/least-privilege-grants.sql</code> 未新增 <code>theme_character / theme_costume / theme_character_intent</code> 的 <code>SELECT,INSERT,UPDATE</code>。按 README「步骤 3 授权 + 应用配 DB_USERNAME=sh_app」部署后，公开主题详情与全部角色/意愿接口 500。</td>
+      <td>以 <code>sh_app</code> 启动 API（:3001）→ <code>GET /api/public/themes/1</code> 返回 500「服务器开小差了」；日志 <code>SELECT command denied to user 'sh_app'@'localhost' for table 'theme_character'</code>；<code>information_schema.table_privileges</code> 中三表 0 行</td>
+    </tr>
+    <tr>
+      <td>D2</td><td class="na">提示</td>
+      <td>遗留 <code>apps/mini/src/pages/ai/index.vue</code>（旧拍照试装）仍留在包内，但已无任何入口引用；本期未清理，不影响本次功能与合规口径。</td>
+      <td>全仓 grep <code>pages/ai</code> 无跳转引用；<code>pages.json</code> 仍注册该页</td>
+    </tr>
+    <tr>
+      <td>D3</td><td class="na">视觉偏差</td>
+      <td>320 下角色卡仍为 260rpx 宽（UI 稿建议 220×300rpx），三张卡近乎铺满，靠横滑露出下一张。无溢出、无截断，建议下批微调。</td>
+      <td>截图 <code>theme-characters-320.png</code></td>
+    </tr>
+  </table>
+
+  <h2>4. 已知风险与未覆盖项</h2>
+  <ul>
+    <li><b>部署风险（高）</b>：CI/e2e 用 owner 账号跑库，D1 类权限缺口不会在任何自动化里暴露；建议在发布清单里加一步「以 sh_app 身份冒烟公开主题详情」。</li>
+    <li><b>素材覆盖有限</b>：种子 <code>portrait_url/image_url</code> 均为 NULL，仅验证了首字/「服」占位与无破图；真实门店实拍图加载、长 URL、图裂降级未在真机覆盖。</li>
+    <li><b>小程序真机</b>：截屏降级只在 H5 与 mp-weixin 构建层面验证，未在微信真机/开发者工具点击「保存概念卡」；「保存到相册」类系统授权未测。</li>
+    <li><b>并发</b>：同一订单两次几乎同时提交意愿未做压测，依赖唯一键 + 事务；极端并发下 editNo 可能各写一次（建议后续补并发用例）。</li>
+    <li><b>边界时刻</b>：4 小时截止只验证了「已过」与「未到」两侧，未在截止整点（15:00:00）断言。</li>
+    <li><b>范围外</b>：T-24h 提醒、真人照片/AI 生成、真码、内容分、slot_character 锁位均未在本期实现与验证（N/A）。</li>
+  </ul>
+
+  <h2>5. 复测建议（修复 D1 后）</h2>
+  <ol>
+    <li>在 <code>least-privilege-grants.sql</code> 增加三表 <code>GRANT SELECT, INSERT, UPDATE</code>（仍无 DELETE），重跑授权。</li>
+    <li>以 <code>DB_USERNAME=sh_app</code> 起 API，验证：公开主题详情 200 且含 characters、角色图鉴/详情 200、门店角色读写 200、玩家意愿 GET/POST 200、下架/取消仍走 UPDATE。</li>
+    <li><code>SHOW GRANTS FOR sh_app</code> 确认三表无 DELETE；<code>information_schema.table_privileges</code> 自检返回 0 行。</li>
+    <li>其余项无需改动，可按本报告 PASS 结论沿用。</li>
+  </ol>
+
+  <p class="sub" style="margin-top:28px">本报告仅做验收与取证，未修改任何业务代码、未提交、未 push。截图与原始度量：<code>deliverables/b26-role-verification/screenshots/</code>。</p>
+</div>
+</body>
+</html>

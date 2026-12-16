@@ -138,6 +138,46 @@ async function main(): Promise<void> {
        (3, 'DM', 1, 'B'), (3, 'NPC', 2, 'B')`,
   );
 
+  // B2.6：主题 1 配 3 个玩家角色 + 2 套以上服装（固定 ID，重跑覆盖内容，不新增脏行）
+  console.log('→ 写入演示角色与服装（B2.6）');
+  await connection.query(
+    `INSERT INTO theme_character
+       (id, theme_id, shop_id, name, gender_hint, archetype, summary, bio, difficulty,
+        fit_tags, is_cross_gender, emotional_line, intimacy_level, portrait_url, sort_no, status)
+     VALUES
+       (101, 1, 1, '沈砚', 'MALE', '港务稽查',
+        '冷面稽查，手里握着一份不该存在的舱单。',
+        '港务局稽查科最年轻的负责人，做事一板一眼，对码头上每个人都保持距离。与林望是旧识，却不愿再提三年前那桩案子。',
+        4, '推理|机制|口才', 1, 'NONE', 1, NULL, 0, 'ONLINE'),
+       (102, 1, 1, '林望', 'FEMALE', '报社记者',
+        '追着失踪案跑了半年，只为换一个头版。',
+        '《申江日报》社会版记者，胆子大、嘴更快，习惯用提问逼人露出破绽。对沈砚既信任又防备。',
+        3, '推理|情感|表达', 0, 'LIGHT', 1, NULL, 1, 'ONLINE'),
+       (103, 1, 1, '阿蘅', 'FEMALE', '码头歌女',
+        '夜夜在雾里唱同一支歌，等一个不会来的人。',
+        '雾港码头茶楼的驻场歌女，知道所有船期与所有秘密。情绪起伏大，适合愿意投入情感的玩家。',
+        5, '情感|沉浸|演绎', 1, 'HEAVY', 2, NULL, 2, 'ONLINE')
+     ON DUPLICATE KEY UPDATE
+       name = VALUES(name), gender_hint = VALUES(gender_hint), archetype = VALUES(archetype),
+       summary = VALUES(summary), bio = VALUES(bio), difficulty = VALUES(difficulty),
+       fit_tags = VALUES(fit_tags), is_cross_gender = VALUES(is_cross_gender),
+       emotional_line = VALUES(emotional_line), intimacy_level = VALUES(intimacy_level),
+       portrait_url = VALUES(portrait_url), sort_no = VALUES(sort_no), status = VALUES(status)`,
+  );
+  await connection.query(
+    `INSERT INTO theme_costume
+       (id, theme_id, character_id, shop_id, name, image_url, rentable, sizes, price_delta, sort_no, status)
+     VALUES
+       (201, 1, 101, 1, '墨绿暗纹长衫', NULL, 1, 'M / L / XL', 0, 0, 'ONLINE'),
+       (202, 1, 101, 1, '港务稽查制服', NULL, 1, 'M / L', 2000, 1, 'ONLINE'),
+       (203, 1, 102, 1, '米灰西装三件套', NULL, 0, 'S / M', 0, 0, 'ONLINE'),
+       (204, 1, 103, 1, '月白绣兰旗袍', NULL, 1, 'S / M / L', 3000, 0, 'ONLINE')
+     ON DUPLICATE KEY UPDATE
+       name = VALUES(name), image_url = VALUES(image_url), rentable = VALUES(rentable),
+       sizes = VALUES(sizes), price_delta = VALUES(price_delta), sort_no = VALUES(sort_no),
+       status = VALUES(status), character_id = VALUES(character_id)`,
+  );
+
   await connection.query(
     `INSERT IGNORE INTO checklist_template (id, shop_id, name, type, status) VALUES
        (1, 1, '开场检查标准清单', 'OPEN', 'ACTIVE'),

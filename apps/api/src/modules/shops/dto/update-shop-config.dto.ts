@@ -75,4 +75,9 @@ export class UpdateShopConfigDto {
   @IsOptional()
   @IsBoolean({ message: '经营周报开关需为布尔值' })
   weeklyReportEnabled?: boolean;
+
+  /** B2.6：基础换装是否含票价，默认 false（Q-10） */
+  @IsOptional()
+  @IsBoolean({ message: '含服装开关需为布尔值' })
+  costumeIncluded?: boolean;
 }

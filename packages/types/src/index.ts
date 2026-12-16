@@ -44,6 +44,76 @@ export interface ThemeCastSummary {
   count: number;
 }
 
+/** 角色服装：门店实拍为准；价格仅到店口径，不做线上加购（Q-10） */
+export interface ThemeCostume {
+  id: string;
+  name: string;
+  imageUrl?: string | null;
+  rentable: boolean;
+  sizes?: string;
+  /** 门店加价（分），0 表示不加价 */
+  priceDelta: number;
+  sortNo?: number;
+  status?: 'ONLINE' | 'OFFLINE';
+}
+
+/** 玩家角色卡：不含剧透；与员工排班口径分开口径（B2.6） */
+export interface ThemeCharacter {
+  id: string;
+  name: string;
+  genderHint: 'MALE' | 'FEMALE' | 'ANY' | string;
+  archetype: string;
+  summary: string;
+  bio: string;
+  /** 扮演难度 1-5 */
+  difficulty: number;
+  fitTags: string[];
+  isCrossGender: boolean;
+  emotionalLine: 'NONE' | 'LIGHT' | 'HEAVY' | string;
+  /** 互动/接触强度 0-3 */
+  intimacyLevel: number;
+  portraitUrl?: string | null;
+  costumeCount: number;
+  /** 有上架服装才允许模板试装 */
+  tryonable: boolean;
+  costumes: ThemeCostume[];
+}
+
+/** 选角意愿（只登记，不锁座；门店未确认时只显示「已登记」） */
+export interface CharacterIntentItem {
+  characterId: string;
+  name: string;
+  archetype: string;
+  rank: number;
+  status: string;
+  statusText: string;
+}
+
+export interface CharacterIntentOrder {
+  orderId: string;
+  orderNo: string;
+  themeId: string;
+  themeName: string;
+  shopName?: string;
+  slotId: string;
+  slotStartAt: string | null;
+  orderStatus: string;
+  characters: Array<{
+    id: string;
+    name: string;
+    archetype: string;
+    difficulty: number;
+    portraitUrl?: string | null;
+    costumeCount: number;
+    tryonable: boolean;
+  }>;
+  intents: CharacterIntentItem[];
+  editNo: number;
+  editable: boolean;
+  editDeadline: string | null;
+  blockedReason: string | null;
+}
+
 export interface Theme {
   id: string;
   shopId: string;
@@ -71,6 +141,10 @@ export interface Theme {
   tags: string[];
   castSummary?: ThemeCastSummary;
   assets?: ThemeAsset[];
+  /** B2.6：上架角色与服装（缺省表示该主题未配置） */
+  characters?: ThemeCharacter[];
+  /** 基础换装是否含票价：门店配置，默认 false，不对外承诺 */
+  costumeIncluded?: boolean;
   coverUrl?: string;
   nextSlotAt?: string | null;
   slots?: PublicSlot[];

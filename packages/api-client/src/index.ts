@@ -1,6 +1,7 @@
 import type {
   AiResult,
   ApiEnvelope,
+  CharacterIntentOrder,
   ComplianceRecord,
   ComplianceResult,
   DailyOffer,
@@ -16,6 +17,7 @@ import type {
   ShareVisitResult,
   Shop,
   Theme,
+  ThemeCharacter,
   TryonResult,
   UnreadCount,
 } from '@storyhouse/types';
@@ -74,6 +76,38 @@ export function createApiClient(options: ApiClientOptions) {
       }),
     listThemes: (shopId: string) => call<Theme[]>({ path: `/public/shops/${shopId}/themes` }),
     getTheme: (themeId: string) => call<Theme>({ path: `/public/themes/${themeId}` }),
+
+    // ---------- B2.6 角色 / 服装 / 选角意愿 ----------
+    listThemeCharacters: (themeId: string) =>
+      call<{
+        themeId: string;
+        themeName: string;
+        shopId: string;
+        shopName: string;
+        costumeIncluded: boolean;
+        characters: ThemeCharacter[];
+      }>({ path: `/public/themes/${themeId}/characters` }),
+    getCharacter: (characterId: string) =>
+      call<
+        ThemeCharacter & {
+          themeId: string;
+          themeName: string;
+          shopId: string;
+          shopName: string;
+          costumeIncluded: boolean;
+        }
+      >({ path: `/public/characters/${characterId}` }),
+    /** 我的角色：可登记订单 + 已登记意愿（不锁座） */
+    myCharacterIntents: () =>
+      call<{ list: CharacterIntentOrder[] }>({ path: '/mini/me/character-intents' }),
+    orderCharacterIntents: (orderId: string) =>
+      call<CharacterIntentOrder>({ path: `/mini/orders/${orderId}/character-intents` }),
+    saveCharacterIntents: (orderId: string, characterIds: string[]) =>
+      call<CharacterIntentOrder>({
+        method: 'POST',
+        path: `/mini/orders/${orderId}/character-intents`,
+        body: { characterIds },
+      }),
     listSlots: (shopId: string, themeId: string, date: string) =>
       call<PublicSlot[]>({ path: '/public/slots', query: { shopId, themeId, date } }),
     getPublicSlot: (slotId: string) => call<PublicSlot>({ path: `/public/slots/${slotId}` }),

@@ -3,6 +3,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { addDays, nowLocal, toIso, todayLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
+import { CharactersService } from '../characters/characters.service';
 import { OrdersService } from '../orders/orders.service';
 
 export interface TrackEventDto {
@@ -32,6 +33,7 @@ export class PublicService {
   constructor(
     private readonly db: DatabaseService,
     private readonly ordersService: OrdersService,
+    private readonly characters: CharactersService,
   ) {}
 
   async getShop(shopId: string) {
@@ -142,6 +144,9 @@ export class PublicService {
       [Number(themeId)],
     );
     const slots = await this.listSlots(String(row.shopId), themeId);
+    // B2.6：角色/服装随详情下发；含服装由门店配置决定，默认 false 不对外承诺
+    const characters = await this.characters.loadPublicCharacters(Number(themeId));
+    const costumeIncluded = await this.characters.getCostumeIncluded(Number(row.shopId));
 
     return {
       id: String(row.id),
@@ -167,6 +172,8 @@ export class PublicService {
       aiEnabled: Number(row.aiEnabled ?? 0) === 1,
       tags: tags.map((item) => item.tag),
       castSummary: { count: Number(cast?.castCount ?? 0) },
+      characters,
+      costumeIncluded,
       assets: assets.map((item) => ({
         assetType: item.assetType,
         url: item.url,
