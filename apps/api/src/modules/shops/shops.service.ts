@@ -25,6 +25,14 @@ export interface ShopRule {
   overtimeUnitPrice: number;
   defaultBufferMin: number;
   refundRetryLimit: number;
+  /** B2-4 今日可约：服务端开关（shop_rule_config.daily_offer_enabled） */
+  dailyOfferEnabled: boolean;
+  /** 特价下限比例（相对原价），PS-30 最低价保护，默认 0.5 */
+  promoMinPriceRatio: number;
+  /** 同一用户同店每日营销通知上限，PRD 7.5=1 */
+  notifyMarketingDailyLimit: number;
+  /** B2-3 经营周报：1=每周一推送（门店可关闭，AC-S23） */
+  weeklyReportEnabled: boolean;
 }
 
 const DEFAULT_RULE: ShopRule = {
@@ -41,6 +49,10 @@ const DEFAULT_RULE: ShopRule = {
   overtimeUnitPrice: 0,
   defaultBufferMin: 30,
   refundRetryLimit: 3,
+  dailyOfferEnabled: false,
+  promoMinPriceRatio: 0.5,
+  notifyMarketingDailyLimit: 1,
+  weeklyReportEnabled: true,
 };
 
 @Injectable()
@@ -89,7 +101,10 @@ export class ShopsService {
               checkin_late_minutes AS checkinLateMinutes, no_show_minutes AS noShowMinutes,
               overtime_unit_minutes AS overtimeUnitMinutes, overtime_max_minutes AS overtimeMaxMinutes,
               overtime_unit_price AS overtimeUnitPrice, default_buffer_min AS defaultBufferMin,
-              refund_retry_limit AS refundRetryLimit
+              refund_retry_limit AS refundRetryLimit, daily_offer_enabled AS dailyOfferEnabled,
+              promo_min_price_ratio AS promoMinPriceRatio,
+              notify_marketing_daily_limit AS notifyMarketingDailyLimit,
+              weekly_report_enabled AS weeklyReportEnabled
          FROM shop_rule_config WHERE shop_id = ?`,
       [Number(shopId)],
     );
@@ -100,6 +115,12 @@ export class ShopsService {
       ...DEFAULT_RULE,
       ...row,
       depositRate: Number(row.depositRate ?? DEFAULT_RULE.depositRate),
+      dailyOfferEnabled: Number(row.dailyOfferEnabled ?? 0) === 1,
+      promoMinPriceRatio: Number(row.promoMinPriceRatio ?? DEFAULT_RULE.promoMinPriceRatio),
+      notifyMarketingDailyLimit: Number(
+        row.notifyMarketingDailyLimit ?? DEFAULT_RULE.notifyMarketingDailyLimit,
+      ),
+      weeklyReportEnabled: Number(row.weeklyReportEnabled ?? 1) === 1,
     } as ShopRule;
   }
 
@@ -115,6 +136,10 @@ export class ShopsService {
       checkinLateMinutes: 'checkin_late_minutes',
       overtimeUnitPrice: 'overtime_unit_price',
       defaultBufferMin: 'default_buffer_min',
+      dailyOfferEnabled: 'daily_offer_enabled',
+      promoMinPriceRatio: 'promo_min_price_ratio',
+      notifyMarketingDailyLimit: 'notify_marketing_daily_limit',
+      weeklyReportEnabled: 'weekly_report_enabled',
     };
 
     const fields: string[] = [];
@@ -125,7 +150,11 @@ export class ShopsService {
         continue;
       }
       fields.push(`${column} = ?`);
-      values.push(key === 'depositRateBp' ? Number(value) / 10000 : Number(value));
+      values.push(
+        key === 'depositRateBp' || key === 'promoMinPriceRatioBp'
+          ? Number(value) / 10000
+          : Number(value),
+      );
     }
 
     if (!fields.length) {
@@ -148,6 +177,7 @@ export class ShopsService {
       rule: {
         ...rules,
         depositRateBp: Math.round(rules.depositRate * 10000),
+        promoMinPriceRatioBp: Math.round(rules.promoMinPriceRatio * 10000),
       },
       updatedAt: nowLocal(),
     };

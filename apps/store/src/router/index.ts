@@ -12,6 +12,8 @@ declare module 'vue-router' {
     public?: boolean;
     mobile?: boolean;
     multiShop?: boolean;
+    /** B2-3 周报等按角色可见的页面 */
+    roles?: string[];
   }
 }
 
@@ -70,6 +72,17 @@ const router = createRouter({
           name: 'reports',
           component: () => import('@/views/ReportsView.vue'),
           meta: { title: '数据看板', summary: '上座率、空场率与拼场成功率', prd: 'S-07' },
+        },
+        {
+          path: 'weekly',
+          name: 'weekly',
+          component: () => import('@/views/WeeklyReportView.vue'),
+          meta: {
+            title: '经营周报',
+            summary: '本周经营数据与下周待办',
+            prd: 'PS-31',
+            roles: ['SHOP_MANAGER', 'FINANCE'],
+          },
         },
         {
           path: 'settings',
@@ -169,6 +182,13 @@ router.beforeEach(async (to) => {
 
   if (auth.isPlayer && !to.meta.mobile) {
     return { name: 'm-home' };
+  }
+
+  if (to.meta.roles) {
+    const roles = to.meta.roles;
+    if (!auth.user?.roles.some((role) => roles.includes(role))) {
+      return { name: 'dashboard' };
+    }
   }
 
   if (to.meta.multiShop) {

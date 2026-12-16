@@ -17,6 +17,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { AiModule } from './modules/ai/ai.module';
 import { ChecklistsModule } from './modules/checklists/checklists.module';
+import { ImportsModule } from './modules/imports/imports.module';
 import { MiniModule } from './modules/mini/mini.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OffersModule } from './modules/offers/offers.module';
@@ -27,6 +28,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { SchedulerModule } from './modules/scheduler/scheduler.module';
 import { ShopsModule } from './modules/shops/shops.module';
 import { SlotsModule } from './modules/slots/slots.module';
+import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 
 @Module({
@@ -54,6 +56,8 @@ import { TasksModule } from './modules/tasks/tasks.module';
     AiModule,
     NotificationsModule,
     OffersModule,
+    ImportsModule,
+    SubscriptionsModule,
     SchedulerModule,
   ],
   providers: [

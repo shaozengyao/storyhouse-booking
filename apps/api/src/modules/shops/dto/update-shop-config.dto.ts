@@ -1,4 +1,4 @@
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, Max, Min } from 'class-validator';
 
 /** 门店规则配置更新（PRD S-08 规则 Tab） */
 export class UpdateShopConfigDto {
@@ -53,4 +53,26 @@ export class UpdateShopConfigDto {
   @Min(0)
   @Max(120)
   defaultBufferMin?: number;
+
+  /** B2-4 今日可约服务端开关 */
+  @IsOptional()
+  @IsBoolean({ message: '今日可约开关需为布尔值' })
+  dailyOfferEnabled?: boolean;
+
+  /** 特价下限比例（相对原价），0–1 */
+  @IsOptional()
+  @IsInt({ message: '特价下限比例需为整数万分比' })
+  @Min(0)
+  @Max(10000)
+  promoMinPriceRatioBp?: number;
+
+  @IsOptional()
+  @IsInt({ message: '营销通知上限需为整数' })
+  @Min(1)
+  @Max(10)
+  notifyMarketingDailyLimit?: number;
+
+  @IsOptional()
+  @IsBoolean({ message: '经营周报开关需为布尔值' })
+  weeklyReportEnabled?: boolean;
 }

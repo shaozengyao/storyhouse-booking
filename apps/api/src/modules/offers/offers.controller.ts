@@ -18,6 +18,20 @@ export class OffersController {
     return this.offersService.publicList(shopId || '1', date);
   }
 
+  /** 玩家端入口开关：关闭后首页/主题页/场次页三处入口同时隐藏（B2-4） */
+  @Public()
+  @Get('public/daily-offers/feature')
+  feature(@Query('shopId') shopId: string) {
+    return this.offersService.publicFeature(shopId || '1');
+  }
+
+  /** 门店端放量池设置：开关、特价下限、推送频率上限 */
+  @Get('shops/:shopId/daily-offers/settings')
+  @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK)
+  settings(@CurrentUser() user: AuthUser, @Param('shopId') shopId: string) {
+    return this.offersService.settings(shopId, user);
+  }
+
   @Public()
   @Post('public/daily-offers/:offerId/click')
   @HttpCode(HttpStatus.OK)

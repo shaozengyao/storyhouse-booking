@@ -14,6 +14,14 @@ export interface ShopRule {
   overtimeMaxMinutes: number;
   overtimeUnitPrice: number;
   defaultBufferMin: number;
+  /** B2-4 今日可约服务端开关 */
+  dailyOfferEnabled: boolean;
+  /** 特价下限比例（0–1） */
+  promoMinPriceRatio: number;
+  promoMinPriceRatioBp: number;
+  notifyMarketingDailyLimit: number;
+  /** B2-3 经营周报推送开关 */
+  weeklyReportEnabled: boolean;
 }
 
 export interface ShopConfig {

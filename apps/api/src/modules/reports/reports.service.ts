@@ -10,6 +10,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { Role } from '../../common/enums/role.enum';
 import { addDays, maskPhone, nowLocal, toIso, todayLocal } from '../../common/utils/datetime';
+import { avgTicketFen } from '../../common/utils/ticket';
 import { DatabaseService } from '../../database/database.service';
 
 const ATTRIBUTION_GROUPS = ['material', 'channel', 'card'] as const;
@@ -219,7 +220,7 @@ export class ReportsService {
         revenue: netRevenue,
         completedOrders,
         // 客单价分母为已完成订单，不是全部订单（D-07）
-        avgTicket: completedOrders ? Math.round(netRevenue / completedOrders) : 0,
+        avgTicket: avgTicketFen(netRevenue, completedOrders),
       },
       pending: { ...pendingCounts },
       timeline: slots.map((slot) => ({

@@ -10,6 +10,8 @@ import type {
 } from '@storyhouse/types';
 import { aiApi, type AiSettings } from '@/api/ops';
 import { shopsApi, type ShopConfig } from '@/api/shops';
+import ImportWizard from '@/components/settings/ImportWizard.vue';
+import SubscriptionPanel from '@/components/settings/SubscriptionPanel.vue';
 import { useShopStore } from '@/stores/shop';
 import { useAuthStore } from '@/stores/auth';
 import type { Room, Staff, Theme } from '@/types/domain';
@@ -35,6 +37,9 @@ const form = reactive({
   checkinLateMinutes: 30,
   defaultBufferMin: 30,
   overtimeUnitPrice: 0,
+  dailyOfferEnabled: false,
+  promoMinPriceRatio: 50,
+  weeklyReportEnabled: true,
 });
 
 const canEdit = () => auth.user?.roles.includes('SHOP_MANAGER');
@@ -317,6 +322,9 @@ async function load(): Promise<void> {
     checkinLateMinutes: configData.rule.checkinLateMinutes,
     defaultBufferMin: configData.rule.defaultBufferMin,
     overtimeUnitPrice: configData.rule.overtimeUnitPrice / 100,
+    dailyOfferEnabled: configData.rule.dailyOfferEnabled,
+    promoMinPriceRatio: Math.round(configData.rule.promoMinPriceRatio * 100),
+    weeklyReportEnabled: configData.rule.weeklyReportEnabled,
   });
 }
 
@@ -337,6 +345,9 @@ async function saveRules(): Promise<void> {
       checkinLateMinutes: form.checkinLateMinutes,
       defaultBufferMin: form.defaultBufferMin,
       overtimeUnitPrice: Math.round(form.overtimeUnitPrice * 100),
+      dailyOfferEnabled: form.dailyOfferEnabled,
+      promoMinPriceRatioBp: Math.round(form.promoMinPriceRatio * 100),
+      weeklyReportEnabled: form.weeklyReportEnabled,
     });
     ElMessage.success('规则已保存，后续新建场次即时生效');
   } finally {
@@ -516,6 +527,20 @@ onMounted(async () => {
             <el-form-item label="默认复位缓冲（分钟）">
               <el-input-number v-model="form.defaultBufferMin" :min="0" :max="120" :step="5" />
             </el-form-item>
+            <el-form-item label="今日可约">
+              <el-switch v-model="form.dailyOfferEnabled" />
+              <span class="small muted ml">
+                关闭后玩家端入口隐藏，服务端同时拒绝放量、特价与推送
+              </span>
+            </el-form-item>
+            <el-form-item label="特价下限（%）">
+              <el-input-number v-model="form.promoMinPriceRatio" :min="0" :max="100" :step="5" />
+              <span class="small muted ml">特价不得低于原价的该比例（PS-30 最低价保护）</span>
+            </el-form-item>
+            <el-form-item label="经营周报推送">
+              <el-switch v-model="form.weeklyReportEnabled" />
+              <span class="small muted ml">关闭后周报页仍可查看，推送接口返回 422</span>
+            </el-form-item>
             <el-form-item>
               <el-button type="primary" :loading="saving" :disabled="!canEdit()" @click="saveRules">
                 保存规则
@@ -523,6 +548,14 @@ onMounted(async () => {
               <span v-if="!canEdit()" class="small muted ml">仅店长可修改规则</span>
             </el-form-item>
           </el-form>
+        </el-tab-pane>
+
+        <el-tab-pane label="导入" name="imports">
+          <ImportWizard v-if="activeTab === 'imports'" />
+        </el-tab-pane>
+
+        <el-tab-pane label="通知" name="notifications">
+          <SubscriptionPanel v-if="activeTab === 'notifications'" />
         </el-tab-pane>
       </el-tabs>
     </div>

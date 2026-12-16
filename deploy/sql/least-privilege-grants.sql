@@ -50,6 +50,11 @@ GRANT SELECT, INSERT, UPDATE ON storyhouse.subscribe_grant TO 'sh_app'@'10.20.%'
 GRANT SELECT, INSERT, UPDATE ON storyhouse.qr_code TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.notification_template TO 'sh_app'@'10.20.%';
 
+-- B2 导入与周报：批次/逐行结果/周报快照均为读写（无 DELETE）
+GRANT SELECT, INSERT, UPDATE ON storyhouse.import_batch TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.import_row TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.shop_weekly_report TO 'sh_app'@'10.20.%';
+
 -- 登录与成员关系：登录需更新 last_login_at，成员关系可维护
 GRANT SELECT, INSERT, UPDATE ON storyhouse.user_account TO 'sh_app'@'10.20.%';
 
