@@ -40,6 +40,15 @@ export interface AppConfiguration {
     logging: boolean;
     timezone: string;
   };
+  /** B3-2 导出中心：超阈值转异步、文件落盘目录与保留时长 */
+  exportTask: {
+    dir: string;
+    asyncThreshold: number;
+    maxRows: number;
+    ttlHours: number;
+    auditMaxRows: number;
+    timeoutMs: number;
+  };
 }
 
 const toInt = (value: string | undefined, fallback: number): number => {
@@ -94,5 +103,13 @@ export default (): AppConfiguration => ({
     database: process.env.DB_DATABASE ?? 'storyhouse',
     logging: process.env.DB_LOGGING === 'true',
     timezone: process.env.DB_TIMEZONE ?? '+08:00',
+  },
+  exportTask: {
+    dir: process.env.EXPORT_DIR ?? 'storage/exports',
+    asyncThreshold: toInt(process.env.EXPORT_ASYNC_THRESHOLD, 5000),
+    maxRows: toInt(process.env.EXPORT_MAX_ROWS, 50000),
+    ttlHours: toInt(process.env.EXPORT_TTL_HOURS, 168),
+    auditMaxRows: toInt(process.env.EXPORT_AUDIT_MAX_ROWS, 5000),
+    timeoutMs: toInt(process.env.EXPORT_TIMEOUT_MS, 60000),
   },
 });

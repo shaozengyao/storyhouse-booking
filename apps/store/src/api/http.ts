@@ -86,3 +86,57 @@ export const http = {
       headers: { ...(headers ?? {}), 'X-Silent-Error': '1' },
     }),
 };
+
+/** 从 Content-Disposition 解析 UTF-8 文件名（后端统一带 filename*） */
+function fileNameOf(disposition: string | undefined, fallback: string): string {
+  if (!disposition) {
+    return fallback;
+  }
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded.trim());
+    } catch {
+      return fallback;
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
+  return plain?.trim() || fallback;
+}
+
+/** 下载 CSV：二进制响应 + 文件名解析；错误体为 Blob 时解析后提示 */
+export async function downloadCsv(
+  url: string,
+  params?: Record<string, unknown>,
+  fallbackName = 'export.csv',
+): Promise<void> {
+  try {
+    const response = await client.get<Blob>(url, {
+      params,
+      responseType: 'blob',
+      headers: { 'X-Silent-Error': '1' },
+    });
+    const fileName = fileNameOf(response.headers['content-disposition'], fallbackName);
+    const objectUrl = URL.createObjectURL(response.data);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  } catch (error) {
+    const data = (error as AxiosError<Blob>).response?.data;
+    let message = '下载失败，请稍后重试';
+    if (data instanceof Blob) {
+      try {
+        const body = JSON.parse(await data.text()) as ApiResponse<unknown>;
+        message = body.message || message;
+      } catch {
+        // 非 JSON 错误体：保留通用提示
+      }
+    }
+    ElMessage.error(message);
+    throw error;
+  }
+}

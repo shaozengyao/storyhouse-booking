@@ -9,6 +9,8 @@ import {
   Coin,
   DataBoard,
   DataLine,
+  Document,
+  Download,
   Iphone,
   Money,
   RefreshLeft,
@@ -39,13 +41,18 @@ let narrowTimer: number | null = null;
 
 function syncNarrow(event: MediaQueryListEvent | MediaQueryList): void {
   narrow.value = event.matches;
+  if (narrowTimer !== null) {
+    window.clearTimeout(narrowTimer);
+    narrowTimer = null;
+  }
   if (event.matches) {
+    // B3-2：导出中心/审计查询在手机宽度停留并由页面提示“请用桌面端”，不跳现场模式
+    if (route.name === 'exports' || route.name === 'audit-logs') {
+      return;
+    }
     narrowTimer = window.setTimeout(() => {
       void router.replace({ name: 'field' });
     }, 1500);
-  } else if (narrowTimer !== null) {
-    window.clearTimeout(narrowTimer);
-    narrowTimer = null;
   }
 }
 
@@ -85,6 +92,14 @@ const navItems = [
     roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'],
   },
   { name: 'weekly', label: '周报', icon: DataLine, roles: ['SHOP_MANAGER', 'FINANCE'] },
+  { name: 'exports', label: '导出', icon: Download, roles: ['SHOP_MANAGER', 'FINANCE'], desktopOnly: true },
+  {
+    name: 'audit-logs',
+    label: '审计',
+    icon: Document,
+    roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'],
+    desktopOnly: true,
+  },
   { name: 'settings', label: '设置', icon: Setting },
 ] as const;
 
@@ -183,7 +198,7 @@ function handleLogout(): void {
             :key="item.name"
             :to="{ name: item.name }"
             class="nav-item"
-            :class="{ on: activeName === item.name }"
+            :class="{ on: activeName === item.name, 'nav-item--desktop': 'desktopOnly' in item && item.desktopOnly }"
           >
             <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
             <span>{{ item.label }}</span>
@@ -440,6 +455,45 @@ function handleLogout(): void {
 
   .main {
     padding: 12px 12px 32px;
+  }
+}
+
+/* B3-2：320/375 不出现导出/审计入口（页面内另给“请用桌面端”提示） */
+@media (max-width: 767px) {
+  .shell {
+    overflow-x: hidden;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 52px;
+    padding: 6px 10px;
+    gap: 8px;
+  }
+
+  .topbar .spacer,
+  .topbar .field-entry {
+    display: none;
+  }
+
+  .topbar .user {
+    margin-left: auto;
+  }
+
+  .user-role {
+    display: none;
+  }
+
+  .narrow-notice {
+    height: auto;
+    min-height: 36px;
+    padding: 6px 12px;
+    line-height: 1.5;
+  }
+
+  .nav-item--desktop {
+    display: none;
   }
 }
 </style>

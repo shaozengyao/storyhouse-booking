@@ -136,6 +136,28 @@ const router = createRouter({
           },
         },
         {
+          path: 'exports',
+          name: 'exports',
+          component: () => import('@/views/ExportsView.vue'),
+          meta: {
+            title: '导出中心',
+            summary: '订单/退款/加购/员工任务 CSV 导出',
+            prd: 'PS-21',
+            roles: ['SHOP_MANAGER', 'FINANCE'],
+          },
+        },
+        {
+          path: 'audit-logs',
+          name: 'audit-logs',
+          component: () => import('@/views/AuditLogsView.vue'),
+          meta: {
+            title: '审计查询',
+            summary: '时间/门店/人/对象/动作/结果筛选',
+            prd: 'PS-28',
+            roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'],
+          },
+        },
+        {
           path: 'settings',
           name: 'settings',
           component: () => import('@/views/SettingsView.vue'),

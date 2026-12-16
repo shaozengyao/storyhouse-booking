@@ -93,6 +93,14 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     REFUND_RETRY_LIMIT: Joi.number().integer().min(0).max(10).default(3),
     // 仅测试用：模拟通道失败次数，验证重试与人工队列；0=不失败
     REFUND_MOCK_FAIL_TIMES: Joi.number().integer().min(0).max(10).default(0),
+
+    // B3-2 导出中心：超过阈值转异步；文件默认保留 7 天
+    EXPORT_DIR: Joi.string().default('storage/exports'),
+    EXPORT_ASYNC_THRESHOLD: Joi.number().integer().min(1).max(100000).default(5000),
+    EXPORT_MAX_ROWS: Joi.number().integer().min(1).max(500000).default(50000),
+    EXPORT_TTL_HOURS: Joi.number().integer().min(1).max(720).default(168),
+    EXPORT_AUDIT_MAX_ROWS: Joi.number().integer().min(1).max(50000).default(5000),
+    EXPORT_TIMEOUT_MS: Joi.number().integer().min(1000).max(600000).default(60000),
   });
 
   const { error, value } = schema.validate(config, {
