@@ -19,6 +19,7 @@ import {
   TrendCharts,
   UserFilled,
   Wallet,
+  Warning,
 } from '@element-plus/icons-vue';
 import CashierDrawer from '@/components/CashierDrawer.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -73,6 +74,7 @@ const navItems = [
   { name: 'orders', label: '订单', icon: Tickets },
   { name: 'refunds', label: '退款', icon: Money, roles: ['SHOP_MANAGER', 'FINANCE'] },
   { name: 'dispatch', label: '派单', icon: UserFilled },
+  { name: 'npc-gap', label: '缺口', icon: Warning, roles: ['SHOP_MANAGER', 'FRONT_DESK'] },
   { name: 'staff-code', label: '打卡码', icon: Iphone, roles: ['SHOP_MANAGER'] },
   { name: 'checklist', label: '现场', icon: Checked },
   { name: 'reports', label: '数据', icon: TrendCharts },

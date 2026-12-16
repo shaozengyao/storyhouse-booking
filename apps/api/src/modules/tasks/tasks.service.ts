@@ -1,6 +1,7 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -10,6 +11,9 @@ import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
 import { addDays, nowLocal, parseLocal, toIso } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
+import { StaffCreditService } from '../staff/staff-credit.service';
+import { isOnTime } from '../staff/staff-credit.util';
+import { resolveCallTime } from '../staff/staff-p0.util';
 import type { DeclineTaskDto } from './dto/task.dto';
 
 interface TaskRow {
@@ -23,6 +27,7 @@ interface TaskRow {
   roleType: string;
   slotStartAt: string;
   slotEndAt: string;
+  callTime: string | null;
   themeName: string;
   roomName: string;
   conflictHold: string;
@@ -31,9 +36,12 @@ interface TaskRow {
 
 @Injectable()
 export class TasksService {
+  private readonly logger = new Logger('Tasks');
+
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
+    private readonly credit: StaffCreditService,
   ) {}
 
   async list(
@@ -227,6 +235,18 @@ export class TasksService {
     };
   }
 
+  /** 到岗判定的出勤状态：R4-1 把「人来没来」放在 attendance_status，不再只靠 task.status */
+  private attendanceOf(task: TaskRow): 'PRESENT' | 'LATE' | 'UNKNOWN' {
+    const callTime =
+      task.callTime ??
+      resolveCallTime({ startAt: task.slotStartAt, endAt: task.slotEndAt }).callTime;
+    const onTime = isOnTime(nowLocal(), callTime);
+    if (onTime === null) {
+      return 'UNKNOWN';
+    }
+    return onTime ? 'PRESENT' : 'LATE';
+  }
+
   async checkin(user: AuthUser, taskId: string) {
     const task = await this.loadTask(Number(taskId), user);
     if (task.status !== 'CONFIRMED') {
@@ -234,8 +254,12 @@ export class TasksService {
     }
 
     await this.db.execute(
-      `UPDATE task SET status = 'CHECKED_IN', checkin_at = ? WHERE id = ? AND status = 'CONFIRMED'`,
-      [nowLocal(), task.id],
+      `UPDATE task
+          SET status = 'CHECKED_IN',
+              checkin_at = ?,
+              attendance_status = CASE WHEN attendance_status = 'UNKNOWN' THEN ? ELSE attendance_status END
+        WHERE id = ? AND status = 'CONFIRMED'`,
+      [nowLocal(), this.attendanceOf(task), task.id],
     );
 
     await this.audit.write({
@@ -246,6 +270,20 @@ export class TasksService {
       objectId: task.id,
       after: { status: 'CHECKED_IN' },
     });
+
+    // 出勤信用：到场即记准时 +2 / 迟到 −1（仅记分，同一任务只记一次）
+    const credit = await this.credit.recordArrival({
+      staffId: task.staffId,
+      shopId: task.shopId,
+      slotId: task.slotId,
+      taskId: task.id,
+      arrivedAt: nowLocal(),
+      callTime: task.callTime ?? resolveCallTime({ startAt: task.slotStartAt, endAt: task.slotEndAt }).callTime,
+      actor: user,
+    });
+    if (credit.error) {
+      this.logger.error(`到岗记分失败 task=${task.id}：${credit.error}`);
+    }
 
     return { taskId: String(task.id), status: 'CHECKED_IN' };
   }
@@ -333,7 +371,7 @@ export class TasksService {
     const row = await this.db.queryOne<Record<string, unknown>>(
       `SELECT k.id, k.shop_id AS shopId, k.slot_id AS slotId, k.staff_id AS staffId,
               st.user_id AS staffUserId, k.status,
-              st.name AS staffName, k.role_type AS roleType,
+              st.name AS staffName, k.role_type AS roleType, k.call_time AS callTime,
               k.conflict_hold AS conflictHold, k.hold_by_staff_id AS holdByStaffId,
               s.start_at AS slotStartAt, s.end_at AS slotEndAt,
               t.name AS themeName, r.name AS roomName
@@ -360,6 +398,7 @@ export class TasksService {
       roleType: String(row.roleType),
       slotStartAt: String(row.slotStartAt),
       slotEndAt: String(row.slotEndAt),
+      callTime: row.callTime === null ? null : String(row.callTime),
       themeName: String(row.themeName),
       roomName: String(row.roomName),
       conflictHold: String(row.conflictHold ?? 'NONE'),

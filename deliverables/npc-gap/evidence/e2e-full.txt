@@ -1,0 +1,52 @@
+PASS apps/api/test/app.e2e-spec.ts (6.166 s)
+PASS apps/api/test/npc-gap.e2e-spec.ts
+PASS apps/api/test/b2-1.e2e-spec.ts
+  ● Console
+
+    console.log
+      query failed: INSERT INTO staff_attendance
+                 (shop_id, staff_id, biz_date, attendance_type, punch_at, source, site_id,
+                  geo_lat, geo_lng, geo_distance_m, task_id, slot_id, late_flag, late_minutes,
+                  early_leave_flag, status, device_fingerprint)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALID', ?) -- PARAMETERS: [1,1,"2026-12-16","IN","2026-12-16 23:13:41","GEO",8,31.2304,121.4737,0,257,264,0,0,0,null]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      error: Error: Duplicate entry '1-2026-12-16-IN-257' for key 'staff_attendance.uk_att_dedup'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      query failed: INSERT INTO staff_attendance
+                 (shop_id, staff_id, biz_date, attendance_type, punch_at, source, site_id,
+                  geo_lat, geo_lng, geo_distance_m, task_id, slot_id, late_flag, late_minutes,
+                  early_leave_flag, status, device_fingerprint)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALID', ?) -- PARAMETERS: [1,1,"2026-12-16","IN","2026-12-16 23:13:41","SHOP_CODE",null,null,null,null,257,264,0,0,0,null]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      error: Error: Duplicate entry '1-2026-12-16-IN-257' for key 'staff_attendance.uk_att_dedup'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+PASS apps/api/test/b0-data.e2e-spec.ts
+PASS apps/api/test/b25-block3.e2e-spec.ts
+PASS apps/api/test/b2.e2e-spec.ts
+PASS apps/api/test/b25-block4.e2e-spec.ts
+PASS apps/api/test/b1.e2e-spec.ts
+PASS apps/api/test/npc-p0.e2e-spec.ts
+PASS apps/api/test/acceptance-fixes.e2e-spec.ts
+PASS apps/api/test/b1-messages.e2e-spec.ts
+PASS apps/api/test/b0-ui.e2e-spec.ts
+PASS apps/api/test/security-fixes.e2e-spec.ts
+PASS apps/api/test/p0-content.e2e-spec.ts
+PASS apps/api/test/b25-s1.e2e-spec.ts
+
+Test Suites: 15 passed, 15 total
+Tests:       136 passed, 136 total
+Snapshots:   0 total
+Time:        20.423 s, estimated 31 s
+Ran all test suites.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?

@@ -26,6 +26,16 @@ function localDate(offsetDays: number): string {
   return localAt(offsetDays * 24 * 60).slice(0, 10);
 }
 
+/**
+ * 「今日」时段：now+offset 若跨日（深夜跑 e2e），收敛到当天 23:50。
+ * 保证 `/api/staff/tasks` 的 today 列表与上班打卡窗口不随墙钟抖动。
+ */
+function todaySlotAt(offsetMinutes: number): string {
+  const value = localAt(offsetMinutes);
+  const today = localDate(0);
+  return value.slice(0, 10) === today ? value : `${today} 23:50:00`;
+}
+
 describe('B2-1 员工自助 (e2e)', () => {
   let app: INestApplication;
   let db: DatabaseService;
@@ -228,7 +238,7 @@ describe('B2-1 员工自助 (e2e)', () => {
   });
 
   it('AC-07/08 接单成功且重复接单幂等', async () => {
-    slotTodayId = await createSlot(localAt(90));
+    slotTodayId = await createSlot(todaySlotAt(90));
     taskTodayId = await createTask(slotTodayId, 'PENDING');
 
     const list = await request(app.getHttpServer())
@@ -337,6 +347,21 @@ describe('B2-1 员工自助 (e2e)', () => {
       .send({})
       .expect(200);
     expect(completed.body.data.status).toBe('DONE');
+
+    // 夹具：下班打卡只对 findNearestTask 返回的「进行中任务（CONFIRMED/CHECKED_IN）」
+    // 校验 end_at∈[now−60min, now+60min]。这里造一条「刚结束且已完成」的任务，并把该员工
+    // now±4h 内其余活跃任务收敛为 DONE，使打卡走「没有进行中任务」的常规分支（bizDate=今天、
+    // 不参与场次窗口校验），不再依赖时间窗抖动或场次时长。
+    const endedSlotId = await createSlot(localAt(-150));
+    const endedTaskId = await createTask(endedSlotId, 'CHECKED_IN');
+    await adminExecute(`UPDATE task SET status = 'DONE' WHERE id = ?`, [endedTaskId]);
+    await adminExecute(
+      `UPDATE task k JOIN slot s ON s.id = k.slot_id
+          SET k.status = 'DONE'
+        WHERE k.staff_id = 1 AND k.status IN ('CONFIRMED','CHECKED_IN') AND k.id <> ?
+          AND s.start_at BETWEEN ? AND ?`,
+      [endedTaskId, localAt(-240), localAt(240)],
+    );
 
     await request(app.getHttpServer())
       .post('/api/staff/attendance/check-out')

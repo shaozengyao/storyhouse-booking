@@ -4,8 +4,9 @@
 -- 原则：不 GRANT ALL、不使用 '%'、审计/同意/核销流水只允许 SELECT+INSERT。
 -- 顺序：本脚本必须在 db-v2/migration.sql、migration-b0-notification.sql、
 --       migration-b2-1-staff.sql、migration-b2-1-fix.sql、migration-b25-block1.sql、
---       migration-npc-p0.sql、migration-b26-role.sql、migration-b26-cast.sql、
---       migration-b27-addon.sql 全部执行完之后运行（v_finance_daily 由 migration-b25-block1.sql 创建，
+--       migration-npc-p0.sql、migration-npc-gap.sql、migration-b26-role.sql、
+--       migration-b26-cast.sql、migration-b27-addon.sql、migration-b27-refund.sql
+--       全部执行完之后运行（v_finance_daily 由 migration-b25-block1.sql 创建，
 --       并在 migration-b27-addon.sql 中被视图替换为「票款 + 加购应收」口径）。
 --       MySQL 对不存在的表执行 GRANT 会报 1146 并中断，导致后面的授权整段丢失
 --       （历史上因此出现过 B2-1 五张表零授权、应用侧 1142）。脚本开头有前置守卫，
@@ -40,6 +41,9 @@ BEGIN
           UNION ALL SELECT 'ops_ticket_action'
           UNION ALL SELECT 'task_time_log'
           UNION ALL SELECT 'staff_shift_request'
+          UNION ALL SELECT 'staff_credit'
+          UNION ALL SELECT 'staff_credit_log'
+          UNION ALL SELECT 'gap_invite'
           UNION ALL SELECT 'v_finance_daily') t
    WHERE NOT EXISTS (
      SELECT 1 FROM information_schema.tables
@@ -290,6 +294,12 @@ GRANT SELECT, INSERT ON storyhouse.ops_ticket_action TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT ON storyhouse.task_time_log TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_shift_request TO 'sh_app'@'10.20.%';
 
+-- B2.5 ⑤ NPC 缺口（规格 v1.2）：信用分需要累加更新，给读写；信用流水只追加（不 UPDATE）；
+-- 补位邀请需要状态流转（SENT→ACCEPTED/DECLINED/EXPIRED）与冷却写入，给读写。三张表均无 DELETE。
+GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_credit TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT ON storyhouse.staff_credit_log TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.gap_invite TO 'sh_app'@'10.20.%';
+
 -- B2.6 角色 / 服装 / 选角意愿：读写（无 DELETE）
 -- 角色与服装的「移除」= 保存时置 status=OFFLINE；选角意愿的「改选」= 旧行置 CANCELLED，
 -- 均不物理删除，因此这里不放开 DELETE。
@@ -338,7 +348,8 @@ SELECT t.table_name AS missing_table
  WHERE t.table_schema = 'storyhouse'
    AND t.table_name IN ('shop_attendance_site','staff_attendance','staff_makeup_request',
                         'staff_leave','staff_wechat_bind','ops_ticket','ops_ticket_action',
-                        'task_time_log','staff_shift_request','v_finance_daily')
+                        'task_time_log','staff_shift_request','v_finance_daily',
+                        'staff_credit','staff_credit_log','gap_invite')
    AND NOT EXISTS (
      SELECT 1 FROM information_schema.table_privileges p
       WHERE p.table_schema = t.table_schema
