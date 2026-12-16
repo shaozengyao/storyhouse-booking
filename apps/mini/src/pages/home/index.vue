@@ -12,6 +12,11 @@ const themes = ref<Theme[]>([]);
 const tonight = ref<PublicSlot[]>([]);
 const error = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
+/** 封面加载失败按卡降级为渐变，不出现破图（P0-3） */
+const coverFailed = ref<Record<string, boolean>>({});
+function markCoverFailed(themeId: string): void {
+  coverFailed.value = { ...coverFailed.value, [themeId]: true };
+}
 /** B2-4 服务端开关：关闭后今日可约入口隐藏（不依赖前端构建开关） */
 const dailyOfferEnabled = ref(FEATURES.dailyOffers);
 /** C-08 门店上下文：无上下文（多店形态且未识别）时只展示「扫码进店」空态 */
@@ -20,6 +25,14 @@ const shop = ref<Shop | null>(null);
 const entrance = ref<{ scene?: string; shareNo?: string }>({});
 
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
+const THEME_TYPE_LABELS: Record<string, string> = {
+  SCRIPT: '剧本杀',
+  ESCAPE: '剧情密室',
+  NPC_HALL: '互动馆',
+};
+function themeTypeLabel(type: string): string {
+  return THEME_TYPE_LABELS[type] ?? '主题';
+}
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -65,7 +78,7 @@ async function load(): Promise<void> {
 }
 
 function openTheme(themeId: string): void {
-  uni.navigateTo({ url: `/pages/theme/index?id=${themeId}` });
+  uni.navigateTo({ url: `/pages/theme/index?id=${themeId}&entryScene=home` });
 }
 
 function openToday(): void {
@@ -179,11 +192,24 @@ onPullDownRefresh(async () => {
               @tap="openTheme(theme.id)"
             >
               <view class="theme__cover" :class="`theme__cover--${index % 3}`">
-                <view class="theme__mono sh-mono">{{ theme.type === 'SCRIPT' ? 'SCRIPT' : theme.type }}</view>
+                <image
+                  v-if="theme.coverUrl && !coverFailed[theme.id]"
+                  class="theme__cover-img"
+                  :src="theme.coverUrl"
+                  mode="aspectFill"
+                  @error="markCoverFailed(theme.id)"
+                />
+                <view class="theme__cover-veil" />
+                <view class="theme__mono sh-mono">{{ themeTypeLabel(theme.type) }}</view>
                 <view class="theme__title">{{ theme.name }}</view>
+                <view class="theme__cover-meta sh-mono">{{ theme.durationMin }} 分钟 · {{ theme.minPlayers }}–{{ theme.maxPlayers }} 人</view>
               </view>
               <view class="theme__body">
                 <view class="theme__desc">{{ theme.description }}</view>
+                <view v-if="theme.horrorLevel || theme.difficultyLevel" class="theme__badges">
+                  <text v-if="theme.horrorLevel" class="theme__badge">恐怖 {{ theme.horrorLevel }}</text>
+                  <text v-if="theme.difficultyLevel" class="theme__badge">难度 {{ theme.difficultyLevel }}</text>
+                </view>
                 <view class="theme__meta">
                   <text>{{ theme.durationMin }} 分钟</text>
                   <text>·</text>
@@ -417,7 +443,21 @@ onPullDownRefresh(async () => {
   background: linear-gradient(140deg, #222a1b, #101511);
 }
 
+.theme__cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.theme__cover-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(6, 10, 11, 0.05) 35%, rgba(6, 10, 11, 0.72) 100%);
+}
+
 .theme__mono {
+  position: relative;
   color: $m-faint;
   font-size: 18rpx;
   letter-spacing: 0.14em;
@@ -426,11 +466,35 @@ onPullDownRefresh(async () => {
 .theme__title {
   position: absolute;
   left: 24rpx;
-  bottom: 22rpx;
+  bottom: 46rpx;
   color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
   font-size: 44rpx;
   letter-spacing: 0.04em;
+  text-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.55);
+}
+
+.theme__cover-meta {
+  position: absolute;
+  left: 24rpx;
+  bottom: 22rpx;
+  color: $m-ink2;
+  font-size: 19rpx;
+}
+
+.theme__badges {
+  margin-top: 12rpx;
+  display: flex;
+  gap: 10rpx;
+}
+
+.theme__badge {
+  padding: 2rpx 12rpx;
+  border: 1rpx solid $m-amberline;
+  border-radius: 999rpx;
+  background: $m-amber-bg;
+  color: $m-amber;
+  font-size: 20rpx;
 }
 
 .theme__body {

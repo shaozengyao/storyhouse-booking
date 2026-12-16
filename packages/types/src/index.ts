@@ -26,10 +26,22 @@ export interface Shop {
   themeCount?: number;
 }
 
+/** 员工排班口径：仅门店端使用，不得下发玩家端（玩家角色模型属 B2.6） */
 export interface ThemeRole {
   roleType: 'DM' | 'NPC' | 'HOST';
   count: number;
   difficulty?: string;
+}
+
+/** 主题素材：COVER 封面 / GALLERY 剧照 */
+export interface ThemeAsset {
+  assetType: 'COVER' | 'GALLERY' | 'COSTUME' | 'OTHER' | string;
+  url: string;
+}
+
+/** 本场演职人员数量：只给数量，不暴露 DM/NPC/HOST 与难度 A/B/C */
+export interface ThemeCastSummary {
+  count: number;
 }
 
 export interface Theme {
@@ -51,11 +63,14 @@ export interface Theme {
   difficultyLevel?: number;
   /** 卖点最多 3 条，后端按 `|` 拆分后下发 */
   sellingPoints?: string[];
+  /** 备案编号：仅 filingStatus=FILED 时下发 */
+  filingNo?: string | null;
   filingStatus?: string;
   /** 主题级 AI 开关：关闭后小程序不展示 AI 入口（D-25） */
   aiEnabled?: boolean;
   tags: string[];
-  roles: ThemeRole[];
+  castSummary?: ThemeCastSummary;
+  assets?: ThemeAsset[];
   coverUrl?: string;
   nextSlotAt?: string | null;
   slots?: PublicSlot[];

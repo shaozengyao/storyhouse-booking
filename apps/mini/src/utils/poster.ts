@@ -8,6 +8,8 @@ interface PosterInput {
   shopName?: string;
   whenText?: string;
   needText?: string;
+  /** 剧照/封面视觉：无素材时保持渐变，不出现空白图区 */
+  coverUrl?: string;
 }
 
 function escapeXml(value: string): string {
@@ -47,6 +49,7 @@ export function buildPosterSvg(input: PosterInput): string {
   const shopName = escapeXml(input.shopName ?? '');
   const whenText = escapeXml(input.whenText ?? '');
   const needText = escapeXml(input.needText ?? '');
+  const coverUrl = input.coverUrl ? escapeXml(input.coverUrl) : '';
 
   const copySvg = copyLines
     .map(
@@ -70,6 +73,7 @@ export function buildPosterSvg(input: PosterInput): string {
   <rect width="100%" height="100%" fill="url(#bg)"/>
   <rect width="100%" height="100%" fill="url(#glow)"/>
   <rect width="100%" height="100%" fill="url(#gold)"/>
+  ${coverUrl ? `<image href="${coverUrl}" x="48" y="48" width="${width - 96}" height="${height - 96}" preserveAspectRatio="xMidYMid slice" opacity="0.38"/>` : ''}
   <rect x="48" y="48" width="${width - 96}" height="${height - 96}" fill="none" stroke="#3FD1B4" stroke-opacity="0.3"/>
   <text x="96" y="180" fill="#D9B678" font-family="sans-serif" font-size="30" letter-spacing="10">${brand}</text>
   <text x="96" y="360" fill="#E8F0ED" font-family="serif" font-size="92">${title}</text>

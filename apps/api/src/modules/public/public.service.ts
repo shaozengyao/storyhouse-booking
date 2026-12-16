@@ -55,7 +55,8 @@ export class PublicService {
               t.max_players AS maxPlayers, t.age_min AS ageMin, t.price_seat AS priceSeat,
               t.price_package AS pricePackage, t.description, t.age_notice AS ageNotice,
               t.horror_level AS horrorLevel, t.difficulty_level AS difficultyLevel,
-              t.selling_points AS sellingPoints
+              t.selling_points AS sellingPoints, t.filing_status AS filingStatus,
+              t.filing_no AS filingNo
          FROM theme t JOIN shop sh ON sh.id = t.shop_id
         WHERE t.shop_id = ? AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'
           AND sh.status = 'ACTIVE'
@@ -99,6 +100,7 @@ export class PublicService {
       horrorLevel: Number(theme.horrorLevel ?? 0),
       difficultyLevel: Number(theme.difficultyLevel ?? 0),
       sellingPoints: this.splitSellingPoints(theme.sellingPoints),
+      filingNo: theme.filingStatus === 'FILED' ? ((theme.filingNo as string | null) ?? null) : null,
       tags: tags.filter((item) => Number(item.themeId) === Number(theme.id)).map((item) => item.tag),
       coverUrl: covers.find((item) => Number(item.themeId) === Number(theme.id))?.url ?? null,
       nextSlotAt: toIso(
@@ -112,7 +114,7 @@ export class PublicService {
       `SELECT t.id, t.shop_id AS shopId, t.name, t.type, t.duration_min AS durationMin,
               t.min_players AS minPlayers, t.max_players AS maxPlayers, t.age_min AS ageMin,
               t.price_seat AS priceSeat, t.price_package AS pricePackage, t.description,
-              t.age_notice AS ageNotice, t.filing_status AS filingStatus, t.status,
+              t.age_notice AS ageNotice, t.filing_status AS filingStatus, t.filing_no AS filingNo, t.status,
               t.horror_level AS horrorLevel, t.difficulty_level AS difficultyLevel,
               t.selling_points AS sellingPoints,
               t.ai_enabled AS aiEnabled, s.name AS shopName
@@ -128,9 +130,10 @@ export class PublicService {
     const tags = await this.db.query<{ tag: string }>('SELECT tag FROM theme_tag WHERE theme_id = ?', [
       Number(themeId),
     ]);
-    const roles = await this.db.query<Record<string, unknown>>(
-      `SELECT role_type AS roleType, SUM(role_count) AS count, difficulty
-         FROM theme_role_requirement WHERE theme_id = ? GROUP BY role_type, difficulty`,
+    // 员工排班口径不下发玩家端：只保留「本场共几位演职人员」的数量，供详情页表达阵容规模
+    const cast = await this.db.queryOne<Record<string, unknown>>(
+      `SELECT COALESCE(SUM(role_count), 0) AS castCount
+         FROM theme_role_requirement WHERE theme_id = ?`,
       [Number(themeId)],
     );
     const assets = await this.db.query<Record<string, unknown>>(
@@ -158,15 +161,16 @@ export class PublicService {
       difficultyLevel: Number(row.difficultyLevel ?? 0),
       sellingPoints: this.splitSellingPoints(row.sellingPoints),
       filingStatus: row.filingStatus,
+      // 未备案（NOT_FILED/PENDING）不下发编号，避免页面出现「已备案」暗示
+      filingNo: row.filingStatus === 'FILED' ? ((row.filingNo as string | null) ?? null) : null,
       // 主题级 AI 开关下发给玩家端，用于隐藏入口（D-25）
       aiEnabled: Number(row.aiEnabled ?? 0) === 1,
       tags: tags.map((item) => item.tag),
-      roles: roles.map((item) => ({
-        roleType: item.roleType,
-        count: Number(item.count),
-        difficulty: item.difficulty,
+      castSummary: { count: Number(cast?.castCount ?? 0) },
+      assets: assets.map((item) => ({
+        assetType: item.assetType,
+        url: item.url,
       })),
-      assets,
       slots,
     };
   }
