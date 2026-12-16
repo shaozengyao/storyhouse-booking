@@ -63,6 +63,17 @@ const router = createRouter({
           meta: { title: 'NPC 派单', summary: '待派任务、候选人与接单确认', prd: 'S-05' },
         },
         {
+          path: 'npc-gap',
+          name: 'npc-gap',
+          component: () => import('@/views/NpcGapView.vue'),
+          meta: {
+            title: 'NPC 缺口',
+            summary: '按场次/角色的缺口、本店替补池与出勤信用',
+            prd: 'B2.5 ⑤',
+            roles: ['SHOP_MANAGER', 'FRONT_DESK'],
+          },
+        },
+        {
           path: 'staff-code',
           name: 'staff-code',
           component: () => import('@/views/StaffCodeView.vue'),

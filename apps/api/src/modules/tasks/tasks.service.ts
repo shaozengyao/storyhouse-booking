@@ -10,6 +10,8 @@ import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
 import { addDays, nowLocal, parseLocal, toIso } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
+import { StaffCreditService } from '../staff/staff-credit.service';
+import { resolveCallTime } from '../staff/staff-p0.util';
 import type { DeclineTaskDto } from './dto/task.dto';
 
 interface TaskRow {
@@ -23,6 +25,7 @@ interface TaskRow {
   roleType: string;
   slotStartAt: string;
   slotEndAt: string;
+  callTime: string | null;
   themeName: string;
   roomName: string;
   conflictHold: string;
@@ -34,6 +37,7 @@ export class TasksService {
   constructor(
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
+    private readonly credit: StaffCreditService,
   ) {}
 
   async list(
@@ -247,6 +251,16 @@ export class TasksService {
       after: { status: 'CHECKED_IN' },
     });
 
+    // 出勤信用：到场即记准时 +2 / 迟到 −1（仅记分，同一任务只记一次）
+    await this.credit.recordArrival({
+      staffId: task.staffId,
+      shopId: task.shopId,
+      taskId: task.id,
+      arrivedAt: nowLocal(),
+      callTime: task.callTime ?? resolveCallTime({ startAt: task.slotStartAt, endAt: task.slotEndAt }).callTime,
+      actor: user,
+    });
+
     return { taskId: String(task.id), status: 'CHECKED_IN' };
   }
 
@@ -333,7 +347,7 @@ export class TasksService {
     const row = await this.db.queryOne<Record<string, unknown>>(
       `SELECT k.id, k.shop_id AS shopId, k.slot_id AS slotId, k.staff_id AS staffId,
               st.user_id AS staffUserId, k.status,
-              st.name AS staffName, k.role_type AS roleType,
+              st.name AS staffName, k.role_type AS roleType, k.call_time AS callTime,
               k.conflict_hold AS conflictHold, k.hold_by_staff_id AS holdByStaffId,
               s.start_at AS slotStartAt, s.end_at AS slotEndAt,
               t.name AS themeName, r.name AS roomName
@@ -360,6 +374,7 @@ export class TasksService {
       roleType: String(row.roleType),
       slotStartAt: String(row.slotStartAt),
       slotEndAt: String(row.slotEndAt),
+      callTime: row.callTime === null ? null : String(row.callTime),
       themeName: String(row.themeName),
       roomName: String(row.roomName),
       conflictHold: String(row.conflictHold ?? 'NONE'),

@@ -26,7 +26,9 @@ export type NotificationTemplate =
   | 'REFUND_RESULT'
   | 'TASK_ASSIGNED'
   | 'WEEKLY_REPORT'
-  | 'FAVORITE_NEW_SLOT';
+  | 'FAVORITE_NEW_SLOT'
+  | 'NPC_GAP_INVITE'
+  | 'NPC_GAP_ALERT';
 
 /** PRD §7.5 通知场景码：落 notification_record.scene_code（D-27） */
 export const SCENE_CODES: Record<NotificationTemplate, string> = {
@@ -40,6 +42,10 @@ export const SCENE_CODES: Record<NotificationTemplate, string> = {
   WEEKLY_REPORT: 'N-16',
   /** B2.5 C-11 关注门店新场次（站内） */
   FAVORITE_NEW_SLOT: 'N-18',
+  /** B2.5 ⑤ NPC 缺口补位邀请（员工站内） */
+  NPC_GAP_INVITE: 'N-21',
+  /** B2.5 ⑤ 开场前 2h 缺口汇总（店长站内） */
+  NPC_GAP_ALERT: 'N-22',
 };
 
 /** 关键节点（成局/流局/开场提醒/退款结果）订阅消息失败时补站内 + 短信兜底（D-11） */
@@ -108,9 +114,9 @@ export class NotificationsService {
     const status = provider === 'MOCK' ? 'MOCK_SENT' : 'PENDING';
     const externalBlocked = provider === 'MOCK' && channel === 'WECHAT_SUBSCRIBE';
     const audience =
-      payload.template === 'TASK_ASSIGNED'
+      payload.template === 'TASK_ASSIGNED' || payload.template === 'NPC_GAP_INVITE'
         ? 'STAFF'
-        : payload.template === 'WEEKLY_REPORT'
+        : payload.template === 'WEEKLY_REPORT' || payload.template === 'NPC_GAP_ALERT'
           ? 'SHOP'
           : 'PLAYER';
     const receiverType =
@@ -223,6 +229,8 @@ export class NotificationsService {
       { key: 'TASK_ASSIGNED', channels: ['WECHAT_SUBSCRIBE', 'SMS', 'WECOM'] },
       { key: 'WEEKLY_REPORT', channels: ['IN_APP', 'WECHAT_SUBSCRIBE', 'WECOM'] },
       { key: 'FAVORITE_NEW_SLOT', channels: ['IN_APP'] },
+      { key: 'NPC_GAP_INVITE', channels: ['IN_APP'] },
+      { key: 'NPC_GAP_ALERT', channels: ['IN_APP'] },
     ];
   }
 

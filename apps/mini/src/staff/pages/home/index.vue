@@ -7,9 +7,12 @@ import {
   cancelTaskHold,
   completeTask,
   ensureStaffSession,
+  fetchGapInvites,
   fetchStaffMe,
   fetchTasks,
   formatTime,
+  respondGapInvite,
+  type GapInviteItem,
   type StaffProfile,
   type StaffTask,
   yuan,
@@ -18,6 +21,7 @@ import { clockOf } from '@/utils/staff-p0';
 
 const profile = ref<StaffProfile | null>(null);
 const tasks = ref<StaffTask[]>([]);
+const invites = ref<GapInviteItem[]>([]);
 const counts = ref({ pending: 0, accepted: 0, checkedIn: 0, done: 0, reassign: 0, shopOpen: 0 });
 const dayScope = ref<'today' | 'tomorrow'>('today');
 const loading = ref(true);
@@ -69,13 +73,15 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
-    const [me, list] = await Promise.all([
+    const [me, list, gapInvites] = await Promise.all([
       fetchStaffMe(),
       fetchTasks(undefined, dayScope.value),
+      fetchGapInvites().catch(() => ({ items: [] as GapInviteItem[] })),
     ]);
     profile.value = me;
     tasks.value = list.items;
     counts.value = list.counts;
+    invites.value = gapInvites.items.filter((item) => item.status === 'INVITED' && !item.expired);
   } catch (err) {
     error.value = (err as Error).message || '加载失败，请重试';
     if (error.value.includes('未找到你的员工档案') || error.value.includes('登录')) {
@@ -84,6 +90,47 @@ async function load(): Promise<void> {
     }
   } finally {
     loading.value = false;
+  }
+}
+
+/** 补位邀请：接受后生成任务（缺口即时 −1），拒绝回到候选池 */
+async function onRespondInvite(invite: GapInviteItem, action: 'ACCEPT' | 'DECLINE'): Promise<void> {
+  if (action === 'DECLINE') {
+    uni.showModal({
+      title: '不接这场补位',
+      editable: true,
+      placeholderText: '请写明原因（不少于 2 个字），门店据此改派',
+      success: async (result) => {
+        if (!result.confirm) {
+          return;
+        }
+        const reason = (result.content ?? '').trim();
+        if (reason.length < 2) {
+          uni.showToast({ title: '请填写原因', icon: 'none' });
+          return;
+        }
+        await submitInvite(invite, 'DECLINE', reason);
+      },
+    });
+    return;
+  }
+  await submitInvite(invite, 'ACCEPT');
+}
+
+async function submitInvite(
+  invite: GapInviteItem,
+  action: 'ACCEPT' | 'DECLINE',
+  reason?: string,
+): Promise<void> {
+  acting.value = invite.inviteId;
+  try {
+    await respondGapInvite(invite.inviteId, action, reason);
+    uni.showToast({ title: action === 'ACCEPT' ? '已接单，记得按时到场' : '已回复门店', icon: 'none' });
+    await load();
+  } catch (err) {
+    uni.showToast({ title: (err as Error).message, icon: 'none' });
+  } finally {
+    acting.value = '';
   }
 }
 
@@ -202,6 +249,40 @@ onShow(() => {
       <view v-if="loading" class="st-empty">正在加载今日任务…</view>
 
       <template v-else-if="!error">
+        <view v-if="invites.length" class="invite-block">
+          <view class="invite-block__title">补位邀请 · {{ invites.length }}</view>
+          <view v-for="invite in invites" :key="invite.inviteId" class="invite-card">
+            <view class="invite-card__main">
+              <view class="invite-card__head">
+                <text class="invite-card__time">{{ clockOf(invite.callTime) }}</text>
+                <text class="invite-card__call">到场</text>
+                <text class="st-tag st-tag--open">{{ invite.roleLabel }}</text>
+              </view>
+              <view class="task-card__theme">{{ invite.themeName }}</view>
+              <view class="task-card__meta">
+                {{ invite.roomName }} · {{ formatTime(invite.startAt).slice(6) }} 开演 · 补位
+              </view>
+            </view>
+            <view class="invite-card__action">
+              <view
+                class="st-btn st-btn--sm"
+                :class="{ 'is-busy': acting === invite.inviteId }"
+                @tap="onRespondInvite(invite, 'ACCEPT')"
+              >
+                接受
+              </view>
+              <view
+                class="st-btn st-btn--sm st-btn--ghost"
+                :class="{ 'is-busy': acting === invite.inviteId }"
+                @tap="onRespondInvite(invite, 'DECLINE')"
+              >
+                拒绝
+              </view>
+            </view>
+          </view>
+          <view class="st-muted invite-block__tip">接受即生成任务并计入出勤信用；拒绝请写明原因</view>
+        </view>
+
         <view v-if="!visibleTasks.length" class="st-empty">
           <view>{{ dayScope === 'today' ? '今天' : '明天' }}没有派给你的任务</view>
           <view v-if="counts.shopOpen > 0" class="st-muted">
@@ -385,6 +466,61 @@ onShow(() => {
   border-radius: 20rpx;
   overflow: hidden;
   background: $m-card;
+}
+
+.invite-block {
+  margin-bottom: 18rpx;
+  padding: 18rpx 18rpx 10rpx;
+  border: 1rpx solid rgba(255, 207, 107, 0.45);
+  border-radius: 22rpx;
+  background: rgba(255, 207, 107, 0.08);
+}
+
+.invite-block__title {
+  color: $m-ink;
+  font-size: 24rpx;
+  font-weight: 650;
+  margin-bottom: 8rpx;
+}
+
+.invite-block__tip {
+  padding-top: 6rpx;
+}
+
+.invite-card {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 14rpx 0;
+  border-top: 1rpx dashed rgba(255, 207, 107, 0.35);
+}
+
+.invite-card__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.invite-card__head {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.invite-card__time {
+  color: $m-ink;
+  font-size: 30rpx;
+  font-weight: 650;
+}
+
+.invite-card__call {
+  color: $m-muted;
+  font-size: 19rpx;
+  margin-left: -4rpx;
+}
+
+.invite-card__action {
+  display: flex;
+  gap: 12rpx;
 }
 
 .done-block__title {

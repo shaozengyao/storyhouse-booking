@@ -16,6 +16,7 @@ import {
   Tickets,
   TrendCharts,
   UserFilled,
+  Warning,
 } from '@element-plus/icons-vue';
 import { useAuthStore } from '@/stores/auth';
 import { useShopStore } from '@/stores/shop';
@@ -67,6 +68,7 @@ const navItems = [
   { name: 'schedule', label: '排期', icon: Calendar },
   { name: 'orders', label: '订单', icon: Tickets },
   { name: 'dispatch', label: '派单', icon: UserFilled },
+  { name: 'npc-gap', label: '缺口', icon: Warning, roles: ['SHOP_MANAGER', 'FRONT_DESK'] },
   { name: 'staff-code', label: '打卡码', icon: Iphone, roles: ['SHOP_MANAGER'] },
   { name: 'checklist', label: '现场', icon: Checked },
   { name: 'reports', label: '数据', icon: TrendCharts },

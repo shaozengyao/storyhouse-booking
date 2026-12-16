@@ -11,6 +11,7 @@ import { Role } from '../../common/enums/role.enum';
 import { addDays, addMinutes, dateOnly, nowLocal, parseLocal, toIso, todayLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import { StaffContextService } from './staff-context.service';
+import { StaffCreditService } from './staff-credit.service';
 import { ACCEPTABLE_TASK_STATUS, toStaffTaskStatus, type StaffTaskStatus } from './staff.types';
 import { resolveCallTime } from './staff-p0.util';
 import type { RejectTaskDto } from './dto/staff-task.dto';
@@ -61,6 +62,7 @@ export class StaffTasksService {
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
     private readonly context: StaffContextService,
+    private readonly credit: StaffCreditService,
   ) {}
 
   async list(user: AuthUser, query: { date?: string; scope?: string }) {
@@ -229,6 +231,18 @@ export class StaffTasksService {
       objectType: 'task',
       objectId: task.id,
       after: { status: 'CONFIRMED', staffId: context.staffId, conflictAck: confirmConflict && conflicts.length > 0 },
+    });
+
+    // 出勤信用：接受任务 +1（仅记分，不做惩罚；同一任务只记一次）
+    await this.credit.apply({
+      staffId: context.staffId,
+      shopId: task.shopId,
+      event: 'ACCEPT',
+      refType: 'TASK',
+      refId: task.id,
+      taskId: task.id,
+      reason: '员工接受派单',
+      actor: user,
     });
 
     return {
@@ -430,6 +444,18 @@ export class StaffTasksService {
       objectId: task.id,
       reason: reasonText,
       after: { status: 'DECLINED', replacementTaskId },
+    });
+
+    // 出勤信用：拒单 −2（仅记分；缺口由门店改派处理）
+    await this.credit.apply({
+      staffId: context.staffId,
+      shopId: task.shopId,
+      event: 'DECLINE',
+      refType: 'TASK',
+      refId: task.id,
+      taskId: task.id,
+      reason: `员工拒单：${reasonText}`.slice(0, 200),
+      actor: user,
     });
 
     return {

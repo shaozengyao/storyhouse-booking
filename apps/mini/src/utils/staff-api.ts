@@ -629,6 +629,42 @@ export function fetchSettlementDetail(taskId: string) {
   );
 }
 
+/** ---------------------------------------------------------------- 补位邀请（B2.5 ⑤） */
+
+export interface GapInviteItem {
+  inviteId: string;
+  slotId: string;
+  roleType: string;
+  roleLabel: string;
+  status: 'INVITED' | 'ACCEPTED';
+  shopName: string;
+  themeName: string;
+  roomName: string;
+  startAt: string;
+  endAt: string;
+  callTime: string;
+  expiresAt: string;
+  expired: boolean;
+  taskId: string | null;
+  declineReason: string | null;
+  invitedAt: string | null;
+}
+
+export function fetchGapInvites() {
+  return staffRequest<{ items: GapInviteItem[] }>('/staff/gap-invites');
+}
+
+export function respondGapInvite(inviteId: string, action: 'ACCEPT' | 'DECLINE', reason?: string) {
+  return staffRequest<{
+    inviteId: string;
+    status: string;
+    taskId: string | null;
+    slotId: string;
+    roleType?: string;
+    gap?: number;
+  }>(`/staff/gap-invites/${inviteId}/respond`, { method: 'POST', body: { action, reason } });
+}
+
 /** 员工页统一守卫：未绑定回绑定页 */
 export function ensureStaffSession(): boolean {
   if (!getStaffToken()) {

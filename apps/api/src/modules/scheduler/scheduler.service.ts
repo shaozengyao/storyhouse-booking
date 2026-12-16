@@ -5,6 +5,7 @@ import { nowLocal, todayLocal } from '../../common/utils/datetime';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrdersService } from '../orders/orders.service';
 import { StaffAttendanceService } from '../staff/staff-attendance.service';
+import { StaffGapService } from '../staff/staff-gap.service';
 import { StaffTasksService } from '../staff/staff-tasks.service';
 
 const SWEEP_INTERVAL_MS = 30_000;
@@ -34,6 +35,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     private readonly notifications: NotificationsService,
     private readonly staffTasks: StaffTasksService,
     private readonly staffAttendance: StaffAttendanceService,
+    private readonly staffGap: StaffGapService,
     private readonly configService: ConfigService<AppConfiguration, true>,
   ) {}
 
@@ -95,6 +97,16 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
 
       // 员工缺下班卡日结：每日 00:10 后跑一次
       await this.settleStaffAttendance();
+
+      // B2.5 ⑤：爽约记分（只记分不改状态）+ 开场前 2h 缺口汇总（N-22，按场次幂等）
+      const noShows = await this.staffGap.scanNoShow();
+      if (noShows > 0) {
+        this.logger.log(`NPC 爽约记分 ${noShows} 条`);
+      }
+      const gapAlerts = await this.staffGap.scanGapAlerts();
+      if (gapAlerts > 0) {
+        this.logger.log(`NPC 缺口汇总提醒 ${gapAlerts} 个场次`);
+      }
 
       await this.scanFavoritesOncePerDay();
     } catch (error) {

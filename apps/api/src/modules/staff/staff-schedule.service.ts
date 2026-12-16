@@ -10,6 +10,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { addDays, dateOnly, nowLocal, parseLocal, toIso, todayLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import { StaffContextService } from './staff-context.service';
+import { StaffCreditService } from './staff-credit.service';
 import { toStaffTaskStatus } from './staff.types';
 import {
   resolveCallTime,
@@ -90,6 +91,7 @@ export class StaffScheduleService {
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
     private readonly context: StaffContextService,
+    private readonly credit: StaffCreditService,
   ) {}
 
   async schedule(user: AuthUser, from?: string, to?: string) {
@@ -269,6 +271,17 @@ export class StaffScheduleService {
       if (updated.affectedRows > 0) {
         taskStatus = 'CHECKED_IN';
       }
+    }
+    // 出勤信用：到场即记准时 +2 / 迟到 −1（仅记分，同一任务只记一次）
+    if (!idempotent && event === 'ARRIVED') {
+      await this.credit.recordArrival({
+        staffId: context.staffId,
+        shopId: task.shopId,
+        taskId: task.id,
+        arrivedAt: now,
+        callTime: task.callTime,
+        actor: user,
+      });
     }
     if (!idempotent && event === 'RELEASED' && task.status === 'CHECKED_IN') {
       await this.db.execute(
