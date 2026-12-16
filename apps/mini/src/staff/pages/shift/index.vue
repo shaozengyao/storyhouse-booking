@@ -330,7 +330,7 @@ onShow(() => {
       </template>
     </view>
 
-    <StaffTabbar active="schedule" />
+    <StaffTabbar active="home" />
   </view>
 </template>
 
@@ -340,7 +340,7 @@ onShow(() => {
 .section {
   padding: 20rpx 22rpx 6rpx;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 24rpx;
 }
 
 .option {
@@ -409,5 +409,15 @@ onShow(() => {
 .tips {
   margin: 4rpx 6rpx 30rpx;
   line-height: 1.7;
+}
+
+/* 320 窄屏：正文/辅助不小于 26rpx（≈11.1px） */
+@media screen and (max-width: 350px) {
+  .section,
+  .option__title,
+  .shift__title,
+  .shift__actions .st-btn--sm {
+    font-size: 26rpx;
+  }
 }
 </style>

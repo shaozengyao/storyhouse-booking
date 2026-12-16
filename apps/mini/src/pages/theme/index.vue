@@ -333,11 +333,15 @@ onLoad((options) => {
               <view class="cast-card__meta">{{ character.costumeCount }} 套服装</view>
             </view>
             <view
-              class="cast-card__tryon"
-              :class="{ 'cast-card__tryon--off': !character.tryonable }"
+              class="cast-card__tryon-hit"
               @tap.stop="character.tryonable && openTryon(character.id)"
             >
-              {{ character.tryonable ? '试装' : '待上架' }}
+              <view
+                class="cast-card__tryon"
+                :class="{ 'cast-card__tryon--off': !character.tryonable }"
+              >
+                {{ character.tryonable ? '试装' : '待上架' }}
+              </view>
             </view>
           </view>
         </scroll-view>
@@ -645,9 +649,17 @@ onLoad((options) => {
   font-size: 19rpx;
 }
 
+/* 热区固定 44px（视觉仍是 32px 胶囊），避免 320 下按钮被压到 24px 点不中 */
+.cast-card__tryon-hit {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  margin: 0 16rpx 8rpx;
+}
+
 .cast-card__tryon {
-  margin: 8rpx 16rpx 14rpx;
-  height: 56rpx;
+  flex: 1;
+  height: 64rpx;
   border-radius: 999rpx;
   border: 1rpx solid $m-goldline;
   background: $m-gold-bg;

@@ -169,7 +169,7 @@ onShow(() => {
       </template>
     </view>
 
-    <StaffTabbar active="schedule" />
+    <StaffTabbar active="my" />
   </view>
 </template>
 
@@ -186,7 +186,7 @@ onShow(() => {
 
 .total__label {
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 24rpx;
 }
 
 .total__value {
@@ -255,7 +255,7 @@ onShow(() => {
   display: flex;
   justify-content: space-between;
   padding-right: 20rpx;
-  font-size: 23rpx;
+  font-size: 24rpx;
   color: $m-ink2;
   box-sizing: border-box;
 }
@@ -263,7 +263,7 @@ onShow(() => {
 .breakdown__formula {
   margin: 4rpx 0 8rpx;
   color: $m-ink2;
-  font-size: 22rpx;
+  font-size: 24rpx;
   line-height: 1.7;
 }
 
@@ -276,7 +276,17 @@ onShow(() => {
 .notice {
   margin: 20rpx 6rpx;
   color: $m-faint;
-  font-size: 20rpx;
+  font-size: 24rpx;
   line-height: 1.7;
+}
+
+/* 320 窄屏：正文/辅助不小于 26rpx（≈11.1px） */
+@media screen and (max-width: 350px) {
+  .total__label,
+  .breakdown__cell,
+  .breakdown__formula,
+  .notice {
+    font-size: 26rpx;
+  }
 }
 </style>

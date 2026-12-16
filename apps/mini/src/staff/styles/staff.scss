@@ -2,7 +2,8 @@
 .st-page {
   min-height: 100vh;
   background: $m-bg;
-  padding-bottom: 140rpx;
+  /* 固定底栏 56px + 刘海安全区 + 16px 呼吸位，保证页面底部主按钮始终可点 */
+  padding-bottom: calc(56px + env(safe-area-inset-bottom) + 16px);
   box-sizing: border-box;
 }
 
@@ -22,12 +23,12 @@
 .st-nav__sub {
   margin-top: 4rpx;
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 24rpx;
 }
 
 .st-link {
   color: $m-brand;
-  font-size: 23rpx;
+  font-size: 24rpx;
 }
 
 .st-body {
@@ -48,7 +49,7 @@
   border-radius: 999rpx;
   border: 1rpx solid $m-line;
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: 24rpx;
   position: relative;
 }
 
@@ -93,7 +94,7 @@
 
 .st-label {
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: 24rpx;
   flex-shrink: 0;
 }
 
@@ -168,7 +169,7 @@
   display: inline-block;
   padding: 4rpx 14rpx;
   border-radius: 10rpx;
-  font-size: 20rpx;
+  font-size: 24rpx;
   border: 1rpx solid $m-line;
   color: $m-muted;
 }
@@ -212,7 +213,7 @@
 
 .st-muted {
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 24rpx;
 }
 
 .st-error {
@@ -221,7 +222,7 @@
   border-radius: 18rpx;
   border: 1rpx solid rgba(255, 138, 128, 0.4);
   color: #ff8a80;
-  font-size: 23rpx;
+  font-size: 24rpx;
   line-height: 1.7;
 }
 
@@ -246,7 +247,7 @@
   justify-content: center;
   gap: 6rpx;
   color: $m-faint;
-  font-size: 20rpx;
+  font-size: 24rpx;
   position: relative;
 }
 
@@ -270,7 +271,33 @@
   border-radius: 999rpx;
   background: #ff6b6b;
   color: #fff;
-  font-size: 18rpx;
+  font-size: 22rpx;
   line-height: 28rpx;
   text-align: center;
+}
+
+/* 320 窄屏：正文/辅助统一不小于 26rpx（≈11.1px），不靠缩小字号适配 */
+@media screen and (max-width: 350px) {
+  .st-nav__sub,
+  .st-link,
+  .st-chip,
+  .st-row,
+  .st-label,
+  .st-input,
+  .st-textarea,
+  .st-tag,
+  .st-empty,
+  .st-muted,
+  .st-error,
+  .st-tabbar__item,
+  .st-btn--sm {
+    font-size: 26rpx;
+  }
+
+  .st-tabbar__badge {
+    min-width: 32rpx;
+    height: 32rpx;
+    line-height: 32rpx;
+    font-size: 26rpx;
+  }
 }

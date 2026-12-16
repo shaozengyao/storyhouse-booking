@@ -1,0 +1,54 @@
+{
+  "batch": "B2.7 UI 审计 P0（员工端 + B2.6 两处）",
+  "baseCommit": "3880b68",
+  "branch": "feature/v1.2-polish",
+  "pushed": false,
+  "items": [
+    {
+      "id": "P0-09",
+      "page": "staff/pages/shift",
+      "change": "staff.scss 的 .st-page 底部留白改为 calc(56px + env(safe-area-inset-bottom) + 16px)，覆盖刘海安全区，提交按钮不再被 fixed 底栏遮挡。",
+      "evidence": {
+        "320": { "submitTop": 554, "submitBottom": 610, "tabbarTop": 763, "covered": false, "hitTarget": "提交换班申请", "clickToast": true },
+        "375": { "submitTop": 600, "submitBottom": 656, "tabbarTop": 763, "covered": false, "hitTarget": "提交换班申请", "clickToast": true }
+      }
+    },
+    {
+      "id": "P0-07",
+      "page": "staff/components/staff-tabbar",
+      "change": "底栏由 5 项改为规格 4 项（任务/打卡/请假/我的）；「我的场次」「换班申请」入口收进「我的」，审批中心保留在「我的」。",
+      "evidence": { "tabCount": 4, "tabLabels": ["任务", "打卡", "请假", "我的"], "myPageEntries": ["我的场次", "换班申请", "我的收入", "审批中心"] }
+    },
+    {
+      "id": "P0-08",
+      "page": "staff 四页（home/schedule/shift/settlement）",
+      "change": "补 320 @media：正文/辅助统一 26rpx（320≈11.1px）；375 基准字号提到 24rpx（12px）以上，不再依赖缩小字号适配。",
+      "evidence": {
+        "320": { "minFontPx": 11.0933, "below11": 0 },
+        "375": { "minFontPx": 12, "below11": 0 }
+      }
+    },
+    {
+      "id": "P0-01（对应审计 P0-01）",
+      "page": "pages/theme 角色卡",
+      "change": "试装按钮外层新增 44px 热区容器，视觉胶囊仍为 64rpx；320 与 375 热区均恒为 44px。",
+      "evidence": {
+        "320": { "hitHeight": 44, "pillHeight": 29.3, "cardWidth": 95 },
+        "375": { "hitHeight": 44, "pillHeight": 34, "cardWidth": 132 }
+      }
+    },
+    {
+      "id": "B2.7 口径冲突",
+      "page": "components/CostumeSheet",
+      "change": "删除「线上不售卖、不收款」，改为「线上加购能力即将开放，价格、押金与租借规则以门店确认为准」。",
+      "evidence": { "hasNewCopy": true, "hasBannedCopy": false }
+    }
+  ],
+  "verification": {
+    "typecheck": "pass（api/store/mini）",
+    "unit": { "api": "125/125", "store": "14/14", "mini": "35/35" },
+    "build": { "h5": "pass", "mp_weixin": "pass" },
+    "ui": { "source": "H5 dist + mock /api 回放（无 MySQL），320/375", "consoleErrors": 0, "horizontalOverflow": false },
+    "e2e": "未执行，留给预览/测试环境（本沙箱无 MySQL 与基线 schema）"
+  }
+}

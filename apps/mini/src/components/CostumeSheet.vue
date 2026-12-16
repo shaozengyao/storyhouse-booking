@@ -53,7 +53,7 @@ const priceDelta = computed(() => Number(props.costume?.priceDelta ?? 0));
         </view>
 
         <view class="cs-note">
-          服装以门店实拍为准；线上不售卖、不收款，加价与租借都在到店确认。
+          服装以门店实拍为准；线上加购能力即将开放，价格、押金与租借规则以门店确认为准。
         </view>
         <view class="cs-note cs-note--muted">
           模板试装只用角色与服装信息本地合成概念卡，不采集人脸照片、不调用生成接口。

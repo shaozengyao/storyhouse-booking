@@ -352,7 +352,7 @@ onShow(() => {
 
 .task-card__call {
   color: $m-muted;
-  font-size: 19rpx;
+  font-size: 24rpx;
   margin-left: -6rpx;
 }
 
@@ -368,7 +368,7 @@ onShow(() => {
 .task-card__meta {
   margin-top: 4rpx;
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 24rpx;
 }
 
 .task-card__action {
@@ -390,7 +390,7 @@ onShow(() => {
 .done-block__title {
   padding: 20rpx 24rpx 8rpx;
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 24rpx;
 }
 
 .back-player {
@@ -402,5 +402,22 @@ onShow(() => {
   border-radius: 999rpx;
   background: rgba(12, 18, 20, 0.9);
   border: 1rpx solid $m-line;
+}
+
+/* 320 窄屏：正文/辅助不小于 26rpx（≈11.1px） */
+@media screen and (max-width: 350px) {
+  .task-card__call,
+  .task-card__meta,
+  .done-block__title {
+    font-size: 26rpx;
+  }
+
+  .task-card__time {
+    font-size: 34rpx;
+  }
+
+  .task-card__theme {
+    font-size: 28rpx;
+  }
 }
 </style>
