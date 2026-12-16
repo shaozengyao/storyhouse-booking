@@ -1,0 +1,14 @@
+bundle: /trae/shared/agv2_f6f2c4dbd5bbafc48a3ed52a18170383e5bb814d/b3-3a-handoff/storyhouse-booking-b33a-2a898b5.bundle
+be42b0d25f43fbb975ece17b8e0a785c39bd3be041a721637e82a2978db2fadb  /trae/shared/agv2_f6f2c4dbd5bbafc48a3ed52a18170383e5bb814d/b3-3a-handoff/storyhouse-booking-b33a-2a898b5.bundle
+commit: 2a898b50eea2786cbf2debbbb08c2b7b1e54392c
+branch: feature/v1.3-b3-3a
+shortstat vs base 1652969:
+ 48 files changed, 56251 insertions(+)
+changed files outside packages/contracts:
+docs/b3-3a-endpoint-coverage.md
+package-lock.json
+package.json
+apps/ changed files: 0
+README.md changed files: 0
+package-lock numstat (added/removed):
+20	0	package-lock.json
