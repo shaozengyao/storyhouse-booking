@@ -1,0 +1,183 @@
+{
+  "batch": "B3-2c",
+  "verdict": "GO",
+  "subject": {
+    "repo": "storyhouse-booking",
+    "branch": "feature/v1.3-b3-2c",
+    "commit": "1652969f6bf4aacdbbb9f2f2d7012e1277192449",
+    "base": "23a924774bf5f20d60001c92801a306841892d51",
+    "bundle": "/trae/shared/agv2_f6f2c4dbd5bbafc48a3ed52a18170383e5bb814d/b3-2c-handoff/storyhouse-booking-b32c-1652969.bundle",
+    "bundleSha256Expected": "60f3cad4ff36ea5b67b93f59f4d69a579c0b86427e276b406e05d5b2fde68dcb",
+    "bundleSha256Actual": "60f3cad4ff36ea5b67b93f59f4d69a579c0b86427e276b406e05d5b2fde68dcb",
+    "shaMatch": true,
+    "diffFiles": 12,
+    "diffInsertions": 291,
+    "diffDeletions": 12
+  },
+  "environment": {
+    "clone": "/tmp/b32c-accept (git clone <bundle>, checkout feature/v1.3-b3-2c)",
+    "mysql": ["8.0.43 @127.0.0.1:3307", "8.4.5 @127.0.0.1:3308 (官方 CDN 917711388 字节，全新 initialize-insecure)"],
+    "databases": {
+      "storyhouse_b32c": "全量 e2e 首轮",
+      "storyhouse_b32c2": "全量 e2e 第二轮 + 定向用例",
+      "storyhouse_b32c_ui": "接口 44 断言 + UI 22 断言",
+      "storyhouse_b32c_roll": "回滚 1046 / 成功 / 守卫",
+      "storyhouse_b32c84": "MySQL 8.4 全量 e2e + 定向用例",
+      "storyhouse_b32c84_r2": "MySQL 8.4 回滚成功路径"
+    }
+  },
+  "verification": [
+    {
+      "id": "FIX-1",
+      "item": "审计操作人支持 ID/手机号/姓名检索，total 与列表/CSV 同口径",
+      "result": "PASS",
+      "evidence": [
+        "actor=1 total=5；actor=13800000000 total=5 且与 ID 查询返回同一批记录 id",
+        "actor=演示店长 total=5；actor=店长 模糊 total=5",
+        "actor=13800000002（前台）total=2（对象 9201/9202）",
+        "actor=99999999999 total=0",
+        "手机号+objectType 组合 total=1（对象 9101）",
+        "分页 pageSize=2：3 页 total 均 5，合并 5 条无重复；第 4 页空但 total=5",
+        "shopId=2 跨店 403（40300）；objectId=abc 仍 422",
+        "审计 CSV 头部 行数=5、数据行=5、每行操作人=演示店长"
+      ],
+      "log": "evidence/verify-b32c-44checks.log"
+    },
+    {
+      "id": "FIX-2",
+      "item": "创建导出省略 from/to 成功且范围=昨天单日",
+      "result": "PASS",
+      "evidence": [
+        "POST /api/store/exports {exportType:ORDER} -> 201（原 422 已修复）",
+        "filter.from=filter.to=2026-12-16（昨天），status=SUCCESS，rowCount=1",
+        "CSV 头部 时间范围=2026-12-16 至 2026-12-16（Asia/Shanghai），行数=1",
+        "显式今天的导出行数=1 且数据落在今天；只传 from 时 to=from；只传 to=今天时 from=昨天",
+        "回归：from=2026/12/16 -> 400；from>to -> 422（与 B3-2a 既有口径一致）"
+      ],
+      "log": "evidence/verify-b32c-44checks.log"
+    },
+    {
+      "id": "FIX-3",
+      "item": "导出记录列表操作人与 CSV 姓名一致",
+      "result": "PASS",
+      "evidence": [
+        "列表返回 requestedByName=演示店长；CSV 头部 操作人=演示店长",
+        "列表不再出现 #id 形式；页面 1440 下操作人列渲染 演示店长（非 #1）",
+        "昵称置空场景（nickname=NULL，JWT name=手机号）：列表与 CSV 均为 13800000000，口径一致"
+      ],
+      "log": ["evidence/verify-b32c-44checks.log", "evidence/ui-verify-22checks.log"]
+    },
+    {
+      "id": "FIX-4",
+      "item": "375/320 导出/审计页显示桌面端提示且不跳转",
+      "result": "PASS",
+      "evidence": [
+        "375/320 /exports 等待 2.6s 后 path 仍为 /exports，顶部文案='当前页面仅支持桌面端，请使用宽度 ≥768px 的电脑浏览器打开'，无'正在为你切换'",
+        "375/320 /audit-logs 同上，页面级提示'审计查询需在桌面端使用'存在",
+        "无横向溢出（375->367/375，320->312/320）",
+        "回归：375 下 /orders 仍提示'正在为你切换'并在 1.5s 后跳到 /field"
+      ],
+      "shots": [
+        "evidence/exports-375.png",
+        "evidence/exports-320.png",
+        "evidence/audit-375.png",
+        "evidence/audit-320.png",
+        "evidence/exports-1440.png",
+        "evidence/orders-375-field.png"
+      ],
+      "log": "evidence/ui-verify-22checks.log"
+    },
+    {
+      "id": "FIX-5",
+      "item": "MySQL 8.4 默认认证下 e2e 可跑",
+      "result": "PASS",
+      "evidence": [
+        "MySQL 8.4.5 全新实例，默认认证仅 caching_sha2_password（root/sh_app 均为该插件）",
+        "FLUSH PRIVILEGES 清空认证缓存后：不带 allowPublicKeyRetrieval -> PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED；带该参数 -> OK",
+        "8.4 上 bootstrap 96 表/9 视图/105 对象，全量 e2e 276/276",
+        "8.4 认证缓存清空后定向 b32c-patch 4/4 通过（证明 test/support/admin-db.ts 生效）"
+      ],
+      "log": ["evidence/auth-mysql84-probe.log", "evidence/e2e-full-mysql84-276.log", "evidence/e2e-b32c-targeted-4of4.log"]
+    },
+    {
+      "id": "FIX-6",
+      "item": "回滚脚本去掉硬编码 USE，不选库报 1046、指定 --database 成功",
+      "result": "PASS",
+      "evidence": [
+        "grep storyhouse db-v2/rollback-b3-finance.sql 仅剩注释，无 USE",
+        "无 --database：ERROR 1046 (3D000) at line 37: No database selected，exit=1，目标库对象未变",
+        "指定 --database=storyhouse_b32c_roll：exit=0，export_task/ticket_fen/uk_diff_biz 全部移除，9 个视图保留",
+        "回滚后重新 bootstrap 升级成功（export_task/ticket_fen/uk_diff_biz 恢复）",
+        "守卫：库内 export_task 有数据时 ERROR 1644 (45000) 中止，对象保持不变",
+        "MySQL 8.4.5 上同样：无库 1046、指定库回滚 exit=0 无错误",
+        "db-v2/SHA256SUMS 与新 rollback 文件一致（sha256sum -c 全 OK）"
+      ],
+      "log": [
+        "evidence/rollback-no-database-1046.log",
+        "evidence/rollback-with-database-success.log",
+        "evidence/rollback-guard-abort-45000.log",
+        "evidence/rollback-mysql84-no-database-1046.log",
+        "evidence/rollback-mysql84-with-database-success.log"
+      ]
+    }
+  ],
+  "regression": {
+    "fullE2e": [
+      { "run": "干净库 storyhouse_b32c（MySQL 8.0.43）", "result": "275/276", "failed": ["test/acceptance-fixes.e2e-spec.ts REG-1"], "cause": "套件执行顺序/状态耦合（npc-gap 先把 seed 的 DM 任务置 DECLINED，acceptance-fixes 再要求 DM 可看该 seed 订单），非 B3-2c 改动引入", "log": "evidence/e2e-full-run1-275of276.log" },
+      { "run": "干净库 storyhouse_b32c2（MySQL 8.0.43）", "result": "276/276", "log": "evidence/e2e-full-run2-276.log" },
+      { "run": "干净库 storyhouse_b32c84（MySQL 8.4.5）", "result": "276/276", "log": "evidence/e2e-full-mysql84-276.log" }
+    ],
+    "suiteIsolation": "acceptance-fixes 单独在干净库运行 7/7 通过（evidence/acceptance-fixes-alone-7of7.log），佐证首轮失败为跨套件状态耦合",
+    "b32cTargeted": "4/4（evidence/e2e-b32c-targeted-4of4.log）",
+    "storeUnit": "23/23（evidence/store-unit-23of23.log，含新增 desktop-only 2 例）",
+    "storeTypecheck": "vue-tsc --noEmit 通过（evidence/store-typecheck.log）"
+  },
+  "issues": [
+    {
+      "id": "OBS-1",
+      "severity": "P2",
+      "title": "全量 e2e 存在跨套件状态耦合，首次运行可能 275/276",
+      "repro": "干净库 npm run test:e2e，若 npc-gap 先于 acceptance-fixes 执行，npc-gap 将 seed 的 DM 任务置 DECLINED，acceptance-fixes REG-1 期望 DM 打开 seed 订单返回 403",
+      "impact": "仅测试可信度；两轮干净库复跑均 276/276，非产品缺陷，非本补丁引入",
+      "suggestion": "acceptance-fixes 自造 DM 任务/或限定本人任务前置，避免依赖 seed 任务状态"
+    },
+    {
+      "id": "OBS-2",
+      "severity": "P3",
+      "title": "只传 to 且早于昨天时会被判区间颠倒",
+      "repro": "POST /store/exports {exportType:'ORDER', to:'<前天>'} -> 422 开始日期不能晚于结束日期（from 默认昨天）",
+      "impact": "边界语义未在提示中说明；影响低",
+      "suggestion": "若只传 to，from 默认取 to（单日），或在错误提示中说明默认值"
+    },
+    {
+      "id": "OBS-3",
+      "severity": "P3",
+      "title": "纯数字操作人输入优先按 actor_id 命中",
+      "repro": "若某手机号恰好等于存在的 actor_id 且该 actor 在范围内有审计行，则按 ID 查询而非手机号",
+      "impact": "现实中手机号 11 位与自增 ID 冲突概率极低，代码已注释该取舍",
+      "suggestion": "如需完全消除歧义，可显式提供 actorType 或 ID 前缀"
+    },
+    {
+      "id": "OBS-4",
+      "severity": "P3",
+      "title": "审计姓名/手机号回退使用 LIKE '%x%'",
+      "impact": "大表全表扫描风险（audit_log 无手机号/姓名索引）；本次仅功能验证，未做压测",
+      "suggestion": "后续按数据量评估，必要时改为前缀匹配或增加检索列"
+    }
+  ],
+  "limitations": [
+    "支付通道仍为 mock，未接入真实线上支付",
+    "MySQL 8.4 只验证 e2e 与回滚库定位，未做生产参数/性能压测",
+    "回滚成功路径在 8.0/8.4 均验证；空库（未升级）执行会因 payment_reconcile 不存在报 1146，属脚本既有前置假设，未在本次改动范围内"
+  ],
+  "commands": {
+    "bundleCheck": "sha256sum <bundle>",
+    "clone": "git clone <bundle> /tmp/b32c-accept && cd /tmp/b32c-accept && git checkout -B b32c origin/feature/v1.3-b3-2c",
+    "bootstrap": "PATH=/tmp/bin:$PATH DB_HOST=127.0.0.1 DB_PORT=3307 DB_DATABASE=<db> DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD='***' APP_DB_HOST='127.0.0.1' APP_DB_PASSWORD='***' bash db-v2/bootstrap.sh",
+    "e2e": "cd apps/api && DB_HOST=127.0.0.1 DB_PORT=<port> DB_DATABASE=<db> DB_USERNAME=sh_app DB_PASSWORD='***' DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD='***' npm run test:e2e",
+    "apiVerify": "node acceptance-b32c/scripts/verify-b32c.mjs（API 需在 :3100，库 storyhouse_b32c_ui，先执行 scripts/prep-b32c.sql）",
+    "uiVerify": "node acceptance-b32c/scripts/ui-verify-b32c.mjs（前端 :5173 代理 :3100，Chrome CDP :9222）",
+    "rollbackNoDb": "mysql -h.. -P.. -uroot -p < db-v2/rollback-b3-finance.sql",
+    "rollbackWithDb": "mysql -h.. -P.. -uroot -p --database=<db> < db-v2/rollback-b3-finance.sql"
+  }
+}
