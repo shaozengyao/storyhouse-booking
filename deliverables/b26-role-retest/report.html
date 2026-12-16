@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>B2.6 D1 定向复测报告 · 61b85dd</title>
+<style>
+  :root { --bg:#0b1012; --card:#121a1c; --line:#1f2a2c; --ink:#e8f0ed; --muted:#96a49f; --brand:#3fd1b4; --gold:#d9b678; --red:#ff7a71; --green:#57d9a3; }
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 -apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif}
+  .wrap{max-width:1000px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:23px;margin:0 0 6px} h2{font-size:17px;margin:34px 0 12px;padding-left:10px;border-left:3px solid var(--brand)}
+  .sub{color:var(--muted);font-size:12.5px}
+  .verdict{margin:18px 0;padding:16px 18px;border-radius:12px;background:rgba(87,217,163,.08);border:1px solid rgba(87,217,163,.35)}
+  .verdict b{color:var(--green);font-size:18px}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}
+  th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;text-align:left}
+  th{background:#0f1719;color:var(--muted);font-weight:600}
+  code{background:#0f1719;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:12px;color:#b9e8dd}
+  .pass{color:var(--green);font-weight:600} .fail{color:var(--red);font-weight:600} .na{color:var(--muted)}
+  pre{background:#0f1719;border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow:auto;font-size:12px;color:#c9d6d2}
+  ul{padding-left:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>B2.6 · D1 定向复测报告</h1>
+  <div class="sub">提交 <code>61b85dd</code>（父 <code>08a7e10</code>，含上一轮验收产物）· 对照基线 <code>695ee80</code> · 2026-12-16 · 测试工程师</div>
+
+  <div class="verdict">
+    <b>结论：GO</b>
+    <div style="margin-top:6px;color:#d8f6ec">
+      D1（三张新表零授权）已修复：授权脚本补齐 <b>SELECT/INSERT/UPDATE、无 DELETE</b>，B2.6 前置守卫在首个 <code>GRANT</code> 前中止；
+      以 <code>sh_app</code> 运行 API，四个指定接口全部 200、日志 1142 = 0；B2.6 e2e 7/7；<code>DELETE</code> 仍返回 1142；
+      差异仅授权脚本 + 单测 + 上轮验收产物，无业务代码回退。
+    </div>
+  </div>
+
+  <h2>1. 复测范围与结论</h2>
+  <table>
+    <tr><th style="width:300px">复测项</th><th style="width:70px">结果</th><th>关键证据</th></tr>
+    <tr><td>1. 三表最小权限（SELECT/INSERT/UPDATE，无 DELETE）</td><td class="pass">PASS</td><td>3 表 × 3 权限 = 9 行；DELETE 行数 = 0</td></tr>
+    <tr><td>1b. 前置守卫在首个 GRANT 前中止</td><td class="pass">PASS</td><td>干净实例：缺表/缺列两种半迁移均在第 96 行 <code>CALL</code> 中止，首个 <code>GRANT</code> 在 101 行；授权行数 = 0</td></tr>
+    <tr><td>2. <code>sh_app</code> 启动 API，四个接口 200</td><td class="pass">PASS</td><td>200/200/200/200；日志 1142 与 500 均为 0；写路径（意向 INSERT+UPDATE）201</td></tr>
+    <tr><td>3. B2.6 e2e 7/7；DELETE 仍 1142</td><td class="pass">PASS</td><td>7 passed；<code>ERROR 1142 DELETE command denied ... theme_character</code></td></tr>
+    <tr><td>4. 差异仅授权/自检/测试/产物，无业务回退</td><td class="pass">PASS</td><td>非 deliverables 差异仅 2 文件；<code>apps/api/src/modules</code>、<code>apps/mini</code>、<code>apps/store</code>、<code>packages</code>、<code>db-v2</code> 零差异</td></tr>
+  </table>
+
+  <h2>2. 授权内容（重点 1）</h2>
+  <pre>GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_character        TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_costume          TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_character_intent TO 'sh_app'@'10.20.%';</pre>
+  <table>
+    <tr><th>检查</th><th>实测</th></tr>
+    <tr><td>权限矩阵</td><td>theme_character / theme_costume / theme_character_intent 各含 INSERT、SELECT、UPDATE（9 行）</td></tr>
+    <tr><td>DELETE</td><td><code>SELECT COUNT(*) ... privilege_type='DELETE'</code> → <b>0</b></td></tr>
+    <tr><td>脚本自检 1（缺权限清单）</td><td>返回 <b>0 行</b></td></tr>
+    <tr><td>脚本自检 2（多授 DELETE）</td><td>返回 <b>0 行</b></td></tr>
+    <tr><td>守卫位置</td><td><code>CALL sp_grant_preflight_b26()</code> 在 <b>第 96 行</b>；首个 <code>GRANT</code> 在 <b>第 101 行</b>；守卫同时校验 3 张表存在与 <code>shop_rule_config.costume_included</code> 列存在</td></tr>
+    <tr><td>守卫实测（独立干净 MySQL 8.0.46:3307，仅建 B2-1 依赖表）</td><td>输出缺表名单后 <code>ERROR 1644 B2.6 授权中止（未授权）：缺 3 张表</code>，<code>table_privileges</code> 行数 <b>0</b></td></tr>
+    <tr><td>守卫实测（三表已建、缺 costume_included 列）</td><td><code>ERROR 1644 ... shop_rule_config 缺 costume_included 列</code>，授权行数仍 <b>0</b></td></tr>
+  </table>
+  <p class="sub">附加改动：脚本新增 <code>USE storyhouse;</code>，避免 DBA 不带库名执行时报 1046；不影响权限口径。</p>
+
+  <h2>3. sh_app 运行时逐接口（重点 2）</h2>
+  <table>
+    <tr><th style="width:330px">请求</th><th style="width:64px">状态</th><th>返回摘要</th></tr>
+    <tr><td><code>GET /api/public/themes/1</code></td><td class="pass">200</td><td>characters=3，<code>costumeIncluded=false</code></td></tr>
+    <tr><td><code>GET /api/public/themes/1/characters</code></td><td class="pass">200</td><td>3 个角色（沈砚/林望/阿蘅）</td></tr>
+    <tr><td><code>GET /api/public/characters/101</code></td><td class="pass">200</td><td>沈砚 · 2 套服装</td></tr>
+    <tr><td><code>GET /api/mini/me/character-intents</code></td><td class="pass">200</td><td>3 个可登记订单</td></tr>
+    <tr><td>写路径补充：<code>POST /api/mini/orders/:id/character-intents</code> ×2</td><td class="pass">201 / 201</td><td>editNo 1 → 2（INSERT + UPDATE 权限可用）</td></tr>
+    <tr><td>日志扫描</td><td class="pass">0</td><td>全文无 <code>1142</code> / <code>command denied</code>，无 <code>HTTP 500</code></td></tr>
+  </table>
+
+  <h2>4. 回归与差异核对（重点 3、4）</h2>
+  <table>
+    <tr><th>检查</th><th>结果</th></tr>
+    <tr><td>B2.6 e2e</td><td class="pass">7 passed / 7（公开详情、角色图鉴与详情、门店编辑生效、玩家越权、意愿登记不改状态、仅改一次、数量/归属/未登录）</td></tr>
+    <tr><td>API 单测全量</td><td class="pass">111 passed（较上轮 107 增加 4 条：三表权限矩阵、守卫位置、B2.6 自检标记等）</td></tr>
+    <tr><td><code>DELETE FROM theme_character</code> as sh_app</td><td class="pass">仍 <code>ERROR 1142</code>（权限未放开）</td></tr>
+    <tr><td>差异文件（排除 deliverables）</td><td><code>M deploy/sql/least-privilege-grants.sql</code>、<code>M apps/api/src/config/least-privilege.spec.ts</code>，共 +95/−1</td></tr>
+    <tr><td>业务代码差异</td><td><code>apps/api/src/modules</code> / <code>apps/mini</code> / <code>apps/store</code> / <code>packages</code> / <code>db-v2</code> 均<b>无改动</b>，无回退</td></tr>
+    <tr><td>deliverables 差异</td><td>仅新增上一轮验收报告与截图（<code>08a7e10</code>），与本次修复无关</td></tr>
+  </table>
+
+  <h2>5. 遗留风险（不阻塞放行）</h2>
+  <ul>
+    <li>授权脚本与守卫的 schema 名硬编码 <code>storyhouse</code>（与既有脚本一致）；若后续改为多库/多租户物理隔离，需参数化。</li>
+    <li>CI/e2e 仍以 owner 账号跑库，权限类回归不会自动暴露；建议发布清单保留「以 sh_app 冒烟 <code>GET /api/public/themes/:id</code>」一步（本次已人工执行）。</li>
+    <li>上一轮的 D2（遗留 <code>pages/ai/index.vue</code> 无入口）、D3（320 角色卡 260rpx 与 UI 稿 220rpx 偏差）本轮未处理，均为提示级，不影响放行。</li>
+  </ul>
+
+  <p class="sub" style="margin-top:26px">本次复测未改代码、未提交、未 push；工作区位于 <code>review/b26-61b85dd</code>（指向 61b85dd），临时 MySQL 实例与 sh_app API 已停止。</p>
+</div>
+</body>
+</html>
