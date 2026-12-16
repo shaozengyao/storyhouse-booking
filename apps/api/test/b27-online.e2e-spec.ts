@@ -1,5 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
@@ -12,6 +14,27 @@ function formatLocal(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
     date.getHours(),
   )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+/** 读取生产迁移里的「历史数据回填」语句，保证 e2e 校验的是真实脚本而非复制的 SQL */
+function backfillStatements(): string[] {
+  const file = readFileSync(join(__dirname, '../../../db-v2/migration-b27-online.sql'), 'utf8');
+  const start = file.indexOf('-- 历史数据回填');
+  const end = file.indexOf('-- 2. 自检');
+  if (start < 0 || end < 0) {
+    throw new Error('未找到 B2.7-3 原价回填语句');
+  }
+  return file
+    .slice(start, end)
+    .split(';')
+    .map((statement) =>
+      statement
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n')
+        .trim(),
+    )
+    .filter(Boolean);
 }
 
 function plusMinutes(local: string, minutes: number): string {
@@ -293,6 +316,8 @@ describe('B2.7-3 线上预订加购、到店付款 (e2e)', () => {
     expect(board.addons[0].status).toBe('RESERVED');
     expect(board.addons[0].statusText).toBe('已预订 · 待到店付款');
     expect(board.addons[0].source).toBe('ONLINE');
+    // 开单时写入原价快照（addon_sku.price），后续改价以此为基准
+    expect(board.addons[0].originalUnitPrice).toBe(8800);
     expect(board.addons[0].size).toBe('M');
     expect(board.addons[0].note).toBe('短发，介意碎发');
     expect(board.addons[0].canCancel).toBe(true);
@@ -499,6 +524,46 @@ describe('B2.7-3 线上预订加购、到店付款 (e2e)', () => {
     expect(Number(after.unitPrice)).toBe(6000);
     expect(Number(after.originalUnitPrice)).toBe(5800);
     expect(audit.reason).toBe('连续改价校验 6000');
+  });
+
+  it('迁移回填原价取 addon_sku.price（非当前价），重复执行不覆盖已有值', async () => {
+    const { slotId } = await createSlot(30);
+    const orderId = await createOrder(slotId);
+    await reserve(orderId, [{ skuId: String(MAKEUP_SKU), qty: 1 }], 'backfill-1');
+    const [addon] = await loadAddonRows(orderId);
+
+    // 模拟上线前已改价的历史数据：当前价 6960（≠ SKU 原价 5800），原价快照尚未回填
+    await adminExecute(
+      'UPDATE order_addon SET unit_price = 6960, amount = 6960, original_unit_price = 0 WHERE id = ?',
+      [addon.id],
+    );
+    await adminExecute('UPDATE booking_order SET addon_amount = 6960 WHERE id = ?', [orderId]);
+
+    const statements = backfillStatements();
+    expect(statements.length).toBeGreaterThanOrEqual(2);
+    for (const statement of statements) {
+      await adminExecute(statement);
+    }
+    const readPrice = async () => {
+      const rows = (await adminExecute(
+        `SELECT unit_price AS unitPrice, original_unit_price AS originalUnitPrice
+           FROM order_addon WHERE id = ?`,
+        [addon.id],
+      )) as Array<{ unitPrice: number; originalUnitPrice: number }>;
+      return rows[0];
+    };
+    // 必须取 addon_sku.price=5800，而不是 order_addon 当前价 6960
+    expect(Number((await readPrice()).originalUnitPrice)).toBe(5800);
+    expect(Number((await readPrice()).unitPrice)).toBe(6960);
+
+    // 重复执行迁移：只补 original_unit_price=0 的行，已有快照不被当前价覆盖
+    await adminExecute('UPDATE order_addon SET unit_price = 5000, amount = 5000 WHERE id = ?', [
+      addon.id,
+    ]);
+    for (const statement of statements) {
+      await adminExecute(statement);
+    }
+    expect(Number((await readPrice()).originalUnitPrice)).toBe(5800);
   });
 
   it('玩家取消未付款预订：释放容量、冲减应收、不生成退款单，重复取消 422', async () => {

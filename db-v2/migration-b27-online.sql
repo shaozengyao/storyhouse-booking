@@ -129,8 +129,25 @@ CALL `sp_b27o_add_index`(
 DROP PROCEDURE IF EXISTS `sp_b27o_add_column`;
 DROP PROCEDURE IF EXISTS `sp_b27o_add_index`;
 
--- 历史数据回填：以当前单价作为原价快照（未改过价的项与原价一致）
-UPDATE `order_addon` SET `original_unit_price` = `unit_price` WHERE `original_unit_price` = 0;
+-- 历史数据回填：原价基准取 addon_sku.price（开单时的服务原价），不能用 order_addon.unit_price，
+-- 否则上线前已改过价的数据会把「改后价」当成原价，抬高后续 50%–120% 校验基准。
+-- 仅回填 original_unit_price = 0 的行，重复执行不覆盖已有值。
+UPDATE `order_addon` a
+  JOIN `addon_sku` s ON s.id = a.sku_id
+   SET a.`original_unit_price` = s.`price`
+ WHERE a.`original_unit_price` = 0;
+
+-- 极端兜底：历史行找不到对应 SKU（正常受外键保护不应出现）时回退当前单价，并输出告警便于 DBA 复核。
+SELECT CONCAT('WARN b27-3: order_addon 无对应 SKU，回退当前单价 ', COUNT(*), ' 行，请人工复核')
+       AS b27_3_backfill_warning
+  FROM `order_addon` a
+  LEFT JOIN `addon_sku` s ON s.id = a.sku_id
+ WHERE a.`original_unit_price` = 0 AND s.id IS NULL;
+
+UPDATE `order_addon` a
+  LEFT JOIN `addon_sku` s ON s.id = a.sku_id
+   SET a.`original_unit_price` = a.`unit_price`
+ WHERE a.`original_unit_price` = 0 AND s.id IS NULL;
 
 -- -----------------------------------------------------------------------------
 -- 2. 自检：状态枚举必须已含 RESERVED，开关字段必须存在（返回 0 行才算通过）
