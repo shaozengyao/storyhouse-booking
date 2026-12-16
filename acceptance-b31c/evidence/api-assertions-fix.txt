@@ -1,0 +1,31 @@
+PASS 玩家登录成功
+PASS 员工登录成功
+PASS 平台登录成功
+PASS 匿名访问返回 401
+PASS 员工令牌返回 403/40300
+PASS 平台令牌返回 403/40300
+PASS 玩家令牌访问 /ops 返回 403
+PASS A1 查询 200
+PASS A1 可见集合与 sortNo 升序正确
+PASS A1 total=8
+PASS 过期/未开始/草稿/下线/异租户/异店/异位置均不可见
+PASS 同租户 A2 可见 TENANT 与自身 SHOP，不含 A1 的 SHOP
+PASS A2 不泄漏 B 租户运营位
+PASS B1 可见 PLATFORM + B 租户，排序正确
+PASS SLOT 同店补全 linkThemeId
+PASS SLOT 跨店不补全 linkThemeId
+PASS 非 SLOT 不下发 linkThemeId
+PASS 同一跨店 SLOT 在归属店 B1 可补全
+PASS limit 默认 3 且截断
+PASS limit=2 生效
+PASS limit=99 收敛到 10
+PASS limit=0 收敛到 1（下限保护）
+PASS 省略 position 默认 MINI_HOME
+PASS MINI_SHOP 位置正确
+PASS 非法 position 返回 422/42200
+PASS 不存在门店返回 404/40400
+PASS 停用门店返回 404/40400
+PASS 缺少 shopId 返回 400
+PASS start_at=now 时立即可见（起始边界）
+
+TOTAL 29  PASS 29  FAIL 0

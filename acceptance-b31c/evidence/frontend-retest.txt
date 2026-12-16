@@ -1,0 +1,23 @@
+=== 前端 H5 复测输出（node /tmp/b31c-work/cdp_verify_fix.js） ===
+{
+  "homeCount": 3,
+  "titles": [
+    "ACC31C-RETEST-SLOT",
+    "ACC31C-RETEST-H2",
+    "ACC31C-RETEST-H3"
+  ],
+  "beforeHash": "#/pages/home/index",
+  "afterHash": "#/pages/slots/index?slotId=1&themeId=1&shopId=1",
+  "toast": "",
+  "shopCount": 1,
+  "shopSingle": 1
+}
+注：门店页地址为 #/pages/shop/index?id=1；未带 id 时 shopId 为空，属页面参数缺失，不计缺陷。
+
+=== 跳转白名单复测输出（node /tmp/b31c-work/cdp_whitelist_fix.js） ===
+[
+  { "label": "https 拒绝", "before": "#/pages/home/index", "after": "#/pages/home/index", "toast": "该活动暂未开放", "navigated": false, "ok": true },
+  { "label": "// 拒绝", "before": "#/pages/home/index", "after": "#/pages/home/index", "toast": "该活动暂未开放", "navigated": false, "ok": true },
+  { "label": "javascript: 拒绝", "before": "#/pages/home/index", "after": "#/pages/home/index", "toast": "该活动暂未开放", "navigated": false, "ok": true },
+  { "label": "站内白名单放行", "before": "#/pages/home/index", "after": "#/pages/help/index", "toast": "", "navigated": true, "ok": true }
+]
