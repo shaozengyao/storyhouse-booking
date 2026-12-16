@@ -1,4 +1,10 @@
-import { intentEditState, joinFitTags, normalizeCharacterIds, splitFitTags } from './character-intent.util';
+import {
+  intentEditState,
+  joinFitTags,
+  nextEditNo,
+  normalizeCharacterIds,
+  splitFitTags,
+} from './character-intent.util';
 
 describe('character-intent.util', () => {
   it('适配标签按 | 拆分、去空、最多 5 条', () => {
@@ -56,5 +62,29 @@ describe('character-intent.util', () => {
     });
     expect(closed.editable).toBe(false);
     expect(closed.reason).toContain('取消');
+  });
+
+  // 二期 2a 修复：门店释放后必须能重新登记，且不消耗玩家的修改次数
+  it('门店释放后可重新登记，且不再受 editNo>=2 限制', () => {
+    const params = {
+      slotStartAt: '2026-12-20 19:00:00',
+      orderStatus: 'CONFIRMED',
+      editNo: 2,
+      now: '2026-12-20 14:00:00',
+    };
+    expect(intentEditState(params).editable).toBe(false);
+    expect(intentEditState({ ...params, releasedSinceSubmit: true }).editable).toBe(true);
+    // 释放后的重新登记保持 edit_no，不消耗唯一一次修改
+    expect(nextEditNo({ currentEditNo: 2, releasedSinceSubmit: true })).toBe(2);
+    expect(nextEditNo({ currentEditNo: 1 })).toBe(2);
+    expect(nextEditNo({ currentEditNo: 0 })).toBe(1);
+    // 4 小时硬边界优先于释放豁免
+    expect(
+      intentEditState({
+        ...params,
+        now: '2026-12-20 15:00:00',
+        releasedSinceSubmit: true,
+      }).editable,
+    ).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import type {
   AiResult,
   ApiEnvelope,
+  CastingBoard,
   CharacterIntentOrder,
   ComplianceRecord,
   ComplianceResult,
@@ -9,6 +10,7 @@ import type {
   MaterialReviewResult,
   MiniMessageList,
   Order,
+  OrderCharacterState,
   OrderDetail,
   Paged,
   PublicSlot,
@@ -107,6 +109,32 @@ export function createApiClient(options: ApiClientOptions) {
         method: 'POST',
         path: `/mini/orders/${orderId}/character-intents`,
         body: { characterIds },
+      }),
+    /** B2.6 二期：订单角色 5 态（未登记/已登记/已分配/已更换/已释放） */
+    orderCharacter: (orderId: string) =>
+      call<OrderCharacterState>({ path: `/mini/orders/${orderId}/character` }),
+    /** 申请更换：每单 1 次，门店处理前角色仍保留 */
+    requestCastChange: (orderId: string, reason?: string) =>
+      call<OrderCharacterState>({
+        method: 'POST',
+        path: `/mini/orders/${orderId}/character/change-request`,
+        body: { reason },
+      }),
+
+    // ---------- B2.6 二期门店选角工作台 ----------
+    castingBoard: (slotId: string) =>
+      call<CastingBoard>({ path: `/store/slots/${slotId}/casting` }),
+    castingAssign: (slotId: string, characterId: string, orderId: string) =>
+      call<CastingBoard>({
+        method: 'POST',
+        path: `/store/slots/${slotId}/casting/assign`,
+        body: { characterId, orderId },
+      }),
+    castingRelease: (slotId: string, orderId: string, reason: string) =>
+      call<CastingBoard>({
+        method: 'POST',
+        path: `/store/slots/${slotId}/casting/release`,
+        body: { orderId, reason },
       }),
     listSlots: (shopId: string, themeId: string, date: string) =>
       call<PublicSlot[]>({ path: '/public/slots', query: { shopId, themeId, date } }),

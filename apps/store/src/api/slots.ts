@@ -1,6 +1,62 @@
 import { http } from './http';
 import type { Room, Slot, SlotDetail } from '@/types/domain';
 
+/** 本场选角工作台（B2.6 二期） */
+export interface CastingBoardCast {
+  castId: string;
+  orderId: string;
+  orderNo: string;
+  playerName: string;
+  characterId: string;
+  characterName: string;
+  changeRequested: boolean;
+  changeReason: string;
+  assignedAt: string | null;
+}
+
+export interface CastingBoardCharacter {
+  id: string;
+  name: string;
+  archetype: string;
+  difficulty: number;
+  portraitUrl?: string | null;
+  cast: CastingBoardCast | null;
+}
+
+export interface CastingBoardOrder {
+  orderId: string;
+  orderNo: string;
+  playerName: string;
+  orderStatus: string;
+  seats: number;
+  intents: Array<{ characterId: string; name: string; archetype: string; rank: number }>;
+  cast: CastingBoardCast | null;
+  stateText: string;
+}
+
+export interface CastingBoard {
+  slot: {
+    id: string;
+    shopId: string;
+    themeId: string;
+    themeName: string;
+    roomName: string;
+    startAt: string | null;
+    status: string;
+    soldSeats: number;
+    maxPlayers: number;
+  };
+  window: { operable: boolean; blockedReason: string | null; changeDeadline: string | null };
+  stats: {
+    characterCount: number;
+    assignedCount: number;
+    orderCount: number;
+    pendingOrderCount: number;
+  };
+  characters: CastingBoardCharacter[];
+  orders: CastingBoardOrder[];
+}
+
 export interface SlotListResult {
   list: Slot[];
   rooms: Array<{ id: string; name: string }>;
@@ -70,6 +126,18 @@ export const slotsApi = {
     http.post<SlotDetail>(`/slots/${slotId}/force-confirm`, { reason }),
   dissolve: (slotId: string, reason?: string): Promise<SlotDetail> =>
     http.post<SlotDetail>(`/slots/${slotId}/dissolve`, { reason }),
+
+  // ---------- B2.6 二期：选角工作台（分配 / 改派 / 释放） ----------
+  castingBoard: (slotId: string): Promise<CastingBoard> =>
+    http.get<CastingBoard>(`/store/slots/${slotId}/casting`),
+  castingAssign: (
+    slotId: string,
+    payload: { characterId: string; orderId: string },
+  ): Promise<CastingBoard> => http.post<CastingBoard>(`/store/slots/${slotId}/casting/assign`, payload),
+  castingRelease: (
+    slotId: string,
+    payload: { orderId: string; reason: string },
+  ): Promise<CastingBoard> => http.post<CastingBoard>(`/store/slots/${slotId}/casting/release`, payload),
 };
 
 export type { Room };

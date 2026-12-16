@@ -40,6 +40,7 @@ describe('最小权限脚本覆盖（F1）', () => {
     ['theme_character', ['SELECT', 'INSERT', 'UPDATE'], ['DELETE']],
     ['theme_costume', ['SELECT', 'INSERT', 'UPDATE'], ['DELETE']],
     ['theme_character_intent', ['SELECT', 'INSERT', 'UPDATE'], ['DELETE']],
+    ['slot_character_cast', ['SELECT', 'INSERT', 'UPDATE'], ['DELETE']],
   ])('%s 权限符合最小化要求', (table, allowed, forbidden) => {
     const line = grantLine(table);
     for (const privilege of allowed) {
@@ -60,6 +61,15 @@ describe('最小权限脚本覆盖（F1）', () => {
     }
     expect(guard).toContain('costume_included');
     expect(sql).toContain('b26_unexpected_delete');
+  });
+
+  it('B2.6 二期分配表在首个 GRANT 前完成缺表守卫（避免半授权）', () => {
+    const firstGrant = sql.indexOf('\nGRANT ');
+    const guard = sql.slice(0, firstGrant);
+    expect(firstGrant).toBeGreaterThan(0);
+    expect(guard).toContain('sp_grant_preflight_b26_cast');
+    expect(guard).toContain("'slot_character_cast'");
+    expect(sql).toContain('b26_cast_unexpected_delete');
   });
 
   it('审计/同意/核销流水保持只追加', () => {
