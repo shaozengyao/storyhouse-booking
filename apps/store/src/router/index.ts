@@ -57,6 +57,17 @@ const router = createRouter({
           meta: { title: '订单与拼场', summary: '订单池、拼场进度与核销', prd: 'S-04' },
         },
         {
+          path: 'refunds',
+          name: 'refunds',
+          component: () => import('@/views/RefundQueueView.vue'),
+          meta: {
+            title: '退款队列',
+            summary: '待审批、处理中、失败与滞留退款',
+            prd: 'PS-41',
+            roles: ['SHOP_MANAGER', 'FINANCE'],
+          },
+        },
+        {
           path: 'dispatch',
           name: 'dispatch',
           component: () => import('@/views/DispatchView.vue'),

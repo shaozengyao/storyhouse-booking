@@ -1,0 +1,87 @@
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { Role } from '../../common/enums/role.enum';
+import {
+  ApproveRefundDto,
+  ManualRefundDto,
+  RejectRefundDto,
+  RetryRefundDto,
+} from './dto/refund.dto';
+import { RefundsService } from './refunds.service';
+
+@Controller(['store/refunds', 'refunds'])
+@Roles(Role.SHOP_MANAGER, Role.FINANCE)
+export class RefundsController {
+  constructor(private readonly refundsService: RefundsService) {}
+
+  /** 1-8 退款队列（REQUESTED/PROCESSING/FAILED/STALE） */
+  @Get()
+  list(
+    @CurrentUser() user: AuthUser,
+    @Query('shopId') shopId?: string,
+    @Query('queue') queue?: string,
+    @Query('status') status?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return this.refundsService.list(user, { shopId, queue, status, from, to, page, pageSize });
+  }
+
+  /** 1-9 退款详情 */
+  @Get(':refundId')
+  detail(@CurrentUser() user: AuthUser, @Param('refundId') refundId: string) {
+    return this.refundsService.detail(user, refundId);
+  }
+
+  @Post(':refundId/approve')
+  @Roles(Role.SHOP_MANAGER)
+  approve(
+    @CurrentUser() user: AuthUser,
+    @Param('refundId') refundId: string,
+    @Body() dto: ApproveRefundDto,
+  ) {
+    return this.refundsService.approve(user, refundId, dto);
+  }
+
+  @Post(':refundId/reject')
+  @Roles(Role.SHOP_MANAGER)
+  reject(
+    @CurrentUser() user: AuthUser,
+    @Param('refundId') refundId: string,
+    @Body() dto: RejectRefundDto,
+  ) {
+    return this.refundsService.reject(user, refundId, dto);
+  }
+
+  @Post(':refundId/retry')
+  @Roles(Role.SHOP_MANAGER)
+  retry(
+    @CurrentUser() user: AuthUser,
+    @Param('refundId') refundId: string,
+    @Body() dto: RetryRefundDto,
+  ) {
+    return this.refundsService.retry(user, refundId, dto);
+  }
+
+  /** 线下退款登记（当前人工退款模式主路径） */
+  @Post(':refundId/manual')
+  @Roles(Role.SHOP_MANAGER)
+  manual(
+    @CurrentUser() user: AuthUser,
+    @Param('refundId') refundId: string,
+    @Body() dto: ManualRefundDto,
+  ) {
+    return this.refundsService.manual(user, refundId, dto);
+  }
+
+  /** 生成工单（幂等：同一退款单只有一张） */
+  @Post(':refundId/ticket')
+  @Roles(Role.SHOP_MANAGER)
+  ticket(@CurrentUser() user: AuthUser, @Param('refundId') refundId: string) {
+    return this.refundsService.createTicket(user, refundId);
+  }
+}
