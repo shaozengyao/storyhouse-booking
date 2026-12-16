@@ -241,16 +241,22 @@ export class AddonMigrationService {
       });
     }
 
-    // 2) 取消加购项（无 DELETE）并释放原场次容量，保留 cancel_reason 供玩家/门店查看
+    // 2) 取消加购项（无 DELETE）并释放原场次容量。
+    //    ISS-01：可退 >0 用 RESCHEDULE_NO_CAPACITY；可退 =0 用 ZERO_REFUND，且 0 元不建退款单。
     for (const item of cancelled) {
       const addon = addons.find((row) => row.id === item.addonId);
       if (!addon) continue;
+      const cancelReason =
+        item.refundAmount > 0
+          ? 'RESCHEDULE_NO_CAPACITY'
+          : 'RESCHEDULE_NO_CAPACITY_ZERO_REFUND';
       const updated = (await runner.query(
         `UPDATE order_addon
             SET status = 'CANCELLED', active_flag = NULL, cancel_reason = ?
           WHERE id = ? AND active_flag = 1`,
-        [`改期迁移失败：${item.reason}`, addon.id],
+        [cancelReason, addon.id],
       )) as { affectedRows?: number };
+      // 同一 order_addon 只取消一次：已 active_flag=NULL 的行不再参与迁移或二次退款
       if (Number(updated.affectedRows ?? 0) !== 1) {
         continue;
       }
