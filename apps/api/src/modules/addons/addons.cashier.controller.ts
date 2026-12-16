@@ -31,15 +31,16 @@ export class AddonsCashierController {
     return this.addons.addAddons(user, orderId, dto, idempotencyKey);
   }
 
-  /** 加购收款登记：写收款流水并按加购项分摊 */
+  /** 加购收款登记：写收款流水并按加购项分摊（幂等，需 Idempotency-Key） */
   @Post(':orderId/addons/:addonId/payments')
   collect(
     @CurrentUser() user: AuthUser,
     @Param('orderId') orderId: string,
     @Param('addonId') addonId: string,
     @Body() dto: AddonPaymentDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.addons.registerAddonPayment(user, orderId, addonId, dto);
+    return this.addons.registerAddonPayment(user, orderId, addonId, dto, idempotencyKey);
   }
 
   /** 履约状态：服务中 / 已完成 / 取消（不可跳步） */

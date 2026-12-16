@@ -538,7 +538,8 @@ export class AddonsService {
     });
 
     if (dto.collectMode === 'IMMEDIATE') {
-      await this.registerAddonPayment(user, String(order.orderId), String(result.addonId), {
+      // 开单已整体幂等：内部收款直接走执行体，不再要求第二个 Idempotency-Key
+      await this.executeAddonPayment(user, String(order.orderId), String(result.addonId), {
         amount: result.deltaAmount,
         payMethod: dto.payMethod ?? 'CASH',
         collectedNote: dto.note,
@@ -548,8 +549,49 @@ export class AddonsService {
     return this.getCashierOrderAddons(user, String(order.orderId));
   }
 
-  /** 加购收款登记：写 payment_record(EXTRA) + addon_payment 分摊，同步订单实收 */
+  /**
+   * 加购收款登记入口：落 idempotency_record（与开单同一套实现）。
+   * 同 Key 同请求体回放首次结果，不重复写 payment_record/addon_payment、
+   * 不重复累加 booking_order.paid_amount / order_addon.paid_amount；
+   * 同 Key 不同请求体 422；并发处理中 409；首次失败允许同 Key 重试。
+   */
   async registerAddonPayment(
+    user: AuthUser,
+    orderId: string,
+    addonId: string,
+    dto: AddonPaymentDto,
+    idempotencyKey?: string,
+  ) {
+    const order = await this.orders.loadOrder(Number(orderId), user);
+    assertShopAccess(user, order.shopId);
+    const key = (idempotencyKey ?? '').trim();
+    if (!key) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '缺少 Idempotency-Key，请刷新页面后重试',
+      });
+    }
+    return this.idempotency.run(
+      `POST:/api/store/cashier/orders/${order.orderId}/addons/${addonId}/payments`,
+      key,
+      {
+        orderId: String(order.orderId),
+        addonId: String(addonId),
+        operatorId: String(user.userId),
+        amount: dto.amount,
+        payMethod: dto.payMethod,
+        collectedNote: dto.collectedNote ?? null,
+      },
+      () => this.executeAddonPayment(user, orderId, addonId, dto),
+      async () => {
+        assertShopAccess(user, order.shopId);
+      },
+      { resourceType: 'order_addon' },
+    );
+  }
+
+  /** 实际收款写入：写 payment_record(EXTRA) + addon_payment 分摊，同步订单实收 */
+  private async executeAddonPayment(
     user: AuthUser,
     orderId: string,
     addonId: string,

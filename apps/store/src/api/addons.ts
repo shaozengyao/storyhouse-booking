@@ -163,10 +163,12 @@ export const addonsApi = {
     orderId: string,
     addonId: string,
     payload: { amount: number; payMethod: string; collectedNote?: string },
+    idempotencyKey: string,
   ): Promise<CashierAddonResult> =>
     http.post<CashierAddonResult>(
       `/store/cashier/orders/${orderId}/addons/${addonId}/payments`,
       payload,
+      { 'Idempotency-Key': idempotencyKey },
     ),
 
   setStatus: (

@@ -112,6 +112,37 @@ describe('B2.7-1 幂等与释放 (e2e)', () => {
     return rows[0];
   }
 
+
+  function payAddon(
+    orderId: number,
+    addonId: number,
+    body: { amount: number; payMethod?: string; collectedNote?: string },
+    key: string,
+  ) {
+    idemKeys.push(key);
+    return http()
+      .post(`/api/store/cashier/orders/${orderId}/addons/${addonId}/payments`)
+      .set('Authorization', `Bearer ${frontDeskToken}`)
+      .set('Idempotency-Key', key)
+      .send({ payMethod: 'CASH', collectedNote: '加购收款幂等验收', ...body });
+  }
+
+  async function paymentCount(orderId: number): Promise<number> {
+    const rows = (await adminExecute(
+      'SELECT COUNT(*) AS cnt FROM payment_record WHERE order_id = ?',
+      [orderId],
+    )) as Array<{ cnt: number }>;
+    return Number(rows[0].cnt);
+  }
+
+  async function addonPaymentCount(orderId: number): Promise<number> {
+    const rows = (await adminExecute(
+      'SELECT COUNT(*) AS cnt FROM addon_payment WHERE order_id = ?',
+      [orderId],
+    )) as Array<{ cnt: number }>;
+    return Number(rows[0].cnt);
+  }
+
   async function orderAmounts(orderId: number) {
     const rows = (await adminExecute(
       `SELECT addon_amount AS addonAmount, paid_amount AS paidAmount, status
@@ -378,5 +409,125 @@ describe('B2.7-1 幂等与释放 (e2e)', () => {
     }
     expect(await soldOf(slotId, MAKEUP_SKU)).toBe(0);
     expect(Number((await orderAmounts(orderId)).addonAmount)).toBe(0);
+  }, 60000);
+  it('加购收款同 Key 同体：连点两次只入账一次，流水与金额不重复', async () => {
+    const slotId = await makeSlot();
+    const orderId = await makeOrder(slotId, { paid: 0 });
+    const added = await addAddon(orderId, MAKEUP_SKU, 1, `pay-replay-add-${Date.now()}`).expect(201);
+    const addonId = Number(
+      (added.body.data.addons as Array<{ skuId: string; id: string }>).find(
+        (item) => item.skuId === String(MAKEUP_SKU),
+      )?.id,
+    );
+    const key = `idem-pay-replay-${Date.now()}`;
+
+    const first = await payAddon(orderId, addonId, { amount: 5800 }, key).expect(201);
+    const second = await payAddon(orderId, addonId, { amount: 5800 }, key).expect(201);
+
+    expect(await paymentCount(orderId)).toBe(1);
+    expect(await addonPaymentCount(orderId)).toBe(1);
+    const firstAddon = (first.body.data.addons as Array<{ id: string; paidAmount: number }>).find(
+      (item) => item.id === String(addonId),
+    );
+    const replayAddon = (second.body.data.addons as Array<{ id: string; paidAmount: number }>).find(
+      (item) => item.id === String(addonId),
+    );
+    expect(firstAddon?.paidAmount).toBe(5800);
+    expect(replayAddon?.paidAmount).toBe(5800);
+
+    const row = await addonRow(orderId, MAKEUP_SKU);
+    expect(Number(row.paidAmount)).toBe(5800);
+    expect(String(row.status)).toBe('PAID');
+    expect(Number((await orderAmounts(orderId)).paidAmount)).toBe(5800);
+
+    const record = (await adminExecute(
+      'SELECT status FROM idempotency_record WHERE idempotency_key = ?',
+      [key],
+    )) as Array<{ status: string }>;
+    expect(record[0].status).toBe('SUCCESS');
+  }, 60000);
+
+  it('加购收款同 Key 并发：只入账一次，其余 409', async () => {
+    const slotId = await makeSlot();
+    const orderId = await makeOrder(slotId, { paid: 0 });
+    const added = await addAddon(orderId, RENTAL_SKU, 1, `pay-race-add-${Date.now()}`).expect(201);
+    const addonId = Number(
+      (added.body.data.addons as Array<{ skuId: string; id: string }>).find(
+        (item) => item.skuId === String(RENTAL_SKU),
+      )?.id,
+    );
+    const key = `idem-pay-race-${Date.now()}`;
+
+    const attempts = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        payAddon(orderId, addonId, { amount: 8800 }, key)
+          .then((response) => Number(response.status))
+          .catch((error) => Number(error?.status ?? 0)),
+      ),
+    );
+    expect(attempts.filter((status) => status === 201)).toHaveLength(1);
+    expect(attempts.filter((status) => status === 409)).toHaveLength(4);
+
+    expect(await paymentCount(orderId)).toBe(1);
+    expect(await addonPaymentCount(orderId)).toBe(1);
+    const row = await addonRow(orderId, RENTAL_SKU);
+    expect(Number(row.paidAmount)).toBe(8800);
+    expect(Number((await orderAmounts(orderId)).paidAmount)).toBe(8800);
+  }, 60000);
+
+  it('加购收款同 Key 异体：422；首次失败可同 Key 重试但不重复入账', async () => {
+    const slotId = await makeSlot();
+    const orderId = await makeOrder(slotId, { paid: 0 });
+    const added = await addAddon(orderId, MAKEUP_SKU, 1, `pay-conflict-add-${Date.now()}`).expect(201);
+    const addonId = Number(
+      (added.body.data.addons as Array<{ skuId: string; id: string }>).find(
+        (item) => item.skuId === String(MAKEUP_SKU),
+      )?.id,
+    );
+
+    // 首次失败：金额超过应收 → 422，记录为 FAILED
+    const failKey = `idem-pay-fail-${Date.now()}`;
+    const failed = await payAddon(orderId, addonId, { amount: 99999 }, failKey).expect(422);
+    expect(failed.body.message).toContain('超过');
+    const failedRecord = (await adminExecute(
+      'SELECT status FROM idempotency_record WHERE idempotency_key = ?',
+      [failKey],
+    )) as Array<{ status: string }>;
+    expect(failedRecord[0].status).toBe('FAILED');
+    expect(await paymentCount(orderId)).toBe(0);
+
+    // 同 Key 同体重试：允许再次进入业务校验（仍是业务 422），不是 409/回放
+    const retried = await payAddon(orderId, addonId, { amount: 99999 }, failKey).expect(422);
+    expect(retried.body.message).toContain('超过');
+
+    // 成功后同 Key 换金额 → 422 不同请求
+    const okKey = `idem-pay-ok-${Date.now()}`;
+    await payAddon(orderId, addonId, { amount: 5800 }, okKey).expect(201);
+    const conflict = await payAddon(orderId, addonId, { amount: 3000 }, okKey).expect(422);
+    expect(conflict.body.message).toContain('不同请求');
+
+    expect(await paymentCount(orderId)).toBe(1);
+    const row = await addonRow(orderId, MAKEUP_SKU);
+    expect(Number(row.paidAmount)).toBe(5800);
+  }, 60000);
+
+  it('收银台票款收款幂等未回退：同 Key 连点只入账一次', async () => {
+    const slotId = await makeSlot();
+    const orderId = await makeOrder(slotId, { paid: 0, total: 24000 });
+    const key = `idem-ticket-pay-${Date.now()}`;
+    idemKeys.push(key);
+
+    for (let i = 0; i < 2; i += 1) {
+      await http()
+        .post(`/api/store/orders/${orderId}/payments`)
+        .set('Authorization', `Bearer ${frontDeskToken}`)
+        .set('Idempotency-Key', key)
+        .send({ payType: 'FULL', payMethod: 'CASH', amount: 24000 })
+        .expect(201);
+    }
+
+    expect(await paymentCount(orderId)).toBe(1);
+    const amounts = await orderAmounts(orderId);
+    expect(Number(amounts.paidAmount)).toBe(24000);
   }, 60000);
 });

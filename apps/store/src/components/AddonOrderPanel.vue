@@ -86,6 +86,7 @@ async function submitAdd(): Promise<void> {
 }
 
 async function collect(addon: CashierAddonResult['addons'][number]): Promise<void> {
+  if (submitting.value) return;
   const due = Math.max(0, addon.amount - addon.paidAmount);
   try {
     const result = await ElMessageBox.prompt(
@@ -104,15 +105,27 @@ async function collect(addon: CashierAddonResult['addons'][number]): Promise<voi
       ElMessage.warning('收款金额需大于 0');
       return;
     }
-    board.value = await addonsApi.collect(props.orderId, addon.id, {
-      amount,
-      payMethod: 'CASH',
-      collectedNote: '收银台加购收款',
-    });
+    // 每次收款动作一个幂等键：连点/重试不会重复入账（同键同体回放首次结果）
+    const idempotencyKey = `addon-pay-${props.orderId}-${addon.id}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+    submitting.value = true;
+    board.value = await addonsApi.collect(
+      props.orderId,
+      addon.id,
+      {
+        amount,
+        payMethod: 'CASH',
+        collectedNote: '收银台加购收款',
+      },
+      idempotencyKey,
+    );
     ElMessage.success('收款已登记');
     emit('refresh');
   } catch (err) {
     if (err instanceof Error && err.message) ElMessage.error(err.message);
+  } finally {
+    submitting.value = false;
   }
 }
 
