@@ -7,6 +7,7 @@ import { AuthModule } from './auth/auth.module';
 import { CashierModule } from './modules/cashier/cashier.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { CommonModule } from './common/common.module';
+import { IdempotencyModule } from './common/idempotency/idempotency.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -50,6 +51,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     }),
     DatabaseModule.register(),
     CommonModule,
+    IdempotencyModule,
     HealthModule,
     AuthModule,
     ShopsModule,

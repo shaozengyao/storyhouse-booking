@@ -17,6 +17,7 @@ import {
 import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
 import { toPlayerOrderStatus, toPlayerRefundStatus } from '../../common/utils/order-status';
+import { AddonReleaseService } from '../addons/addon-release.service';
 import { settleRefundSuccess } from '../../common/utils/refund-settlement';
 import { appSourceOf } from '../../common/utils/app-source';
 import {
@@ -101,6 +102,7 @@ export class OrdersService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly configService: ConfigService<AppConfiguration, true>,
+    private readonly addonRelease: AddonReleaseService,
   ) {}
 
   // ---------------------------------------------------------------- 查询
@@ -627,6 +629,12 @@ export class OrdersService {
       }
 
       await recalcSoldSeats(runner, Number(locked.slotId));
+      // B2.7-1：加购项与订单取消同事务释放容量并冲减加购应收，避免「订单已取消但容量仍占用」
+      await this.addonRelease.releaseForOrder(
+        runner,
+        order.orderId,
+        isPlayer ? '订单已取消，加购项自动释放' : '订单已取消，加购项自动释放（门店操作）',
+      );
       return Number(locked.paidAmount) > 0 ? 'REFUNDING' : 'CANCELLED';
     });
 
@@ -913,6 +921,14 @@ export class OrdersService {
         target.endAt,
         order.orderId,
       ]);
+
+      // B2.7-1：改期与容量释放同事务——原场次的加购项就地取消并释放容量，
+      // 自动迁移到新场次属 B2.7-2，本期不静默迁移。
+      await this.addonRelease.releaseSupersededForOrder(
+        runner,
+        order.orderId,
+        '订单已改期，加购项需到店重新加购',
+      );
 
       let paymentId: number | null = null;
       let refundId: number | null = null;
@@ -1529,6 +1545,9 @@ export class OrdersService {
                 refunded_amount = refunded_amount + ? WHERE id = ?`,
         [amount, order.orderId],
       );
+
+      // B2.7-1：退款与容量释放同事务（已取消/已释放的不会重复扣减）
+      await this.addonRelease.releaseForOrder(runner, order.orderId, '订单已退款，加购项自动释放');
     });
 
     await this.audit.write({

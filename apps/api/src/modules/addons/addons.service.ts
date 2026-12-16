@@ -9,11 +9,13 @@ import type { QueryRunner } from 'typeorm';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { assertShopAccess } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
+import { IdempotencyService } from '../../common/idempotency/idempotency.service';
 import { Role } from '../../common/enums/role.enum';
 import { addMinutes, nowLocal, toIso } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import { providerOf } from '../cashier/cashier-pricing';
 import { OrdersService } from '../orders/orders.service';
+import { AddonReleaseService } from './addon-release.service';
 import {
   ADDON_SKU_TYPES,
   ADDON_RESOURCE_TYPES,
@@ -78,6 +80,8 @@ export class AddonsService {
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
     private readonly orders: OrdersService,
+    private readonly idempotency: IdempotencyService,
+    private readonly addonRelease: AddonReleaseService,
   ) {}
 
   // ---------------------------------------------------------------- 门店配置
@@ -372,22 +376,50 @@ export class AddonsService {
     };
   }
 
-  /** 到店加购（收银台）：容量双闸门 + 同单同 SKU 累加 + 可选立即收款 */
+  /**
+   * 到店加购（收银台）：容量双闸门 + 同单同 SKU 累加 + 可选立即收款。
+   * 落 idempotency_record：同 Key 同请求体回放首次结果（连点不重复加购），
+   * 同 Key 不同请求体 422，同 Key 并发处理中 409。
+   */
   async addAddons(user: AuthUser, orderId: string, dto: AddAddonDto, idempotencyKey?: string) {
     const order = await this.orders.loadOrder(Number(orderId), user);
+    assertShopAccess(user, order.shopId);
+    const key = (idempotencyKey ?? '').trim();
+    if (!key) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '缺少 Idempotency-Key，请刷新页面后重试',
+      });
+    }
+    return this.idempotency.run(
+      `POST:/api/store/cashier/orders/${order.orderId}/addons`,
+      key,
+      {
+        orderId: String(order.orderId),
+        operatorId: String(user.userId),
+        skuId: dto.skuId,
+        qty: dto.qty,
+        collectMode: dto.collectMode ?? 'LATER',
+        payMethod: dto.payMethod ?? null,
+      },
+      () => this.createAddon(user, order.orderId, dto),
+      async () => {
+        // 回放前仍校验门店与订单可见性，避免跨店拿到他人结果
+        assertShopAccess(user, order.shopId);
+      },
+      { resourceType: 'order_addon' },
+    );
+  }
+
+  /** 实际加购写入（被幂等包装调用，失败时由 Idempotency 记录 FAILED 允许同 Key 重试） */
+  private async createAddon(user: AuthUser, orderIdNum: number, dto: AddAddonDto) {
+    const order = await this.orders.loadOrder(orderIdNum, user);
     assertShopAccess(user, order.shopId);
     await this.releaseInvalidOrderAddons(order.orderId);
     if (ADDON_LOCKED_ORDER_STATUS.includes(order.status)) {
       throw new UnprocessableEntityException({
         code: 42200,
         message: '该订单当前状态不可加购',
-      });
-    }
-    const key = (idempotencyKey ?? '').trim();
-    if (!key) {
-      throw new UnprocessableEntityException({
-        code: 42200,
-        message: '缺少 Idempotency-Key，请刷新页面后重试',
       });
     }
 
@@ -438,10 +470,10 @@ export class AddonsService {
         addonId = Number(current.id);
         await runner.query(
           `UPDATE order_addon
-              SET qty = ?, amount = ?, service_start_at = ?, service_end_at = ?,
+              SET qty = ?, amount = ?, deposit_amount = ?, service_start_at = ?, service_end_at = ?,
                   status = CASE WHEN paid_amount >= ? THEN 'PAID' ELSE status END
             WHERE id = ? AND active_flag = 1`,
-          [qty, amount, plan.serviceStartAt, plan.serviceEndAt, amount, addonId],
+          [qty, amount, sku.depositAmount * qty, plan.serviceStartAt, plan.serviceEndAt, amount, addonId],
         );
       } else {
         const inserted = (await runner.query(
@@ -1284,67 +1316,9 @@ export class AddonsService {
     return rows[0] ? Number(rows[0].id) : null;
   }
 
-  /**
-   * 收敛失效加购项（门店打开订单加购/收银台时触发，与选角释放同一做法）：
-   * - 订单已取消/已退款 → 加购项 CANCELLED 并释放容量；
-   * - 订单改期（order.slot_id 变化）→ 原场次加购项 CANCELLED 并释容量，需到店重新加购
-   *   （自动迁移到新场次属 B2.7-2，本期不做静默迁移）。
-   */
+  /** 面板/看板打开时的兜底释放：订单事务已释放的不会重复扣减（active_flag 条件更新保证） */
   private async releaseInvalidOrderAddons(orderId: number): Promise<void> {
-    const rows = await this.db.query<{
-      id: number;
-      qty: number;
-      amount: number;
-      paidAmount: number;
-      skuId: number;
-      slotId: number;
-      shopId: number;
-      orderStatus: string;
-      orderSlotId: number;
-    }>(
-      `SELECT a.id, a.qty, a.amount, a.paid_amount AS paidAmount, a.sku_id AS skuId,
-              a.slot_id AS slotId, a.shop_id AS shopId, o.status AS orderStatus,
-              o.slot_id AS orderSlotId
-         FROM order_addon a
-         JOIN booking_order o ON o.id = a.order_id
-        WHERE a.order_id = ? AND a.active_flag = 1
-          AND (o.status IN ('CANCELLED','REFUNDED') OR o.slot_id <> a.slot_id)`,
-      [orderId],
-    );
-    if (!rows.length) {
-      return;
-    }
-    for (const row of rows) {
-      const cancelledByOrder = ['CANCELLED', 'REFUNDED'].includes(String(row.orderStatus));
-      const reason = cancelledByOrder ? '订单已取消，加购项自动释放' : '订单已改期，加购项需到店重新加购';
-      await this.db.transaction(async (runner) => {
-        const updated = (await runner.query(
-          `UPDATE order_addon SET status = 'CANCELLED', active_flag = NULL, cancel_reason = ?
-            WHERE id = ? AND active_flag = 1`,
-          [reason, row.id],
-        )) as { affectedRows?: number };
-        if (Number(updated.affectedRows ?? 0) !== 1) {
-          return;
-        }
-        await this.releaseCapacity(runner, Number(row.shopId), Number(row.slotId), Number(row.skuId), Number(row.qty));
-        if (Number(row.paidAmount) === 0) {
-          await runner.query(
-            'UPDATE booking_order SET addon_amount = GREATEST(addon_amount - ?, 0) WHERE id = ?',
-            [Number(row.amount), orderId],
-          );
-        }
-      });
-      await this.audit.write({
-        shopId: Number(row.shopId),
-        action: 'ADDON_STATUS_CHANGE',
-        objectType: 'order_addon',
-        objectId: Number(row.id),
-        reason,
-        before: { status: 'ACTIVE' },
-        after: { status: 'CANCELLED', releaseCause: cancelledByOrder ? 'ORDER' : 'RESCHEDULE' },
-        appSource: 'SYSTEM',
-      });
-    }
+    await this.addonRelease.releaseLazily(orderId);
   }
 
   private assertConfigRoles(user: AuthUser): void {
