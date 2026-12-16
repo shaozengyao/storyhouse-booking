@@ -9,6 +9,11 @@ import { StaffIncomeController } from './staff-income.controller';
 import { StaffIncomeService } from './staff-income.service';
 import { StaffLeaveController } from './staff-leave.controller';
 import { StaffLeaveService } from './staff-leave.service';
+import { StaffScheduleController } from './staff-schedule.controller';
+import { StaffScheduleService } from './staff-schedule.service';
+import { StaffSettlementService } from './staff-settlement.service';
+import { StaffShiftController } from './staff-shift.controller';
+import { StaffShiftService } from './staff-shift.service';
 import { StaffTasksController } from './staff-tasks.controller';
 import { StaffTasksService } from './staff-tasks.service';
 import { StoreStaffController } from './store-staff.controller';
@@ -26,6 +31,8 @@ import { StoreStaffController } from './store-staff.controller';
     StaffAttendanceController,
     StaffLeaveController,
     StaffIncomeController,
+    StaffScheduleController,
+    StaffShiftController,
     StoreStaffController,
   ],
   providers: [
@@ -35,7 +42,10 @@ import { StoreStaffController } from './store-staff.controller';
     StaffAttendanceService,
     StaffLeaveService,
     StaffIncomeService,
+    StaffScheduleService,
+    StaffSettlementService,
+    StaffShiftService,
   ],
-  exports: [StaffTasksService, StaffAttendanceService, StaffLeaveService],
+  exports: [StaffTasksService, StaffAttendanceService, StaffLeaveService, StaffScheduleService, StaffShiftService],
 })
 export class StaffModule {}

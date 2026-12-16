@@ -3,23 +3,31 @@ import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import {
   acceptTask,
+  appendTimeLog,
   cancelTaskHold,
   completeTask,
   ensureStaffSession,
   fetchTaskDetail,
+  fetchTimeline,
   formatTime,
   rejectTask,
+  TIME_EVENT_LABEL,
   yuan,
   type StaffTask,
+  type TaskTimeEvent,
+  type TimelineResult,
 } from '@/utils/staff-api';
+import { clockOf, timelineOf } from '@/utils/staff-p0';
 
 const task = ref<StaffTask | null>(null);
+const timeline = ref<TimelineResult | null>(null);
 const loading = ref(true);
 const error = ref('');
 const sheetOpen = ref(false);
 const reason = ref('TEMPORARY');
 const remark = ref('');
 const submitting = ref(false);
+const acting = ref('');
 
 const REASONS = [
   { key: 'TEMPORARY', label: '临时有事' },
@@ -44,6 +52,9 @@ const isHeld = computed(() => task.value?.conflictHold === 'PENDING');
 const statusLabel = computed(() =>
   isHeld.value ? '待店长确认' : task.value ? STATUS_LABEL[task.value.status] : '',
 );
+const scene = computed(() => timeline.value?.task ?? null);
+const steps = computed(() => (scene.value ? timelineOf(scene.value) : []));
+const canShift = computed(() => task.value?.status === 'ACCEPTED' && !isHeld.value);
 
 async function onCancelHold(): Promise<void> {
   if (!task.value) {
@@ -62,11 +73,32 @@ async function load(id: string): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
-    task.value = await fetchTaskDetail(id);
+    const [detail, logs] = await Promise.all([fetchTaskDetail(id), fetchTimeline(id)]);
+    task.value = detail;
+    timeline.value = logs;
   } catch (err) {
     error.value = (err as Error).message || '任务加载失败';
   } finally {
     loading.value = false;
+  }
+}
+
+async function onEvent(event: TaskTimeEvent, label: string): Promise<void> {
+  if (!task.value || acting.value) {
+    return;
+  }
+  acting.value = event;
+  try {
+    const result = await appendTimeLog(task.value.id, event);
+    uni.showToast({
+      title: result.idempotent ? `${label}已记录` : `已记录${label}`,
+      icon: 'none',
+    });
+    await load(task.value.id);
+  } catch (err) {
+    uni.showToast({ title: (err as Error).message, icon: 'none' });
+  } finally {
+    acting.value = '';
   }
 }
 
@@ -146,6 +178,17 @@ function goIncome(): void {
   uni.reLaunch({ url: '/staff/pages/income/index' });
 }
 
+function goShift(): void {
+  if (!task.value) {
+    return;
+  }
+  uni.navigateTo({ url: `/staff/pages/shift/index?taskId=${task.value.id}` });
+}
+
+function goSettlement(): void {
+  uni.navigateTo({ url: '/staff/pages/settlement/index' });
+}
+
 function back(): void {
   uni.reLaunch({ url: '/staff/pages/home/index' });
 }
@@ -172,11 +215,24 @@ onLoad((options) => {
       <view v-if="error" class="st-error">{{ error }}</view>
       <view v-else-if="loading" class="st-empty">正在加载…</view>
 
-      <template v-else-if="task">
+      <template v-else-if="task && scene">
         <view class="status-head" :class="isHeld ? 'status-head--pending' : `status-head--${task.status.toLowerCase()}`">
-          <view class="status-head__label">{{ statusLabel }}</view>
-          <view class="status-head__time">{{ formatTime(task.startAt) }} - {{ formatTime(task.endAt).slice(6) }}</view>
-          <view class="status-head__theme">{{ task.themeName }}</view>
+          <view class="status-head__top">
+            <view class="status-head__label">{{ statusLabel }}</view>
+            <text class="st-muted">{{ formatTime(task.startAt) }}</text>
+          </view>
+          <view class="status-head__call">
+            <text class="call-time">{{ clockOf(scene.callTime) }}</text>
+            <view class="call-side">
+              <text class="status-head__theme">{{ task.themeName }}</text>
+              <text class="st-muted">{{ scene.shopName }} · {{ task.roomName }}</text>
+            </view>
+          </view>
+          <view class="call-note">
+            <text>到场时间</text>
+            <text v-if="scene.defaultCallTime" class="st-muted">未配置，默认提前 30 分钟</text>
+            <text v-else class="st-muted">妆造 {{ scene.makeupMin }} 分钟</text>
+          </view>
         </view>
 
         <view v-if="isHeld" class="st-empty">
@@ -184,11 +240,57 @@ onLoad((options) => {
         </view>
 
         <view class="st-card">
-          <view class="st-row"><text class="st-label">角色</text><text>{{ task.roleType }} · {{ task.characterName || '按标准流程' }}</text></view>
+          <view class="steps">
+            <view v-for="step in steps" :key="step.key" class="steps__item">
+              <text class="steps__time">{{ step.time }}</text>
+              <text class="steps__label">{{ step.label }}</text>
+            </view>
+          </view>
+          <view class="st-row">
+            <text class="st-label">等戏</text>
+            <text>{{ scene.standbyOngoing ? '进行中' : scene.standbyMinutes ? `${scene.standbyMinutes} 分钟` : '无' }}</text>
+          </view>
+          <view class="st-row"><text class="st-label">角色</text><text>{{ scene.roleLabel }} · {{ task.characterName || '按标准流程' }}</text></view>
+          <view class="st-row"><text class="st-label">服装提示</text><text>{{ task.costumeNote || '按店内标准服装' }}</text></view>
           <view class="st-row"><text class="st-label">场地</text><text>{{ task.roomName }}</text></view>
           <view class="st-row"><text class="st-label">本场人数</text><text>{{ task.playerCount ?? 0 }} 人</text></view>
-          <view class="st-row"><text class="st-label">本场费用</text><text>¥{{ yuan(task.feeAmount) }}</text></view>
           <view class="st-row"><text class="st-label">注意事项</text><text>{{ task.note || '按标准流程' }}</text></view>
+        </view>
+
+        <view class="st-card">
+          <view class="fee-head">
+            <text>本场结算（预估）</text>
+            <text class="fee-total">¥{{ yuan(scene.fee.total) }}</text>
+          </view>
+          <view class="st-row"><text class="st-label">场费</text><text>¥{{ yuan(scene.fee.base) }}</text></view>
+          <view class="st-row"><text class="st-label">妆造</text><text>¥{{ yuan(scene.fee.makeup) }}</text></view>
+          <view class="st-row"><text class="st-label">交通</text><text>¥{{ yuan(scene.fee.transport) }}</text></view>
+          <view class="st-row">
+            <text class="st-label">等戏参考</text>
+            <text>¥{{ yuan(scene.fee.waitReference) }} <text class="st-muted">（不计费）</text></text>
+          </view>
+          <view class="st-muted fee-note">以门店确认为准；场费 + 妆造 + 交通计入合计</view>
+        </view>
+
+        <view v-if="timeline?.logs.length" class="st-card">
+          <view class="section">时间记录</view>
+          <view v-for="log in timeline.logs" :key="log.id" class="log">
+            <text class="log__time">{{ clockOf(log.occurredAt) }}</text>
+            <text class="log__label">{{ TIME_EVENT_LABEL[log.event] || log.eventLabel }}</text>
+            <text v-if="log.note" class="st-muted">{{ log.note }}</text>
+          </view>
+        </view>
+
+        <view v-if="timeline?.nextActions.length" class="timeline-actions">
+          <view
+            v-for="action in timeline.nextActions"
+            :key="action.event"
+            class="st-btn st-btn--sm st-btn--ghost"
+            :class="{ 'is-busy': acting === action.event }"
+            @tap="onEvent(action.event, action.label)"
+          >
+            {{ action.label }}
+          </view>
         </view>
 
         <view v-if="task.status === 'PENDING_REASSIGN'" class="st-empty">
@@ -205,13 +307,16 @@ onLoad((options) => {
           </template>
           <template v-else-if="task.status === 'ACCEPTED'">
             <view class="st-btn" @tap="goCheckin">到场打卡</view>
+            <view v-if="canShift" class="st-btn st-btn--ghost" @tap="goShift">找人换班</view>
             <view class="st-btn st-btn--ghost" @tap="goLeave">申请请假</view>
           </template>
           <template v-else-if="task.status === 'CHECKED_IN'">
             <view class="st-btn" @tap="onComplete">完成本场</view>
+            <view class="st-btn st-btn--ghost" @tap="goIncome">我的收入</view>
           </template>
           <template v-else-if="task.status === 'DONE'">
-            <view class="st-btn" @tap="goIncome">查看我的收入</view>
+            <view class="st-btn" @tap="goSettlement">查看结算单</view>
+            <view class="st-btn st-btn--ghost" @tap="goIncome">我的收入</view>
           </template>
         </view>
       </template>
@@ -238,7 +343,7 @@ onLoad((options) => {
           :placeholder="reason === 'OTHER' ? '请填写至少 5 个字的原因' : '补充说明（可选）'"
         />
         <view class="st-muted">拒单后任务将进入待改派，店长会重新安排。</view>
-        <view class="st-btn" :class="{ 'is-disabled': !canReject }" @tap="canReject && confirmReject()">
+        <view class="st-btn" :class="{ 'st-disabled': !canReject }" @tap="canReject && confirmReject()">
           确认拒单
         </view>
         <view class="st-btn st-btn--ghost" @tap="sheetOpen = false">取消</view>
@@ -251,16 +356,22 @@ onLoad((options) => {
 @import '../../styles/staff.scss';
 
 .status-head {
-  padding: 30rpx 26rpx;
-  border-radius: 24rpx;
+  padding: 26rpx;
+  border-radius: 22rpx;
   border: 1rpx solid $m-line;
   background: $m-card;
-  margin-bottom: 18rpx;
+  margin-bottom: 16rpx;
+}
+
+.status-head__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .status-head__label {
   color: $m-brand;
-  font-size: 30rpx;
+  font-size: 25rpx;
   font-weight: 650;
 }
 
@@ -272,20 +383,129 @@ onLoad((options) => {
   color: #ffcf6b;
 }
 
-.status-head__time {
-  margin-top: 8rpx;
+.status-head__call {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin-top: 10rpx;
+}
+
+.call-time {
   color: $m-ink;
-  font-size: 26rpx;
+  font-size: 58rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.call-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
 }
 
 .status-head__theme {
-  margin-top: 6rpx;
+  color: $m-ink;
+  font-size: 27rpx;
+  font-weight: 600;
+}
+
+.call-note {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid $m-line2;
+  color: $m-ink2;
+  font-size: 22rpx;
+}
+
+.steps {
+  display: flex;
+  justify-content: space-between;
+  padding: 20rpx 10rpx;
+  border-bottom: 1rpx solid $m-line2;
+}
+
+.steps__item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2rpx;
+}
+
+.steps__time {
+  color: $m-ink;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.steps__label {
   color: $m-muted;
-  font-size: 24rpx;
+  font-size: 19rpx;
+}
+
+.fee-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 22rpx 8rpx;
+  color: $m-ink2;
+  font-size: 23rpx;
+}
+
+.fee-total {
+  color: $m-ink;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.fee-note {
+  padding: 12rpx 22rpx 18rpx;
+}
+
+.section {
+  padding: 20rpx 22rpx 4rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.log {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 12rpx 22rpx;
+  font-size: 23rpx;
+  color: $m-ink2;
+}
+
+.log__time {
+  color: $m-muted;
+  font-variant-numeric: tabular-nums;
+}
+
+.log__label {
+  color: $m-ink;
+}
+
+.timeline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin: 16rpx 0;
+}
+
+.timeline-actions .st-btn--sm {
+  flex: 1 0 40%;
 }
 
 .actions {
-  margin-top: 24rpx;
+  margin-top: 18rpx;
+}
+
+.st-disabled {
+  opacity: 0.45;
 }
 
 .mask {
@@ -321,7 +541,7 @@ onLoad((options) => {
   margin-bottom: 18rpx;
 }
 
-.is-disabled {
-  opacity: 0.45;
+.is-busy {
+  opacity: 0.5;
 }
 </style>

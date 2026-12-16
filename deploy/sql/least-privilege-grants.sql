@@ -3,7 +3,7 @@
 -- 用法：由 DBA 在目标库执行；__APP_DB_PASSWORD__ 由密钥管理替换，禁止入库。
 -- 原则：不 GRANT ALL、不使用 '%'、审计/同意/核销流水只允许 SELECT+INSERT。
 -- 顺序：本脚本必须在 db-v2/migration.sql、migration-b0-notification.sql、
---       migration-b2-1-staff.sql、migration-b2-1-fix.sql 全部执行完之后运行。
+--       migration-b2-1-staff.sql、migration-b2-1-fix.sql、migration-npc-p0.sql 全部执行完之后运行。
 --       MySQL 对不存在的表执行 GRANT 会报 1146 并中断，导致后面的授权整段丢失
 --       （历史上因此出现过 B2-1 五张表零授权、应用侧 1142）。脚本开头有前置守卫，
 --       缺表时直接中止且不做任何授权，执行尾部有自检查询（返回 0 行才算通过）。
@@ -30,7 +30,9 @@ BEGIN
           UNION ALL SELECT 'staff_leave'
           UNION ALL SELECT 'staff_wechat_bind'
           UNION ALL SELECT 'ops_ticket'
-          UNION ALL SELECT 'ops_ticket_action') t
+          UNION ALL SELECT 'ops_ticket_action'
+          UNION ALL SELECT 'task_time_log'
+          UNION ALL SELECT 'staff_shift_request') t
    WHERE NOT EXISTS (
      SELECT 1 FROM information_schema.tables
       WHERE table_schema = 'storyhouse' AND table_name = t.name
@@ -124,6 +126,11 @@ GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_wechat_bind TO 'sh_app'@'10.20.
 GRANT SELECT, INSERT, UPDATE ON storyhouse.ops_ticket TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT ON storyhouse.ops_ticket_action TO 'sh_app'@'10.20.%';
 
+-- NPC 工作台 P0：时间轴事件流只追加（补卡/更正也是新增事件，不 UPDATE）；
+-- 换班申请需要状态流转，给读写；两张表均无 DELETE。
+GRANT SELECT, INSERT ON storyhouse.task_time_log TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.staff_shift_request TO 'sh_app'@'10.20.%';
+
 -- 统计视图：只读（B1-3 归因矩阵 / 看板实收同源）
 GRANT SELECT ON storyhouse.v_slot_role_coverage TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.v_order_attribution TO 'sh_app'@'10.20.%';
@@ -144,7 +151,8 @@ SELECT t.table_name AS missing_table
   FROM information_schema.tables t
  WHERE t.table_schema = 'storyhouse'
    AND t.table_name IN ('shop_attendance_site','staff_attendance','staff_makeup_request',
-                        'staff_leave','staff_wechat_bind','ops_ticket','ops_ticket_action')
+                        'staff_leave','staff_wechat_bind','ops_ticket','ops_ticket_action',
+                        'task_time_log','staff_shift_request')
    AND NOT EXISTS (
      SELECT 1 FROM information_schema.table_privileges p
       WHERE p.table_schema = t.table_schema

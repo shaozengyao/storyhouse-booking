@@ -5,18 +5,23 @@ import {
   ATTENDANCE_TYPE_LABEL,
   approveAppeal,
   approveLeave,
+  decideShift,
   ensureStaffSession,
   fetchPending,
+  fetchShiftInbox,
   formatTime,
   labelOf,
   LEAVE_TYPE_LABEL,
   rejectAppeal,
   rejectLeave,
   type PendingResult,
+  type ShiftItem,
 } from '@/utils/staff-api';
+import { clockOf } from '@/utils/staff-p0';
 
-const tab = ref<'leave' | 'appeal'>('leave');
+const tab = ref<'leave' | 'appeal' | 'shift'>('leave');
 const data = ref<PendingResult>({ leaves: [], appeals: [] });
+const shifts = ref<ShiftItem[]>([]);
 const loading = ref(true);
 const error = ref('');
 const rejecting = ref('');
@@ -26,7 +31,11 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
-    data.value = await fetchPending(tab.value);
+    if (tab.value === 'shift') {
+      shifts.value = (await fetchShiftInbox()).items;
+    } else {
+      data.value = await fetchPending(tab.value);
+    }
   } catch (err) {
     error.value = (err as Error).message || '待办加载失败';
   } finally {
@@ -68,7 +77,21 @@ async function onReject(id: string, kind: 'leave' | 'appeal'): Promise<void> {
   }
 }
 
-function switchTab(next: 'leave' | 'appeal'): void {
+async function onDecideShift(item: ShiftItem, action: 'approve' | 'reject'): Promise<void> {
+  try {
+    await decideShift(item.id, action, {
+      note: action === 'reject' ? reason.value.trim() || '该时段已另有人选，请重新发起' : '同意换班',
+    });
+    rejecting.value = '';
+    reason.value = '';
+    uni.showToast({ title: action === 'approve' ? '已通过并改派' : '已驳回', icon: 'none' });
+    await load();
+  } catch (err) {
+    uni.showToast({ title: (err as Error).message, icon: 'none' });
+  }
+}
+
+function switchTab(next: 'leave' | 'appeal' | 'shift'): void {
   tab.value = next;
   rejecting.value = '';
   void load();
@@ -99,6 +122,9 @@ onShow(() => {
         </view>
         <view class="st-chip" :class="{ 'st-chip--on': tab === 'appeal' }" @tap="switchTab('appeal')">
           补卡（{{ data.appeals.length }}）
+        </view>
+        <view class="st-chip" :class="{ 'st-chip--on': tab === 'shift' }" @tap="switchTab('shift')">
+          换班（{{ shifts.length }}）
         </view>
       </view>
 
@@ -147,6 +173,28 @@ onShow(() => {
             <view v-if="rejecting === item.id" class="pending__reject">
               <textarea v-model="reason" class="st-textarea" :maxlength="200" placeholder="驳回理由（至少 5 个字）" />
               <view class="st-btn st-btn--sm" @tap="onReject(item.id, 'appeal')">确认驳回</view>
+            </view>
+          </view>
+        </view>
+        <view v-if="tab === 'shift' && !shifts.length" class="st-empty">没有待审批的换班</view>
+
+        <view v-if="tab === 'shift'" class="st-card">
+          <view v-for="item in shifts" :key="item.id" class="pending">
+            <view class="pending__head">
+              <text class="pending__name">{{ item.fromName }} → {{ item.toName || '待指定' }}</text>
+              <text class="st-tag st-tag--pending">{{ item.statusLabel }}</text>
+            </view>
+            <view class="st-muted">
+              {{ item.themeName }} · {{ item.startAt.slice(5, 10) }} 到场 {{ clockOf(item.callTime) }}
+            </view>
+            <view class="pending__reason">原因：{{ item.reasonLabel }}{{ item.note ? ` · ${item.note}` : '' }}</view>
+            <view class="pending__actions">
+              <view class="st-btn st-btn--sm" @tap="onDecideShift(item, 'approve')">通过并改派</view>
+              <view class="st-btn st-btn--sm st-btn--danger" @tap="rejecting = rejecting === item.id ? '' : item.id">驳回</view>
+            </view>
+            <view v-if="rejecting === item.id" class="pending__reject">
+              <textarea v-model="reason" class="st-textarea" :maxlength="200" placeholder="驳回理由（至少 5 个字）" />
+              <view class="st-btn st-btn--sm" @tap="onDecideShift(item, 'reject')">确认驳回</view>
             </view>
           </view>
         </view>

@@ -10,8 +10,18 @@ import { AuditService } from '../../common/audit/audit.service';
 import { addDays, diffMinutes, nowLocal, parseLocal, toIso, todayLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import { StaffContextService } from './staff-context.service';
-import { isManagerRole } from './staff.types';
+import { isManagerRole, toStaffTaskStatus } from './staff.types';
 import type { CreateLeaveDto } from './dto/staff-leave.dto';
+
+const LEAVE_TASK_STATUS_LABEL: Record<string, string> = {
+  OPEN: '待接单',
+  ACCEPTED: '已接单',
+  CHECKED_IN: '进行中',
+  DONE: '已完成',
+  PENDING_REASSIGN: '待改派',
+  ABSENT: '缺岗',
+  CANCELLED: '已取消',
+};
 
 interface LeaveRow {
   id: number;
@@ -212,9 +222,46 @@ export class StaffLeaveService {
       [context.staffId, `${start} 00:00:00`, `${end} 00:00:00`],
     );
 
+    // 请假与任务联动：把该时段仍挂在本人名下的任务一并返回，员工端可直接看到影响面
+    const tasks = rows.length
+      ? await this.db.query<Record<string, unknown>>(
+          `SELECT k.id, k.status, k.role_type AS roleType, k.character_name AS characterName,
+                  s.start_at AS startAt, s.end_at AS endAt, t.name AS themeName
+             FROM task k
+             JOIN slot s ON s.id = k.slot_id
+             JOIN theme t ON t.id = s.theme_id
+            WHERE k.staff_id = ? AND k.status NOT IN ('DECLINED','REPLACED')
+              AND s.start_at >= ? AND s.start_at < ?
+            ORDER BY s.start_at`,
+          [context.staffId, `${start} 00:00:00`, `${end} 00:00:00`],
+        )
+      : [];
+
     return {
       month: period,
-      items: rows.map((row) => this.toItem(row)),
+      items: rows.map((row) => {
+        const leaveStart = parseLocal(row.startAt as string);
+        const leaveEnd = parseLocal(row.endAt as string);
+        return {
+          ...this.toItem(row),
+          affectedTasks: tasks
+            .filter(
+              (task) =>
+                parseLocal(task.startAt as string) < leaveEnd &&
+                parseLocal(task.endAt as string) > leaveStart,
+            )
+            .map((task) => ({
+              taskId: String(task.id),
+              themeName: task.themeName,
+              roleType: task.roleType,
+              characterName: task.characterName,
+              startAt: toIso(task.startAt as string),
+              endAt: toIso(task.endAt as string),
+              status: toStaffTaskStatus(String(task.status)),
+              statusLabel: LEAVE_TASK_STATUS_LABEL[toStaffTaskStatus(String(task.status))] ?? '已安排',
+            })),
+        };
+      }),
     };
   }
 
@@ -321,6 +368,20 @@ export class StaffLeaveService {
     this.assertShop(manager.shopIds, leave.shopId);
     if (manager.staffId !== null && leave.staffId === manager.staffId) {
       throw new ForbiddenException({ code: 40300, message: '不能审批本人的请假，请由其他店长处理' });
+    }
+
+    // 请假与任务联动：进行中的场次不能靠审批直接抽走，避免现场无人
+    const inProgress = await this.db.queryOne<{ id: number }>(
+      `SELECT k.id FROM task k JOIN slot s ON s.id = k.slot_id
+        WHERE k.staff_id = ? AND k.status = 'CHECKED_IN'
+          AND s.start_at < ? AND s.end_at > ? LIMIT 1`,
+      [leave.staffId, leave.endAt, leave.startAt],
+    );
+    if (inProgress) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '该员工有正在进行的场次，请等场次收工后再审批请假',
+      });
     }
 
     const affected = await this.db.transaction(async (runner) => {

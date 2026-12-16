@@ -12,6 +12,7 @@ import { addDays, addMinutes, dateOnly, nowLocal, parseLocal, toIso, todayLocal 
 import { DatabaseService } from '../../database/database.service';
 import { StaffContextService } from './staff-context.service';
 import { ACCEPTABLE_TASK_STATUS, toStaffTaskStatus, type StaffTaskStatus } from './staff.types';
+import { resolveCallTime } from './staff-p0.util';
 import type { RejectTaskDto } from './dto/staff-task.dto';
 
 interface TaskRow {
@@ -22,7 +23,15 @@ interface TaskRow {
   status: string;
   roleType: string;
   characterName: string | null;
+  costumeNote: string | null;
+  callTime: string | null;
+  makeupMin: number;
+  releaseAt: string | null;
   feeAmount: number;
+  feeBase: number | null;
+  feeMakeup: number;
+  feeWait: number;
+  feeTransport: number;
   declineReason: string | null;
   slotStartAt: string;
   slotEndAt: string;
@@ -40,6 +49,9 @@ const TASK_SELECT = `k.id, k.shop_id AS shopId, k.slot_id AS slotId, k.staff_id 
                      k.decline_reason AS declineReason, k.note,
                      k.conflict_hold AS conflictHold, k.hold_by_staff_id AS holdByStaffId,
                      k.conflict_with_task_id AS conflictWithTaskId, k.hold_expires_at AS holdExpiresAt,
+                     k.call_time AS callTime, k.makeup_min AS makeupMin, k.release_at AS releaseAt,
+                     k.costume_note AS costumeNote, k.fee_base AS feeBase, k.fee_makeup AS feeMakeup,
+                     k.fee_wait AS feeWait, k.fee_transport AS feeTransport,
                      s.start_at AS slotStartAt, s.end_at AS slotEndAt,
                      t.name AS themeName, r.name AS roomName`;
 
@@ -137,7 +149,15 @@ export class StaffTasksService {
       status: task.status,
       roleType: task.roleType,
       characterName: task.characterName,
+      costumeNote: task.costumeNote,
+      callTime: task.callTime,
+      makeupMin: task.makeupMin,
+      releaseAt: task.releaseAt,
       feeAmount: task.feeAmount,
+      feeBase: task.feeBase,
+      feeMakeup: task.feeMakeup,
+      feeWait: task.feeWait,
+      feeTransport: task.feeTransport,
       declineReason: task.declineReason,
       note: task.note,
       slotStartAt: task.slotStartAt,
@@ -485,22 +505,39 @@ export class StaffTasksService {
     const status = toStaffTaskStatus(String(row.status));
     const startAt = toIso(row.slotStartAt as string) ?? '';
     const conflictHold = String(row.conflictHold ?? 'NONE');
+    const call = resolveCallTime({
+      startAt: parseLocal(row.slotStartAt as string),
+      endAt: parseLocal(row.slotEndAt as string),
+      callTime: row.callTime ? parseLocal(row.callTime as string) : null,
+      makeupMin: Number(row.makeupMin ?? 0),
+      releaseAt: row.releaseAt ? parseLocal(row.releaseAt as string) : null,
+    });
     return {
       id: String(row.id),
       shopId: String(row.shopId),
       slotId: String(row.slotId),
       roleType: row.roleType,
       characterName: row.characterName,
+      costumeNote: row.costumeNote ?? null,
       themeName: row.themeName,
       roomName: row.roomName,
       startAt,
       endAt: toIso(row.slotEndAt as string),
+      callTime: toIso(call.callTime),
+      makeupMin: call.makeupMin,
+      makeupEndAt: toIso(call.makeupEndAt),
+      releaseAt: toIso(call.releaseAt),
+      defaultCallTime: call.defaulted,
       status,
       rawStatus: row.status,
       conflictHold,
       holdExpiresAt: toIso(row.holdExpiresAt as string | null),
       statusLabel: conflictHold === 'PENDING' ? '待店长确认' : undefined,
       feeAmount: Number(row.feeAmount ?? 0),
+      feeBase: Number(row.feeBase ?? row.feeAmount ?? 0),
+      feeMakeup: Number(row.feeMakeup ?? 0),
+      feeWait: Number(row.feeWait ?? 0),
+      feeTransport: Number(row.feeTransport ?? 0),
       declineReason: row.declineReason ?? null,
       note: row.note ?? null,
       action: this.actionOf(status),
@@ -545,7 +582,15 @@ export class StaffTasksService {
       status: String(row.status),
       roleType: String(row.roleType),
       characterName: row.characterName === null ? null : String(row.characterName),
+      costumeNote: row.costumeNote === null ? null : String(row.costumeNote),
+      callTime: row.callTime ? parseLocal(row.callTime as string) : null,
+      makeupMin: Number(row.makeupMin ?? 0),
+      releaseAt: row.releaseAt ? parseLocal(row.releaseAt as string) : null,
       feeAmount: Number(row.feeAmount ?? 0),
+      feeBase: row.feeBase === null ? null : Number(row.feeBase),
+      feeMakeup: Number(row.feeMakeup ?? 0),
+      feeWait: Number(row.feeWait ?? 0),
+      feeTransport: Number(row.feeTransport ?? 0),
       declineReason: row.declineReason === null ? null : String(row.declineReason),
       slotStartAt: String(row.slotStartAt),
       slotEndAt: String(row.slotEndAt),

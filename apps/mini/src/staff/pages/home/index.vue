@@ -14,6 +14,7 @@ import {
   type StaffTask,
   yuan,
 } from '@/utils/staff-api';
+import { clockOf } from '@/utils/staff-p0';
 
 const profile = ref<StaffProfile | null>(null);
 const tasks = ref<StaffTask[]>([]);
@@ -145,6 +146,14 @@ function openTask(task: StaffTask): void {
   uni.navigateTo({ url: `/staff/pages/task/index?id=${task.id}` });
 }
 
+function goSchedule(): void {
+  uni.reLaunch({ url: '/staff/pages/schedule/index' });
+}
+
+function goSettlement(): void {
+  uni.navigateTo({ url: '/staff/pages/settlement/index' });
+}
+
 function goCheckin(): void {
   uni.reLaunch({ url: '/staff/pages/checkin/index' });
 }
@@ -172,6 +181,8 @@ onShow(() => {
         </view>
       </view>
       <view class="st-nav__actions">
+        <text class="st-link" @tap="goSchedule">场次</text>
+        <text class="st-link" @tap="goSettlement">结算单</text>
         <text class="st-link" @tap="goBind">切换/绑定</text>
       </view>
     </view>
@@ -211,13 +222,16 @@ onShow(() => {
           <view class="task-card__bar" />
           <view class="task-card__main">
             <view class="task-card__head">
-              <text class="task-card__time">{{ formatTime(task.startAt).slice(6) }}</text>
+              <text class="task-card__time">{{ clockOf(task.callTime) }}</text>
+              <text class="task-card__call">到场</text>
               <text class="st-tag" :class="`st-tag--${tagOf(task)}`">
                 {{ labelOf(task) }}
               </text>
             </view>
             <view class="task-card__theme">{{ task.themeName }}</view>
-            <view class="task-card__meta">{{ task.roleType }} · {{ task.roomName }}</view>
+            <view class="task-card__meta">
+              {{ task.roleType }} · {{ task.roomName }} · {{ formatTime(task.startAt).slice(6) }} 开演
+            </view>
             <view v-if="task.conflictHold === 'PENDING'" class="st-muted">已提交店长确认，确认前不会被抢</view>
             <view v-else-if="task.status === 'PENDING_REASSIGN'" class="st-muted">已提交店长重新安排</view>
           </view>
@@ -334,6 +348,12 @@ onShow(() => {
   color: $m-ink;
   font-size: 32rpx;
   font-weight: 650;
+}
+
+.task-card__call {
+  color: $m-muted;
+  font-size: 19rpx;
+  margin-left: -6rpx;
 }
 
 .task-card__theme {

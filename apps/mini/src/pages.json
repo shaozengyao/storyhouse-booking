@@ -87,6 +87,18 @@
           "style": { "navigationStyle": "custom", "navigationBarTitleText": "任务详情" }
         },
         {
+          "path": "pages/schedule/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "我的场次" }
+        },
+        {
+          "path": "pages/shift/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "换班" }
+        },
+        {
+          "path": "pages/settlement/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "按场结算单" }
+        },
+        {
           "path": "pages/checkin/index",
           "style": { "navigationStyle": "custom", "navigationBarTitleText": "员工打卡" }
         },

@@ -298,6 +298,12 @@ onShow(() => {
                 {{ labelOf(LEAVE_TYPE_LABEL, item.type) }} · {{ item.reason }}
               </view>
               <view v-if="item.status === 'REJECTED'" class="st-muted">驳回理由：{{ item.reviewNote }}</view>
+              <view v-if="item.affectedTasks?.length" class="affected">
+                <text class="affected__title">影响场次 {{ item.affectedTasks.length }} 个</text>
+                <view v-for="task in item.affectedTasks" :key="task.taskId" class="affected__row">
+                  {{ formatTime(task.startAt) }} · {{ task.themeName }} · {{ task.statusLabel }}
+                </view>
+              </view>
             </view>
             <view class="leave-row__side">
               <text
@@ -402,5 +408,22 @@ onShow(() => {
   flex-direction: column;
   align-items: flex-end;
   gap: 10rpx;
+}
+
+.affected {
+  margin-top: 8rpx;
+  padding-left: 12rpx;
+  border-left: 2rpx solid $m-line;
+}
+
+.affected__title {
+  color: #ffcf6b;
+  font-size: 21rpx;
+}
+
+.affected__row {
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 21rpx;
 }
 </style>

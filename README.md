@@ -56,7 +56,11 @@ mysql -uroot -p storyhouse < db-v2/migration-b25-block4.sql
 mysql -uroot -p storyhouse < db-v2/migration-b25-block4-soft-delete.sql
 # 回滚（逆序）：rollback-b25-block4-soft-delete.sql → rollback-b25-block4.sql
 #
-# 说明：完成 2 → 2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 5（npm run seed）即为完整初始化顺序。
+# 2.6 应用 NPC 工作台 P0 增量：call time/妆造/收工/费用快照 + task_time_log + staff_shift_request（可重复执行）
+mysql -uroot -p storyhouse < db-v2/migration-npc-p0.sql
+# 回滚：mysql -uroot -p storyhouse < db-v2/rollback-npc-p0.sql
+#
+# 说明：完成 2 → 2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 2.6 → 5（npm run seed）即为完整初始化顺序。
 #      步骤 3 的授权脚本必须在 2.3 之后执行：缺表时它会先中止（不做任何授权），
 #      避免 MySQL 因 1146 中断而只授了一半表（历史上出现过 B2-1 五表零授权 → 1142）。
 #      授权脚本末尾自带自检 SQL，返回 0 行才表示 B2-1 相关表权限齐全。

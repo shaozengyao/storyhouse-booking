@@ -98,10 +98,17 @@ export interface StaffTask {
   slotId: string;
   roleType: string;
   characterName: string | null;
+  costumeNote?: string | null;
   themeName: string;
   roomName: string;
   startAt: string;
   endAt: string;
+  /** 到场时间（call time）；未配置时接口按开场前 30 分钟推导 */
+  callTime?: string;
+  makeupMin?: number;
+  makeupEndAt?: string;
+  releaseAt?: string;
+  defaultCallTime?: boolean;
   status: 'OPEN' | 'ACCEPTED' | 'CHECKED_IN' | 'DONE' | 'PENDING_REASSIGN' | 'ABSENT' | 'CANCELLED';
   rawStatus: string;
   /** 冲突挂起子态：PENDING 时任务仍是 OPEN，等待店长确认 */
@@ -109,6 +116,10 @@ export interface StaffTask {
   holdExpiresAt?: string | null;
   statusLabel?: string;
   feeAmount: number;
+  feeBase?: number;
+  feeMakeup?: number;
+  feeWait?: number;
+  feeTransport?: number;
   declineReason: string | null;
   note: string | null;
   action: string;
@@ -241,6 +252,17 @@ export interface LeaveItem {
   reviewedAt: string | null;
   reviewNote: string | null;
   conflictTaskIds: string[];
+  /** 请假与任务联动：该时段仍挂在本人名下的场次（接口按任务实时返回） */
+  affectedTasks?: Array<{
+    taskId: string;
+    themeName: string;
+    roleType: string;
+    characterName: string | null;
+    startAt: string;
+    endAt: string;
+    status: string;
+    statusLabel: string;
+  }>;
   /** 唯一店长本人请假生成的平台确认工单号（OPS-xxxx） */
   platformTicketNo?: string | null;
   createdAt: string;
@@ -358,6 +380,255 @@ export function fetchStaffMe() {
   return staffRequest<StaffProfile>('/staff/me');
 }
 
+/** ---------------------------------------------------------------- 我的场次 */
+
+export interface ScheduleFee {
+  base: number;
+  makeup: number;
+  transport: number;
+  wait: number;
+  waitReference: number;
+  waitCounted: boolean;
+  total: number;
+  consistent: boolean;
+}
+
+export interface ScheduleItem {
+  taskId: string;
+  date: string;
+  shopId: string;
+  shopName: string;
+  themeName: string;
+  roomName: string;
+  roleType: string;
+  roleLabel: string;
+  characterName: string | null;
+  costumeNote: string | null;
+  note: string | null;
+  status: StaffTask['status'];
+  statusLabel: string;
+  callTime: string;
+  makeupMin: number;
+  makeupEndAt: string;
+  showAt: string;
+  releaseAt: string;
+  defaultCallTime: boolean;
+  standbyMinutes: number;
+  standbyOngoing: boolean;
+  standbySince: string | null;
+  fee: ScheduleFee;
+}
+
+export interface ScheduleDay {
+  date: string;
+  weekday: string;
+  isToday: boolean;
+  items: ScheduleItem[];
+  leaves: Array<{ id: string; startAt: string; endAt: string; type: string; status: string }>;
+}
+
+export interface ScheduleResult {
+  from: string;
+  to: string;
+  days: ScheduleDay[];
+  summary: { taskCount: number; standbyMinutes: number; pendingCount: number };
+}
+
+export function fetchSchedule(from: string, to: string) {
+  return staffRequest<ScheduleResult>('/staff/schedule', { query: { from, to } });
+}
+
+export type TaskTimeEvent =
+  | 'ARRIVED'
+  | 'MAKEUP_START'
+  | 'READY'
+  | 'STANDBY_START'
+  | 'STANDBY_END'
+  | 'SHOW_START'
+  | 'SHOW_END'
+  | 'RELEASED';
+
+export interface TimelineResult {
+  task: ScheduleItem;
+  logs: Array<{
+    id: string;
+    event: TaskTimeEvent;
+    eventLabel: string;
+    occurredAt: string;
+    actorType: string;
+    note: string | null;
+  }>;
+  standby: { minutes: number; ongoing: boolean; since: string | null; referenceFee: number };
+  nextActions: Array<{ event: TaskTimeEvent; label: string }>;
+}
+
+export function fetchTimeline(taskId: string) {
+  return staffRequest<TimelineResult>(`/staff/tasks/${taskId}/timeline`);
+}
+
+export function appendTimeLog(taskId: string, event: TaskTimeEvent, note?: string) {
+  return staffRequest<{
+    taskId: string;
+    recordId: string;
+    event: TaskTimeEvent;
+    eventLabel: string;
+    occurredAt: string;
+    taskStatus: string;
+    idempotent: boolean;
+  }>(`/staff/tasks/${taskId}/time-logs`, { method: 'POST', body: { event, note } });
+}
+
+/** ---------------------------------------------------------------- 换班 */
+
+export interface ShiftItem {
+  id: string;
+  taskId: string;
+  themeName: string;
+  roomName: string;
+  roleType: string;
+  startAt: string;
+  endAt: string;
+  callTime: string | null;
+  fromStaffId: string;
+  fromName: string;
+  toStaffId: string | null;
+  toName: string | null;
+  reason: string;
+  reasonLabel: string;
+  note: string | null;
+  status: 'PENDING' | 'TARGET_ACCEPTED' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED';
+  statusLabel: string;
+  direction: 'INCOMING' | 'OUTGOING';
+  reviewNote: string | null;
+  expiresAt: string | null;
+  newTaskId: string | null;
+  createdAt: string | null;
+}
+
+export interface ShiftCandidates {
+  tasks: Array<{
+    taskId: string;
+    themeName: string;
+    roomName: string;
+    roleType: string;
+    characterName: string | null;
+    startAt: string;
+    endAt: string;
+    callTime: string;
+    swapDeadline: string;
+  }>;
+  staff: Array<{ staffId: string; name: string; roleType: string }>;
+  task?: { taskId: string; roleType: string; callTime: string; startAt: string; swapDeadline: string };
+}
+
+export function fetchShiftCandidates(taskId?: string) {
+  return staffRequest<ShiftCandidates>('/staff/shifts/candidates', { query: { taskId } });
+}
+
+export function fetchShifts() {
+  return staffRequest<{ items: ShiftItem[] }>('/staff/shifts');
+}
+
+export function createShiftRequest(
+  taskId: string,
+  body: { reason: string; note?: string; toStaffId?: number },
+) {
+  return staffRequest<{
+    requestId: string;
+    status: string;
+    statusLabel: string;
+    reasonLabel: string;
+    toStaffId: string | null;
+    expiresAt: string | null;
+  }>(`/staff/shifts/tasks/${taskId}`, { method: 'POST', body });
+}
+
+export function respondShift(id: string, action: 'ACCEPT' | 'DECLINE') {
+  return staffRequest<{ requestId: string; status: string; statusLabel: string }>(
+    `/staff/shifts/${id}/respond`,
+    { method: 'POST', body: { action } },
+  );
+}
+
+export function cancelShift(id: string) {
+  return staffRequest<{ requestId: string; status: string }>(`/staff/shifts/${id}/cancel`, {
+    method: 'POST',
+    body: {},
+  });
+}
+
+export function fetchShiftInbox() {
+  return staffRequest<{ items: ShiftItem[] }>('/staff/shifts/inbox');
+}
+
+export function decideShift(
+  id: string,
+  action: 'approve' | 'reject',
+  body: { note?: string; toStaffId?: number },
+) {
+  return staffRequest<{ requestId: string; status: string; newTaskId?: string }>(
+    `/staff/shifts/${id}/${action}`,
+    { method: 'POST', body },
+  );
+}
+
+/** ---------------------------------------------------------------- 按场结算单 */
+
+export interface SettlementLine {
+  key: 'BASE' | 'MAKEUP' | 'WAIT' | 'TRANSPORT';
+  label: string;
+  amount: number;
+  counted: boolean;
+  note?: string;
+}
+
+export interface SettlementItem {
+  taskId: string;
+  shopId: string;
+  shopName: string;
+  slotId: string;
+  themeName: string;
+  roomName: string;
+  roleType: string;
+  characterName: string | null;
+  costumeNote: string | null;
+  startAt: string;
+  endAt: string;
+  status: 'DONE' | 'SETTLING' | 'SETTLED';
+  statusLabel: string;
+  feeBase: number;
+  feeMakeup: number;
+  feeTransport: number;
+  waitMinutes: number;
+  waitReference: number;
+  waitCounted: boolean;
+  lines: SettlementLine[];
+  detailSum: number;
+  total: number;
+  consistent: boolean;
+}
+
+export interface SettlementResult {
+  month: string;
+  items: SettlementItem[];
+  totalAmount: number;
+  totalCount: number;
+  settledAmount: number;
+  waitReferenceTotal: number;
+  consistent: boolean;
+  notice: string;
+}
+
+export function fetchSettlement(month?: string) {
+  return staffRequest<SettlementResult>('/staff/settlement', { query: { month } });
+}
+
+export function fetchSettlementDetail(taskId: string) {
+  return staffRequest<SettlementItem & { formula: string; checkedAt: string }>(
+    `/staff/settlement/${taskId}`,
+  );
+}
+
 /** 员工页统一守卫：未绑定回绑定页 */
 export function ensureStaffSession(): boolean {
   if (!getStaffToken()) {
@@ -418,6 +689,39 @@ export const INCOME_STATUS_LABEL: Record<string, string> = {
   SETTLED: '已结算',
   PAID: '已发放',
   VOID: '已作废',
+};
+
+export const TIME_EVENT_LABEL: Record<string, string> = {
+  ARRIVED: '到场',
+  MAKEUP_START: '开始妆造',
+  READY: '妆造就绪',
+  STANDBY_START: '开始等戏',
+  STANDBY_END: '结束等戏',
+  SHOW_START: '开演',
+  SHOW_END: '下场',
+  RELEASED: '收工',
+};
+
+export const SHIFT_STATUS_LABEL: Record<string, string> = {
+  PENDING: '待替班人确认',
+  TARGET_ACCEPTED: '待店长审批',
+  APPROVED: '已通过',
+  REJECTED: '已驳回',
+  EXPIRED: '已过期',
+  CANCELLED: '已撤销',
+};
+
+export const SHIFT_REASON_LABEL: Record<string, string> = {
+  TEMPORARY: '临时有事',
+  SICK: '身体不适',
+  TRANSPORT: '交通原因',
+  OTHER: '其他',
+};
+
+export const SETTLEMENT_STATUS_LABEL: Record<string, string> = {
+  DONE: '待门店确认',
+  SETTLING: '结算中',
+  SETTLED: '已结算',
 };
 
 export function labelOf(map: Record<string, string>, key: string | null | undefined): string {
