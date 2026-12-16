@@ -1,0 +1,56 @@
+{
+  "batch": "B3-2b",
+  "commit": "23a924774bf5f20d60001c92801a306841892d51",
+  "branch": "feature/v1.3-b3-2b",
+  "bundle_sha256": "0e216b2af2df1ae10dd3baa88ae6bb9cf0da9aeaace1bf32f500d3a6312fd21a",
+  "bundle_sha256_match": true,
+  "env": { "mysql": "8.0.43", "node": "22.23.4", "timezone": "Asia/Shanghai" },
+  "verdict": "GO_CONDITIONAL",
+  "bootstrap": { "steps": "22/22", "exit": 0, "tables": 96, "views": 9, "objects": 105 },
+  "e2e": {
+    "targeted_b32b": { "passed": 10, "total": 10 },
+    "full_fresh_db": { "passed": 272, "total": 272, "suites": 30, "seconds": 43.051 },
+    "full_pristine_db": { "passed": 272, "total": 272, "suites": 30, "seconds": 43.014 },
+    "full_reused_db": { "passed": 271, "total": 272, "failed_suite": "acceptance-fixes.e2e-spec.ts", "failed_case": "REG-1 DM order detail expected 200 got 403", "related_to_b3_2b": false },
+    "acceptance_fixes_fresh_alone": { "passed": 7, "total": 7 }
+  },
+  "independent_checks": {
+    "passed": 97,
+    "total": 97,
+    "scenario": { "shop_id": 1, "date": "2026-10-05" },
+    "sql_totals": { "ticketCount": 3, "ticketFen": 34443, "addonCount": 2, "addonFen": 6000, "refundCount": 1, "refundFen": 3000, "ledgerCount": 7, "ledgerFen": 36943, "businessCount": 6, "businessFen": 37443, "countDelta": -1, "netDelta": 500 },
+    "api_matches_sql": true,
+    "batch_status": "DIFF",
+    "diff": { "bizType": "REFUND", "diffType": "MISSING_LOCAL", "amountFen": 500, "deltaFen": 500, "ledgerFen": -500 },
+    "repeat_and_concurrency": { "sequential_same_batch": true, "parallel_8_all_201": true, "parallel_8_same_batch_id": true, "batch_rows": 1, "diff_rows": 1 },
+    "next_day_boundary": { "status": "MATCHED", "ticketCount": 2, "ticketFen": 13209, "ledgerCount": 2, "ledgerFen": 13209 },
+    "resolve": { "invalid_code_400": true, "short_reason_400": true, "supplement_to_RESOLVED": true, "audit_written": true, "repeat_idempotent": true, "different_code_422": true, "rerun_keeps_RESOLVED": true, "no_duplicate_diff": true },
+    "multi_diff_all_resolved": { "first_IGNORE": "IGNORED", "batch_after_first": "DIFF", "second_SUSPEND": "RESOLVED", "batch_after_second": "RESOLVED", "open_after_second": 0 },
+    "permissions": { "manager_write": 201, "finance_read": 200, "finance_write": 201, "regional_read": 200, "regional_write": 403, "front_read": 403, "cross_shop_read": 403, "cross_shop_write": 403 },
+    "partial": { "status": "PARTIAL", "result_count": 1, "failed_shop_listed": true, "db_status": "PARTIAL", "rerun": "MATCHED" },
+    "deposit": { "deposit_item_amount": 7000, "refund_amount": 3000, "ledger_fen": -3000, "excluded": true },
+    "mock": { "mock_payment_amount": 30000, "counted": false, "onlineChannelLabel": "线上通道未接入", "connected": false, "mockPaymentsExcluded": true },
+    "daily": { "triggerType": "CRON", "shops": 5, "heartbeat_lastRunDate": "2026-12-16", "lagDays": 0, "healthy": true, "alert_audit": true, "switch": { "unset": true, "true": true, "false": false } }
+  },
+  "data_layer": {
+    "uk_diff_biz": { "exists": true, "non_unique": 1, "columns": ["reconcile_id", "biz_type", "biz_key", "diff_type"], "idempotency": "anti-join + in-process single-flight" },
+    "diff_count": { "column_type": "int unsigned", "api_countDelta": true, "example_countDelta": -1 },
+    "v_revenue_ledger_collate": { "references": 5, "collation": "utf8mb4_general_ci", "columns_actual": "utf8mb4_0900_ai_ci", "direct_join_without_collate_ok": true }
+  },
+  "ui": {
+    "1440": { "labels_present": true, "overflow": false },
+    "375": { "desktop_hint": true, "table_hidden": true, "scrollWidth": 367, "viewport": 375 },
+    "320": { "desktop_hint": true, "table_hidden": true, "scrollWidth": 312, "viewport": 320 },
+    "auto_switch_to_field_after_1_5s": true
+  },
+  "frontend": { "typecheck_exit": 0, "unit_passed": 21, "unit_total": 21 },
+  "api_unit": { "reconcile_spec_passed": 9, "reconcile_spec_total": 9 },
+  "issues": [
+    { "id": "R1", "severity": "P3", "title": "全量 e2e 272/272 仅全新库复现；复用库 271/272（既有 acceptance-fixes 状态耦合）", "blocking": false },
+    { "id": "R2", "severity": "P2", "title": "uk_diff_biz 非唯一 + 进程内单飞，多实例并发可能重复入队", "blocking": false, "note": "单实例 V1 可接受，扩容前置项" },
+    { "id": "R3", "severity": "P3", "title": "375/320 提示 1.5s 后自动切现场模式，提示停留过短", "blocking": false },
+    { "id": "R4", "severity": "P3", "title": "对账页押金仅脚注说明，未单列金额（金额在退款分项/加购面板展示）", "blocking": false },
+    { "id": "R5", "severity": "P3", "title": "心跳两个 MAX 独立聚合，极端情况下日期与完成时间可能非同一行", "blocking": false },
+    { "id": "R6", "severity": "P3", "title": "COLLATE utf8mb4_general_ci 为防御性固定，当前环境不加也可执行", "blocking": false }
+  ]
+}
