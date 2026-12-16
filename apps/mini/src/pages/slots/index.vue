@@ -24,13 +24,14 @@ const targetSlotId = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
-/** 选场漏斗埋点：失败静默 */
-function track(event: string, props?: Record<string, unknown>): void {
+/** 选场漏斗埋点：slotId 必须进 DTO，服务端据此落 object_type=slot；失败静默 */
+function track(event: string, props?: Record<string, unknown>, slotId?: string): void {
   void api
     .trackEvent({
       event,
       themeId: themeId.value,
       shopId: shopId.value,
+      slotId,
       source: 'mini',
       props: { ...props, shareNo: shareNo.value || null },
     })
@@ -82,7 +83,7 @@ function openSheet(slot: PublicSlot): void {
   }
   selected.value = slot;
   sheetOpen.value = true;
-  track('slot_view', { slotId: slot.id, mode: slot.saleMode });
+  track('slot_view', { mode: slot.saleMode }, slot.id);
 }
 
 function closeSheet(): void {
@@ -91,7 +92,7 @@ function closeSheet(): void {
 
 function confirm(): void {
   if (!selected.value) return;
-  track('slot_order_click', { slotId: selected.value.id, mode: selected.value.saleMode });
+  track('slot_order_click', { mode: selected.value.saleMode }, selected.value.id);
   uni.navigateTo({
     url: `/pages/order/index?slotId=${selected.value.id}&themeId=${themeId.value}&date=${activeDate.value}&mode=${orderModeOf(selected.value.saleMode)}&shareNo=${shareNo.value}&qr=${qrScene.value}`,
   });

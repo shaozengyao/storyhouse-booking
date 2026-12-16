@@ -149,7 +149,7 @@ describe('P0 内容真相层 (e2e)', () => {
     expect(String(shop.body.data.businessCloseTime)).toContain('23:30');
   });
 
-  it('贯穿埋点 8 事件真正落 track_event 表（查库断言）', async () => {
+  it('贯穿埋点 9 事件真正落 track_event 表，选场事件归因到 slot', async () => {
     const runId = `p0-${Date.now()}`;
     const events: Array<{
       event: string;
@@ -164,6 +164,7 @@ describe('P0 内容真相层 (e2e)', () => {
       { event: 'share_poster_save', props: { shareNo: 'e2e' }, objectType: 'theme' },
       { event: 'share_click', props: { channel: 'friend' }, objectType: 'theme' },
       { event: 'pre_show_open', props: { shopId: '1' }, objectType: 'theme' },
+      { event: 'slot_view', props: { mode: 'GROUP' }, slotId: '1', objectType: 'slot' },
       { event: 'slot_order_click', props: { mode: 'GROUP' }, slotId: '1', objectType: 'slot' },
     ];
 
@@ -213,6 +214,10 @@ describe('P0 内容真相层 (e2e)', () => {
         expect(Number(row.objectId)).toBe(1);
         expect(props.p0run).toBe(runId);
         expect(props.themeId).toBe('1');
+        expect(props.slotId).toBe(events[index].slotId ?? null);
+        if (events[index].objectType === 'slot') {
+          expect(props.mode).toBe('GROUP');
+        }
       });
     } finally {
       await adminExecute(
