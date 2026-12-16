@@ -21,6 +21,8 @@
     "generate": "npm run build && node scripts/generate.mjs",
     "verify": "npm run build && node scripts/verify.mjs",
     "coverage": "npm run build && node scripts/coverage.mjs",
+    "permissions:generate": "npm run build && node scripts/permission-generate.mjs",
+    "permissions:verify": "npm run build && node scripts/permission-verify.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
     "check": "npm run verify && node --test test/*.test.mjs"
   },

@@ -39,6 +39,90 @@ function parseHttpCode(raw) {
   return constant ? (HTTP_STATUS_CONSTANTS[constant] ?? null) : null;
 }
 
+/** 平台运营角色（apps/api/src/common/enums/platform-role.ts 的 PLATFORM_ROLES） */
+const PLATFORM_ROLES = [
+  'PLATFORM_ADMIN',
+  'PLATFORM_OPS',
+  'CONTENT_REVIEWER',
+  'PLATFORM_CS',
+  'PLATFORM_FINANCE',
+];
+
+/** 按顶层逗号切分装饰器参数（忽略括号/数组/字符串内的逗号） */
+function splitTopLevel(raw) {
+  const parts = [];
+  let depth = 0;
+  let quote = null;
+  let start = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') quote = ch;
+    else if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch)) depth--;
+    else if (ch === ',' && depth === 0) {
+      parts.push(raw.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(raw.slice(start));
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+/** 解析文件内 `const NAME = [Role.X, ...] as const;` 形式的角色常量 */
+function readRoleConstants(src) {
+  const constants = new Map();
+  const re = /const\s+([A-Z][A-Z0-9_]*)\s*=\s*\[([^\]]*)\]\s*(?:as const)?\s*;/g;
+  let m;
+  while ((m = re.exec(src))) {
+    const items = [...m[2].matchAll(/Role\.([A-Z_]+)/g)].map((x) => x[1]);
+    if (items.length) constants.set(m[1], items);
+  }
+  return constants;
+}
+
+/**
+ * 把 `@Roles(...)` 的原始参数解析为角色码数组：
+ * `Role.X`、字符串字面量、`...PLATFORM_ROLES`、`...文件内常量`；无法解析时保留原文便于门禁报警。
+ */
+function parseRoleList(raw, constants) {
+  if (!raw) return [];
+  const roles = [];
+  for (const part of splitTopLevel(raw)) {
+    if (part.startsWith('...')) {
+      const name = part.slice(3).trim();
+      if (name === 'PLATFORM_ROLES') roles.push(...PLATFORM_ROLES);
+      else if (constants.has(name)) roles.push(...constants.get(name));
+      else roles.push(`...${name}`);
+      continue;
+    }
+    const literal =
+      /^Role\.([A-Z_]+)$/.exec(part) ??
+      /^['"]([A-Z_]+)['"]$/.exec(part) ??
+      /^([A-Z][A-Z0-9_]*)$/.exec(part);
+    roles.push(literal ? literal[1] : part);
+  }
+  return [...new Set(roles)];
+}
+
+/** 把 `@RequirePermission('ops.x')` 解析为权限码数组 */
+function parsePermissionList(raw) {
+  if (!raw) return [];
+  return [...new Set([...raw.matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]))];
+}
+
+/** 把 `@UseGuards(A, B)` 解析为守卫类名数组 */
+function parseGuardNames(raw) {
+  if (!raw) return [];
+  return splitTopLevel(raw)
+    .map((part) => /([A-Za-z_$][\w$]*)\s*$/.exec(part)?.[1])
+    .filter(Boolean);
+}
+
 /** 从 `(` 开始跳过一对配对括号，返回右括号之后的位置 */
 function skipParens(src, start) {
   let depth = 0;
@@ -180,10 +264,14 @@ function parseHandlers(body, controllerPaths, meta, routes) {
       const params = [...signature.matchAll(/@Param\(\s*['"]([^'"]+)['"]/g)].map((x) => x[1]);
       const bodyMatch = /@Body\(\s*\)\s*\w+\s*:\s*([\w<>[\]| ]+)/.exec(signature);
       const httpCode = decoratorArg(decorators, 'HttpCode');
-      const roles = decoratorArg(decorators, 'Roles') ?? meta.classRoles;
-      const permissions =
+      const rolesExpr = decoratorArg(decorators, 'Roles') ?? meta.classRoles;
+      const permissionsExpr =
         decoratorArg(decorators, 'RequirePermission') ?? meta.classPermissions;
       const isPublic = decorators.some((d) => d.name === 'Public') || meta.isPublic;
+      // 服务端到服务端回调：@Public 之外还要求 HMAC 签名头，缺签名由服务层返回 401
+      const signatureProtected = /@Headers\(\s*['"]x-pay-signature['"]\s*\)/.test(signature);
+      const methodGuards = decorators.filter((d) => d.name === 'UseGuards');
+      const classGuards = meta.classGuards ?? [];
 
       for (const controllerPath of controllerPaths) {
         const segments = [controllerPath, routePath].filter(Boolean);
@@ -203,10 +291,16 @@ function parseHandlers(body, controllerPaths, meta, routes) {
           bodyType: bodyMatch ? bodyMatch[1].trim() : null,
           httpCode: parseHttpCode(httpCode) ?? (routeDecorator.name === 'Post' ? 201 : 200),
           isPublic,
-          roles,
-          permissions,
+          signatureProtected,
+          roles: parseRoleList(rolesExpr, meta.constants ?? new Map()),
+          rolesExpr,
+          permissions: parsePermissionList(permissionsExpr),
+          permissionsExpr,
           classRoles: meta.classRoles,
           classPermissions: meta.classPermissions,
+          classGuards: [...classGuards, ...methodGuards.flatMap((d) => parseGuardNames(d.args))],
+          staffFeature: classGuards.includes('StaffFeatureGuard'),
+          allowPlayerInStaff: decorators.some((d) => d.name === 'AllowPlayerInStaff'),
           decorators: decorators.map((d) => d.name),
         });
       }
@@ -242,6 +336,10 @@ function scanControllerFile(file, root) {
         isPublic: classDecorators.some((d) => d.name === 'Public'),
         classRoles: decoratorArg(classDecorators, 'Roles'),
         classPermissions: decoratorArg(classDecorators, 'RequirePermission'),
+        classGuards: classDecorators
+          .filter((d) => d.name === 'UseGuards')
+          .flatMap((d) => parseGuardNames(d.args)),
+        constants: readRoleConstants(src),
       },
       routes,
     );
