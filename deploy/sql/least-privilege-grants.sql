@@ -4,8 +4,9 @@
 -- 原则：不 GRANT ALL、不使用 '%'、审计/同意/核销流水只允许 SELECT+INSERT。
 -- 顺序：本脚本必须在 db-v2/migration.sql、migration-b0-notification.sql、
 --       migration-b2-1-staff.sql、migration-b2-1-fix.sql、migration-b25-block1.sql、
---       migration-npc-p0.sql、migration-b26-role.sql、migration-b26-cast.sql
---       全部执行完之后运行（v_finance_daily 由 migration-b25-block1.sql 创建）。
+--       migration-npc-p0.sql、migration-b26-role.sql、migration-b26-cast.sql、
+--       migration-b27-addon.sql 全部执行完之后运行（v_finance_daily 由 migration-b25-block1.sql 创建，
+--       并在 migration-b27-addon.sql 中被视图替换为「票款 + 加购应收」口径）。
 --       MySQL 对不存在的表执行 GRANT 会报 1146 并中断，导致后面的授权整段丢失
 --       （历史上因此出现过 B2-1 五张表零授权、应用侧 1142）。脚本开头有前置守卫，
 --       缺表时直接中止且不做任何授权，执行尾部有自检查询（返回 0 行才算通过）。
@@ -125,6 +126,52 @@ CALL sp_grant_preflight_b26_cast();
 DROP PROCEDURE IF EXISTS `sp_grant_preflight_b26_cast`;
 
 
+-- -----------------------------------------------------------------------------
+-- 0.3 前置守卫：B2.7-1 加购 6 张表 + booking_order.addon_amount 必须已由迁移创建，
+--     否则在任何 GRANT 之前中止（避免收银台加购 / 主题详情 1142）
+-- -----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b27`;
+
+DELIMITER $$
+CREATE PROCEDURE `sp_grant_preflight_b27`()
+BEGIN
+  DECLARE v_missing TEXT DEFAULT NULL;
+  DECLARE v_msg TEXT DEFAULT NULL;
+  DECLARE v_count INT DEFAULT 0;
+  SELECT GROUP_CONCAT(t.name ORDER BY t.name SEPARATOR ',') INTO v_missing
+    FROM (SELECT 'addon_sku' AS name
+          UNION ALL SELECT 'addon_resource'
+          UNION ALL SELECT 'addon_slot_capacity'
+          UNION ALL SELECT 'addon_resource_capacity'
+          UNION ALL SELECT 'order_addon'
+          UNION ALL SELECT 'addon_payment') t
+   WHERE NOT EXISTS (
+     SELECT 1 FROM information_schema.tables
+      WHERE table_schema = 'storyhouse' AND table_name = t.name
+   );
+  IF v_missing IS NOT NULL THEN
+    SET v_count = CHAR_LENGTH(v_missing) - CHAR_LENGTH(REPLACE(v_missing, ',', '')) + 1;
+    SELECT v_missing AS missing_b27_tables;
+    SET v_msg = CONCAT('B2.7-1 授权中止（未授权）：缺 ', v_count, ' 张表，名单见上一行');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+  -- 表在但列缺失同样是半迁移：加购应收口径会读 booking_order.addon_amount
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'storyhouse'
+       AND table_name = 'booking_order'
+       AND column_name = 'addon_amount'
+  ) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'B2.7-1 授权中止（未授权）：booking_order 缺 addon_amount 列';
+  END IF;
+END$$
+DELIMITER ;
+
+CALL sp_grant_preflight_b27();
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b27`;
+
+
 -- 业务主数据：读写（无 DELETE）
 GRANT SELECT, INSERT, UPDATE ON storyhouse.shop TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.shop_rule_config TO 'sh_app'@'10.20.%';
@@ -216,6 +263,16 @@ GRANT SELECT, INSERT, UPDATE ON storyhouse.theme_character_intent TO 'sh_app'@'1
 -- 因此同样不放开 DELETE（唯一键靠 active_flag 的 NULL 复用）。
 GRANT SELECT, INSERT, UPDATE ON storyhouse.slot_character_cast TO 'sh_app'@'10.20.%';
 
+-- B2.7-1 加购：SKU/资源位/容量计数/加购项/加购收款关联，读写（无 DELETE）。
+-- 下架 = status；取消/退款 = status + active_flag=NULL；容量计数只做 UPDATE，
+-- 因此这里同样不放开 DELETE。押金与分项退款执行留 B2.7-2/B2.7-5。
+GRANT SELECT, INSERT, UPDATE ON storyhouse.addon_sku TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.addon_resource TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.addon_slot_capacity TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.addon_resource_capacity TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.order_addon TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT, UPDATE ON storyhouse.addon_payment TO 'sh_app'@'10.20.%';
+
 -- 统计视图：只读（B1-3 归因矩阵 / 看板实收同源）
 GRANT SELECT ON storyhouse.v_slot_role_coverage TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.v_order_attribution TO 'sh_app'@'10.20.%';
@@ -293,5 +350,31 @@ SELECT p.table_name AS b26_cast_unexpected_delete
   FROM information_schema.table_privileges p
  WHERE p.table_schema = 'storyhouse'
    AND p.table_name = 'slot_character_cast'
+   AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+   AND p.privilege_type = 'DELETE';
+
+-- B2.7-1 自检 1：6 张加购表必须同时具备 SELECT / INSERT / UPDATE，返回 0 行才算通过
+SELECT t.table_name AS b27_table, p.privilege_type AS missing_privilege
+  FROM information_schema.tables t
+  JOIN (SELECT 'SELECT' AS privilege_type
+        UNION ALL SELECT 'INSERT'
+        UNION ALL SELECT 'UPDATE') p
+ WHERE t.table_schema = 'storyhouse'
+   AND t.table_name IN ('addon_sku','addon_resource','addon_slot_capacity',
+                        'addon_resource_capacity','order_addon','addon_payment')
+   AND NOT EXISTS (
+     SELECT 1 FROM information_schema.table_privileges tp
+      WHERE tp.table_schema = t.table_schema
+        AND tp.table_name = t.table_name
+        AND tp.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+        AND tp.privilege_type = p.privilege_type
+   );
+
+-- B2.7-1 自检 2：6 张加购表不得出现 DELETE，返回 0 行才算通过
+SELECT p.table_name AS b27_unexpected_delete, p.privilege_type
+  FROM information_schema.table_privileges p
+ WHERE p.table_schema = 'storyhouse'
+   AND p.table_name IN ('addon_sku','addon_resource','addon_slot_capacity',
+                        'addon_resource_capacity','order_addon','addon_payment')
    AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
    AND p.privilege_type = 'DELETE';

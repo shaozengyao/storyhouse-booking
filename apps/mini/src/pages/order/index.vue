@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
-import type { PublicSlot, Theme } from '@storyhouse/types';
+import type { PublicSlot, Theme, ThemeSlotAddon } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { money, timeOf, dateLabel } from '@/utils/format';
@@ -50,6 +50,23 @@ const deposit = computed(() => {
 /** 内容提示与适龄提示合并进现有唯一勾选，不新增勾选框（P0-4） */
 const contentFlags = computed(() => resolveContentFlags(theme.value?.ageNotice));
 const noticeSummary = computed(() => contentSummary(contentFlags.value));
+
+/** B2.7-1 本场可加购项（只读）：显示余量、建议到场时间与售罄说明，不提供购买入口 */
+const slotAddons = ref<ThemeSlotAddon[]>([]);
+const addonNotice = ref('');
+const addonOnlineEnabled = ref(false);
+
+async function loadSlotAddons(): Promise<void> {
+  if (!slotId.value) return;
+  try {
+    const res = await api.themeAddons(themeId.value, slotId.value);
+    slotAddons.value = res.data.addons ?? [];
+    addonNotice.value = res.data.notice ?? '';
+    addonOnlineEnabled.value = res.data.onlinePurchaseEnabled === true;
+  } catch {
+    slotAddons.value = [];
+  }
+}
 
 function openContentNotice(): void {
   noticeOpen.value = true;
@@ -171,6 +188,7 @@ onLoad(async (options) => {
     }
     const themeRes = await api.getTheme(themeId.value);
     theme.value = themeRes.data;
+    await loadSlotAddons();
     if (slot.value) {
       // 场次售卖模式是唯一权威：包场场次一律按包场下单，避免旧链接缺 mode 时价格与人数口径错（C-07）
       mode.value = orderModeOf(slot.value.saleMode);
@@ -271,6 +289,41 @@ onLoad(async (options) => {
         </view>
       </view>
 
+      <view v-if="slotAddons.length" class="section addons">
+        <view class="section__head">
+          <text class="section__title">本场可加购</text>
+          <text class="section__more">到店加购</text>
+        </view>
+        <view
+          v-for="addon in slotAddons"
+          :key="addon.id"
+          class="addon"
+          :class="{ 'addon--off': addon.soldOut || Boolean(addon.blockedReason) }"
+        >
+          <view class="addon__body">
+            <view class="addon__name">
+              {{ addon.name }}
+              <text class="addon__type">{{ addon.skuTypeLabel }}</text>
+            </view>
+            <view class="addon__meta">
+              <text v-if="addon.durationMin > 0">{{ addon.durationMin }} 分钟</text>
+              <text v-if="addon.suggestArriveAt">建议 {{ timeOf(addon.suggestArriveAt) }} 到店</text>
+              <text v-if="addon.depositAmount > 0">押金 {{ money(addon.depositAmount) }}（另计）</text>
+            </view>
+            <view class="addon__rule">{{ addon.refundRuleText }}</view>
+          </view>
+          <view class="addon__side">
+            <text class="addon__price sh-mono">{{ money(addon.price) }}</text>
+            <text v-if="addon.soldOut" class="addon__state addon__state--off">{{ addon.soldOutText }}</text>
+            <text v-else-if="addon.blockedReason" class="addon__state addon__state--off">{{ addon.blockedReason }}</text>
+            <text v-else class="addon__state sh-mono">余 {{ addon.remaining }} 位</text>
+          </view>
+        </view>
+        <view class="addon__note">
+          {{ addonOnlineEnabled ? '加购服务到店在前台办理' : addonNotice }}
+        </view>
+      </view>
+
       <view class="section fee">
         <view class="fee__row">
           <text>{{ isPackage ? '包场费用' : '拼场费用' }}</text>
@@ -355,6 +408,23 @@ onLoad(async (options) => {
   font-size: 28rpx;
   font-weight: 650;
   margin-bottom: 14rpx;
+}
+
+/* B2.7-1 加购块标题行：标题与「到店加购」两端对齐，避免挤在一起 */
+.section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 14rpx;
+}
+
+.section__head .section__title {
+  margin-bottom: 0;
+}
+
+.section__more {
+  color: $m-muted;
+  font-size: 22rpx;
 }
 
 .stepper {
@@ -447,6 +517,91 @@ onLoad(async (options) => {
   border: 1rpx solid $m-line;
   border-radius: 24rpx;
   background: $m-card;
+}
+
+/* B2.7-1 本场可加购（只读） */
+.addon {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 20rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 18rpx;
+  background: $m-card;
+}
+
+.addon + .addon {
+  margin-top: 12rpx;
+}
+
+.addon--off {
+  opacity: 0.55;
+}
+
+.addon__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.addon__name {
+  color: $m-ink;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.addon__type {
+  margin-left: 8rpx;
+  padding: 2rpx 8rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 6rpx;
+  color: $m-muted;
+  font-size: 18rpx;
+  font-weight: 400;
+}
+
+.addon__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 6rpx;
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.addon__rule {
+  margin-top: 6rpx;
+  color: $m-faint;
+  font-size: 19rpx;
+}
+
+.addon__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4rpx;
+  white-space: nowrap;
+}
+
+.addon__price {
+  color: $m-ink;
+  font-size: 27rpx;
+  font-weight: 650;
+}
+
+.addon__state {
+  color: $m-muted;
+  font-size: 19rpx;
+}
+
+.addon__state--off {
+  color: $m-faint;
+}
+
+.addon__note {
+  margin-top: 10rpx;
+  color: $m-faint;
+  font-size: 20rpx;
 }
 
 .fee__row {

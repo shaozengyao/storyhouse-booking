@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
-import type { Shop, Theme, ThemeCharacter } from '@storyhouse/types';
+import type { Shop, Theme, ThemeAddonSku, ThemeCharacter } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { money, timeOf, dateLabel } from '@/utils/format';
 import { contentSummary, resolveContentFlags, type ContentFlag } from '@/utils/content-flags';
@@ -56,6 +56,8 @@ const castCount = computed(() => Number(theme.value?.castSummary?.count ?? 0));
 const characters = computed<ThemeCharacter[]>(() => theme.value?.characters ?? []);
 const tryonableCharacters = computed(() => characters.value.filter((item) => item.tryonable));
 const costumeIncluded = computed(() => theme.value?.costumeIncluded === true);
+/** B2.7-1：可加购项（到店加购，只读展示，不提供线上购买入口） */
+const addons = computed<ThemeAddonSku[]>(() => theme.value?.addons ?? []);
 const activeCharacter = ref<ThemeCharacter | null>(null);
 const characterSheetOpen = ref(false);
 const failedPortraits = ref<string[]>([]);
@@ -182,6 +184,12 @@ function openMyCharacters(): void {
   uni.navigateTo({
     url: `/pages/my-characters/index?themeId=${themeId.value}&themeName=${encodeURIComponent(String(theme.value?.name ?? ''))}`,
   });
+}
+
+/** B2.7-1：本期不提供线上购买，只提示到店加购 */
+function onAddonTap(addon: ThemeAddonSku): void {
+  track('theme_addon_tap', { addonId: addon.id, skuType: addon.skuType });
+  uni.showToast({ title: `${addon.name}请在到店后向前台加购`, icon: 'none' });
 }
 
 function openCharacterSlots(characterId: string): void {
@@ -348,6 +356,37 @@ onLoad((options) => {
         <view class="cast-note">
           <text v-if="costumeIncluded">本场含基础换装 · </text>试装为模板示意，现场以门店服装为准
         </view>
+      </view>
+
+      <view v-if="addons.length" class="section enter" style="animation-delay: 168ms">
+        <view class="section__head">
+          <text class="section__title">妆造与跟拍</text>
+          <text class="section__more">到店加购</text>
+        </view>
+        <view class="addon-list">
+          <view v-for="addon in addons" :key="addon.id" class="addon-item" @tap="onAddonTap(addon)">
+            <view class="addon-item__body">
+              <view class="addon-item__name">
+                {{ addon.name }}
+                <text class="addon-item__type">{{ addon.skuTypeLabel }}</text>
+              </view>
+              <view v-if="addon.subtitle" class="addon-item__sub">{{ addon.subtitle }}</view>
+              <view class="addon-item__meta">
+                <text v-if="addon.durationMin > 0">{{ addon.durationMin }} 分钟</text>
+                <text v-if="addon.leadMinutes > 0">建议提前 {{ addon.leadMinutes }} 分钟到店</text>
+                <text v-if="addon.photosIncluded > 0">含 {{ addon.photosIncluded }} 张精修</text>
+                <text v-if="addon.sizes.length">{{ addon.sizes.join('/') }}</text>
+                <text v-if="addon.depositAmount > 0">押金 {{ money(addon.depositAmount) }}（另计）</text>
+              </view>
+              <view class="addon-item__rule">{{ addon.refundRuleText }}</view>
+            </view>
+            <view class="addon-item__side">
+              <text class="addon-item__price">{{ money(addon.price) }}</text>
+              <text class="addon-item__tag">到店加购</text>
+            </view>
+          </view>
+        </view>
+        <view class="cast-note">加购服务到店在前台办理，本页只做展示，不线上收款</view>
       </view>
 
       <view class="section enter" style="animation-delay: 210ms">
@@ -680,6 +719,89 @@ onLoad((options) => {
   margin-top: 10rpx;
   color: $m-faint;
   font-size: 20rpx;
+}
+
+/* B2.7-1 加购服务（到店加购，只读展示） */
+.addon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  margin-top: 16rpx;
+}
+
+.addon-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 20rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 16rpx;
+  background: $m-card;
+}
+
+.addon-item__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.addon-item__name {
+  color: $m-ink;
+  font-size: 27rpx;
+  font-weight: 600;
+}
+
+.addon-item__type {
+  margin-left: 8rpx;
+  padding: 2rpx 8rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 6rpx;
+  color: $m-muted;
+  font-size: 18rpx;
+  font-weight: 400;
+}
+
+.addon-item__sub {
+  margin-top: 6rpx;
+  color: $m-ink2;
+  font-size: 22rpx;
+}
+
+.addon-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 8rpx;
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.addon-item__rule {
+  margin-top: 8rpx;
+  color: $m-faint;
+  font-size: 19rpx;
+}
+
+.addon-item__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8rpx;
+  white-space: nowrap;
+}
+
+.addon-item__price {
+  color: $m-ink;
+  font-size: 28rpx;
+  font-weight: 650;
+}
+
+.addon-item__tag {
+  padding: 4rpx 12rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 99rpx;
+  color: $m-muted;
+  font-size: 19rpx;
 }
 
 .detail-bar {

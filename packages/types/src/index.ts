@@ -79,8 +79,69 @@ export interface ThemeCharacter {
   costumes: ThemeCostume[];
 }
 
-/** 选角意愿（只登记，不锁座；门店未确认时只显示「已登记」） */
-export interface CharacterIntentItem {
+/** B2.7-1 主题可加购项（玩家端只读）：到店加购，不承诺线上购买 */
+export interface ThemeAddonSku {
+  id: string;
+  name: string;
+  skuType: string;
+  skuTypeLabel: string;
+  subtitle: string;
+  price: number;
+  depositAmount: number;
+  durationMin: number;
+  leadMinutes: number;
+  sizes: string[];
+  photosIncluded: number;
+  refundRuleCode: string;
+  refundRuleText: string;
+  /** 本期只有到店加购 */
+  buyMode: 'ONSITE';
+  buyModeText: string;
+}
+
+/** B2.7-1 下单页可加购项（带本场余量与建议到场时间，玩家只读） */
+export interface ThemeSlotAddon extends ThemeAddonSku {
+  capacityPerSlot: number;
+  remaining: number;
+  soldOut: boolean;
+  soldOutText: string;
+  suggestArriveAt: string | null;
+  serviceStartAt: string | null;
+  serviceEndAt: string | null;
+  blockedReason: string | null;
+}
+
+/** B2.7-1 订单加购项（玩家端/门店端共用视图） */
+export interface OrderAddonItem {
+  id: string;
+  skuId: string;
+  skuType: string;
+  skuTypeLabel: string;
+  skuName: string;
+  qty: number;
+  unitPrice: number;
+  amount: number;
+  depositAmount: number;
+  paidAmount: number;
+  refundedAmount?: number;
+  refundRuleCode: string;
+  status: string;
+  statusText: string;
+  active: boolean;
+  serviceStartAt: string | null;
+  serviceEndAt: string | null;
+  resourceId: string | null;
+  resourceName: string;
+  cancelReason: string;
+  fulfilledAt: string | null;
+  createdAt: string | null;
+  /** SKU 已下架：历史订单仍显示原名与金额（AC-CP-18） */
+  skuOffline: boolean;
+  refundRuleText?: string;
+  suggestArriveAt?: string | null;
+}
+
+/** 选角意愿（只登记，不锁座；门店未确认时只显示「已登记」） */export interface CharacterIntentItem {
   characterId: string;
   name: string;
   archetype: string;
@@ -264,6 +325,8 @@ export interface Theme {
   characters?: ThemeCharacter[];
   /** 基础换装是否含票价：门店配置，默认 false，不对外承诺 */
   costumeIncluded?: boolean;
+  /** B2.7-1：可加购项（妆造/摄影/服装租赁），门店未配置时为空 */
+  addons?: ThemeAddonSku[];
   coverUrl?: string;
   nextSlotAt?: string | null;
   slots?: PublicSlot[];

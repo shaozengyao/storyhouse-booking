@@ -178,12 +178,49 @@ async function main(): Promise<void> {
        status = VALUES(status), character_id = VALUES(character_id)`,
   );
 
+  // B2.7-1：加购资源位与 SKU（2 个妆造 + 1 个跟拍 + 1 个服装租赁，固定 ID 幂等）
+  // 资源上限口径与 addon-plan.ts 一致：化妆位 2 间 × 2 人 = 4，摄影位 1 机位 × 5 单 = 5。
+  console.log('→ 写入演示加购资源与 SKU（B2.7-1）');
+  await connection.query(
+    `INSERT INTO addon_resource (id, shop_id, resource_type, name, capacity, status, sort_no)
+     VALUES
+       (1, 1, 'MAKEUP_CHAIR', '化妆间 A', 1, 'ACTIVE', 0),
+       (2, 1, 'MAKEUP_CHAIR', '化妆间 B', 1, 'ACTIVE', 1),
+       (3, 1, 'PHOTOGRAPHER', '摄影区 A', 1, 'ACTIVE', 0),
+       (4, 1, 'FITTING_ROOM', '换装间 A', 1, 'ACTIVE', 0)
+     ON DUPLICATE KEY UPDATE
+       resource_type = VALUES(resource_type), name = VALUES(name), capacity = VALUES(capacity),
+       status = VALUES(status), sort_no = VALUES(sort_no)`,
+  );
+  await connection.query(
+    `INSERT INTO addon_sku
+       (id, shop_id, theme_id, sku_type, name, subtitle, price, deposit_amount, duration_min,
+        buffer_min, capacity_per_slot, resource_type, refund_rule_code, lead_minutes, sizes,
+        photos_included, status, sort_no)
+     VALUES
+       (1, 1, NULL, 'MAKEUP_LIGHT', '精妆', '30 分钟完成底妆与发型', 5800, 0, 30, 20, 2,
+        'MAKEUP_CHAIR', 'R_24H', 45, NULL, 0, 'ONLINE', 0),
+       (2, 1, NULL, 'MAKEUP_FULL', '主题全妆', '按角色设定定妆 45 分钟', 10900, 0, 45, 20, 2,
+        'MAKEUP_CHAIR', 'R_24H', 65, NULL, 0, 'ONLINE', 1),
+       (3, 1, NULL, 'PHOTO_SHOOT', '开场跟拍', '开场 30 分钟，含 10 张精修', 19900, 0, 30, 20, 3,
+        'PHOTOGRAPHER', 'R_48H', 0, NULL, 10, 'ONLINE', 2),
+       (4, 1, NULL, 'COSTUME_RENTAL', '主题服装租赁', '取件至次日 12:00，含清洁', 8800, 20000, 60, 20, 6,
+        NULL, 'R_RENTAL', 0, '["S","M","L","XL"]', 0, 'ONLINE', 3)
+     ON DUPLICATE KEY UPDATE
+       theme_id = VALUES(theme_id), sku_type = VALUES(sku_type), name = VALUES(name),
+       subtitle = VALUES(subtitle), price = VALUES(price), deposit_amount = VALUES(deposit_amount),
+       duration_min = VALUES(duration_min), buffer_min = VALUES(buffer_min),
+       capacity_per_slot = VALUES(capacity_per_slot), resource_type = VALUES(resource_type),
+       refund_rule_code = VALUES(refund_rule_code), lead_minutes = VALUES(lead_minutes),
+       sizes = VALUES(sizes), photos_included = VALUES(photos_included),
+       status = VALUES(status), sort_no = VALUES(sort_no)`,
+  );
+
   await connection.query(
     `INSERT IGNORE INTO checklist_template (id, shop_id, name, type, status) VALUES
        (1, 1, '开场检查标准清单', 'OPEN', 'ACTIVE'),
        (2, 1, '复位检查清单', 'RESET', 'ACTIVE')`,
-  );
-  await connection.query(
+  );  await connection.query(
     `INSERT IGNORE INTO checklist_template_item (template_id, item_key, label, group_name, required, sort_no) VALUES
        (1, 'CK-01', '消防通道与安全出口畅通', '场地与安全', 1, 10),
        (1, 'CK-02', '应急照明与疏散指示可用', '场地与安全', 0, 20),
