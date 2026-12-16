@@ -45,7 +45,7 @@ describe('P0 内容真相层 (e2e)', () => {
     for (const [index, url] of assetUrls.entries()) {
       await adminExecute(
         `INSERT INTO theme_asset (theme_id, asset_type, url, sort_no) VALUES (1, ?, ?, ?)`,
-        [index === 0 ? 'COVER' : 'GALLERY', url, index + 1],
+        [index === 0 ? 'COVER' : 'GALLERY', url, index],
       );
     }
   }, 60000);

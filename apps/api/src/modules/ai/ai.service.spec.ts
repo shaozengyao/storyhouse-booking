@@ -123,7 +123,7 @@ describe('AiService 门店/主题 AI 开关（D-25）', () => {
     const db = new FakeDb();
     db.shopAiEnabled = false;
     const { service } = createService(db);
-    await expect(service.tryon({ themeId: '1', authorized: true })).rejects.toBeInstanceOf(
+    await expect(service.tryon({ themeId: '1' })).rejects.toBeInstanceOf(
       UnprocessableEntityException,
     );
     expect(db.executed.some((item) => item.sql.includes('INSERT INTO ai_asset'))).toBe(false);
@@ -132,7 +132,7 @@ describe('AiService 门店/主题 AI 开关（D-25）', () => {
   it('主题关闭时 AI-01 返回 422', async () => {
     const db = new FakeDb();
     const { service } = createService(db);
-    await expect(service.tryon({ themeId: '3', authorized: true })).rejects.toBeInstanceOf(
+    await expect(service.tryon({ themeId: '3' })).rejects.toBeInstanceOf(
       UnprocessableEntityException,
     );
   });
@@ -141,7 +141,7 @@ describe('AiService 门店/主题 AI 开关（D-25）', () => {
     const db = new FakeDb();
     db.quota = { id: 5, quotaLimit: 200, usedCount: 0, extraCount: 0, status: 'ACTIVE' };
     const { service } = createService(db);
-    const result = await service.tryon({ themeId: '1', authorized: true });
+    const result = await service.tryon({ themeId: '1' });
     expect((result.result as { images: unknown[] }).images.length).toBe(2);
     expect(db.executed.some((item) => item.sql.includes('used_count = used_count + 1'))).toBe(true);
   });
@@ -149,7 +149,7 @@ describe('AiService 门店/主题 AI 开关（D-25）', () => {
   it('配额缺失时自动开户（IMAGE 默认 60 次）', async () => {
     const db = new FakeDb();
     const { service } = createService(db);
-    await service.tryon({ themeId: '1', authorized: true });
+    await service.tryon({ themeId: '1' });
     const insert = db.executed.find((item) => item.sql.includes('INSERT IGNORE INTO ai_quota'));
     expect(insert).toBeDefined();
     expect(insert?.params).toEqual([1, expect.any(String), 'IMAGE', 60]);

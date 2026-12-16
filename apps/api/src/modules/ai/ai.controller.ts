@@ -41,9 +41,6 @@ class TryonDto {
   @IsOptional()
   @IsString()
   style?: string;
-
-  @IsBoolean({ message: '请明确是否授权使用照片' })
-  authorized!: boolean;
 }
 
 class ShareCardDto {
