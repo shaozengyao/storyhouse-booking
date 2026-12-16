@@ -249,6 +249,41 @@ export class NotificationsService {
     ];
   }
 
+  /**
+   * 玩家站内信收件人统一解析（与 N-04 同口径）：
+   * 优先 booking_order.wx_user_id → WX_USER；无微信身份才退回 user_account.id。
+   * 退款结果 N-23 曾直接用 user_account.id，导致玩家消息中心按 wx_user.id 查不到。
+   */
+  async resolvePlayerReceiver(
+    orderId: number,
+    fallback: { userId?: number | null; phone?: string | null } = {},
+  ): Promise<{
+    receiverType: 'WX_USER' | 'USER_ACCOUNT';
+    receiverId: number;
+    phone?: string;
+  }> {
+    let wxUserId: number | null = null;
+    let userId: number | null = fallback.userId ?? null;
+    let contactPhone: string | null = fallback.phone ?? null;
+    if (this.db.enabled) {
+      const row = await this.db.queryOne<Record<string, unknown>>(
+        `SELECT wx_user_id AS wxUserId, user_id AS userId, contact_phone AS contactPhone
+           FROM booking_order WHERE id = ?`,
+        [orderId],
+      );
+      if (row) {
+        wxUserId = row.wxUserId === null || row.wxUserId === undefined ? null : Number(row.wxUserId);
+        userId = row.userId === null || row.userId === undefined ? userId : Number(row.userId);
+        contactPhone = (row.contactPhone as string | null) ?? contactPhone;
+      }
+    }
+    return {
+      receiverType: wxUserId ? 'WX_USER' : 'USER_ACCOUNT',
+      receiverId: Number(wxUserId ?? userId ?? 0),
+      phone: contactPhone ?? undefined,
+    };
+  }
+
   // ------------------------------------------------------------ B1-2 玩家消息中心（PL-17）
 
   /** 单一未读数接口：tabBar 红点、「我的」徽标、PL-17 分组数字都只读这个值 */
@@ -257,7 +292,7 @@ export class NotificationsService {
   ): Promise<{ count: number; groups: Record<string, number> }> {
     const wxUserId = Number(user.wxUserId ?? 0);
     if (!this.db.enabled || !wxUserId) {
-      return { count: 0, groups: { GROUP: 0, ORDER: 0, REFUND: 0, SYSTEM: 0 } };
+      return { count: 0, groups: { GROUP: 0, ORDER: 0, REFUND: 0, CAST: 0, SYSTEM: 0 } };
     }
     const row = await this.db.queryOne<Record<string, unknown>>(
       `SELECT COUNT(*) AS total,
@@ -705,7 +740,7 @@ export class NotificationsService {
    * - 场次/订单取消或退款不发；bizKey=N-20:<orderId>，重复扫描只落一条；
    * - 发送成功后写 slot_character_cast.notified_at，供对账与人工兜底。
    */
-  async scanCharacterAssignedReminders(now: string = nowLocal()): Promise<number> {
+  async scanCharacterAssignedReminders(now: string = nowLocal(), slotId?: number): Promise<number> {
     if (!this.db.enabled) {
       return 0;
     }
@@ -717,8 +752,9 @@ export class NotificationsService {
           AND s.start_at > ?
           AND s.start_at >= DATE_ADD(?, INTERVAL 1410 MINUTE)
           AND s.start_at <= DATE_ADD(?, INTERVAL 1470 MINUTE)
+          ${slotId ? 'AND s.id = ?' : ''}
         ORDER BY s.start_at, s.id LIMIT 100`,
-      [now, now, now],
+      slotId ? [now, now, now, slotId] : [now, now, now],
     );
     let sent = 0;
     for (const slot of slots) {

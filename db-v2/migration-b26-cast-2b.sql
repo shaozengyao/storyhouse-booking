@@ -53,3 +53,21 @@ UPDATE `notification_record`
    SET `scene_code` = 'N-23'
  WHERE `scene_code` = 'N-20'
    AND JSON_UNQUOTE(JSON_EXTRACT(`payload`, '$.template')) = 'REFUND_RESULT_B25';
+
+-- -----------------------------------------------------------------------------
+-- P2-1 收件人回填：N-23 退款结果历史行曾把 receiver_id 写成 user_account.id，
+-- 玩家消息中心按 wx_user.id 查询不到。这里只回填：
+--   - INBOX / PLAYER / scene_code=N-23 / receiver_type=USER_ACCOUNT（枚举值，非 USER）
+--   - 订单能映射到有效 wx_user_id 的行
+-- SMS 等其它通道不动；无法映射的行保持原样，便于人工排查。
+-- -----------------------------------------------------------------------------
+UPDATE `notification_record` n
+  JOIN `booking_order` o ON o.id = n.`order_id`
+   SET n.`receiver_type` = 'WX_USER',
+       n.`receiver_id` = o.`wx_user_id`
+ WHERE n.`scene_code` = 'N-23'
+   AND n.`channel` = 'INBOX'
+   AND n.`audience` = 'PLAYER'
+   AND n.`receiver_type` = 'USER_ACCOUNT'
+   AND o.`wx_user_id` IS NOT NULL
+   AND o.`wx_user_id` > 0;

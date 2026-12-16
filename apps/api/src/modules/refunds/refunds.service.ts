@@ -900,12 +900,17 @@ export class RefundsService {
     status: string,
     reason: string,
   ): Promise<void> {
+    const receiver = await this.notifications.resolvePlayerReceiver(refund.orderId, {
+      userId: refund.userId,
+      phone: refund.contactPhone,
+    });
     await this.notifications
       .sendWithFallback({
         template: 'REFUND_RESULT_B25',
         shopId: refund.shopId,
-        userId: refund.userId ?? undefined,
-        phone: refund.contactPhone ?? undefined,
+        receiverType: receiver.receiverType,
+        receiverId: receiver.receiverId,
+        phone: receiver.phone,
         orderId: refund.orderId,
         slotId: refund.slotId,
         bizKey: `refund-result-${refund.orderId}-${refund.amount}-${status}`,

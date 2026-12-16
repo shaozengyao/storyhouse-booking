@@ -12,6 +12,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { addMinutes, nowLocal, toIso } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 import { INTENT_ALLOWED_ORDER_STATUS, intentEditState } from '../characters/character-intent.util';
+import { NotificationsService } from '../notifications/notifications.service';
 import { OrdersService } from '../orders/orders.service';
 import {
   CAST_CHANGE_WINDOW_MINUTES,
@@ -77,6 +78,7 @@ export class CastingService {
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
     private readonly orders: OrdersService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ---------------------------------------------------------------- 门店工作台
@@ -465,6 +467,51 @@ export class CastingService {
     });
 
     return this.getBoard(user, slotId);
+  }
+
+  /**
+   * P3-1 手动触发 N-20：仅对「开场前 24h±30min」窗口内的本店场次发送。
+   * 复用调度扫描逻辑，仍按订单幂等；重复点击只会有 1 条。
+   */
+  async notifyCharacterAssigned(user: AuthUser, slotId: string) {
+    const slot = await this.loadSlotForStore(user, slotId);
+    const now = nowLocal();
+    const from = addMinutes(slot.startAt, -24 * 60 - 30);
+    const to = addMinutes(slot.startAt, -24 * 60 + 30);
+    const cancelled = slot.status === 'CANCELLED';
+    const eligible = !cancelled && now >= from && now <= to;
+    const window = {
+      from: toIso(from),
+      to: toIso(to),
+      startAt: toIso(slot.startAt),
+    };
+    if (!eligible) {
+      const reason = cancelled ? '场次已取消，无法发送角色提醒' : '不在开场前 24 小时提醒窗口内';
+      await this.audit.write({
+        shopId: slot.shopId,
+        actor: user,
+        action: 'CHARACTER_CAST_NOTIFY_MANUAL',
+        objectType: 'slot',
+        objectId: slot.id,
+        reason,
+        before: { eligible: false },
+        after: { eligible: false, sent: 0, window },
+      });
+      return { slotId: String(slot.id), sent: 0, eligible: false, reason, window };
+    }
+
+    const sent = await this.notifications.scanCharacterAssignedReminders(now, slot.id);
+    await this.audit.write({
+      shopId: slot.shopId,
+      actor: user,
+      action: 'CHARACTER_CAST_NOTIFY_MANUAL',
+      objectType: 'slot',
+      objectId: slot.id,
+      reason: '门店手动触发 T-24h 角色提醒',
+      before: { eligible: true },
+      after: { eligible: true, sent, window },
+    });
+    return { slotId: String(slot.id), sent, eligible: true, reason: null, window };
   }
 
   /**

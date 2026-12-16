@@ -26,6 +26,7 @@ describe('B2.5 自动退款 worker 回写 (e2e)', () => {
   let db: DatabaseService;
   let managerToken = '';
   let playerToken = '';
+  let demoWxUserId = 0;
   const suffix = String(Date.now()).slice(-6);
   const createdSlotIds: number[] = [];
   const createdOrderIds: number[] = [];
@@ -49,6 +50,8 @@ describe('B2.5 自动退款 worker 回写 (e2e)', () => {
       .send({ phone: '13900000001', code: '123456', accountType: 'PLAYER' })
       .expect(200);
     playerToken = player.body.data.accessToken;
+    const wx = await db.queryOne<{ id: number }>('SELECT id FROM wx_user ORDER BY id LIMIT 1');
+    demoWxUserId = Number(wx?.id ?? 0);
   }, 60000);
 
   afterAll(async () => {
@@ -96,6 +99,13 @@ describe('B2.5 自动退款 worker 回写 (e2e)', () => {
       .expect(201);
     const orderId = Number(created.body.data.orderId);
     createdOrderIds.push(orderId);
+    // 模拟本单已绑定微信身份：退款结果必须投递到 wx_user.id（P2-1）
+    if (demoWxUserId) {
+      await adminExecute('UPDATE booking_order SET wx_user_id = ? WHERE id = ?', [
+        demoWxUserId,
+        orderId,
+      ]);
+    }
     await http().post('/api/payments/prepay').set('Authorization', `Bearer ${playerToken}`).send({ orderId: String(orderId) }).expect(200);
     await http().post('/api/payments/mock/settle').set('Authorization', `Bearer ${playerToken}`).send({ orderId: String(orderId) }).expect(200);
     const paid = await db.queryOne<{ paidAmount: number }>(
@@ -144,12 +154,15 @@ describe('B2.5 自动退款 worker 回写 (e2e)', () => {
     );
     expect(Number(slot?.soldSeats)).toBe(0);
 
-    const notice = await db.queryOne<{ sceneCode: string }>(
-      `SELECT scene_code AS sceneCode FROM notification_record
+    const notice = await db.queryOne<{ sceneCode: string; receiverType: string; receiverId: number }>(
+      `SELECT scene_code AS sceneCode, receiver_type AS receiverType, receiver_id AS receiverId
+         FROM notification_record
         WHERE order_id = ? AND scene_code = 'N-23' ORDER BY id DESC LIMIT 1`,
       [orderId],
     );
     expect(notice?.sceneCode).toBe('N-23');
+    expect(notice?.receiverType).toBe('WX_USER');
+    expect(Number(notice?.receiverId)).toBe(demoWxUserId);
 
     // 重跑 worker：退款单已 SUCCESS，不得再次累加金额或释放名额
     await ordersService.processDueRefunds();

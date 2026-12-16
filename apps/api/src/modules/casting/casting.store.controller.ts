@@ -51,6 +51,13 @@ export class CastingStoreController {
     return this.casting.reject(user, slotId, dto);
   }
 
+  /** P3-1 手动触发 N-20 角色提醒：仅窗口内本店场次，按订单幂等 */
+  @Post('slots/:slotId/casting/notify')
+  @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK, Role.DM)
+  notifyCharacters(@CurrentUser() user: AuthUser, @Param('slotId') slotId: string) {
+    return this.casting.notifyCharacterAssigned(user, slotId);
+  }
+
   /** 处理玩家更换申请：同意（释放旧角色，玩家可重新登记或门店改派） */
   @Post('slots/:slotId/casting/change-request/approve')
   @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK, Role.DM)
