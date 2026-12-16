@@ -561,18 +561,19 @@ describe('B2.7-2 分项退款与改期迁移 (e2e)', () => {
       `SELECT status, active_flag AS activeFlag, cancel_reason AS cancelReason FROM order_addon WHERE id = ?`,
       [rentalId],
     )) as Array<{ status: string; activeFlag: number | null; cancelReason: string }>;
-    // 已退款（门店改签即时结算）且保留取消原因，未静默丢项
-    expect(['CANCELLED', 'REFUNDED']).toContain(addonRows[0].status);
+    // 可退 >0：门店改签即时退款，订单侧加购项终态 REFUNDED
+    expect(addonRows[0].status).toBe('REFUNDED');
     expect(addonRows[0].activeFlag).toBeNull();
-    expect(addonRows[0].cancelReason).toContain('余量不足');
+    expect(addonRows[0].cancelReason).toBe('RESCHEDULE_NO_CAPACITY');
     expect(await soldOf(sourceSlot, RENTAL_SKU)).toBe(0);
     // 目标场次容量保持原状（本次占用已回收）
     expect(await soldOf(targetSlot, RENTAL_SKU)).toBe(6);
 
     const refunds = (await adminExecute(
-      `SELECT status, amount FROM refund_record WHERE order_id = ? AND item_mode = 'ADDON'`,
+      `SELECT id, status, amount, refund_no AS refundNo FROM refund_record
+        WHERE order_id = ? AND item_mode = 'ADDON'`,
       [orderId],
-    )) as Array<{ status: string; amount: number }>;
+    )) as Array<{ id: number; status: string; amount: number; refundNo: string }>;
     expect(refunds).toHaveLength(1);
     expect(refunds[0].status).toBe('SUCCESS');
     expect(Number(refunds[0].amount)).toBe(8800);
@@ -580,8 +581,141 @@ describe('B2.7-2 分项退款与改期迁移 (e2e)', () => {
       `SELECT status, amount FROM refund_item WHERE order_id = ? AND item_type = 'ADDON'`,
       [orderId],
     )) as Array<{ status: string; amount: number }>;
+    expect(items).toHaveLength(1);
     expect(items[0].status).toBe('SUCCESS');
     expect(Number(items[0].amount)).toBe(8800);
+
+    // 退款单进入门店退款队列（>0 必须可见）
+    const queue = await http()
+      .get('/api/store/refunds')
+      .query({ shopId: '1', status: 'SUCCESS', pageSize: '100' })
+      .set('Authorization', `Bearer ${managerToken}`)
+      .expect(200);
+    const queueRow = (queue.body.data.list as Array<Record<string, unknown>>).find(
+      (row) => String(row.refundNo) === refunds[0].refundNo,
+    );
+    expect(queueRow).toBeTruthy();
+
+    // 幂等：同一 order_addon 再次改签不再取消、不再产生第二张退款单
+    await adminExecute('UPDATE booking_order SET reschedule_count = 0 WHERE id = ?', [orderId]);
+    const thirdSlot = await createSlot(120, { confirmed: true });
+    const again = await http()
+      .post(`/api/store/orders/${orderId}/reschedule`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ targetSlotId: String(thirdSlot), reason: '再次改期' })
+      .expect(201);
+    const againMigration = (again.body.data as {
+      reschedule: { addonMigration: { cancelled: unknown[]; migrated: unknown[] } };
+    }).reschedule.addonMigration;
+    expect(againMigration.cancelled).toHaveLength(0);
+    expect(againMigration.migrated).toHaveLength(0);
+
+    const addonCount = (await adminExecute(
+      'SELECT COUNT(*) AS cnt FROM order_addon WHERE order_id = ?',
+      [orderId],
+    )) as Array<{ cnt: number }>;
+    expect(Number(addonCount[0].cnt)).toBe(1);
+    const refundCount = (await adminExecute(
+      `SELECT COUNT(*) AS cnt FROM refund_record WHERE order_id = ? AND item_mode = 'ADDON'`,
+      [orderId],
+    )) as Array<{ cnt: number }>;
+    expect(Number(refundCount[0].cnt)).toBe(1);
+    const addonAfter = (await adminExecute(
+      'SELECT status, cancel_reason AS cancelReason FROM order_addon WHERE id = ?',
+      [rentalId],
+    )) as Array<{ status: string; cancelReason: string }>;
+    expect(addonAfter[0].status).toBe('REFUNDED');
+    expect(addonAfter[0].cancelReason).toBe('RESCHEDULE_NO_CAPACITY');
+  }, 60000);
+
+  it('改期无余量且可退金额为 0：不生成退款单，加购项 CANCELLED + 指定 cancel_reason（ISS-01）', async () => {
+    // 原场次 30 小时后：跟拍 R_48H 在 48h 内 → 可退金额 0
+    const sourceSlot = await createSlot(30, { confirmed: true });
+    const targetSlot = await createSlot(96, { confirmed: true });
+    const orderId = await createOrder(sourceSlot);
+    const photoId = await seedAddon(orderId, sourceSlot, PHOTO_SKU, 1);
+    // 目标场次跟拍已满（容量 3、已售 3）
+    await adminExecute(
+      `INSERT INTO addon_slot_capacity (shop_id, slot_id, sku_id, capacity, sold)
+       VALUES (1, ?, ?, 3, 3)`,
+      [targetSlot, PHOTO_SKU],
+    );
+    expect(await soldOf(sourceSlot, PHOTO_SKU)).toBe(1);
+
+    const response = await http()
+      .post(`/api/store/orders/${orderId}/reschedule`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ targetSlotId: String(targetSlot), reason: '顾客改期' })
+      .expect(201);
+    const migration = (response.body.data as {
+      reschedule: {
+        addonMigration: {
+          migrated: unknown[];
+          cancelled: Array<{ addonId: number; refundAmount: number; reason: string }>;
+          refundNo: string | null;
+          refundAmount: number;
+        };
+      };
+    }).reschedule.addonMigration;
+    expect(migration.migrated).toHaveLength(0);
+    expect(migration.cancelled).toHaveLength(1);
+    expect(migration.cancelled[0].refundAmount).toBe(0);
+    expect(migration.cancelled[0].reason).toContain('不可退');
+    expect(migration.refundNo).toBeNull();
+    expect(migration.refundAmount).toBe(0);
+
+    const addonRows = (await adminExecute(
+      `SELECT status, active_flag AS activeFlag, cancel_reason AS cancelReason,
+              slot_id AS slotId
+         FROM order_addon WHERE id = ?`,
+      [photoId],
+    )) as Array<{ status: string; activeFlag: number | null; cancelReason: string; slotId: number }>;
+    expect(addonRows[0].status).toBe('CANCELLED');
+    expect(addonRows[0].activeFlag).toBeNull();
+    expect(addonRows[0].cancelReason).toBe('RESCHEDULE_NO_CAPACITY_ZERO_REFUND');
+    expect(Number(addonRows[0].slotId)).toBe(sourceSlot);
+
+    // 0 元不得留下退款单/退款分项（也不存在先建后删的残留）
+    const refunds = (await adminExecute(
+      `SELECT COUNT(*) AS cnt FROM refund_record WHERE order_id = ?`,
+      [orderId],
+    )) as Array<{ cnt: number }>;
+    expect(Number(refunds[0].cnt)).toBe(0);
+    const items = (await adminExecute(
+      `SELECT COUNT(*) AS cnt FROM refund_item WHERE order_id = ?`,
+      [orderId],
+    )) as Array<{ cnt: number }>;
+    expect(Number(items[0].cnt)).toBe(0);
+
+    // 原场次容量释放，目标场次未被占用
+    expect(await soldOf(sourceSlot, PHOTO_SKU)).toBe(0);
+    expect(await soldOf(targetSlot, PHOTO_SKU)).toBe(3);
+
+    // 幂等：同一 order_addon 再次改签只取消一次、不补建退款单
+    await adminExecute('UPDATE booking_order SET reschedule_count = 0 WHERE id = ?', [orderId]);
+    const thirdSlot = await createSlot(120, { confirmed: true });
+    const again = await http()
+      .post(`/api/store/orders/${orderId}/reschedule`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ targetSlotId: String(thirdSlot), reason: '再次改期' })
+      .expect(201);
+    const againMigration = (again.body.data as {
+      reschedule: { addonMigration: { cancelled: unknown[]; migrated: unknown[] } };
+    }).reschedule.addonMigration;
+    expect(againMigration.cancelled).toHaveLength(0);
+    expect(againMigration.migrated).toHaveLength(0);
+
+    const addonAfter = (await adminExecute(
+      'SELECT status, cancel_reason AS cancelReason FROM order_addon WHERE id = ?',
+      [photoId],
+    )) as Array<{ status: string; cancelReason: string }>;
+    expect(addonAfter[0].status).toBe('CANCELLED');
+    expect(addonAfter[0].cancelReason).toBe('RESCHEDULE_NO_CAPACITY_ZERO_REFUND');
+    const refundsAfter = (await adminExecute(
+      'SELECT COUNT(*) AS cnt FROM refund_record WHERE order_id = ?',
+      [orderId],
+    )) as Array<{ cnt: number }>;
+    expect(Number(refundsAfter[0].cnt)).toBe(0);
   }, 60000);
 
   it('已 DONE 的加购项禁止改签：返回 422 并说明原因（AC-CP-13）', async () => {
