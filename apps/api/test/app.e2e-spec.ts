@@ -538,11 +538,11 @@ describe('App (e2e)', () => {
     );
   });
 
-  it('AI mock 可生成定妆照与分享卡，玩家不可派单', async () => {
+  it('AI mock 可生成试装模板与分享卡，玩家不可派单', async () => {
     const ai = await request(app.getHttpServer())
       .post('/api/ai/tryon-tasks')
       .set('Authorization', `Bearer ${player()}`)
-      .send({ themeId: '1', role: '侦探', style: '电影感', authorized: true })
+      .send({ themeId: '1', role: '侦探', style: '电影感' })
       .expect(201);
     expect(ai.body.code).toBe(0);
     expect(ai.body.data.status).toBe('SUCCEEDED');
@@ -556,13 +556,6 @@ describe('App (e2e)', () => {
       .expect(201);
     expect(share.body.data.capability).toBe('AI-03');
     expect(String(share.body.data.result.imageUrl)).toContain('data:image/svg+xml');
-
-    const unauthorized = await request(app.getHttpServer())
-      .post('/api/ai/tryon-tasks')
-      .set('Authorization', `Bearer ${player()}`)
-      .send({ themeId: '1', authorized: false })
-      .expect(422);
-    expect(unauthorized.body.code).toBe(42200);
 
     await request(app.getHttpServer())
       .post(`/api/slots/${slotId}/assign`)

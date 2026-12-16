@@ -263,7 +263,7 @@ describe('Batch 0 安全修复 (e2e)', () => {
   it('B0-6 AI 生成端点匿名访问返回 401', async () => {
     await http()
       .post('/api/ai/tryon-tasks')
-      .send({ themeId: '1', authorized: true })
+      .send({ themeId: '1' })
       .expect(401);
 
     await http().post('/api/ai/share-cards').send({ slotId }).expect(401);

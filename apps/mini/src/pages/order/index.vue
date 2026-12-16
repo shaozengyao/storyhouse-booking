@@ -17,7 +17,6 @@ const shareNo = ref('');
 const qrScene = ref('');
 const qrCodeId = ref('');
 const theme = ref<Theme | null>(null);
-const aiEnabled = ref(false);
 const slot = ref<PublicSlot | null>(null);
 const seats = ref(2);
 const savedContact = uni.getStorageSync('sh_contact') as
@@ -61,25 +60,6 @@ function step(delta: number): void {
   const min = 1;
   const max = slot.value ? Math.min(slot.value.remainingSeats, 8) : 8;
   seats.value = Math.min(max, Math.max(min, seats.value + delta));
-}
-
-function openAi(): void {
-  uni.navigateTo({ url: `/pages/ai/index?themeId=${themeId.value}&slotId=${slotId.value}` });
-}
-
-/** 门店 + 主题级 AI 开关：关闭后不展示入口（D-25） */
-async function loadAiEntry(): Promise<void> {
-  const current = theme.value;
-  if (!current) {
-    aiEnabled.value = false;
-    return;
-  }
-  try {
-    const flags = await api.aiFeatureFlags({ shopId: current.shopId, themeId: themeId.value });
-    aiEnabled.value = Boolean(flags.data.entries?.tryon);
-  } catch {
-    aiEnabled.value = false;
-  }
 }
 
 function validate(): boolean {
@@ -176,7 +156,6 @@ onLoad(async (options) => {
     }
     const themeRes = await api.getTheme(themeId.value);
     theme.value = themeRes.data;
-    await loadAiEntry();
     if (slot.value) {
       seats.value = Math.min(2, Math.max(1, slot.value.remainingSeats));
     }
@@ -269,14 +248,6 @@ onLoad(async (options) => {
           <text class="sh-mono">{{ money(total) }}</text>
         </view>
         <view class="fee__tip">未成局自动原路退款；到店尾款以门店规则为准。</view>
-      </view>
-
-      <view v-if="aiEnabled" class="ai-entry" @tap="openAi">
-        <view>
-          <view class="ai-entry__title">先看看你在这部戏里的样子</view>
-          <view class="ai-entry__sub">AI 定妆照 · 可选，不影响下单</view>
-        </view>
-        <view class="ai-entry__tag">AI</view>
       </view>
 
       <view v-if="contentFlags.length" class="notice-line" @tap="openContentNotice">
@@ -455,37 +426,6 @@ onLoad(async (options) => {
   margin-top: 10rpx;
   color: $m-faint;
   font-size: 20rpx;
-}
-
-.ai-entry {
-  margin-top: 28rpx;
-  padding: 22rpx 24rpx;
-  border: 1rpx solid $m-goldline;
-  border-radius: 24rpx;
-  background: linear-gradient(120deg, rgba(217, 182, 120, 0.12), rgba(17, 26, 28, 0.9));
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.ai-entry__title {
-  color: $m-gold;
-  font-size: 25rpx;
-  font-weight: 650;
-}
-
-.ai-entry__sub {
-  margin-top: 2rpx;
-  color: $m-muted;
-  font-size: 20rpx;
-}
-
-.ai-entry__tag {
-  padding: 4rpx 12rpx;
-  border: 1rpx solid $m-goldline;
-  border-radius: 999rpx;
-  color: $m-gold;
-  font-size: 18rpx;
 }
 
 .notice-line {

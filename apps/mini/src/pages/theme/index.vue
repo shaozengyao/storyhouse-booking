@@ -18,7 +18,6 @@ const themeId = ref('1');
 const entryScene = ref('home');
 const theme = ref<Theme | null>(null);
 const shop = ref<Shop | null>(null);
-const aiEnabled = ref(false);
 const loading = ref(true);
 const error = ref('');
 const coverFailed = ref(false);
@@ -81,7 +80,7 @@ async function load(): Promise<void> {
     const res = await api.getTheme(themeId.value);
     theme.value = res.data;
     track('theme_view', { entryScene: entryScene.value });
-    await Promise.all([loadShop(), loadAiEntry()]);
+    await loadShop();
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -106,22 +105,6 @@ async function loadShop(): Promise<void> {
   }
 }
 
-/** 门店 + 主题级 AI 开关：关闭后不展示入口（D-25） */
-async function loadAiEntry(): Promise<void> {
-  const current = theme.value;
-  if (!current) {
-    aiEnabled.value = false;
-    return;
-  }
-  try {
-    const flags = await api.aiFeatureFlags({ shopId: current.shopId, themeId: themeId.value });
-    aiEnabled.value = Boolean(flags.data.entries?.tryon);
-  } catch {
-    // 配置读取失败按关闭处理，避免关闭后仍露出 AI 入口
-    aiEnabled.value = false;
-  }
-}
-
 function goBack(): void {
   uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/home/index' }) });
 }
@@ -129,10 +112,6 @@ function goBack(): void {
 function openSlots(position: 'section' | 'bottom'): void {
   track('theme_slot_click', { position });
   uni.navigateTo({ url: `/pages/slots/index?themeId=${themeId.value}&entryScene=${entryScene.value}` });
-}
-
-function openAi(): void {
-  uni.navigateTo({ url: `/pages/ai/index?themeId=${themeId.value}` });
 }
 
 function openShop(): void {
@@ -266,14 +245,6 @@ onLoad((options) => {
       <view v-if="gallery.length" class="section enter" style="animation-delay: 108ms">
         <view class="section__title">剧照</view>
         <GalleryStrip :images="gallery" @view="onGalleryView" />
-      </view>
-
-      <view v-if="aiEnabled" class="ai-entry enter" style="animation-delay: 168ms" @tap="openAi">
-        <view>
-          <view class="ai-entry__title">AI 定妆照 · 看看你在这部戏里的样子</view>
-          <view class="ai-entry__sub">选角色与风格，生成 2 张专属角色照</view>
-        </view>
-        <view class="ai-entry__tag">AI 生成</view>
       </view>
 
       <view class="section enter" style="animation-delay: 210ms">
@@ -592,39 +563,6 @@ onLoad((options) => {
   background: $m-amber-bg;
   color: $m-amber;
   font-size: 22rpx;
-}
-
-.ai-entry {
-  margin-top: 36rpx;
-  padding: 24rpx;
-  border: 1rpx solid $m-goldline;
-  border-radius: 26rpx;
-  background: linear-gradient(120deg, rgba(217, 182, 120, 0.12), rgba(17, 26, 28, 0.9));
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
-}
-
-.ai-entry__title {
-  color: $m-gold;
-  font-size: 26rpx;
-  font-weight: 650;
-}
-
-.ai-entry__sub {
-  margin-top: 4rpx;
-  color: $m-muted;
-  font-size: 21rpx;
-}
-
-.ai-entry__tag {
-  padding: 4rpx 12rpx;
-  border: 1rpx solid $m-goldline;
-  border-radius: 999rpx;
-  color: $m-gold;
-  font-size: 18rpx;
-  white-space: nowrap;
 }
 
 .slot {

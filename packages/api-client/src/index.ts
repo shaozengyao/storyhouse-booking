@@ -144,7 +144,7 @@ export function createApiClient(options: ApiClientOptions) {
         capabilities: Record<string, boolean>;
         entries: { tryon: boolean; shareCard: boolean; materials: boolean; compliance: boolean };
       }>({ path: '/ai/feature-flags', query }),
-    aiTryon: (input: { themeId: string; role: string; style: string; authorized: boolean }) =>
+    aiTryon: (input: { themeId: string; role: string; style: string }) =>
       call<AiResult<TryonResult>>({ method: 'POST', path: '/ai/tryon-tasks', body: input }),
     aiShareCard: (input: { slotId: string; seatsNeeded?: number; nickname?: string }) =>
       call<AiResult<ShareCardResult>>({ method: 'POST', path: '/ai/share-cards', body: input }),
