@@ -20,6 +20,23 @@ const APP_ID = 'mini';
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 /** 注销二次确认文本（PL-22 / AC-B25-3-19） */
 const ACCOUNT_CLOSE_CONFIRM_TEXT = '注销账号';
+/** AC-B31-10 玩家端运营位：位置白名单与展示数量上限（服务端强制收敛） */
+const BANNER_POSITIONS = ['MINI_HOME', 'MINI_SHOP', 'MINI_ACTIVITY'] as const;
+const DEFAULT_BANNER_LIMIT = 3;
+const MAX_BANNER_LIMIT = 10;
+
+interface PromoBannerRow {
+  id: number;
+  scopeType: string;
+  position: string;
+  title: string;
+  imageUrl: string;
+  linkType: string;
+  linkValue: string | null;
+  sortNo: number;
+  startAt: string | Date;
+  endAt: string | Date;
+}
 
 export interface FavoriteToggleDto {
   targetType: 'SHOP' | 'THEME';
@@ -382,6 +399,103 @@ export class MiniService {
       favoritesCleared,
       ordersRetained: Number(counts?.orderCount ?? 0),
     };
+  }
+
+  // ------------------------------------------------------------ AC-B31-10 玩家端运营位
+
+  /**
+   * 玩家端运营位（只读）：
+   * - 仅返回 PUBLISHED 且 start_at <= now <= end_at 的内容，过期与未开始都不下发；
+   * - 作用域语义：PLATFORM 全门店可见；TENANT 仅同租户门店可见；SHOP 仅本门店可见；
+   * - 按 sort_no 升序，数量上限由服务端强制收敛，避免一次拉全量。
+   */
+  async listPromoBanners(query: { shopId?: string; position?: string; limit?: string }) {
+    const shopId = Number(query.shopId ?? 0);
+    if (!Number.isInteger(shopId) || shopId <= 0) {
+      throw new UnprocessableEntityException({ code: 42200, message: '门店 ID 不合法' });
+    }
+    const position = String(query.position ?? 'MINI_HOME').trim().toUpperCase();
+    if (!(BANNER_POSITIONS as readonly string[]).includes(position)) {
+      throw new UnprocessableEntityException({ code: 42200, message: '运营位位置不合法' });
+    }
+    const rawLimit = Number(query.limit ?? DEFAULT_BANNER_LIMIT);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(MAX_BANNER_LIMIT, Math.max(1, Math.trunc(rawLimit)))
+      : DEFAULT_BANNER_LIMIT;
+
+    const shop = await this.db.queryOne<{ id: number; tenantId: number | null }>(
+      "SELECT id, tenant_id AS tenantId FROM shop WHERE id = ? AND status = 'ACTIVE'",
+      [shopId],
+    );
+    if (!shop) {
+      throw new NotFoundException({ code: 40400, message: '门店不存在或已停用' });
+    }
+
+    const now = nowLocal();
+    const where = `b.status = 'PUBLISHED' AND b.position = ?
+        AND b.start_at <= ? AND b.end_at >= ?
+        AND (b.scope_type = 'PLATFORM'
+          OR (b.scope_type = 'TENANT' AND b.tenant_id = ?)
+          OR (b.scope_type = 'SHOP' AND b.shop_id = ?))`;
+    const params = [position, now, now, Number(shop.tenantId ?? 0), shop.id];
+
+    const rows = await this.db.query<PromoBannerRow>(
+      `SELECT b.id, b.scope_type AS scopeType, b.position, b.title, b.image_url AS imageUrl,
+              b.link_type AS linkType, b.link_value AS linkValue, b.sort_no AS sortNo,
+              b.start_at AS startAt, b.end_at AS endAt
+         FROM promo_banner b
+        WHERE ${where}
+        ORDER BY b.sort_no ASC, b.id ASC
+        LIMIT ${limit}`,
+      params,
+    );
+    const countRows = await this.db.query<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM promo_banner b WHERE ${where}`,
+      params,
+    );
+    const slotThemes = await this.resolveSlotThemes(rows, shop.id);
+
+    return {
+      list: rows.map((row) => ({
+        id: String(row.id),
+        scopeType: row.scopeType,
+        position: row.position,
+        title: row.title,
+        imageUrl: row.imageUrl,
+        linkType: row.linkType,
+        linkValue: row.linkValue,
+        linkThemeId: slotThemes.get(String(row.linkValue ?? '')) ?? null,
+        sortNo: Number(row.sortNo ?? 0),
+        startAt: toIso(row.startAt),
+        endAt: toIso(row.endAt),
+      })),
+      total: Number(countRows[0]?.total ?? 0),
+      position,
+      limit,
+    };
+  }
+
+  /** SLOT 跳转补全：只认属于当前门店的场次，避免跨店或参数拼接越权 */
+  private async resolveSlotThemes(
+    rows: PromoBannerRow[],
+    shopId: number,
+  ): Promise<Map<string, string>> {
+    const slotIds = rows
+      .filter((row) => row.linkType === 'SLOT' && /^\d+$/.test(String(row.linkValue ?? '')))
+      .map((row) => Number(row.linkValue));
+    if (!slotIds.length) {
+      return new Map();
+    }
+    const slots = await this.db.query<{ id: number; themeId: number; shopId: number }>(
+      `SELECT id, theme_id AS themeId, shop_id AS shopId FROM slot
+        WHERE id IN (${slotIds.map(() => '?').join(',')})`,
+      slotIds,
+    );
+    return new Map(
+      slots
+        .filter((slot) => Number(slot.shopId) === shopId)
+        .map((slot) => [String(slot.id), String(slot.themeId)]),
+    );
   }
 
   /** 小程序玩家身份校验：门店账号没有 wxUserId，不能操作玩家数据 */

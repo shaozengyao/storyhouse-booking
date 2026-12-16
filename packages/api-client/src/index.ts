@@ -16,6 +16,7 @@ import type {
   OrderCharacterState,
   OrderDetail,
   Paged,
+  PromoBannerList,
   PublicSlot,
   QrResolveResult,
   ShareCardResult,
@@ -82,6 +83,16 @@ export function createApiClient(options: ApiClientOptions) {
       }),
     listThemes: (shopId: string) => call<Theme[]>({ path: `/public/shops/${shopId}/themes` }),
     getTheme: (themeId: string) => call<Theme>({ path: `/public/themes/${themeId}` }),
+    /** AC-B31-10 玩家端运营位：只读，服务端已按生效期/发布态/作用域过滤 */
+    listPromoBanners: (input: {
+      shopId: string;
+      position?: 'MINI_HOME' | 'MINI_SHOP' | 'MINI_ACTIVITY';
+      limit?: number;
+    }) =>
+      call<PromoBannerList>({
+        path: '/mini/promo-banners',
+        query: { shopId: input.shopId, position: input.position, limit: input.limit },
+      }),
 
     // ---------- B2.6 角色 / 服装 / 选角意愿 ----------
     listThemeCharacters: (themeId: string) =>

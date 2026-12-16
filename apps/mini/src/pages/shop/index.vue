@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import type { Shop, Theme } from '@storyhouse/types';
+import PromoBannerStrip from '@/components/PromoBannerStrip.vue';
 import { api, ensureLogin } from '@/utils/api';
 import { money } from '@/utils/format';
 
@@ -160,6 +161,8 @@ onLoad((options) => {
           {{ favorited ? '已关注' : '关注' }}
         </view>
       </view>
+
+      <PromoBannerStrip :shop-id="shopId" position="MINI_SHOP" :limit="1" />
 
       <view class="card">
         <view class="row row--tap" @tap="openNavigation">

@@ -76,6 +76,20 @@ class SubscribeGrantDto {
   sourcePage?: string;
 }
 
+/** AC-B31-10 玩家端运营位查询：只读，位置与门店由参数显式指定 */
+class PromoBannerQuery {
+  @Matches(/^\d+$/, { message: '门店 ID 不合法' })
+  shopId!: string;
+
+  @IsOptional()
+  @IsString()
+  position?: string;
+
+  @IsOptional()
+  @Matches(/^\d+$/, { message: '展示数量不合法' })
+  limit?: string;
+}
+
 @Controller('mini')
 export class MiniController {
   constructor(private readonly miniService: MiniService) {}
@@ -109,6 +123,13 @@ export class MiniController {
   @Roles(Role.PLAYER)
   favorites(@CurrentUser() user: AuthUser, @Query('type') type?: string) {
     return this.miniService.listFavorites(user, type);
+  }
+
+  /** AC-B31-10 玩家端运营位：仅玩家令牌可读，非玩家身份由全局 scope 守卫拒绝 */
+  @Get('promo-banners')
+  @Roles(Role.PLAYER)
+  promoBanners(@Query() query: PromoBannerQuery) {
+    return this.miniService.listPromoBanners(query);
   }
 
   /** PL-02/PL-26 关注 / 取消关注（幂等） */

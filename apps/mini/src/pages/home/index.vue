@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app';
 import type { PublicSlot, Shop, Theme } from '@storyhouse/types';
+import PromoBannerStrip from '@/components/PromoBannerStrip.vue';
 import { api } from '@/utils/api';
 import { dateStr, money, timeOf } from '@/utils/format';
 import { FEATURES } from '@/utils/features';
@@ -140,6 +141,8 @@ onPullDownRefresh(async () => {
       </view>
 
       <view v-else>
+        <PromoBannerStrip :shop-id="shopContext.shopId" position="MINI_HOME" :limit="3" />
+
         <view v-if="themes.length" class="hero enter" style="animation-delay: 0ms">
           <view class="hero__glow" />
           <view class="hero__veil" />

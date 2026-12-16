@@ -14,6 +14,29 @@ export interface Paged<T> {
   pageSize: number;
 }
 
+/** 玩家端运营位（AC-B31-10）：只下发生效期内且已发布的内容 */
+export interface PromoBannerItem {
+  id: string;
+  scopeType: 'PLATFORM' | 'TENANT' | 'SHOP' | string;
+  position: string;
+  title: string;
+  imageUrl: string;
+  linkType: 'NONE' | 'THEME' | 'SLOT' | 'ACTIVITY' | 'PAGE' | string;
+  linkValue: string | null;
+  /** SLOT 跳转补全：仅当场次属于当前门店时下发所属主题 */
+  linkThemeId: string | null;
+  sortNo: number;
+  startAt: string;
+  endAt: string;
+}
+
+export interface PromoBannerList {
+  list: PromoBannerItem[];
+  total: number;
+  position: string;
+  limit: number;
+}
+
 export interface Shop {
   id: string;
   name: string;
