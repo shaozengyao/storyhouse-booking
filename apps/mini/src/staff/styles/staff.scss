@@ -1,0 +1,236 @@
+/* 员工分包样式：沿用玩家端暗夜令牌（$m-*），不新增语义色 */
+.st-page {
+  min-height: 100vh;
+  background: $m-bg;
+  padding-bottom: 140rpx;
+  box-sizing: border-box;
+}
+
+.st-nav {
+  padding: 96rpx 28rpx 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.st-nav__title {
+  color: $m-ink;
+  font-size: 34rpx;
+  font-weight: 650;
+}
+
+.st-nav__sub {
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 22rpx;
+}
+
+.st-link {
+  color: $m-brand;
+  font-size: 23rpx;
+}
+
+.st-body {
+  padding: 0 24rpx;
+}
+
+.st-chips {
+  display: flex;
+  gap: 16rpx;
+  margin: 8rpx 0 20rpx;
+}
+
+.st-chip {
+  padding: 10rpx 26rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid $m-line;
+  color: $m-muted;
+  font-size: 23rpx;
+}
+
+.st-chip--on {
+  border-color: $m-brandline;
+  background: $m-tint;
+  color: $m-brand;
+}
+
+.st-card {
+  border: 1rpx solid $m-line;
+  border-radius: 24rpx;
+  background: $m-card;
+  margin-bottom: 18rpx;
+  overflow: hidden;
+}
+
+.st-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26rpx 24rpx;
+  border-bottom: 1rpx solid $m-line2;
+  font-size: 25rpx;
+  color: $m-ink2;
+  min-height: 44rpx;
+}
+
+.st-row:last-child {
+  border-bottom: none;
+}
+
+.st-label {
+  color: $m-muted;
+  font-size: 23rpx;
+  flex-shrink: 0;
+}
+
+.st-input {
+  flex: 1;
+  margin-left: 20rpx;
+  padding: 16rpx 20rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 16rpx;
+  background: $m-bg;
+  color: $m-ink;
+  font-size: 25rpx;
+  min-height: 40rpx;
+}
+
+.st-textarea {
+  width: 100%;
+  min-height: 140rpx;
+  padding: 18rpx 20rpx;
+  box-sizing: border-box;
+  border: 1rpx solid $m-line;
+  border-radius: 16rpx;
+  background: $m-bg;
+  color: $m-ink;
+  font-size: 25rpx;
+}
+
+.st-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 88rpx;
+  border-radius: 18rpx;
+  background: $m-brand;
+  color: #0d1416;
+  font-size: 28rpx;
+  font-weight: 650;
+  margin: 18rpx 0;
+}
+
+.st-btn--ghost {
+  background: transparent;
+  border: 1rpx solid $m-line;
+  color: $m-ink2;
+  font-weight: 500;
+}
+
+.st-btn--sm {
+  height: 64rpx;
+  padding: 0 26rpx;
+  margin: 0;
+  font-size: 24rpx;
+  border-radius: 14rpx;
+  display: inline-flex;
+}
+
+.st-btn--danger {
+  color: #ff8a80;
+  border-color: rgba(255, 138, 128, 0.4);
+  background: transparent;
+}
+
+.st-btn[disabled] {
+  opacity: 0.45;
+}
+
+.st-tag {
+  display: inline-block;
+  padding: 4rpx 14rpx;
+  border-radius: 10rpx;
+  font-size: 20rpx;
+  border: 1rpx solid $m-line;
+  color: $m-muted;
+}
+
+.st-tag--open {
+  color: #7fc4ff;
+  border-color: rgba(127, 196, 255, 0.4);
+}
+
+.st-tag--accepted {
+  color: $m-brand;
+  border-color: $m-brandline;
+}
+
+.st-tag--checked {
+  color: #ffcf6b;
+  border-color: rgba(255, 207, 107, 0.4);
+}
+
+.st-tag--done {
+  color: $m-muted;
+}
+
+.st-tag--reassign {
+  color: #ff8a80;
+  border-color: rgba(255, 138, 128, 0.4);
+}
+
+.st-empty {
+  padding: 80rpx 24rpx;
+  text-align: center;
+  color: $m-muted;
+  font-size: 24rpx;
+  line-height: 1.8;
+}
+
+.st-muted {
+  color: $m-muted;
+  font-size: 22rpx;
+}
+
+.st-error {
+  margin: 24rpx;
+  padding: 24rpx;
+  border-radius: 18rpx;
+  border: 1rpx solid rgba(255, 138, 128, 0.4);
+  color: #ff8a80;
+  font-size: 23rpx;
+  line-height: 1.7;
+}
+
+.st-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 108rpx;
+  padding-bottom: env(safe-area-inset-bottom);
+  display: flex;
+  background: rgba(12, 18, 20, 0.96);
+  border-top: 1rpx solid $m-line;
+  z-index: 20;
+}
+
+.st-tabbar__item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4rpx;
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.st-tabbar__item--on {
+  color: $m-brand;
+}
+
+.st-tabbar__icon {
+  font-size: 30rpx;
+  line-height: 1;
+}

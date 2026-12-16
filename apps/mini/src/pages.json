@@ -53,6 +53,42 @@
       "style": { "navigationBarTitleText": "消息中心" }
     }
   ],
+  "subPackages": [
+    {
+      "root": "staff",
+      "name": "staff",
+      "pages": [
+        {
+          "path": "pages/home/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "员工工作台" }
+        },
+        {
+          "path": "pages/task/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "任务详情" }
+        },
+        {
+          "path": "pages/checkin/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "员工打卡" }
+        },
+        {
+          "path": "pages/leave/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "请假" }
+        },
+        {
+          "path": "pages/income/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "我的收入" }
+        },
+        {
+          "path": "pages/bind/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "员工绑定" }
+        },
+        {
+          "path": "pages/approve/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "审批待办" }
+        }
+      ]
+    }
+  ],
   "tabBar": {
     "color": "#7A8883",
     "selectedColor": "#3FD1B4",

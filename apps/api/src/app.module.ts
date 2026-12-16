@@ -8,6 +8,7 @@ import { CommonModule } from './common/common.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { StaffScopeGuard } from './common/guards/staff-scope.guard';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { ParamValidationInterceptor } from './common/interceptors/param-validation.interceptor';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
@@ -28,6 +29,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { SchedulerModule } from './modules/scheduler/scheduler.module';
 import { ShopsModule } from './modules/shops/shops.module';
 import { SlotsModule } from './modules/slots/slots.module';
+import { StaffModule } from './modules/staff/staff.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 
@@ -59,10 +61,12 @@ import { TasksModule } from './modules/tasks/tasks.module';
     ImportsModule,
     SubscriptionsModule,
     SchedulerModule,
+    StaffModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: StaffScopeGuard },
     { provide: APP_INTERCEPTOR, useClass: ParamValidationInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
