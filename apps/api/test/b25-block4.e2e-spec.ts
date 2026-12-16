@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { hash } from 'bcryptjs';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
@@ -12,6 +13,8 @@ describe('B2.5 块④ 供给上新线上化 (e2e)', () => {
   let managerToken = '';
   let frontToken = '';
   let opsToken = '';
+  let platformToken = '';
+  let platformUserId = 0;
   let playerToken = '';
 
   const suffix = String(Date.now()).slice(-6);
@@ -65,6 +68,30 @@ describe('B2.5 块④ 供给上新线上化 (e2e)', () => {
     managerToken = await login('13800000000');
     frontToken = await login('13800000002');
     opsToken = await login('13800000005');
+
+    // B3-1a：REGIONAL_OPS 过渡期只读，审核写操作改用平台令牌（scope=platform）
+    const platformPhone = '13700000000';
+    const platformPassword = 'ops-pass-123';
+    await adminExecute(
+      `INSERT INTO ops_user (phone, name, password_hash, role_code, status, password_changed_at)
+       VALUES (?, '平台审核测试', ?, 'PLATFORM_ADMIN', 'ACTIVE', NOW())
+       ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash),
+                               role_code = 'PLATFORM_ADMIN', status = 'ACTIVE'`,
+      [platformPhone, await hash(platformPassword, 4)],
+    );
+    await adminExecute(
+      `INSERT IGNORE INTO ops_role_permission (role_code, permission_code, access_level)
+       VALUES ('PLATFORM_ADMIN','ops.theme.review','WRITE'),
+              ('PLATFORM_ADMIN','ops.theme.force_offline','WRITE'),
+              ('PLATFORM_ADMIN','ops.shop.read','READ')`,
+    );
+    const platform = await request(app.getHttpServer())
+      .post('/api/ops/auth/login')
+      .send({ phone: platformPhone, password: platformPassword })
+      .expect(200);
+    platformToken = platform.body.data.accessToken as string;
+    platformUserId = Number(platform.body.data.user.opsUserId);
+
     const player = await request(app.getHttpServer())
       .post('/api/mini/auth/login')
       .send({ code: 'demo' })
@@ -293,13 +320,13 @@ describe('B2.5 块④ 供给上新线上化 (e2e)', () => {
 
     await request(app.getHttpServer())
       .post(`/api/ops/themes/reviews/${reviewId}/decide`)
-      .set('Authorization', `Bearer ${opsToken}`)
+      .set('Authorization', `Bearer ${platformToken}`)
       .send({ decision: 'REJECT', rejectReason: '太短' })
       .expect(422);
 
     const approved = await request(app.getHttpServer())
       .post(`/api/ops/themes/reviews/${reviewId}/decide`)
-      .set('Authorization', `Bearer ${opsToken}`)
+      .set('Authorization', `Bearer ${platformToken}`)
       .send({ decision: 'APPROVE', note: '资料齐全，通过' })
       .expect(201);
     expect(approved.body.data.reviewStatus).toBe('APPROVED');
@@ -318,11 +345,16 @@ describe('B2.5 块④ 供给上新线上化 (e2e)', () => {
     expect(theme?.contentReviewStatus).toBe('PASSED');
     expect(theme?.publishedAt).toBeTruthy();
 
-    const reviewer = await db.queryOne<{ reviewerUserId: number | null }>(
-      'SELECT reviewer_user_id AS reviewerUserId FROM theme_review WHERE id = ?',
+    const reviewer = await db.queryOne<{
+      reviewerUserId: number | null;
+      reviewerOpsUserId: number | null;
+    }>(
+      `SELECT reviewer_user_id AS reviewerUserId, reviewer_ops_user_id AS reviewerOpsUserId
+         FROM theme_review WHERE id = ?`,
       [reviewId],
     );
-    expect(Number(reviewer?.reviewerUserId)).toBe(5);
+    expect(reviewer?.reviewerUserId).toBeNull();
+    expect(Number(reviewer?.reviewerOpsUserId)).toBe(platformUserId);
 
     const publicDetail = await request(app.getHttpServer())
       .get(`/api/public/themes/${createdThemeIds[0]}`)
@@ -331,7 +363,7 @@ describe('B2.5 块④ 供给上新线上化 (e2e)', () => {
 
     await request(app.getHttpServer())
       .post(`/api/ops/themes/reviews/${reviewId}/decide`)
-      .set('Authorization', `Bearer ${opsToken}`)
+      .set('Authorization', `Bearer ${platformToken}`)
       .send({ decision: 'APPROVE' })
       .expect(409);
 
@@ -387,7 +419,7 @@ describe('B2.5 块④ 供给上新线上化 (e2e)', () => {
 
     await request(app.getHttpServer())
       .post(`/api/ops/themes/reviews/${reReviewId}/decide`)
-      .set('Authorization', `Bearer ${opsToken}`)
+      .set('Authorization', `Bearer ${platformToken}`)
       .send({ decision: 'APPROVE' })
       .expect(201);
   });
@@ -396,13 +428,13 @@ describe('B2.5 块④ 供给上新线上化 (e2e)', () => {
     const themeId = createdThemeIds[0];
     await request(app.getHttpServer())
       .post(`/api/ops/themes/${themeId}/take-down`)
-      .set('Authorization', `Bearer ${opsToken}`)
+      .set('Authorization', `Bearer ${platformToken}`)
       .send({ reason: '短' })
       .expect(422);
 
     const down = await request(app.getHttpServer())
       .post(`/api/ops/themes/${themeId}/take-down`)
-      .set('Authorization', `Bearer ${opsToken}`)
+      .set('Authorization', `Bearer ${platformToken}`)
       .send({ reason: '素材授权证明缺失，先行下线' })
       .expect(201);
     expect(down.body.data.reviewStatus).toBe('TAKEN_DOWN');

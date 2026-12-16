@@ -10,6 +10,8 @@ import { CommonModule } from './common/common.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { PlatformPermissionGuard } from './common/guards/platform-permission.guard';
+import { PlatformScopeGuard } from './common/guards/platform-scope.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { StaffScopeGuard } from './common/guards/staff-scope.guard';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
@@ -28,6 +30,7 @@ import { ImportsModule } from './modules/imports/imports.module';
 import { MiniModule } from './modules/mini/mini.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OffersModule } from './modules/offers/offers.module';
+import { OpsAuthModule } from './modules/ops-auth/ops-auth.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PublicModule } from './modules/public/public.module';
@@ -76,10 +79,13 @@ import { TasksModule } from './modules/tasks/tasks.module';
     CharactersModule,
     CastingModule,
     AddonsModule,
+    OpsAuthModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PlatformScopeGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PlatformPermissionGuard },
     { provide: APP_GUARD, useClass: StaffScopeGuard },
     { provide: APP_INTERCEPTOR, useClass: ParamValidationInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },

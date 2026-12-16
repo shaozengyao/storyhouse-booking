@@ -45,6 +45,7 @@ interface ReviewRow {
   submittedAt: string | Date;
   reviewedAt: string | Date | null;
   reviewerUserId: number | null;
+  reviewerOpsUserId: number | null;
   reviewerName: string | null;
   themeStatus: string;
   themeReviewStatus: string;
@@ -176,7 +177,8 @@ export class OpsReviewService {
               tr.reject_reason AS rejectReason, tr.submitted_by AS submittedBy,
               ub.nickname AS submittedByName, tr.submitted_at AS submittedAt,
               tr.reviewed_at AS reviewedAt, tr.reviewer_user_id AS reviewerUserId,
-              ur.nickname AS reviewerName,
+              tr.reviewer_ops_user_id AS reviewerOpsUserId,
+              COALESCE(ur.nickname, ou.name) AS reviewerName,
               t.status AS themeStatus, t.review_status AS themeReviewStatus,
               t.content_review_status AS contentReviewStatus,
               ${THEME_COLUMNS}
@@ -185,6 +187,7 @@ export class OpsReviewService {
          JOIN shop s ON s.id = t.shop_id
          LEFT JOIN user_account ub ON ub.id = tr.submitted_by
          LEFT JOIN user_account ur ON ur.id = tr.reviewer_user_id
+         LEFT JOIN ops_user ou ON ou.id = tr.reviewer_ops_user_id
         WHERE tr.id = ?`,
       [Number(reviewId)],
     );
@@ -234,6 +237,7 @@ export class OpsReviewService {
       submittedById: review.submittedBy ? String(review.submittedBy) : null,
       reviewedAt: toIso(review.reviewedAt),
       reviewerUserId: review.reviewerUserId ? String(review.reviewerUserId) : null,
+      reviewerOpsUserId: review.reviewerOpsUserId ? String(review.reviewerOpsUserId) : null,
       reviewerName: review.reviewerName,
       reviewNote: review.reviewNote,
       rejectReason: review.rejectReason,
@@ -291,15 +295,18 @@ export class OpsReviewService {
 
       const approve = dto.decision === 'APPROVE';
       const reviewedAt = nowLocal();
+      const [reviewerUserId, reviewerOpsUserId] = reviewerIds(user);
       await runner.query(
         `UPDATE theme_review
-            SET status = ?, review_note = ?, reject_reason = ?, reviewer_user_id = ?, reviewed_at = ?
+            SET status = ?, review_note = ?, reject_reason = ?,
+                reviewer_user_id = ?, reviewer_ops_user_id = ?, reviewed_at = ?
           WHERE id = ? AND status = 'SUBMITTED'`,
         [
           approve ? 'APPROVED' : 'REJECTED',
           note,
           approve ? null : rejectReason,
-          Number(user.userId),
+          reviewerUserId,
+          reviewerOpsUserId,
           reviewedAt,
           Number(reviewId),
         ],
@@ -386,11 +393,13 @@ export class OpsReviewService {
         [Number(themeId)],
       )) as Array<{ id: number }>;
       if (latest[0]) {
+        const [reviewerUserId, reviewerOpsUserId] = reviewerIds(user);
         await runner.query(
           `UPDATE theme_review
-              SET status = 'TAKEN_DOWN', review_note = ?, reviewer_user_id = ?, reviewed_at = ?
+              SET status = 'TAKEN_DOWN', review_note = ?,
+                  reviewer_user_id = ?, reviewer_ops_user_id = ?, reviewed_at = ?
             WHERE id = ?`,
-          [reason, Number(user.userId), reviewedAt, latest[0].id],
+          [reason, reviewerUserId, reviewerOpsUserId, reviewedAt, latest[0].id],
         );
       }
 
@@ -429,6 +438,41 @@ export class OpsReviewService {
   }
 
   async listShops(user: AuthUser) {
+    if (user.scope === 'platform') {
+      const rows = await this.db.query<{
+        shopId: number;
+        name: string;
+        city: string;
+        status: string;
+        themeCount: number;
+        pendingReviewCount: number;
+        managerPhone: string | null;
+      }>(
+        `SELECT s.id AS shopId, s.name, s.city, s.status,
+                (SELECT COUNT(*) FROM theme t WHERE t.shop_id = s.id) AS themeCount,
+                (SELECT COUNT(*) FROM theme t WHERE t.shop_id = s.id AND t.review_status = 'PENDING')
+                  AS pendingReviewCount,
+                (SELECT ua.phone FROM shop_member sm
+                   JOIN user_account ua ON ua.id = sm.user_id
+                  WHERE sm.shop_id = s.id AND sm.role_code = 'SHOP_MANAGER'
+                    AND sm.status = 'ACTIVE' LIMIT 1) AS managerPhone
+           FROM shop s
+          ORDER BY s.id`,
+      );
+      return {
+        list: rows.map((row) => ({
+          shopId: String(row.shopId),
+          name: row.name,
+          city: row.city,
+          status: row.status,
+          themeCount: Number(row.themeCount ?? 0),
+          pendingReviewCount: Number(row.pendingReviewCount ?? 0),
+          managerPhone: row.managerPhone,
+        })),
+        total: rows.length,
+      };
+    }
+
     const ids = user.shopIds.map(Number).filter(Number.isFinite);
     if (!ids.length) {
       return { list: [], total: 0 };
@@ -469,13 +513,24 @@ export class OpsReviewService {
     };
   }
 
-  /** 运营可见门店 = 账号 shop_member 绑定门店；未指定 shopId 时收敛到全部绑定门店 */
-  private scopeShops(user: AuthUser, shopId?: string): number[] | 'NONE' {
+  /** 运营可见门店 = 账号 shop_member 绑定门店；平台账号跨租户全域（传 null 表示不加门店过滤） */
+  private scopeShops(user: AuthUser, shopId?: string): number[] | 'NONE' | null {
     if (shopId) {
       assertShopAccess(user, shopId);
       return [Number(shopId)];
     }
+    if (user.scope === 'platform') {
+      return null;
+    }
     const ids = user.shopIds.map(Number).filter(Number.isFinite);
     return ids.length ? ids : 'NONE';
   }
+}
+
+/** 审核人落库：门店令牌写 user_account.id；平台令牌写 ops_user.id（两个列各有 FK） */
+function reviewerIds(user: AuthUser): [number | null, number | null] {
+  if (user.scope === 'platform') {
+    return [null, Number(user.opsUserId ?? user.userId)];
+  }
+  return [Number(user.userId), null];
 }

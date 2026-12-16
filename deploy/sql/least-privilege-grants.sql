@@ -214,6 +214,43 @@ CALL sp_grant_preflight_b27_2();
 DROP PROCEDURE IF EXISTS `sp_grant_preflight_b27_2`;
 
 
+-- -----------------------------------------------------------------------------
+-- 0.6 前置守卫：B3-1 平台运营身份/巡检/运营位表必须已由基线迁移创建，
+--     否则在任何 GRANT 之前中止（避免平台登录 1142）
+-- -----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b31`;
+
+DELIMITER $$
+CREATE PROCEDURE `sp_grant_preflight_b31`()
+BEGIN
+  DECLARE v_missing TEXT DEFAULT NULL;
+  DECLARE v_msg TEXT DEFAULT NULL;
+  DECLARE v_count INT DEFAULT 0;
+  SELECT GROUP_CONCAT(t.name ORDER BY t.name SEPARATOR ',') INTO v_missing
+    FROM (SELECT 'ops_user' AS name
+          UNION ALL SELECT 'ops_role'
+          UNION ALL SELECT 'ops_role_permission'
+          UNION ALL SELECT 'sys_permission'
+          UNION ALL SELECT 'shop_inspection'
+          UNION ALL SELECT 'shop_inspection_item'
+          UNION ALL SELECT 'promo_banner') t
+   WHERE NOT EXISTS (
+     SELECT 1 FROM information_schema.tables
+      WHERE table_schema = 'storyhouse' AND table_name = t.name
+   );
+  IF v_missing IS NOT NULL THEN
+    SET v_count = CHAR_LENGTH(v_missing) - CHAR_LENGTH(REPLACE(v_missing, ',', '')) + 1;
+    SELECT v_missing AS missing_b31_tables;
+    SET v_msg = CONCAT('B3-1 授权中止（未授权）：缺 ', v_count, ' 张表，名单见上一行');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+  END IF;
+END$$
+DELIMITER ;
+
+CALL sp_grant_preflight_b31();
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_b31`;
+
+
 -- 业务主数据：读写（无 DELETE）
 GRANT SELECT, INSERT, UPDATE ON storyhouse.shop TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.shop_rule_config TO 'sh_app'@'10.20.%';
@@ -336,7 +373,16 @@ GRANT SELECT ON storyhouse.v_finance_daily TO 'sh_app'@'10.20.%';
 -- 平台/运营：只读
 GRANT SELECT ON storyhouse.tenant TO 'sh_app'@'10.20.%';
 GRANT SELECT ON storyhouse.tenant_plan TO 'sh_app'@'10.20.%';
-GRANT SELECT ON storyhouse.ops_user TO 'sh_app'@'10.20.%';
+-- B3-1 平台登录：ops_user 需 UPDATE 记 last_login_at / 改密（历史仅 SELECT 会导致 1142）
+GRANT SELECT, UPDATE ON storyhouse.ops_user TO 'sh_app'@'10.20.%';
+-- 平台角色与权限码：登录时解析 ops_role_permission，只读
+GRANT SELECT ON storyhouse.ops_role TO 'sh_app'@'10.20.%';
+GRANT SELECT ON storyhouse.ops_role_permission TO 'sh_app'@'10.20.%';
+-- 门店巡检：只看新增，不允许改历史结论（无 UPDATE/DELETE）
+GRANT SELECT, INSERT ON storyhouse.shop_inspection TO 'sh_app'@'10.20.%';
+GRANT SELECT, INSERT ON storyhouse.shop_inspection_item TO 'sh_app'@'10.20.%';
+-- 运营位：新建/编辑/发布走状态流转，不物理删除
+GRANT SELECT, INSERT, UPDATE ON storyhouse.promo_banner TO 'sh_app'@'10.20.%';
 
 FLUSH PRIVILEGES;
 
@@ -453,5 +499,38 @@ SELECT p.table_name AS b27_2_unexpected_delete, p.privilege_type
   FROM information_schema.table_privileges p
  WHERE p.table_schema = 'storyhouse'
    AND p.table_name = 'refund_item'
+   AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+   AND p.privilege_type = 'DELETE';
+
+-- B3-1 自检 1：平台登录/巡检/运营位必须的权限，返回 0 行才算通过
+SELECT t.table_name AS b31_table, p.privilege_type AS missing_privilege
+  FROM information_schema.tables t
+  JOIN (SELECT 'ops_user' AS table_name, 'SELECT' AS privilege_type
+        UNION ALL SELECT 'ops_user', 'UPDATE'
+        UNION ALL SELECT 'ops_role', 'SELECT'
+        UNION ALL SELECT 'ops_role_permission', 'SELECT'
+        UNION ALL SELECT 'shop_inspection', 'SELECT'
+        UNION ALL SELECT 'shop_inspection', 'INSERT'
+        UNION ALL SELECT 'shop_inspection_item', 'SELECT'
+        UNION ALL SELECT 'shop_inspection_item', 'INSERT'
+        UNION ALL SELECT 'promo_banner', 'SELECT'
+        UNION ALL SELECT 'promo_banner', 'INSERT'
+        UNION ALL SELECT 'promo_banner', 'UPDATE') p
+ WHERE t.table_schema = 'storyhouse'
+   AND t.table_name = p.table_name
+   AND NOT EXISTS (
+     SELECT 1 FROM information_schema.table_privileges tp
+      WHERE tp.table_schema = t.table_schema
+        AND tp.table_name = t.table_name
+        AND tp.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+        AND tp.privilege_type = p.privilege_type
+   );
+
+-- B3-1 自检 2：巡检/运营位/身份表不得出现 DELETE，返回 0 行才算通过
+SELECT p.table_name AS b31_unexpected_delete, p.privilege_type
+  FROM information_schema.table_privileges p
+ WHERE p.table_schema = 'storyhouse'
+   AND p.table_name IN ('ops_user','ops_role','ops_role_permission','shop_inspection',
+                        'shop_inspection_item','promo_banner')
    AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
    AND p.privilege_type = 'DELETE';

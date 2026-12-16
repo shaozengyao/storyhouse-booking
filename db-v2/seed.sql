@@ -20,7 +20,7 @@ INSERT INTO `sys_role` (`code`,`name`,`data_scope`,`description`,`sort_no`,`stat
 ON DUPLICATE KEY UPDATE `name`=VALUES(`name`),`data_scope`=VALUES(`data_scope`),`description`=VALUES(`description`),`sort_no`=VALUES(`sort_no`);
 
 -- =============================================================================
--- 2. 权限点（门店端新增 9 个；平台端 16 个）
+-- 2. 权限点（门店端新增 9 个；平台端 17 个，含 B3-1a ops.shop.read）
 -- =============================================================================
 
 INSERT INTO `sys_permission` (`code`,`name`,`module`,`sort_no`) VALUES
@@ -38,6 +38,7 @@ INSERT INTO `sys_permission` (`code`,`name`,`module`,`sort_no`) VALUES
 ('ops.plan.manage',     '套餐与账期记录',       'ops_tenant', 320),
 ('ops.shop.inspect',    '门店巡检',             'ops_shop',   330),
 ('ops.shop.force',      '门店强制干预',         'ops_shop',   340),
+('ops.shop.read',       '门店只读查看',         'ops_shop',   345),
 ('ops.theme.review',    '主题审核',             'ops_content',350),
 ('ops.theme.force_offline','主题强制下架',      'ops_content',360),
 ('ops.banner.manage',   '运营位与公告',         'ops_content',370),
@@ -104,6 +105,7 @@ INSERT IGNORE INTO `ops_role_permission` (`role_code`,`permission_code`,`access_
 ('PLATFORM_OPS','ops.plan.manage','WRITE'),
 ('PLATFORM_OPS','ops.shop.inspect','WRITE'),
 ('PLATFORM_OPS','ops.shop.force','APPROVAL'),
+('PLATFORM_OPS','ops.shop.read','READ'),
 ('PLATFORM_OPS','ops.theme.review','APPROVAL'),
 ('PLATFORM_OPS','ops.theme.force_offline','APPROVAL'),
 ('PLATFORM_OPS','ops.banner.manage','WRITE'),
@@ -116,6 +118,7 @@ INSERT IGNORE INTO `ops_role_permission` (`role_code`,`permission_code`,`access_
 ('CONTENT_REVIEWER','ops.theme.review','WRITE'),
 ('CONTENT_REVIEWER','ops.theme.force_offline','WRITE'),
 ('CONTENT_REVIEWER','ops.shop.inspect','READ'),
+('CONTENT_REVIEWER','ops.shop.read','READ'),
 ('CONTENT_REVIEWER','ops.order.read','READ'),
 ('CONTENT_REVIEWER','ops.data.view','READ'),
 ('CONTENT_REVIEWER','ops.audit.view','READ'),
@@ -123,11 +126,13 @@ INSERT IGNORE INTO `ops_role_permission` (`role_code`,`permission_code`,`access_
 ('PLATFORM_CS','ops.refund.force','APPROVAL'),
 ('PLATFORM_CS','ops.order.read','READ'),
 ('PLATFORM_CS','ops.shop.inspect','READ'),
+('PLATFORM_CS','ops.shop.read','READ'),
 ('PLATFORM_CS','ops.tenant.read','READ'),
 ('PLATFORM_FINANCE','ops.refund.force','WRITE'),
 ('PLATFORM_FINANCE','ops.ticket.handle','WRITE'),
 ('PLATFORM_FINANCE','ops.reconcile.view','WRITE'),
 ('PLATFORM_FINANCE','ops.plan.manage','READ'),
+('PLATFORM_FINANCE','ops.shop.read','READ'),
 ('PLATFORM_FINANCE','ops.order.read','READ'),
 ('PLATFORM_FINANCE','ops.data.view','READ'),
 ('PLATFORM_FINANCE','ops.audit.view','READ');
@@ -199,6 +204,12 @@ INSERT INTO `dict_item` (`dict_code`,`item_value`,`item_label`,`tag_type`,`sort_
 ('notify_scene','N-15','今日可约','success',150),
 ('notify_scene','N-16','经营周报','info',160),
 ('notify_scene','N-17','评价邀请','info',170),
+('notify_scene','N-18','关注门店新场次','primary',180),
+('notify_scene','N-19','玩家退款申请','warning',190),
+('notify_scene','N-20','角色确认','primary',200),
+('notify_scene','N-21','NPC 缺口补位邀请','warning',210),
+('notify_scene','N-22','开场前缺口汇总','danger',220),
+('notify_scene','N-23','退款结果','info',230),
 
 ('audience','PLAYER','玩家','primary',10),
 ('audience','STAFF','员工','success',20),

@@ -1,15 +1,18 @@
 import { Controller, Get } from '@nestjs/common';
+import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { PLATFORM_ROLES } from '../../common/enums/platform-role';
 import { Role } from '../../common/enums/role.enum';
 import { DatabaseService } from '../../database/database.service';
 
 /**
  * 运营端命名空间最小实现（PRD v2 §4.2 / D-09）：
- * 运营端完整能力（开户、巡检、主题审核、工单）范围待产品确认，
- * 这里先提供只读租户清单，保证 `/api/ops/**` 命名空间可用且权限收敛到区域运营。
+ * 平台账号（scope=platform）与过渡期 REGIONAL_OPS 均可读；
+ * 平台侧需 ops.tenant.read，门店令牌由 @Roles 判定。
  */
 @Controller('ops')
-@Roles(Role.REGIONAL_OPS)
+@Roles(Role.REGIONAL_OPS, ...PLATFORM_ROLES)
+@RequirePermission('ops.tenant.read')
 export class OpsController {
   constructor(private readonly db: DatabaseService) {}
 

@@ -7,9 +7,9 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
+import type { RoleCode } from '../decorators/roles.decorator';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { ErrorCode } from '../enums/error-code.enum';
-import type { Role } from '../enums/role.enum';
 
 /**
  * 角色守卫：与 JwtAuthGuard 配合使用。
@@ -20,7 +20,7 @@ export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const requiredRoles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, [
+    const requiredRoles = this.reflector.getAllAndOverride<RoleCode[]>(ROLES_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
@@ -39,7 +39,9 @@ export class RolesGuard implements CanActivate {
       });
     }
 
-    const allowed = requiredRoles.some((role) => user.roles.includes(role));
+    const allowed = requiredRoles.some((role) =>
+      (user.roles as readonly string[]).includes(role),
+    );
     if (!allowed) {
       throw new ForbiddenException({
         code: ErrorCode.FORBIDDEN,

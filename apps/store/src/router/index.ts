@@ -1,9 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
+import { usePlatformAuthStore } from '@/stores/platform-auth';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import MobileLayout from '@/layouts/MobileLayout.vue';
 import FieldShell from '@/layouts/FieldShell.vue';
 import OpsLayout from '@/layouts/OpsLayout.vue';
+import PlatformLayout from '@/layouts/PlatformLayout.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -15,6 +17,10 @@ declare module 'vue-router' {
     multiShop?: boolean;
     /** B2-3 周报等按角色可见的页面 */
     roles?: string[];
+    /** B3-1 平台运营端路由 */
+    platform?: boolean;
+    /** 平台权限码；缺失时由权限守卫跳 /platform/403 */
+    platformPermission?: string;
   }
 }
 
@@ -158,6 +164,31 @@ const router = createRouter({
       ],
     },
     {
+      path: '/platform/login',
+      name: 'platform-login',
+      component: () => import('@/views/platform/PlatformLoginView.vue'),
+      meta: { title: '平台登录', public: true, platform: true },
+    },
+    {
+      path: '/platform',
+      component: PlatformLayout,
+      meta: { title: '平台运营', platform: true },
+      children: [
+        {
+          path: '',
+          name: 'platform-overview',
+          component: () => import('@/views/platform/PlatformOverviewView.vue'),
+          meta: { title: '运营概览', platform: true },
+        },
+        {
+          path: '403',
+          name: 'platform-forbidden',
+          component: () => import('@/views/platform/PlatformForbiddenView.vue'),
+          meta: { title: '无权限', platform: true },
+        },
+      ],
+    },
+    {
       path: '/field',
       component: FieldShell,
       children: [
@@ -224,6 +255,33 @@ router.beforeEach(async (to) => {
   document.title = to.meta.title ? `${to.meta.title} · StoryHouse` : 'StoryHouse · 门店协作';
 
   const auth = useAuthStore();
+  const platformAuth = usePlatformAuthStore();
+
+  // 平台运营端：独立会话与独立令牌，不和门店/玩家登录混用
+  if (to.path === '/platform' || to.path.startsWith('/platform/')) {
+    if (to.name === 'platform-login') {
+      return platformAuth.isLoggedIn ? { name: 'platform-overview' } : true;
+    }
+
+    if (!platformAuth.isLoggedIn) {
+      return { name: 'platform-login', query: { redirect: to.fullPath } };
+    }
+
+    if (!platformAuth.user) {
+      try {
+        await platformAuth.fetchMe();
+      } catch {
+        platformAuth.clearSession();
+        return { name: 'platform-login', query: { redirect: to.fullPath } };
+      }
+    }
+
+    if (to.meta.platformPermission && !platformAuth.hasPermission(to.meta.platformPermission)) {
+      return { name: 'platform-forbidden', query: { from: to.fullPath } };
+    }
+
+    return true;
+  }
 
   if (to.meta.public) {
     if (to.name === 'login' && auth.isLoggedIn) {
@@ -240,6 +298,10 @@ router.beforeEach(async (to) => {
   }
 
   if (!auth.isLoggedIn) {
+    // 只有平台会话时不允许进入门店端页面（反向隔离）
+    if (platformAuth.isLoggedIn) {
+      return { name: 'platform-overview' };
+    }
     return { name: 'login', query: { redirect: to.fullPath } };
   }
 

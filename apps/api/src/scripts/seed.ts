@@ -1,5 +1,6 @@
 /* eslint-disable no-console */
 import 'dotenv/config';
+import { hash } from 'bcryptjs';
 import mysql from 'mysql2/promise';
 import { assertDemoSeedEnvironment, assertNoRealData } from './seed-guard';
 
@@ -47,6 +48,9 @@ async function main(): Promise<void> {
     database: process.env.DB_DATABASE ?? 'storyhouse',
     timezone: '+08:00',
     multipleStatements: true,
+    // MySQL 8 默认 caching_sha2_password：首次连接需取服务端公钥，否则报
+    // PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED；与 DatabaseModule 的运行时连接保持一致
+    allowPublicKeyRetrieval: true,
   });
 
   const [seedCheck] = await connection.query<mysql.RowDataPacket[]>(
@@ -532,12 +536,140 @@ async function main(): Promise<void> {
     await connection.query('UPDATE slot SET sold_seats = 1 WHERE id = ?', [waitingSlot.id]);
   }
 
+  await seedPlatformOps(connection);
+
   const [counts] = await connection.query<mysql.RowDataPacket[]>(
     `SELECT (SELECT COUNT(*) FROM slot) AS slots, (SELECT COUNT(*) FROM booking_order) AS orders,
-            (SELECT COUNT(*) FROM task) AS tasks, (SELECT COUNT(*) FROM checklist_record) AS checklists`,
+            (SELECT COUNT(*) FROM task) AS tasks, (SELECT COUNT(*) FROM checklist_record) AS checklists,
+            (SELECT COUNT(*) FROM ops_user) AS opsUsers`,
   );
   console.log('✓ 种子数据完成', counts[0]);
   await connection.end();
+}
+
+/**
+ * B3-1 平台运营 seed（可重复执行）：
+ * - 17 个 ops.* 权限码与 5 个平台角色（沿用 c5b5472 基线数据，B3-1a 补 ops.shop.read）；
+ * - notify_scene 补齐代码已使用的 N-18～N-23；
+ * - 平台管理员账号仅在设置 OPS_BOOTSTRAP_PASSWORD 时创建，密码不写死；
+ *   已存在同手机号账号时保留原密码，避免重跑覆盖人工改密。
+ */
+async function seedPlatformOps(connection: mysql.Connection): Promise<void> {
+  console.log('→ 写入平台运营角色/权限与通知场景字典');
+
+  await connection.query(
+    `INSERT INTO sys_permission (code, name, module, sort_no) VALUES
+       ('ops.tenant.manage',      '商户开通/停用',       'ops_tenant',  300),
+       ('ops.tenant.read',        '商户查看',           'ops_tenant',  310),
+       ('ops.plan.manage',        '套餐与账期记录',     'ops_tenant',  320),
+       ('ops.shop.inspect',       '门店巡检',           'ops_shop',    330),
+       ('ops.shop.force',         '门店强制干预',       'ops_shop',    340),
+       ('ops.shop.read',          '门店只读查看',       'ops_shop',    345),
+       ('ops.theme.review',       '主题审核',           'ops_content', 350),
+       ('ops.theme.force_offline','主题强制下架',       'ops_content', 360),
+       ('ops.banner.manage',      '运营位与公告',       'ops_content', 370),
+       ('ops.template.manage',    '消息模板维护',       'ops_content', 380),
+       ('ops.ticket.handle',      '工单处理',           'ops_support', 390),
+       ('ops.refund.force',       '强制退款/财务复核',  'ops_trade',   400),
+       ('ops.reconcile.view',     '支付对账',           'ops_trade',   410),
+       ('ops.order.read',         '订单只读查询',       'ops_trade',   420),
+       ('ops.data.view',          '平台数据看板',       'ops_data',    430),
+       ('ops.audit.view',         '全量审计查询',       'ops_system',  440),
+       ('ops.user.manage',        '平台账号与角色',     'ops_system',  450)
+     ON DUPLICATE KEY UPDATE name = VALUES(name), module = VALUES(module), sort_no = VALUES(sort_no)`,
+  );
+
+  await connection.query(
+    `INSERT INTO ops_role (code, name, description, status) VALUES
+       ('PLATFORM_ADMIN',   '平台超管',   '账号、角色、租户开通、全局配置',           'ACTIVE'),
+       ('PLATFORM_OPS',     '平台运营',   '商户/门店运营、运营位、活动、指标',         'ACTIVE'),
+       ('CONTENT_REVIEWER', '内容审核',   '主题备案与素材合规审核、下架',             'ACTIVE'),
+       ('PLATFORM_CS',      '平台客服',   '工单、退款异常跟进、门店支持',             'ACTIVE'),
+       ('PLATFORM_FINANCE', '平台财务',   '对账、退款复核、账期记录（只读为主）',     'ACTIVE')
+     ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description), status = VALUES(status)`,
+  );
+
+  await connection.query(
+    `INSERT IGNORE INTO ops_role_permission (role_code, permission_code, access_level)
+     SELECT 'PLATFORM_ADMIN', code, 'WRITE' FROM sys_permission WHERE module LIKE 'ops%'`,
+  );
+
+  await connection.query(
+    `INSERT INTO ops_role_permission (role_code, permission_code, access_level) VALUES
+       ('PLATFORM_OPS','ops.tenant.manage','APPROVAL'),
+       ('PLATFORM_OPS','ops.tenant.read','WRITE'),
+       ('PLATFORM_OPS','ops.plan.manage','WRITE'),
+       ('PLATFORM_OPS','ops.shop.inspect','WRITE'),
+       ('PLATFORM_OPS','ops.shop.force','APPROVAL'),
+       ('PLATFORM_OPS','ops.shop.read','READ'),
+       ('PLATFORM_OPS','ops.theme.review','APPROVAL'),
+       ('PLATFORM_OPS','ops.theme.force_offline','APPROVAL'),
+       ('PLATFORM_OPS','ops.banner.manage','WRITE'),
+       ('PLATFORM_OPS','ops.template.manage','WRITE'),
+       ('PLATFORM_OPS','ops.ticket.handle','READ'),
+       ('PLATFORM_OPS','ops.reconcile.view','READ'),
+       ('PLATFORM_OPS','ops.order.read','READ'),
+       ('PLATFORM_OPS','ops.data.view','WRITE'),
+       ('PLATFORM_OPS','ops.audit.view','READ'),
+       ('CONTENT_REVIEWER','ops.theme.review','WRITE'),
+       ('CONTENT_REVIEWER','ops.theme.force_offline','WRITE'),
+       ('CONTENT_REVIEWER','ops.shop.inspect','READ'),
+       ('CONTENT_REVIEWER','ops.shop.read','READ'),
+       ('CONTENT_REVIEWER','ops.order.read','READ'),
+       ('CONTENT_REVIEWER','ops.data.view','READ'),
+       ('CONTENT_REVIEWER','ops.audit.view','READ'),
+       ('PLATFORM_CS','ops.ticket.handle','WRITE'),
+       ('PLATFORM_CS','ops.refund.force','APPROVAL'),
+       ('PLATFORM_CS','ops.order.read','READ'),
+       ('PLATFORM_CS','ops.shop.inspect','READ'),
+       ('PLATFORM_CS','ops.shop.read','READ'),
+       ('PLATFORM_CS','ops.tenant.read','READ'),
+       ('PLATFORM_FINANCE','ops.refund.force','WRITE'),
+       ('PLATFORM_FINANCE','ops.ticket.handle','WRITE'),
+       ('PLATFORM_FINANCE','ops.reconcile.view','WRITE'),
+       ('PLATFORM_FINANCE','ops.plan.manage','READ'),
+       ('PLATFORM_FINANCE','ops.shop.read','READ'),
+       ('PLATFORM_FINANCE','ops.order.read','READ'),
+       ('PLATFORM_FINANCE','ops.data.view','READ'),
+       ('PLATFORM_FINANCE','ops.audit.view','READ')
+     ON DUPLICATE KEY UPDATE access_level = VALUES(access_level)`,
+  );
+
+  await connection.query(
+    `INSERT INTO dict_item (dict_code, item_value, item_label, tag_type, sort_no) VALUES
+       ('notify_scene','N-18','关注门店新场次','primary',180),
+       ('notify_scene','N-19','玩家退款申请','warning',190),
+       ('notify_scene','N-20','角色确认','primary',200),
+       ('notify_scene','N-21','NPC 缺口补位邀请','warning',210),
+       ('notify_scene','N-22','开场前缺口汇总','danger',220),
+       ('notify_scene','N-23','退款结果','info',230)
+     ON DUPLICATE KEY UPDATE item_label = VALUES(item_label), tag_type = VALUES(tag_type),
+                             sort_no = VALUES(sort_no)`,
+  );
+
+  const phone = process.env.OPS_BOOTSTRAP_PHONE ?? '13700000000';
+  const password = process.env.OPS_BOOTSTRAP_PASSWORD ?? '';
+  if (!password) {
+    console.log('  · 未设置 OPS_BOOTSTRAP_PASSWORD，跳过平台管理员账号创建');
+    return;
+  }
+
+  const [existing] = await connection.query<mysql.RowDataPacket[]>(
+    `SELECT id FROM ops_user WHERE phone = ? LIMIT 1`,
+    [phone],
+  );
+  if (existing.length) {
+    console.log(`  · 平台管理员 ${phone} 已存在，保留原密码`);
+    return;
+  }
+
+  const passwordHash = await hash(password, 10);
+  await connection.query(
+    `INSERT INTO ops_user (phone, name, password_hash, role_code, password_changed_at)
+     VALUES (?, ?, ?, 'PLATFORM_ADMIN', NOW())`,
+    [phone, process.env.OPS_BOOTSTRAP_NAME ?? '平台管理员', passwordHash],
+  );
+  console.log(`  · 已创建平台管理员 ${phone}（PLATFORM_ADMIN）`);
 }
 
 main().catch((error) => {
