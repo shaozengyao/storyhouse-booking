@@ -27,6 +27,10 @@ const shop = ref<Shop | null>(null);
 const entrance = ref<{ scene?: string; shareNo?: string }>({});
 
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
+/** 首页 hero 取第 1 个主题：卖点第 1 条作副标题，避免 200+ 字简介溢出（演示内容包 G-23） */
+const heroTheme = computed<Theme | null>(() => themes.value[0] ?? null);
+const heroCoverUrl = computed(() => heroTheme.value?.coverUrl ?? '');
+const heroSelling = computed(() => sellingText(heroTheme.value, 1));
 const THEME_TYPE_LABELS: Record<string, string> = {
   SCRIPT: '剧本杀',
   ESCAPE: '剧情密室',
@@ -34,6 +38,16 @@ const THEME_TYPE_LABELS: Record<string, string> = {
 };
 function themeTypeLabel(type: string): string {
   return THEME_TYPE_LABELS[type] ?? '主题';
+}
+
+/** 主题卡/hero 文案：优先卖点（最多 2 条），无卖点时回落到简介 */
+function sellingText(theme: Theme | null, max = 2): string {
+  if (!theme) return '';
+  const points = (Array.isArray(theme.sellingPoints) ? theme.sellingPoints : [])
+    .map((item) => String(item ?? '').trim())
+    .filter(Boolean);
+  if (points.length) return points.slice(0, max).join(' · ');
+  return String(theme.description ?? '').replace(/\s+/g, ' ').trim();
 }
 
 async function load(): Promise<void> {
@@ -146,20 +160,27 @@ onPullDownRefresh(async () => {
       <view v-else>
         <PromoBannerStrip :shop-id="shopContext.shopId" position="MINI_HOME" :limit="3" />
 
-        <view v-if="themes.length" class="hero enter" style="animation-delay: 0ms">
+        <view v-if="heroTheme" class="hero enter" style="animation-delay: 0ms">
+          <image
+            v-if="heroCoverUrl && !coverFailed[heroTheme.id]"
+            class="hero__bg"
+            :src="heroCoverUrl"
+            mode="aspectFill"
+            @error="markCoverFailed(heroTheme.id)"
+          />
           <view class="hero__glow" />
           <view class="hero__veil" />
           <view class="hero__tag sh-mono">TONIGHT · 可约</view>
-          <view class="hero__title">{{ themes[0].name }}</view>
-          <view class="hero__sub">{{ themes[0].description }}</view>
+          <view class="hero__title">{{ heroTheme.name }}</view>
+          <view class="hero__sub">{{ heroSelling }}</view>
           <view class="hero__meta">
-            <text>{{ themes[0].durationMin }} 分钟</text>
+            <text>{{ heroTheme.durationMin }} 分钟</text>
             <text class="dot">·</text>
-            <text>{{ themes[0].minPlayers }}–{{ themes[0].maxPlayers }} 人</text>
+            <text>{{ heroTheme.minPlayers }}–{{ heroTheme.maxPlayers }} 人</text>
             <text class="dot">·</text>
-            <text>{{ themes[0].ageMin }}+</text>
+            <text>{{ heroTheme.ageMin }}+</text>
           </view>
-          <view class="hero__cta" @tap="openTheme(themes[0].id)">进入这场戏</view>
+          <view class="hero__cta" @tap="openTheme(heroTheme.id)">进入这场戏</view>
         </view>
 
         <view class="sh-section enter" style="animation-delay: 42ms">
@@ -211,7 +232,7 @@ onPullDownRefresh(async () => {
                 <view class="theme__cover-meta sh-mono">{{ theme.durationMin }} 分钟 · {{ theme.minPlayers }}–{{ theme.maxPlayers }} 人</view>
               </view>
               <view class="theme__body">
-                <view class="theme__desc">{{ theme.description }}</view>
+                <view class="theme__desc">{{ sellingText(theme) }}</view>
                 <view v-if="theme.horrorLevel || theme.difficultyLevel" class="theme__badges">
                   <text v-if="theme.horrorLevel" class="theme__badge">恐怖 {{ theme.horrorLevel }}</text>
                   <text v-if="theme.difficultyLevel" class="theme__badge">难度 {{ theme.difficultyLevel }}</text>
@@ -309,6 +330,14 @@ onPullDownRefresh(async () => {
   background: radial-gradient(circle, rgba(63, 209, 180, 0.36), transparent 65%);
 }
 
+.hero__bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .hero__veil {
   position: absolute;
   inset: auto 0 0;
@@ -343,9 +372,13 @@ onPullDownRefresh(async () => {
 .hero__sub {
   position: absolute;
   left: 32rpx;
+  right: 32rpx;
   bottom: 112rpx;
   color: $m-ink2;
   font-size: 24rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .hero__meta {
@@ -454,6 +487,7 @@ onPullDownRefresh(async () => {
   inset: 0;
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
 .theme__cover-veil {

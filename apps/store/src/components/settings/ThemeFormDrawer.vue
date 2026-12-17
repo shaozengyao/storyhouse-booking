@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus';
 import type { FormInstance, FormRules } from 'element-plus';
 import { shopsApi, type ThemeFormPayload } from '@/api/shops';
 import CharacterCostumeDrawer from './CharacterCostumeDrawer.vue';
+import MediaThumb from './MediaThumb.vue';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -54,6 +55,14 @@ const form = reactive({
 
 const isEdit = computed(() => Boolean(currentThemeId.value));
 const isApproved = computed(() => reviewStatus.value === 'APPROVED');
+/** 剧照 URL 逐行解析，右侧缩略图实时预览前 8 张 */
+const galleryThumbs = computed(() =>
+  form.galleryText
+    .split('\n')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 8),
+);
 const viewportWidth = ref(window.innerWidth);
 const drawerSize = computed(() => (viewportWidth.value <= 640 ? '100%' : '640px'));
 const handleResize = (): void => {
@@ -393,11 +402,32 @@ watch(
         </el-form-item>
 
         <div class="section-title">展示与材料</div>
-        <el-form-item label="封面图 URL">
-          <el-input v-model="form.coverUrl" maxlength="500" placeholder="至少 1 张封面才允许提交审核" />
+        <el-form-item label="封面图 URL（3:4 主海报，左侧缩略图可点击预览）">
+          <div class="media-field">
+            <MediaThumb :src="form.coverUrl" :name="form.name || '封面'" :width="56" :height="76" />
+            <el-input v-model="form.coverUrl" maxlength="500" placeholder="/api/media/sh-demo/wugang/cover.jpg" />
+          </div>
         </el-form-item>
         <el-form-item label="剧照 URL（每行一条，最多 8 张）">
-          <el-input v-model="form.galleryText" type="textarea" :rows="2" placeholder="https://..." />
+          <div class="gallery-field">
+            <div v-if="galleryThumbs.length" class="gallery-field__thumbs">
+              <MediaThumb
+                v-for="(url, index) in galleryThumbs"
+                :key="`${index}-${url}`"
+                :src="url"
+                :name="`剧照 ${index + 1}`"
+                :width="64"
+                :height="40"
+              />
+            </div>
+            <div v-else class="gallery-field__empty">粘贴剧照 URL 后在此预览</div>
+            <el-input
+              v-model="form.galleryText"
+              type="textarea"
+              :rows="2"
+              placeholder="/api/media/sh-demo/wugang/still-01.jpg"
+            />
+          </div>
         </el-form-item>
 
         <div class="section-title">高级与声明</div>
@@ -490,6 +520,37 @@ watch(
 .two-inline {
   display: flex;
   gap: 6px;
+}
+
+.media-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
+.media-field .el-input {
+  flex: 1;
+}
+
+.gallery-field {
+  width: 100%;
+}
+
+.gallery-field__thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.gallery-field__empty {
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line-2);
+  border-radius: 6px;
+  color: var(--faint);
+  font-size: 11px;
 }
 
 .drawer-footer {

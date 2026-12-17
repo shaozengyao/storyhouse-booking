@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { shopsApi, type CharacterInput } from '@/api/shops';
+import MediaThumb from './MediaThumb.vue';
 
 /**
  * B2.6 角色与服装：挂在主题编辑抽屉内，全量保存。
@@ -341,7 +342,19 @@ watch(
           <el-input v-model="character.bio" type="textarea" :rows="2" maxlength="300" show-word-limit />
         </el-form-item>
         <el-form-item label="定妆图 URL（门店实拍或授权素材）">
-          <el-input v-model="character.portraitUrl" maxlength="500" placeholder="https://..." />
+          <div class="media-field">
+            <MediaThumb
+              :src="character.portraitUrl"
+              :name="character.name || '角色'"
+              :width="44"
+              :height="58"
+            />
+            <el-input
+              v-model="character.portraitUrl"
+              maxlength="500"
+              placeholder="/api/media/sh-demo/wugang/cast-101.jpg"
+            />
+          </div>
         </el-form-item>
 
         <div class="costume-head">
@@ -365,7 +378,18 @@ watch(
             />
           </div>
           <div class="costume-sub">
-            <el-input v-model="costume.imageUrl" size="small" maxlength="500" placeholder="服装实拍图 URL" />
+            <MediaThumb
+              :src="costume.imageUrl"
+              :name="costume.name || '服装'"
+              :width="32"
+              :height="42"
+            />
+            <el-input
+              v-model="costume.imageUrl"
+              size="small"
+              maxlength="500"
+              placeholder="服装实拍图 URL"
+            />
             <div class="costume-tools">
               <el-button link size="small" :disabled="costumeIndex === 0" @click="moveCostume(character, costumeIndex, -1)">
                 上移
@@ -470,6 +494,17 @@ watch(
   gap: 0 12px;
 }
 
+.media-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
+.media-field .el-input {
+  flex: 1;
+}
+
 .costume-head {
   display: flex;
   align-items: center;
@@ -496,6 +531,10 @@ watch(
   align-items: center;
   gap: 8px;
   margin-top: 6px;
+}
+
+.costume-sub .el-input {
+  flex: 1;
 }
 
 .costume-tools {

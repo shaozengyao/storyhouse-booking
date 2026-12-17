@@ -84,7 +84,8 @@ function tryonFromSheet(costume: ThemeCostume): void {
             @error="portraitFailed = true"
           />
           <view v-else class="ch-placeholder">
-            <text class="ch-placeholder__word">{{ character.name.slice(0, 1) }}</text>
+            <text class="ch-placeholder__word">{{ character.name }}</text>
+            <text class="ch-placeholder__hint">定妆照整理中</text>
           </view>
           <view class="ch-visual__veil" />
           <view class="ch-visual__role">
@@ -128,7 +129,8 @@ function tryonFromSheet(costume: ThemeCostume): void {
               @error="markCostumeFailed(costume.id)"
             />
             <view v-else class="ch-costume__img ch-costume__img--empty">
-              <text>{{ costume.name.slice(0, 1) }}</text>
+              <text class="ch-costume__empty-name">{{ costume.name }}</text>
+              <text class="ch-costume__empty-hint">试装照整理中</text>
             </view>
             <view class="ch-costume__name">{{ costume.name }}</view>
             <view class="ch-costume__meta">
@@ -259,20 +261,33 @@ function tryonFromSheet(costume: ThemeCostume): void {
 .ch-image {
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
 .ch-placeholder {
   height: 100%;
+  padding: 26rpx;
+  box-sizing: border-box;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 6rpx;
+  background:
+    radial-gradient(120% 90% at 84% 8%, rgba(63, 209, 180, 0.26), transparent 62%),
+    linear-gradient(150deg, #1b2b28, #0d1416 62%, #1a1712);
 }
 
 .ch-placeholder__word {
-  color: $m-brand;
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 120rpx;
-  opacity: 0.72;
+  font-size: 52rpx;
+  letter-spacing: 0.06em;
+}
+
+.ch-placeholder__hint {
+  color: $m-faint;
+  font-size: 20rpx;
 }
 
 .ch-visual__veil {
@@ -380,14 +395,33 @@ function tryonFromSheet(costume: ThemeCostume): void {
   border-radius: 18rpx;
   border: 1rpx solid $m-line;
   background: $m-card;
+  object-fit: cover;
 }
 
 .ch-costume__img--empty {
+  padding: 16rpx;
+  box-sizing: border-box;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  color: $m-gold;
-  font-size: 56rpx;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4rpx;
+  background:
+    radial-gradient(120% 80% at 88% 8%, rgba(217, 182, 120, 0.24), transparent 62%),
+    linear-gradient(150deg, #262019, #12100d 62%, #1b2422);
+}
+
+.ch-costume__empty-name {
+  color: $m-ink;
+  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
+  font-size: 24rpx;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.ch-costume__empty-hint {
+  color: $m-faint;
+  font-size: 18rpx;
 }
 
 .ch-costume__name {

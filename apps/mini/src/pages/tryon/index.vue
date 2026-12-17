@@ -4,7 +4,7 @@ import { onLoad, onShareAppMessage } from '@dcloudio/uni-app';
 import type { Theme, ThemeCharacter, ThemeCostume } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { downloadPoster } from '@/utils/poster';
-import { buildTryonCardSvg, buildTryonShareCopy, characterMonogram } from '@/utils/tryon-card';
+import { buildTryonCardSvg, buildTryonShareCopy } from '@/utils/tryon-card';
 
 /**
  * B2.6 无脸模板试装：
@@ -225,7 +225,7 @@ onLoad((options) => {
                   mode="aspectFill"
                   @error="markFailed(`role-${item.id}`)"
                 />
-                <text v-else>{{ characterMonogram(item.name) }}</text>
+                <text v-else class="role-chip__fallback">{{ item.name }}</text>
               </view>
               <view class="role-chip__body">
                 <view class="role-chip__name">{{ item.name }}</view>
@@ -257,7 +257,7 @@ onLoad((options) => {
                   mode="aspectFill"
                   @error="markFailed(`costume-${item.id}`)"
                 />
-                <text v-else class="costume-item__mono">{{ characterMonogram(item.name) }}</text>
+                <text v-else class="costume-item__mono">{{ item.name }}</text>
               </view>
               <view class="costume-item__name">{{ item.name }}</view>
               <view class="costume-item__meta">
@@ -296,7 +296,7 @@ onLoad((options) => {
                 mode="aspectFill"
                 @error="markFailed(`card-role-${character.id}`)"
               />
-              <text v-else class="card__mono">{{ characterMonogram(character.name) }}</text>
+              <text v-else class="card__mono">{{ character.name }}</text>
               <text class="card__tag">角色</text>
             </view>
             <view class="card__panel">
@@ -307,7 +307,7 @@ onLoad((options) => {
                 mode="aspectFill"
                 @error="markFailed(`card-costume-${costume.id}`)"
               />
-              <text v-else class="card__mono card__mono--gold">服</text>
+              <text v-else class="card__mono card__mono--gold">{{ costume.name }}</text>
               <text class="card__tag">服装</text>
             </view>
           </view>
@@ -431,6 +431,15 @@ onLoad((options) => {
 .role-chip__img {
   width: 100%;
   height: 100%;
+  object-fit: cover;
+}
+
+.role-chip__fallback {
+  padding: 0 8rpx;
+  color: $m-ink2;
+  font-size: 24rpx;
+  line-height: 1.3;
+  text-align: center;
 }
 
 .role-chip__body {
@@ -489,12 +498,16 @@ onLoad((options) => {
 .costume-item__img {
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
 .costume-item__mono {
-  color: $m-gold;
-  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 64rpx;
+  padding: 0 14rpx;
+  color: $m-ink2;
+  font-size: 24rpx;
+  line-height: 1.4;
+  text-align: center;
+  word-break: break-all;
 }
 
 .costume-item__name {
@@ -608,13 +621,17 @@ onLoad((options) => {
 .card__img {
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
 .card__mono {
-  color: $m-brand;
+  padding: 0 24rpx;
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 92rpx;
-  opacity: 0.8;
+  font-size: 34rpx;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0.9;
 }
 
 .card__mono--gold {

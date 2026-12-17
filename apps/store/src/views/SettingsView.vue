@@ -12,6 +12,7 @@ import ImportWizard from '@/components/settings/ImportWizard.vue';
 import AddonServicePanel from '@/components/settings/AddonServicePanel.vue';
 import SubscriptionPanel from '@/components/settings/SubscriptionPanel.vue';
 import ThemeFormDrawer from '@/components/settings/ThemeFormDrawer.vue';
+import MediaThumb from '@/components/settings/MediaThumb.vue';
 import RoomFormDrawer from '@/components/settings/RoomFormDrawer.vue';
 import PrecheckPanel from '@/components/settings/PrecheckPanel.vue';
 import SubmitReviewDialog from '@/components/settings/SubmitReviewDialog.vue';
@@ -47,6 +48,21 @@ const form = reactive({
 });
 
 const canEdit = () => auth.user?.roles.includes('SHOP_MANAGER');
+
+/** 主题表：标签最多 3 个、卖点摘要最多 2 条，避免行高被长简介撑开 */
+function themeTags(row: Theme): string[] {
+  return (row.tags ?? []).filter(Boolean).slice(0, 3);
+}
+
+function themeSelling(row: Theme): string {
+  const raw = row.sellingPoints;
+  const points = Array.isArray(raw) ? raw : String(raw ?? '').split('|');
+  return points
+    .map((item) => String(item ?? '').trim())
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(' · ');
+}
 
 // ---------------- 门店 / 主题 AI 开关（D-25） ----------------
 const aiSettings = ref<AiSettings | null>(null);
@@ -412,10 +428,21 @@ onMounted(async () => {
             </span>
           </div>
           <el-table :data="themes" size="small" empty-text="暂无主题">
-            <el-table-column label="主题" min-width="150">
+            <el-table-column label="封面" width="64">
+              <template #default="{ row }">
+                <MediaThumb :src="row.coverUrl" :name="row.name" :width="40" :height="56" />
+              </template>
+            </el-table-column>
+            <el-table-column label="主题" min-width="170">
               <template #default="{ row }">
                 <div class="strong">{{ row.name }}</div>
                 <div class="small muted">{{ THEME_TYPE_LABELS[row.type] ?? row.type }}</div>
+                <div v-if="themeTags(row as Theme).length" class="theme-tags">
+                  <span v-for="tag in themeTags(row as Theme)" :key="tag" class="role-chip">{{ tag }}</span>
+                </div>
+                <div v-if="themeSelling(row as Theme)" class="theme-selling">
+                  {{ themeSelling(row as Theme) }}
+                </div>
               </template>
             </el-table-column>
             <el-table-column label="时长 / 缓冲" width="96">
@@ -766,6 +793,21 @@ onMounted(async () => {
   background: var(--panel-2);
   color: var(--ink-2);
   font-size: 10.5px;
+}
+
+.theme-tags {
+  margin-top: 3px;
+}
+
+.theme-selling {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  line-height: 1.5;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .rule-form {
