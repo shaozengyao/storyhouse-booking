@@ -2,7 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 import type { Reflector } from '@nestjs/core';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
-import { AuditService } from '../audit/audit.service';
+import type { DeniedAuditRequest } from '../interfaces/denied-audit.interface';
 import { PlatformPermissionGuard } from './platform-permission.guard';
 
 function contextFor(user: AuthUser | undefined, path = '/api/ops/tenants'): ExecutionContext {
@@ -33,33 +33,21 @@ function reflectorRequiring(code: string | undefined): Reflector {
 }
 
 describe('PlatformPermissionGuard（权限码守卫）', () => {
-  let audit: { write: jest.Mock };
-
-  beforeEach(() => {
-    audit = { write: jest.fn().mockResolvedValue(undefined) };
-  });
-
   it('权限码命中时放行', () => {
-    const guard = new PlatformPermissionGuard(
-      reflectorRequiring('ops.tenant.read'),
-      audit as unknown as AuditService,
-    );
+    const context = contextFor(platformUser(['ops.tenant.read']));
+    const guard = new PlatformPermissionGuard(reflectorRequiring('ops.tenant.read'));
 
-    expect(guard.canActivate(contextFor(platformUser(['ops.tenant.read'])))).toBe(true);
-    expect(audit.write).not.toHaveBeenCalled();
+    expect(guard.canActivate(context)).toBe(true);
+    expect((context.switchToHttp().getRequest() as DeniedAuditRequest).deniedAudit).toBeUndefined();
   });
 
-  it('权限码不足时 403 并写审计', () => {
-    const guard = new PlatformPermissionGuard(
-      reflectorRequiring('ops.tenant.read'),
-      audit as unknown as AuditService,
-    );
+  it('权限码不足时 403 并记录专项留痕意图（由过滤器统一落库）', () => {
+    const context = contextFor(platformUser(['ops.ticket.handle']));
+    const guard = new PlatformPermissionGuard(reflectorRequiring('ops.tenant.read'));
 
-    expect(() =>
-      guard.canActivate(contextFor(platformUser(['ops.ticket.handle']))),
-    ).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
 
-    expect(audit.write).toHaveBeenCalledWith(
+    expect((context.switchToHttp().getRequest() as DeniedAuditRequest).deniedAudit).toEqual(
       expect.objectContaining({
         action: 'OPS_PERMISSION_DENIED',
         objectType: 'ops.auth',
@@ -75,16 +63,10 @@ describe('PlatformPermissionGuard（权限码守卫）', () => {
   });
 
   it('未声明权限码或门店令牌不受该守卫影响', () => {
-    const noMeta = new PlatformPermissionGuard(
-      reflectorRequiring(undefined),
-      audit as unknown as AuditService,
-    );
+    const noMeta = new PlatformPermissionGuard(reflectorRequiring(undefined));
     expect(noMeta.canActivate(contextFor(platformUser([])))).toBe(true);
 
-    const withMeta = new PlatformPermissionGuard(
-      reflectorRequiring('ops.tenant.read'),
-      audit as unknown as AuditService,
-    );
+    const withMeta = new PlatformPermissionGuard(reflectorRequiring('ops.tenant.read'));
     const staff: AuthUser = {
       userId: '5',
       name: '区域运营',

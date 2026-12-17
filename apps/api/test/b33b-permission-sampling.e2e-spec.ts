@@ -417,6 +417,59 @@ describe('B3-3b 权限矩阵与实跑抽样 (e2e)', () => {
     }
   });
 
+  it('P2：一次越权只留一条审计，平台专项动作码保留', async () => {
+    const cases: Array<{
+      caller: string;
+      method: 'GET' | 'POST';
+      path: string;
+      action: string;
+      body?: Record<string, unknown>;
+    }> = [
+      { caller: 'platformAdmin', method: 'GET', path: '/api/store/orders', action: 'OPS_SCOPE_DENIED' },
+      {
+        caller: 'platformFinance',
+        method: 'POST',
+        path: '/api/ops/accounts',
+        action: 'OPS_PERMISSION_DENIED',
+        body: { phone: '13700000099', name: '权限抽样-不应创建', roleCode: 'PLATFORM_OPS' },
+      },
+      { caller: 'shopManager', method: 'GET', path: '/api/ops/tickets', action: 'OPS_SCOPE_DENIED' },
+      { caller: 'player', method: 'GET', path: '/api/store/audit-logs', action: 'AUDIT_LOG_ACCESS_DENIED' },
+    ];
+
+    for (const item of cases) {
+      let call =
+        item.method === 'GET' ? http().get(item.path) : http().post(item.path).send(item.body ?? {});
+      call = call.set('Authorization', `Bearer ${tokens[item.caller]}`);
+      const response = await call;
+      expect(response.status).toBe(403);
+
+      const traceId = (response.body?.traceId as string | null) ?? null;
+      const rows = await waitAuditRows(traceId);
+      expect(rows.map((row) => row.action)).toEqual([item.action]);
+    }
+
+    // 停用后旧令牌请求：401 也只留一条 OPS_TOKEN_REVOKED
+    await adminExecute(`UPDATE ops_user SET status = 'DISABLED' WHERE phone = ?`, [
+      opsPhones.platformFinance,
+    ]);
+    const revoked = await http()
+      .get('/api/ops/me')
+      .set('Authorization', `Bearer ${tokens.platformFinance}`);
+    expect(revoked.status).toBe(401);
+    const revokedRows = await waitAuditRows((revoked.body?.traceId as string | null) ?? null);
+    expect(revokedRows.map((row) => row.action)).toEqual(['OPS_TOKEN_REVOKED']);
+
+    // 登录失败：业务层写过 OPS_LOGIN_FAILED，过滤器不再补 AUTH_REQUIRED
+    const loginFail = await http()
+      .post('/api/ops/auth/login')
+      .send({ phone: opsPhones.platformFinance, password: 'wrong-pass' });
+    expect(loginFail.status).toBe(401);
+    const loginRows = await waitAuditRows((loginFail.body?.traceId as string | null) ?? null);
+    expect(loginRows).toHaveLength(1);
+    expect(loginRows[0].action).toMatch(/^OPS_LOGIN_/);
+  });
+
   it('玩家与员工令牌不串号', async () => {
     const playerPayload = decodeJwt(tokens.player);
     const staffPayload = decodeJwt(tokens.staff);
@@ -551,6 +604,20 @@ describe('B3-3b 权限矩阵与实跑抽样 (e2e)', () => {
     ];
     writeFileSync(join(REPORT_DIR, 'b33b-permission-sampling.md'), `${lines.join('\n')}\n`);
   });
+
+  /** 按 trace_id 取全部审计行：用于断言「一次越权只留一条」 */
+  async function waitAuditRows(traceId: string | null): Promise<Array<{ action: string }>> {
+    if (!traceId) return [];
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const rows = await db.query<{ action: string }>(
+        `SELECT action FROM audit_log WHERE trace_id = ? ORDER BY id`,
+        [traceId],
+      );
+      if (rows.length) return rows;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return [];
+  }
 
   /** 审计是异步写：轮询到 trace_id 命中或超时 */
   async function waitAudit(

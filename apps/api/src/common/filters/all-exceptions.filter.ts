@@ -10,8 +10,9 @@ import type { Request, Response } from 'express';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { AuditService } from '../audit/audit.service';
 import { ErrorCode } from '../enums/error-code.enum';
+import type { DeniedAuditRequest } from '../interfaces/denied-audit.interface';
 import type { ApiResponse } from '../interfaces/api-response.interface';
-import { getTraceId } from '../trace/trace.storage';
+import { getTraceId, hasAuditWritten } from '../trace/trace.storage';
 
 interface NormalizedError {
   status: number;
@@ -80,10 +81,40 @@ export class AllExceptionsFilter implements ExceptionFilter {
    * B3-2：导出中心/审计查询的越权访问必须留痕（AC-B32-02 / AC-B32-09）。
    * B3-3b：身份交叉调用（401/403）统一留痕（AC-B33-06），守卫在进入控制器前即返回，
    * 统一在这里补写审计，业务代码无需重复。
+   * P2：平台守卫不再自行落库，只把专项意图挂到 request.deniedAudit（OPS_SCOPE_DENIED /
+   * OPS_PERMISSION_DENIED / OPS_TOKEN_REVOKED），由这里写且只写一条，避免同 trace 双写。
    */
   private auditDenied(request: Request, error: NormalizedError): void {
     const path = (request.path ?? request.originalUrl ?? '').split('?')[0] ?? '';
     const user = (request as Request & { user?: AuthUser }).user;
+    const at = new Date().toISOString();
+    const intent = (request as Request & DeniedAuditRequest).deniedAudit;
+
+    if (intent) {
+      void this.audit.write({
+        actor: user ?? null,
+        action: intent.action,
+        objectType: intent.objectType,
+        objectId: intent.objectId,
+        reason: intent.reason,
+        appSource: intent.appSource,
+        ip: request.ip ?? null,
+        after: {
+          ...(intent.after ?? {}),
+          status: error.status,
+          path,
+          method: request.method,
+          at,
+        },
+      });
+      return;
+    }
+
+    // 业务层已在本请求内写过专项审计（如选角越权、平台登录失败），不再补写通用行
+    if (hasAuditWritten()) {
+      return;
+    }
+
     const isExport = /(^|\/)store\/exports(?:\/|$)/.test(path);
     const isAudit = /(^|\/)store\/audit-logs(?:\/|$)/.test(path);
 
@@ -108,7 +139,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
           method: request.method,
           path,
           status: 403,
-          at: new Date().toISOString(),
+          at,
         },
       });
       return;
@@ -128,7 +159,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         status: error.status,
         scope: user?.scope ?? null,
         roles: user?.roles ?? null,
-        at: new Date().toISOString(),
+        at,
       },
     });
   }

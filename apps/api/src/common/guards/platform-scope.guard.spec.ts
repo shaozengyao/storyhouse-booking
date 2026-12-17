@@ -2,7 +2,7 @@ import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import type { DatabaseService } from '../../database/database.service';
-import { AuditService } from '../audit/audit.service';
+import type { DeniedAuditRequest } from '../interfaces/denied-audit.interface';
 import { PlatformScopeGuard } from './platform-scope.guard';
 
 function contextFor(
@@ -53,14 +53,12 @@ function dbWithStatus(status: string | null): DatabaseService {
 }
 
 describe('PlatformScopeGuard（身份域双向隔离）', () => {
-  let audit: { write: jest.Mock };
-
-  beforeEach(() => {
-    audit = { write: jest.fn().mockResolvedValue(undefined) };
-  });
+  function deniedAuditOf(context: ExecutionContext): DeniedAuditRequest['deniedAudit'] {
+    return (context.switchToHttp().getRequest() as DeniedAuditRequest).deniedAudit;
+  }
 
   it('平台令牌只能访问 /api/ops/**', async () => {
-    const guard = new PlatformScopeGuard(audit as unknown as AuditService, dbWithStatus('ACTIVE'));
+    const guard = new PlatformScopeGuard(dbWithStatus('ACTIVE'));
 
     await expect(guard.canActivate(contextFor(platformUser(), '/api/ops/me'))).resolves.toBe(true);
     await expect(guard.canActivate(contextFor(platformUser(), '/api/ops/tenants'))).resolves.toBe(
@@ -79,7 +77,7 @@ describe('PlatformScopeGuard（身份域双向隔离）', () => {
   });
 
   it('门店/员工令牌不能访问平台接口（过渡期只保留 GET 只读面）', async () => {
-    const guard = new PlatformScopeGuard(audit as unknown as AuditService, dbWithStatus('ACTIVE'));
+    const guard = new PlatformScopeGuard(dbWithStatus('ACTIVE'));
 
     await expect(
       guard.canActivate(contextFor(staffUser(), '/api/ops/me')),
@@ -98,7 +96,7 @@ describe('PlatformScopeGuard（身份域双向隔离）', () => {
   });
 
   it('P2-02：REGIONAL_OPS 过渡期写操作一律 403', async () => {
-    const guard = new PlatformScopeGuard(audit as unknown as AuditService, dbWithStatus('ACTIVE'));
+    const guard = new PlatformScopeGuard(dbWithStatus('ACTIVE'));
 
     await expect(
       guard.canActivate(
@@ -113,16 +111,12 @@ describe('PlatformScopeGuard（身份域双向隔离）', () => {
   });
 
   it('P1-01：平台账号停用后，旧令牌请求立即 401', async () => {
-    const guard = new PlatformScopeGuard(
-      audit as unknown as AuditService,
-      dbWithStatus('DISABLED'),
-    );
+    const guard = new PlatformScopeGuard(dbWithStatus('DISABLED'));
+    const context = contextFor(platformUser(), '/api/ops/me');
 
-    await expect(
-      guard.canActivate(contextFor(platformUser(), '/api/ops/me')),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(UnauthorizedException);
 
-    expect(audit.write).toHaveBeenCalledWith(
+    expect(deniedAuditOf(context)).toEqual(
       expect.objectContaining({
         action: 'OPS_TOKEN_REVOKED',
         objectId: 7,
@@ -136,13 +130,12 @@ describe('PlatformScopeGuard（身份域双向隔离）', () => {
   });
 
   it('P2-03：门店令牌越权审计记 STAFF，玩家记 USER_ACCOUNT', async () => {
-    const guard = new PlatformScopeGuard(audit as unknown as AuditService, dbWithStatus('ACTIVE'));
+    const guard = new PlatformScopeGuard(dbWithStatus('ACTIVE'));
+    const staffContext = contextFor(staffUser(), '/api/ops/me');
 
-    await expect(
-      guard.canActivate(contextFor(staffUser(), '/api/ops/me')),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(guard.canActivate(staffContext)).rejects.toBeInstanceOf(ForbiddenException);
 
-    expect(audit.write).toHaveBeenCalledWith(
+    expect(deniedAuditOf(staffContext)).toEqual(
       expect.objectContaining({
         action: 'OPS_SCOPE_DENIED',
         objectId: 5,
@@ -154,7 +147,6 @@ describe('PlatformScopeGuard（身份域双向隔离）', () => {
       }),
     );
 
-    audit.write.mockClear();
     const player: AuthUser = {
       userId: '12',
       name: '玩家',
@@ -164,10 +156,9 @@ describe('PlatformScopeGuard（身份域双向隔离）', () => {
       scope: 'player',
       wxUserId: '3',
     };
-    await expect(
-      guard.canActivate(contextFor(player, '/api/ops/me')),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    expect(audit.write).toHaveBeenCalledWith(
+    const playerContext = contextFor(player, '/api/ops/me');
+    await expect(guard.canActivate(playerContext)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(deniedAuditOf(playerContext)).toEqual(
       expect.objectContaining({
         after: expect.objectContaining({ operator_type: 'USER_ACCOUNT', operator_id: 12 }),
       }),
@@ -175,7 +166,7 @@ describe('PlatformScopeGuard（身份域双向隔离）', () => {
   });
 
   it('无令牌请求由 JwtAuthGuard 处理，本守卫放行', async () => {
-    const guard = new PlatformScopeGuard(audit as unknown as AuditService, dbWithStatus('ACTIVE'));
+    const guard = new PlatformScopeGuard(dbWithStatus('ACTIVE'));
     await expect(guard.canActivate(contextFor(undefined, '/api/ops/me'))).resolves.toBe(true);
   });
 });
