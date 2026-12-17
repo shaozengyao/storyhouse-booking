@@ -53,6 +53,11 @@ export interface AppConfiguration {
   reconcile: {
     dailyEnabled: boolean;
   };
+  /** 公开媒体：演示图片唯一的文件根目录（相对启动目录或绝对路径） */
+  media: {
+    root: string;
+    cacheMaxAgeSeconds: number;
+  };
   /** B3-3c 客户端版本门禁 */
   clientGate: {
     minSupportedVersion: string;
@@ -125,6 +130,10 @@ export default (): AppConfiguration => ({
   },
   reconcile: {
     dailyEnabled: process.env.RECONCILE_DAILY_ENABLED !== 'false',
+  },
+  media: {
+    root: process.env.MEDIA_ROOT ?? 'media',
+    cacheMaxAgeSeconds: toInt(process.env.MEDIA_CACHE_MAX_AGE_SECONDS, 86400),
   },
   clientGate: {
     minSupportedVersion: process.env.MINI_MIN_SUPPORTED_VERSION ?? '',

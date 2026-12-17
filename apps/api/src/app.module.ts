@@ -31,6 +31,7 @@ import { CharactersModule } from './modules/characters/characters.module';
 import { ChecklistsModule } from './modules/checklists/checklists.module';
 import { ExportsModule } from './modules/exports/exports.module';
 import { ImportsModule } from './modules/imports/imports.module';
+import { MediaModule } from './modules/media/media.module';
 import { MiniModule } from './modules/mini/mini.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OffersModule } from './modules/offers/offers.module';
@@ -63,6 +64,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     IdempotencyModule,
     HealthModule,
     AuthModule,
+    MediaModule,
     ShopsModule,
     SlotsModule,
     OrdersModule,

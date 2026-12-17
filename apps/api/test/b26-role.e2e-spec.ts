@@ -162,7 +162,8 @@ describe('B2.6 角色服装与选角意愿 (e2e)', () => {
     const list = await http().get('/api/public/themes/1/characters').expect(200);
     expect(list.body.data.themeId).toBe('1');
     expect(list.body.data.costumeIncluded).toBe(false);
-    expect(list.body.data.characters).toHaveLength(3);
+    // 演示内容包每个主题 6 个角色；这里只要求不少于 3 个，避免与内容包规模耦合
+    expect(list.body.data.characters.length).toBeGreaterThanOrEqual(3);
 
     const detail = await http().get('/api/public/characters/101').expect(200);
     expect(detail.body.data.name).toBe('沈砚');
@@ -179,7 +180,7 @@ describe('B2.6 角色服装与选角意愿 (e2e)', () => {
       .get('/api/store/themes/1/characters')
       .set('Authorization', `Bearer ${storeToken}`)
       .expect(200);
-    expect(before.body.data.characters).toHaveLength(3);
+    expect(before.body.data.characters.length).toBeGreaterThanOrEqual(3);
 
     const characters = before.body.data.characters.map(
       (item: Record<string, unknown>, index: number) => ({
@@ -210,10 +211,11 @@ describe('B2.6 角色服装与选角意愿 (e2e)', () => {
     );
 
     const publicList = await http().get('/api/public/themes/1/characters').expect(200);
-    expect(publicList.body.data.characters.map((item: { name: string }) => item.name)).toEqual([
-      '林望',
-      '沈砚',
-    ]);
+    // 角色集合随演示内容包扩大：只断言排序与上下架结果，不锁定完整名单
+    const publicNames = publicList.body.data.characters.map((item: { name: string }) => item.name);
+    expect(publicNames[0]).toBe('林望');
+    expect(publicNames).toContain('沈砚');
+    expect(publicNames).not.toContain('阿蘅');
     const publicShen = publicList.body.data.characters.find(
       (item: { name: string }) => item.name === '沈砚',
     );

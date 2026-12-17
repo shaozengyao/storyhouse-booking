@@ -29,6 +29,8 @@ COPY packages/design-tokens/package.json packages/design-tokens/package.json
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/apps/api/dist ./apps/api/dist
+# 演示内容包图片（MEDIA_ROOT=media，工作目录 /app/apps/api → /app/apps/api/media）
+COPY apps/api/media ./apps/api/media
 
 WORKDIR /app/apps/api
 EXPOSE 3000

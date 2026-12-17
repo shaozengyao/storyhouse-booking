@@ -9,6 +9,8 @@ import { DatabaseService } from '../src/database/database.service';
 import { adminExecute } from './support/admin-db';
 
 const NOTE = 'npc-p0-e2e';
+/** 独立测试厅：避开演示内容包在 A/B/C 三厅的整点排期（uk_slot_room_start） */
+const E2E_ROOM_ID = 90;
 
 function localAt(offsetMinutes: number): string {
   const date = new Date(Date.now() + offsetMinutes * 60_000);
@@ -65,8 +67,8 @@ describe('NPC 工作台 P0 (e2e)', () => {
       `INSERT INTO slot
          (shop_id, theme_id, room_id, start_at, end_at, duration_min, buffer_min, sale_mode,
           min_players, max_players, package_price, seat_price, status, source, note, published_at)
-       VALUES (1, 1, 1, ?, ?, 120, 30, 'MIXED', 4, 8, 128800, 16800, 'PUBLISHED', 'SELF', ?, ?)`,
-      [startAt, minusMinutes(startAt, -120), note, startAt],
+       VALUES (1, 1, ?, ?, ?, 120, 30, 'MIXED', 4, 8, 128800, 16800, 'PUBLISHED', 'SELF', ?, ?)`,
+      [E2E_ROOM_ID, startAt, minusMinutes(startAt, -120), note, startAt],
     )) as { insertId: number };
     return Number(result.insertId);
   }
@@ -111,6 +113,8 @@ describe('NPC 工作台 P0 (e2e)', () => {
     await adminExecute(`DELETE FROM task WHERE note = ?`, ['换班审批通过']);
     await adminExecute(`DELETE FROM task WHERE note = ?`, [NOTE]);
     await adminExecute(`DELETE FROM slot WHERE note LIKE ?`, [`${NOTE}%`]);
+    await adminExecute('DELETE FROM room_theme WHERE room_id = ?', [E2E_ROOM_ID]);
+    await adminExecute('DELETE FROM room WHERE id = ?', [E2E_ROOM_ID]);
     await adminExecute(`DELETE FROM staff_wechat_bind WHERE staff_id = 1`);
   }
 
@@ -124,6 +128,13 @@ describe('NPC 工作台 P0 (e2e)', () => {
     db = app.get(DatabaseService);
 
     await cleanUp();
+
+    // 独立测试厅：与演示排期解耦，避免「now + N 小时」恰好撞上整点种子场次
+    await adminExecute(
+      `INSERT IGNORE INTO room (id, shop_id, name, capacity, buffer_min, status, checklist_template_id, note)
+       VALUES (?, 1, 'E2E·NPC 测试厅', 8, 30, 'IDLE', 1, ?)`,
+      [E2E_ROOM_ID, NOTE],
+    );
 
     playerToken = (
       await request(app.getHttpServer())
@@ -352,8 +363,9 @@ describe('NPC 工作台 P0 (e2e)', () => {
     expect(detail.body.data.formula).toContain('37000');
     expect(detail.body.data.waitMinutes).toBeGreaterThanOrEqual(0);
 
+    // 用本套件自建的他人任务（staffToken=员工 1）验证越权；不依赖 seed 任务的自增 ID
     await request(app.getHttpServer())
-      .get('/api/staff/settlement/1')
+      .get(`/api/staff/settlement/${taskA}`)
       .set('Authorization', `Bearer ${targetToken}`)
       .expect(403);
   });

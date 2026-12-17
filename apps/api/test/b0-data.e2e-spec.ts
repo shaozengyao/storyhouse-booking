@@ -40,6 +40,7 @@ describe('Batch 0-B 数据与并发一致性 (e2e)', () => {
   let playerToken = '';
   let player2Token = '';
   let player2WxUserId = 0;
+  let theme3ReviewStatus = 'PENDING';
   const createdSlotIds: number[] = [];
 
   const staff = () => staffToken;
@@ -136,14 +137,20 @@ describe('Batch 0-B 数据与并发一致性 (e2e)', () => {
       .expect(201);
     player2Token = miniLogin.body.data.accessToken;
     player2WxUserId = Number(miniLogin.body.data.wxUserId ?? miniLogin.body.data.user?.wxUserId ?? 0);
+
+    // 演示库主题 3 已置 APPROVED（演示可见 3 部在演），快照原审核态，afterAll 原样恢复
+    const theme3 = await db.queryOne<{ reviewStatus: string }>(
+      'SELECT review_status AS reviewStatus FROM theme WHERE id = 3',
+    );
+    theme3ReviewStatus = theme3?.reviewStatus ?? 'PENDING';
   }, 60000);
 
   afterAll(async () => {
     if (!db) {
       return;
     }
-    // 恢复主题 3，避免影响后续 seed/验收
-    await db.execute(`UPDATE theme SET review_status = 'PENDING' WHERE id = 3`);
+    // 恢复主题 3 的审核态快照：演示库保持 APPROVED，不做无条件改回 PENDING
+    await db.execute(`UPDATE theme SET review_status = ? WHERE id = 3`, [theme3ReviewStatus]);
     await db.execute(`UPDATE ai_quota SET quota_limit = 60, used_count = 0, extra_count = 0, status = 'ACTIVE'
                        WHERE shop_id = 1 AND asset_kind = 'IMAGE'`);
     if (player2WxUserId) {

@@ -105,6 +105,11 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     // B3-2b 日终对账：每日 00:10 后自动对昨日营业门店执行；测试可关闭以保证确定性
     RECONCILE_DAILY_ENABLED: Joi.boolean().truthy('true').falsy('false').default(true),
 
+    // 公开媒体目录：演示图片单份托管根目录（相对启动目录或绝对路径）
+    MEDIA_ROOT: Joi.string().default('media'),
+    // 图片缓存时长（秒），演示替换图片时用 ?v=2 规避缓存
+    MEDIA_CACHE_MAX_AGE_SECONDS: Joi.number().integer().min(0).max(2592000).default(86400),
+
     // B3-3c 客户端版本门禁：空值表示不启用最低版本限制
     MINI_MIN_SUPPORTED_VERSION: Joi.string()
       .allow('')
