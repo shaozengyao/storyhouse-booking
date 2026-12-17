@@ -14,6 +14,7 @@
 | 文件 | 改动 |
 | --- | --- |
 | [env.validation.ts](file:///workspace/storyhouse-booking/apps/api/src/config/env.validation.ts) | `AI_TIMEOUT_MS` 保持 60s 默认；`AI_MONTHLY_BUDGET_CNY` 默认值由 `0` 改为 `200`；新增 `AI_IMAGE_PROVIDER` / `AI_IMAGE_BASE_URL` / `AI_IMAGE_API_KEY`；生产环境强制 `AI_MONTHLY_BUDGET_CNY > 0` |
+| [.env.example](file:///workspace/storyhouse-booking/apps/api/.env.example) | 同步 `AI_MONTHLY_BUDGET_CNY=200`，补图片链路 `AI_IMAGE_PROVIDER/AI_IMAGE_BASE_URL/AI_IMAGE_API_KEY` 与超时/预算说明 |
 | [ai.controller.ts](file:///workspace/storyhouse-booking/apps/api/src/modules/ai/ai.controller.ts) | `materials`、`compliance-check` 补 `RateLimitGuard`（6 次/分钟）；保留既有 `tryon-tasks`(10)、`share-cards`(20) 限流 |
 | [ai.service.ts](file:///workspace/storyhouse-booking/apps/api/src/modules/ai/ai.service.ts) | `AbortController` 真正消费 `AI_TIMEOUT_MS`；网关失败/超时/解析失败写 `ai_request_log(status='FAILED', degrade_reason, error_code, error_message, latency_ms)`；预算熔断沿用并补默认值；AI-01 改走图片供应商抽象；删除不再使用的 `mockImage` |
 | [ai.service.spec.ts](file:///workspace/storyhouse-booking/apps/api/src/modules/ai/ai.service.spec.ts) | 新增 4 条单测：预算熔断、mock 失败落库、real 图片未接入报错、网关超时 `TIMEOUT` |
@@ -48,6 +49,8 @@ SELECT shop_id,
 | [tryon/index.vue](file:///workspace/storyhouse-booking/apps/mini/src/pages/tryon/index.vue) | 选择角色/服装后跳转结果页；第 3 步方式选择（模板始终可用，AI 仅 `enabled && shopEnabled && themeEnabled && entries.tryon && !mock` 时展示）；风格三选一仅 AI 显示 |
 | [tryon-flow.ts](file:///workspace/storyhouse-booking/apps/mini/src/utils/tryon-flow.ts)（新增） | 失败映射（401/42200 多来源/429/50100/50300/网络/空图）、重试上限 2 次 |
 | [tryon-flow.spec.ts](file:///workspace/storyhouse-booking/apps/mini/src/utils/tryon-flow.spec.ts)（新增） | 4 条单测：42200 文案分流、可重试边界、≤2 次上限、禁用词 |
+| [tryon-export.ts](file:///workspace/storyhouse-booking/apps/mini/src/utils/tryon-export.ts)（新增） | H5 保存：SVG → 1080×1440 canvas → PNG data URL；canvas 失败回落 SVG；小程序端不调用 |
+| [tryon-export.spec.ts](file:///workspace/storyhouse-booking/apps/mini/src/utils/tryon-export.spec.ts)（新增） | 3 条单测：PNG 画布尺寸/深色底、canvas 不可用抛错、PNG 下载 |
 | [api.ts](file:///workspace/storyhouse-booking/apps/mini/src/utils/api.ts) | 错误对象保留业务 `code` 与 HTTP 状态，供结果页失败映射 |
 | [pages.json](file:///workspace/storyhouse-booking/apps/mini/src/pages.json) | 注册 `pages/tryon-result/index` |
 
@@ -78,7 +81,7 @@ SELECT shop_id,
 | 套件 | 结果 |
 | --- | --- |
 | API Jest | 35 suites / 269 tests 全通过 |
-| Mini Vitest | 7 files / 49 tests 全通过（含 `tryon-card.spec.ts` 4、`tryon-flow.spec.ts` 4） |
+| Mini Vitest | 8 files / 52 tests 全通过（含 `tryon-card.spec.ts` 4、`tryon-flow.spec.ts` 4、`tryon-export.spec.ts` 3） |
 | Store Vitest | 7 files / 23 tests 全通过 |
 
 ### 2.3 E2E
@@ -124,9 +127,16 @@ SELECT shop_id,
 2. **real 图片链路未接真实供应商**：`AI_IMAGE_PROVIDER=real` 只会返回明确的 50300，并落 FAILED；不会用假图冒充真实生成。
 3. **`contracts:verify` 既有失败**：`GET /api/media/*path` 未登记早于本批，未在本次范围内修契约。
 4. **分享**：H5 复制分享文案，小程序走 `onShareAppMessage` 落主题详情（带 `characterId`），不以结果页为落地页；分享图不使用 `data:` 图。
-5. **保存**：模板卡保存前把门店图片转 data URI，避免下载后的 SVG 外链图空白；AI 结果保存服务端返回的自包含 SVG。
+5. **保存**：模板卡保存前把门店图片转 data URI；H5 端统一把 SVG 画到 1080×1440 canvas 后导出 PNG（相册/微信可直接预览），canvas 失败时回落 SVG；小程序端保持原保存逻辑（提示长按保存）。
+6. **env 样例**：`apps/api/.env.example` 已把 `AI_MONTHLY_BUDGET_CNY` 改为 200，并补充 `AI_IMAGE_PROVIDER/AI_IMAGE_BASE_URL/AI_IMAGE_API_KEY` 与超时/预算说明。
 
-## 4. 复现方式
+## 4. P2 记录（本批不改）
+
+1. **`mock://` 历史图**：早期 AI 资产可能存 `mock://` 地址，未做迁移/兼容，按需在数据清理时处理。
+2. **单实例限流**：`RateLimitGuard` 为进程内计数，多实例部署会按实例拆分额度，后续需换 Redis/网关限流。
+3. **图片链路超时**：`AI_TIMEOUT_MS` 目前约束文本网关；图片供应商（real）接入时需单独补图片请求超时与重试策略。
+
+## 5. 复现方式
 
 ```bash
 # 依赖

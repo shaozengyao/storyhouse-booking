@@ -4,6 +4,7 @@ import { onLoad, onShareAppMessage } from '@dcloudio/uni-app';
 import type { Theme, ThemeCharacter, ThemeCostume } from '@storyhouse/types';
 import { api, API_BASE_URL, ensureLogin } from '@/utils/api';
 import { downloadPoster } from '@/utils/poster';
+import { downloadPng, exportSvgAsPng } from '@/utils/tryon-export';
 import { buildTryonCardSvg, buildTryonShareCopy } from '@/utils/tryon-card';
 import {
   MAX_TRYON_RETRIES,
@@ -247,6 +248,38 @@ function decodeSvgDataUri(url: string): string | null {
   }
 }
 
+/**
+ * H5 优先导出 PNG：相册/微信对 .svg 预览支持不稳定。
+ * canvas 失败（跨域图片污染等）时回落 SVG；小程序端保持原保存逻辑。
+ */
+async function saveSvgResult(
+  svg: string,
+  baseName: string,
+  engineName: 'ai' | 'template',
+  label: string,
+): Promise<void> {
+  // #ifdef H5
+  try {
+    const png = await exportSvgAsPng(svg);
+    const saved = downloadPng(png.dataUrl, `${baseName}.png`);
+    track('tryon_card_save', { engine: engineName, format: 'png', saved });
+    uni.showToast({
+      title: saved ? `${label}已保存为 PNG` : '可长按图片保存',
+      icon: 'none',
+    });
+    return;
+  } catch {
+    // 回落到 SVG 保存
+  }
+  // #endif
+  const saved = downloadPoster(svg, `${baseName}.svg`);
+  track('tryon_card_save', { engine: engineName, format: 'svg', saved });
+  uni.showToast({
+    title: saved ? `${label}已保存，可分享给朋友` : '保存失败，可长按图片或截图',
+    icon: 'none',
+  });
+}
+
 async function saveCard(): Promise<void> {
   if (saving.value) {
     return;
@@ -260,12 +293,7 @@ async function saveCard(): Promise<void> {
         uni.showToast({ title: '可长按图片保存', icon: 'none' });
         return;
       }
-      const saved = downloadPoster(svg, `storyhouse-tryon-${themeId.value}-ai.svg`);
-      track('tryon_card_save', { engine: 'ai', saved });
-      uni.showToast({
-        title: saved ? '概念图已保存，可分享给朋友' : '可长按图片保存',
-        icon: 'none',
-      });
+      await saveSvgResult(svg, `storyhouse-tryon-${themeId.value}-ai`, 'ai', '概念图');
       return;
     }
     const [portrait, costumeImage] = await Promise.all([
@@ -283,12 +311,12 @@ async function saveCard(): Promise<void> {
       portraitUrl: portrait,
       costumeImageUrl: costumeImage,
     });
-    const saved = downloadPoster(svg, `storyhouse-tryon-${themeId.value}-${characterId.value}.svg`);
-    track('tryon_card_save', { engine: 'template', saved });
-    uni.showToast({
-      title: saved ? '概念卡已保存，可分享给朋友' : '保存失败，可长按图片或截图',
-      icon: 'none',
-    });
+    await saveSvgResult(
+      svg,
+      `storyhouse-tryon-${themeId.value}-${characterId.value}`,
+      'template',
+      '概念卡',
+    );
   } finally {
     saving.value = false;
   }
