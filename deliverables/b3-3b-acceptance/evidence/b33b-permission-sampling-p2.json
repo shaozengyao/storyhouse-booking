@@ -1,0 +1,1202 @@
+{
+  "generatedAt": "2026-12-17T00:22:15.983Z",
+  "commit": null,
+  "matrix": {
+    "endpoints": 356,
+    "cells": 3560,
+    "modules": 27,
+    "byStatus": {
+      "200": 858,
+      "201": 370,
+      "204": 3,
+      "401": 331,
+      "403": 1998
+    },
+    "with422": 169
+  },
+  "probes": {
+    "total": 89,
+    "passed": 89,
+    "failed": 0,
+    "byModule": [
+      {
+        "module": "AI 能力",
+        "endpoints": 4,
+        "probes": 4,
+        "passed": 4
+      },
+      {
+        "module": "登录鉴权",
+        "endpoints": 2,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "检查单",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "财务对账",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "健康检查",
+        "endpoints": 2,
+        "probes": 2,
+        "passed": 2
+      },
+      {
+        "module": "数据导入",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "小程序",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "角色",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "消息通知",
+        "endpoints": 4,
+        "probes": 4,
+        "passed": 4
+      },
+      {
+        "module": "加购",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "订单",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "选角",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "玩家公开接口",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "员工端",
+        "endpoints": 5,
+        "probes": 5,
+        "passed": 5
+      },
+      {
+        "module": "订阅消息",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "平台运营",
+        "endpoints": 4,
+        "probes": 5,
+        "passed": 5
+      },
+      {
+        "module": "平台登录",
+        "endpoints": 3,
+        "probes": 4,
+        "passed": 4
+      },
+      {
+        "module": "门店与主题",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "报表",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "支付",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "每日特惠",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "退款",
+        "endpoints": 4,
+        "probes": 4,
+        "passed": 4
+      },
+      {
+        "module": "场次",
+        "endpoints": 4,
+        "probes": 4,
+        "passed": 4
+      },
+      {
+        "module": "审计查询",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "收银",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "导出中心",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      },
+      {
+        "module": "任务",
+        "endpoints": 3,
+        "probes": 3,
+        "passed": 3
+      }
+    ],
+    "results": [
+      {
+        "id": "reports-200-overview",
+        "module": "报表",
+        "endpoint": "GET /api/reports/overview",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "reports-403-pending-player",
+        "module": "报表",
+        "endpoint": "GET /api/overview/pending-counts",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "reports-401-themes-anon",
+        "module": "报表",
+        "endpoint": "GET /api/reports/themes",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "finance-200-transactions",
+        "module": "财务对账",
+        "endpoint": "GET /api/finance/transactions",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "finance-403-reconcile-player",
+        "module": "财务对账",
+        "endpoint": "GET /api/store/finance/reconcile-runs",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "finance-401-diffs-anon",
+        "module": "财务对账",
+        "endpoint": "GET /api/finance/reconcile-runs/diffs",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "slots-200-detail",
+        "module": "场次",
+        "endpoint": "GET /api/slots/:slotId",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "slots-403-publish-player",
+        "module": "场次",
+        "endpoint": "POST /api/store/slots/:slotId/publish",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "slots-401-shop-slots-anon",
+        "module": "场次",
+        "endpoint": "GET /api/shops/:shopId/slots",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "slots-422-assign-no-skill",
+        "module": "场次",
+        "endpoint": "POST /api/store/slots/:slotId/assign",
+        "principal": "shopManager",
+        "expected": 422,
+        "actual": 422,
+        "passed": true,
+        "message": "该人员未登记「DM」技能，无法派单"
+      },
+      {
+        "id": "exports-200-list",
+        "module": "导出中心",
+        "endpoint": "GET /api/store/exports",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "exports-403-create-player",
+        "module": "导出中心",
+        "endpoint": "POST /api/store/exports",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "exports-401-download-anon",
+        "module": "导出中心",
+        "endpoint": "GET /api/store/exports/:id/download",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "auth-200-login",
+        "module": "登录鉴权",
+        "endpoint": "POST /api/auth/login",
+        "principal": "anonymous",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "auth-200-me",
+        "module": "登录鉴权",
+        "endpoint": "GET /api/auth/me",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "auth-401-me-anon",
+        "module": "登录鉴权",
+        "endpoint": "GET /api/auth/me",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "orders-200-list",
+        "module": "订单",
+        "endpoint": "GET /api/store/orders",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "orders-403-revert-frontdesk",
+        "module": "订单",
+        "endpoint": "POST /api/store/orders/:orderId/checkin/revert",
+        "principal": "frontDesk",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "orders-401-detail-anon",
+        "module": "订单",
+        "endpoint": "GET /api/orders/:orderId",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "subscriptions-200-templates",
+        "module": "订阅消息",
+        "endpoint": "GET /api/public/subscription-templates",
+        "principal": "anonymous",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "subscriptions-200-mini",
+        "module": "订阅消息",
+        "endpoint": "GET /api/mini/subscriptions",
+        "principal": "player",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "subscriptions-403-store-player",
+        "module": "订阅消息",
+        "endpoint": "GET /api/store/notifications/subscriptions",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "addons-200-store-list",
+        "module": "加购",
+        "endpoint": "GET /api/store/addons",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "addons-403-cashier-player",
+        "module": "加购",
+        "endpoint": "GET /api/store/cashier/orders/:orderId/addons",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "addons-401-mini-anon",
+        "module": "加购",
+        "endpoint": "POST /api/mini/orders/:orderId/addons",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "checklists-200-get",
+        "module": "检查单",
+        "endpoint": "GET /api/checklists/:slotId",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "checklists-403-complete-player",
+        "module": "检查单",
+        "endpoint": "POST /api/checklists/:slotId/complete",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "checklists-401-save-anon",
+        "module": "检查单",
+        "endpoint": "POST /api/checklists/:slotId/save",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "health-200-live",
+        "module": "健康检查",
+        "endpoint": "GET /api/health",
+        "principal": "anonymous",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "health-200-ready-player",
+        "module": "健康检查",
+        "endpoint": "GET /api/health/ready",
+        "principal": "player",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "characters-200-intents",
+        "module": "角色",
+        "endpoint": "GET /api/mini/me/character-intents",
+        "principal": "player",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "characters-403-store-player",
+        "module": "角色",
+        "endpoint": "GET /api/store/themes/:themeId/characters",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "characters-200-public-anon",
+        "module": "角色",
+        "endpoint": "GET /api/public/themes/:themeId/characters",
+        "principal": "anonymous",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "offers-200-public",
+        "module": "每日特惠",
+        "endpoint": "GET /api/public/daily-offers",
+        "principal": "anonymous",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "offers-200-settings-frontdesk",
+        "module": "每日特惠",
+        "endpoint": "GET /api/shops/:shopId/daily-offers/settings",
+        "principal": "frontDesk",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "offers-403-publish-player",
+        "module": "每日特惠",
+        "endpoint": "POST /api/shops/:shopId/daily-offers",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "shops-200-list",
+        "module": "门店与主题",
+        "endpoint": "GET /api/shops",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "shops-200-ops-tenant-regional",
+        "module": "门店与主题",
+        "endpoint": "GET /api/ops/tenants",
+        "principal": "regionalOps",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "shops-401-detail-anon",
+        "module": "门店与主题",
+        "endpoint": "GET /api/shops/:shopId",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "shopDetail-403-ops-shop-manager",
+        "module": "平台运营",
+        "endpoint": "GET /api/ops/shops",
+        "principal": "shopManager",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "opsAuth-200-login",
+        "module": "平台登录",
+        "endpoint": "POST /api/ops/auth/login",
+        "principal": "anonymous",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "opsAuth-200-me",
+        "module": "平台登录",
+        "endpoint": "GET /api/ops/me",
+        "principal": "platformAdmin",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "opsAuth-403-me-manager",
+        "module": "平台登录",
+        "endpoint": "GET /api/ops/auth/me",
+        "principal": "shopManager",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "门店/员工账号不能访问平台运营接口"
+      },
+      {
+        "id": "opsAuth-401-me-anon",
+        "module": "平台登录",
+        "endpoint": "GET /api/ops/me",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "opsConsole-200-accounts",
+        "module": "平台运营",
+        "endpoint": "GET /api/ops/accounts",
+        "principal": "platformAdmin",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "opsConsole-403-banners-finance",
+        "module": "平台运营",
+        "endpoint": "GET /api/ops/banners",
+        "principal": "platformFinance",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前平台账号无权限执行该操作"
+      },
+      {
+        "id": "opsConsole-403-audit-manager",
+        "module": "平台运营",
+        "endpoint": "GET /api/ops/audit-logs",
+        "principal": "shopManager",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "门店/员工账号不能访问平台运营接口"
+      },
+      {
+        "id": "opsConsole-401-banners-anon",
+        "module": "平台运营",
+        "endpoint": "GET /api/ops/banners",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "tasks-200-store-list",
+        "module": "任务",
+        "endpoint": "GET /api/store/tasks",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "tasks-403-hold-player",
+        "module": "任务",
+        "endpoint": "POST /api/store/tasks/:taskId/hold/confirm",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "tasks-403-accept-staff",
+        "module": "任务",
+        "endpoint": "POST /api/tasks/:taskId/accept",
+        "principal": "staff",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "员工身份不能访问该接口"
+      },
+      {
+        "id": "audit-200-list",
+        "module": "审计查询",
+        "endpoint": "GET /api/store/audit-logs",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "audit-403-export-player",
+        "module": "审计查询",
+        "endpoint": "GET /api/store/audit-logs/export",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "audit-401-detail-anon",
+        "module": "审计查询",
+        "endpoint": "GET /api/store/audit-logs/:id",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "cashier-200-slots",
+        "module": "收银",
+        "endpoint": "GET /api/store/cashier/slots",
+        "principal": "frontDesk",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "cashier-403-payments-regional",
+        "module": "收银",
+        "endpoint": "GET /api/store/orders/:orderId/payments",
+        "principal": "regionalOps",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "cashier-403-create-player",
+        "module": "收银",
+        "endpoint": "POST /api/store/cashier/orders",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "imports-200-templates",
+        "module": "数据导入",
+        "endpoint": "GET /api/imports/templates",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "imports-403-validate-player",
+        "module": "数据导入",
+        "endpoint": "POST /api/store/imports/validate",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "imports-401-templates-anon",
+        "module": "数据导入",
+        "endpoint": "GET /api/store/imports/templates",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "refunds-200-list",
+        "module": "退款",
+        "endpoint": "GET /api/refunds",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "refunds-403-detail-player",
+        "module": "退款",
+        "endpoint": "GET /api/refunds/:refundId",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "refunds-401-list-anon",
+        "module": "退款",
+        "endpoint": "GET /api/store/refunds",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "refunds-422-addon-empty",
+        "module": "退款",
+        "endpoint": "POST /api/store/refunds",
+        "principal": "shopManager",
+        "expected": 422,
+        "actual": 422,
+        "passed": true,
+        "message": "请选择要退款的加购项"
+      },
+      {
+        "id": "public-200-slots",
+        "module": "玩家公开接口",
+        "endpoint": "GET /api/public/slots",
+        "principal": "anonymous",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "public-401-orders-anon",
+        "module": "玩家公开接口",
+        "endpoint": "GET /api/public/orders/:orderId",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "public-200-mini-shop-anon",
+        "module": "玩家公开接口",
+        "endpoint": "GET /api/mini/public/shops/:shopId",
+        "principal": "anonymous",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "notifications-200-templates",
+        "module": "消息通知",
+        "endpoint": "GET /api/store/notifications/templates",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "notifications-200-messages",
+        "module": "消息通知",
+        "endpoint": "GET /api/mini/messages",
+        "principal": "player",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "notifications-403-slots-player",
+        "module": "消息通知",
+        "endpoint": "GET /api/store/notifications/slots",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "notifications-401-unread-anon",
+        "module": "消息通知",
+        "endpoint": "GET /api/mini/messages/unread-count",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "mini-200-favorites",
+        "module": "小程序",
+        "endpoint": "GET /api/mini/favorites",
+        "principal": "player",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "mini-403-banners-dm",
+        "module": "小程序",
+        "endpoint": "GET /api/mini/promo-banners",
+        "principal": "dm",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "mini-401-close-anon",
+        "module": "小程序",
+        "endpoint": "GET /api/mini/account/close-preview",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "casting-200-board",
+        "module": "选角",
+        "endpoint": "GET /api/store/slots/:slotId/casting",
+        "principal": "shopManager",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "casting-403-notify-player",
+        "module": "选角",
+        "endpoint": "POST /api/store/slots/:slotId/casting/notify",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "casting-401-character-anon",
+        "module": "选角",
+        "endpoint": "GET /api/mini/orders/:orderId/character",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "staff-200-me",
+        "module": "员工端",
+        "endpoint": "GET /api/staff/me",
+        "principal": "staff",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "staff-200-tasks",
+        "module": "员工端",
+        "endpoint": "GET /api/staff/tasks",
+        "principal": "staff",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "staff-200-entry-player",
+        "module": "员工端",
+        "endpoint": "GET /api/mini/staff/entry",
+        "principal": "player",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "staff-403-income-player",
+        "module": "员工端",
+        "endpoint": "GET /api/staff/income",
+        "principal": "player",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "玩家身份不能访问员工接口"
+      },
+      {
+        "id": "staff-401-schedule-anon",
+        "module": "员工端",
+        "endpoint": "GET /api/staff/schedule",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      },
+      {
+        "id": "payments-200-prepay",
+        "module": "支付",
+        "endpoint": "POST /api/payments/prepay",
+        "principal": "player",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "payments-403-settle-manager",
+        "module": "支付",
+        "endpoint": "POST /api/payments/mock/settle",
+        "principal": "shopManager",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "payments-401-callback-anon",
+        "module": "支付",
+        "endpoint": "POST /api/payments/callback",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "支付回调缺少有效时间戳"
+      },
+      {
+        "id": "ai-200-flags-anon",
+        "module": "AI 能力",
+        "endpoint": "GET /api/ai/feature-flags",
+        "principal": "anonymous",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "ai-200-settings-frontdesk",
+        "module": "AI 能力",
+        "endpoint": "GET /api/ai/settings",
+        "principal": "frontDesk",
+        "expected": 200,
+        "actual": 200,
+        "passed": true,
+        "message": "ok"
+      },
+      {
+        "id": "ai-403-settings-update-frontdesk",
+        "module": "AI 能力",
+        "endpoint": "POST /api/ai/settings",
+        "principal": "frontDesk",
+        "expected": 403,
+        "actual": 403,
+        "passed": true,
+        "message": "当前账号无权限执行该操作"
+      },
+      {
+        "id": "ai-401-materials-anon",
+        "module": "AI 能力",
+        "endpoint": "GET /api/ai/materials/latest",
+        "principal": "anonymous",
+        "expected": 401,
+        "actual": 401,
+        "passed": true,
+        "message": "登录状态已失效，请重新登录"
+      }
+    ]
+  },
+  "crossIdentity": [
+    {
+      "caller": "player",
+      "endpoint": "GET /api/store/audit-logs",
+      "expected": 403,
+      "actual": 403,
+      "traceId": "8b4afc14-8939-4dca-b673-a347b4acc26a",
+      "auditAction": "AUDIT_LOG_ACCESS_DENIED",
+      "passed": true
+    },
+    {
+      "caller": "player",
+      "endpoint": "GET /api/ops/shops",
+      "expected": 403,
+      "actual": 403,
+      "traceId": "f77b46ce-c06b-4122-91d4-61e4a4421714",
+      "auditAction": "ACCESS_DENIED",
+      "passed": true
+    },
+    {
+      "caller": "staff",
+      "endpoint": "GET /api/store/orders",
+      "expected": 403,
+      "actual": 403,
+      "traceId": "757f89e1-3168-4398-a172-d34dd3420a5e",
+      "auditAction": "ACCESS_DENIED",
+      "passed": true
+    },
+    {
+      "caller": "staff",
+      "endpoint": "GET /api/mini/favorites",
+      "expected": 403,
+      "actual": 403,
+      "traceId": "87e922a5-a988-4bfb-8db0-354218921f69",
+      "auditAction": "ACCESS_DENIED",
+      "passed": true
+    },
+    {
+      "caller": "shopManager",
+      "endpoint": "GET /api/ops/tickets",
+      "expected": 403,
+      "actual": 403,
+      "traceId": "17bf4d06-894d-4884-ad98-f23871a95615",
+      "auditAction": "OPS_SCOPE_DENIED",
+      "passed": true
+    },
+    {
+      "caller": "regionalOps",
+      "endpoint": "POST /api/ops/shops/1/submit",
+      "expected": 403,
+      "actual": 403,
+      "traceId": "76ba9578-68e8-499f-8252-e568b87e7f70",
+      "auditAction": "OPS_SCOPE_DENIED",
+      "passed": true
+    },
+    {
+      "caller": "platformAdmin",
+      "endpoint": "GET /api/store/orders",
+      "expected": 403,
+      "actual": 403,
+      "traceId": "d7bbb1eb-63fe-4b78-a9a9-db620f1f5fb0",
+      "auditAction": "OPS_SCOPE_DENIED",
+      "passed": true
+    },
+    {
+      "caller": "platformAdmin",
+      "endpoint": "GET /api/staff/me",
+      "expected": 403,
+      "actual": 403,
+      "traceId": "8ccb0895-5bec-47ea-bca7-302a58057c6b",
+      "auditAction": "OPS_SCOPE_DENIED",
+      "passed": true
+    },
+    {
+      "caller": "anonymous",
+      "endpoint": "GET /api/store/orders",
+      "expected": 401,
+      "actual": 401,
+      "traceId": "fcee6fe5-8fd5-4cfd-9053-38b2327b085c",
+      "auditAction": "AUTH_REQUIRED",
+      "passed": true
+    },
+    {
+      "caller": "anonymous",
+      "endpoint": "GET /api/staff/me",
+      "expected": 401,
+      "actual": 401,
+      "traceId": "e0fb8fde-72c3-4049-8e2e-13bdc8d1bbd8",
+      "auditAction": "AUTH_REQUIRED",
+      "passed": true
+    }
+  ],
+  "tokenIsolation": [
+    {
+      "check": "玩家令牌 scope=player",
+      "passed": true,
+      "detail": "scope=player roles=[\"PLAYER\"]"
+    },
+    {
+      "check": "员工令牌 scope=staff 且带 staffId",
+      "passed": true,
+      "detail": "scope=staff staffId=3"
+    },
+    {
+      "check": "两枚令牌主体不同（不串号）",
+      "passed": true,
+      "detail": "player.sub=7 staff.sub=4"
+    },
+    {
+      "check": "员工身份取员工档案，玩家身份取玩家账号",
+      "passed": true,
+      "detail": "player.userId=7 staff.staffId=3"
+    },
+    {
+      "check": "员工令牌访问玩家订单被拒（403）",
+      "passed": true,
+      "detail": "GET /api/mini/orders -> 403"
+    },
+    {
+      "check": "玩家令牌订单列表仅本人数据",
+      "passed": true,
+      "detail": "共 3 条，他人 0 条"
+    }
+  ]
+}

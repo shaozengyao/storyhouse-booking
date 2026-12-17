@@ -1,0 +1,15 @@
+{
+  "suites": 33,
+  "passedSuites": 32,
+  "tests": 285,
+  "passed": 284,
+  "failed": 1,
+  "skipped": 0,
+  "failures": [
+    {
+      "file": "acceptance-fixes.e2e-spec.ts",
+      "title": "REG-1 玩家订单列表/详情可见金额，门店执行角色不可见",
+      "message": "Error: expected 200 \"OK\", got 403 \"Forbidden\""
+    }
+  ]
+}

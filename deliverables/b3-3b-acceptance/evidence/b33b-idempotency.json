@@ -1,0 +1,55 @@
+{
+  "generatedAt": "2026-12-16T23:55:15.557Z",
+  "results": [
+    {
+      "flow": "建单",
+      "endpoint": "POST /api/mini/orders",
+      "firstStatus": 201,
+      "secondStatus": 201,
+      "recordCount": 1,
+      "expectedCount": 1,
+      "passed": true,
+      "detail": "orderId=104，重放 orderId=104，记录数=1"
+    },
+    {
+      "flow": "派单",
+      "endpoint": "POST /api/store/slots/:slotId/assign",
+      "firstStatus": 201,
+      "secondStatus": 409,
+      "recordCount": 1,
+      "expectedCount": 1,
+      "passed": true,
+      "detail": "taskId=49，第二次 409，任务数=1"
+    },
+    {
+      "flow": "加购",
+      "endpoint": "POST /api/store/cashier/orders/:orderId/addons",
+      "firstStatus": 201,
+      "secondStatus": 201,
+      "recordCount": 1,
+      "expectedCount": 1,
+      "passed": true,
+      "detail": "addonId=，重放 201，加购记录=1"
+    },
+    {
+      "flow": "退款",
+      "endpoint": "POST /api/store/refunds",
+      "firstStatus": 201,
+      "secondStatus": 409,
+      "recordCount": 1,
+      "expectedCount": 1,
+      "passed": true,
+      "detail": "refundId=，第二次 409，退款单=1"
+    },
+    {
+      "flow": "邀请",
+      "endpoint": "POST /api/store/slots/:slotId/staff-gap/invite",
+      "firstStatus": 200,
+      "secondStatus": 200,
+      "recordCount": 1,
+      "expectedCount": 1,
+      "passed": true,
+      "detail": "inviteId=7，重放 inviteId=7，邀请记录=1"
+    }
+  ]
+}
