@@ -1,8 +1,6 @@
 /* eslint-disable no-console */
 import 'dotenv/config';
 import { hash } from 'bcryptjs';
-import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 import mysql from 'mysql2/promise';
 import { assertDemoSeedEnvironment, assertNoRealData } from './seed-guard';
 
@@ -19,17 +17,10 @@ const ASSET_BASE = (process.env.ASSET_BASE ?? 'http://localhost:3000/api/media/s
   /\/+$/,
   '',
 );
-const MEDIA_ROOT = resolve(process.cwd(), process.env.MEDIA_ROOT ?? 'media');
 
-/** 演示图片 URL：数据库只存绝对 URL，换域名不换路径 */
+/** 演示图片 URL：数据库只存绝对 URL，换域名不换路径（目录结构对齐 demo-assets/manifest.json） */
 function mediaUrl(path: string): string {
   return `${ASSET_BASE}/${path}`;
-}
-
-/** 可选剧照（still-05）：只有图片到位才写入，避免演示出现回退图 */
-function optionalStill(themeDir: string): string | null {
-  const relative = `${themeDir}/still-05.jpg`;
-  return existsSync(join(MEDIA_ROOT, 'sh-demo', relative)) ? mediaUrl(relative) : null;
 }
 
 interface DemoTheme {
@@ -431,7 +422,7 @@ async function main(): Promise<void> {
   }
 
   // 素材：先软删旧演示封面/图集（含历史 seed 的占位域名行），再按固定 ID 覆盖写入
-  const assetIds = [301, 302, 303, 311, 312, 313, 314, 315, 321, 322, 323, 324, 325, 331, 332, 333, 334, 335];
+  const assetIds = [301, 302, 303, 311, 312, 313, 314, 321, 322, 323, 324, 331, 332, 333, 334];
   await connection.query(
     `UPDATE theme_asset SET deleted_at = NOW()
       WHERE theme_id IN (1, 2, 3) AND deleted_at IS NULL
@@ -440,24 +431,23 @@ async function main(): Promise<void> {
     assetIds,
   );
 
-  const themeDirs: Record<number, string> = { 1: 'wugang', 2: 'yexing', 3: 'xingchen' };
   for (const theme of DEMO_THEMES) {
-    const dir = themeDirs[theme.id];
     const galleryBase = 311 + (theme.id - 1) * 10;
     const assets: Array<{ id: number; type: 'COVER' | 'GALLERY'; sortNo: number; url: string }> = [
-      { id: 300 + theme.id, type: 'COVER', sortNo: 0, url: mediaUrl(`${dir}/cover.jpg`) },
+      {
+        id: 300 + theme.id,
+        type: 'COVER',
+        sortNo: 0,
+        url: mediaUrl(`themes/theme-${theme.id}/poster.webp`),
+      },
     ];
     for (let index = 1; index <= 4; index += 1) {
       assets.push({
         id: galleryBase + index - 1,
         type: 'GALLERY',
         sortNo: index,
-        url: mediaUrl(`${dir}/still-0${index}.jpg`),
+        url: mediaUrl(`themes/theme-${theme.id}/stills/still-${index}.webp`),
       });
-    }
-    const extra = optionalStill(dir);
-    if (extra) {
-      assets.push({ id: galleryBase + 4, type: 'GALLERY', sortNo: 5, url: extra });
     }
 
     for (const asset of assets) {
@@ -502,7 +492,7 @@ async function main(): Promise<void> {
         character.isCrossGender,
         character.emotionalLine,
         character.intimacyLevel,
-        mediaUrl(`${themeDirs[character.themeId]}/cast-${character.id}.jpg`),
+        mediaUrl(`characters/${character.id}.webp`),
         character.sortNo,
       ],
     );
@@ -522,7 +512,7 @@ async function main(): Promise<void> {
         costume.themeId,
         costume.characterId,
         costume.name,
-        mediaUrl(`${themeDirs[costume.themeId]}/costume-${costume.id}.jpg`),
+        mediaUrl(`costumes/${costume.id}.webp`),
         costume.rentable,
         costume.sizes,
         costume.priceDelta,
