@@ -17,10 +17,18 @@ export class MediaController {
   constructor(private readonly media: MediaService) {}
 
   @Get('*path')
-  async serve(
+  serve(
     @Param('path') rawPath: string | string[],
     @Req() req: Request,
     @Res() res: Response,
+  ): Promise<void> {
+    return this.send(rawPath, req, res);
+  }
+
+  private async send(
+    rawPath: string | string[],
+    req: Request,
+    res: Response,
   ): Promise<void> {
     const segments = Array.isArray(rawPath) ? rawPath : [rawPath];
     const file = await this.media.resolve(segments);

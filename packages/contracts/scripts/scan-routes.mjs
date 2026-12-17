@@ -292,7 +292,8 @@ function parseHandlers(body, controllerPaths, meta, routes) {
       for (const controllerPath of controllerPaths) {
         const segments = [controllerPath, routePath].filter(Boolean);
         const fullPath = `/${API_PREFIX}${segments.length ? `/${segments.join('/')}` : ''}`;
-        const pathParams = [...fullPath.matchAll(/:([A-Za-z0-9_]+)/g)].map((x) => x[1]);
+        // 路径参数含命名参数 `:id` 与通配参数 `*path`
+        const pathParams = [...fullPath.matchAll(/[:*]([A-Za-z0-9_]+)/g)].map((x) => x[1]);
         routes.push({
           file: meta.file,
           controllerClass: meta.className,

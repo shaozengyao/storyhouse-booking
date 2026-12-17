@@ -6,9 +6,9 @@
 
 | 项 | 说明 |
 | --- | --- |
-| 端点 | 357 条（方法 + 路径，含多命名空间展开） |
+| 端点 | 358 条（方法 + 路径，含多命名空间展开） |
 | 身份 | 10 类（未登录 + 9 类身份） |
-| 单元格 | 3570 个，覆盖率 100% |
+| 单元格 | 3580 个，覆盖率 100% |
 | 模块 | 27 个 |
 
 身份口径：未登录（anonymous）、玩家（player / PLAYER）、员工（员工令牌）（staff / NPC）、店长（shopManager / SHOP_MANAGER）、前台（frontDesk / FRONT_DESK）、DM（dm / DM）、区域运营（regionalOps / REGIONAL_OPS）、平台超管（platformAdmin / PLATFORM_ADMIN）、平台运营（platformOps / PLATFORM_OPS）、平台财务（platformFinance / PLATFORM_FINANCE）
@@ -32,7 +32,7 @@
 
 | 状态码 | 单元格数 |
 | --- | --- |
-| 200 | 868 |
+| 200 | 878 |
 | 201 | 370 |
 | 204 | 3 |
 | 401 | 331 |
@@ -389,10 +389,11 @@
 | `GET /api/store/refunds` | 401 | 403 | 403 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | — | SHOP_MANAGER,FINANCE |
 | `POST /api/store/refunds` | 401 | 403 | 403 | 201 | 403 | 403 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER |
 
-## 玩家公开接口（24 条）
+## 玩家公开接口（25 条）
 
 | 端点 | 未登录 | 玩家 | 员工（员工令牌） | 店长 | 前台 | DM | 区域运营 | 平台超管 | 平台运营 | 平台财务 | 422 | @Roles / 权限码 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET /api/media/*path` | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | — | 登录即可 |
 | `POST /api/mini/public/events` | 201 | 201 | 201 | 201 | 201 | 201 | 201 | 201 | 201 | 201 | — | 登录即可 |
 | `GET /api/mini/public/orders/:orderId` | 401 | 200 | 403 | 200 | 200 | 200 | 200 | 403 | 403 | 403 | — | 登录即可 |
 | `POST /api/mini/public/qr-codes/resolve` | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | — | 登录即可 |

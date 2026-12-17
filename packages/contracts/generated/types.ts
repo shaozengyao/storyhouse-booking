@@ -1102,6 +1102,8 @@ export type ImportsValidateValidatePostBody = ValidateImportDto;
 
 export type ImportsValidateValidatePostResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
 
+export type MediaPathServeResponse = unknown;
+
 export type MiniAccountCloseCloseAccountPostBody = AccountCloseBody;
 
 export type MiniAccountCloseCloseAccountPostResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
