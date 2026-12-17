@@ -57,6 +57,21 @@ const hasContentNotice = computed(
 const castCount = computed(() => Number(theme.value?.castSummary?.count ?? 0));
 const characters = computed<ThemeCharacter[]>(() => theme.value?.characters ?? []);
 const tryonableCharacters = computed(() => characters.value.filter((item) => item.tryonable));
+/** 试装照：按角色服装展开，优先展示带图服装（演示内容包 §2.7/§3.7/§4.7） */
+const tryonShots = computed(() =>
+  characters.value
+    .flatMap((character) =>
+      (character.costumes ?? []).map((costume) => ({ character, costume })),
+    )
+    .sort((left, right) => Number(Boolean(right.costume.imageUrl)) - Number(Boolean(left.costume.imageUrl)))
+    .slice(0, 8),
+);
+const failedCostumes = ref<string[]>([]);
+function markCostumeFailed(key: string): void {
+  if (!failedCostumes.value.includes(key)) {
+    failedCostumes.value = [...failedCostumes.value, key];
+  }
+}
 const costumeIncluded = computed(() => theme.value?.costumeIncluded === true);
 /** B2.7-1：可加购项（到店加购，只读展示，不提供线上购买入口） */
 const addons = computed<ThemeAddonSku[]>(() => theme.value?.addons ?? []);
@@ -325,7 +340,7 @@ onLoad((options) => {
 
       <view v-if="gallery.length" class="section enter" style="animation-delay: 108ms">
         <view class="section__title">剧照</view>
-        <GalleryStrip :images="gallery" @view="onGalleryView" />
+        <GalleryStrip :images="gallery" :theme-name="theme.name" @view="onGalleryView" />
       </view>
 
       <view v-if="characters.length" class="section enter" style="animation-delay: 126ms">
@@ -349,7 +364,10 @@ onLoad((options) => {
                 mode="aspectFill"
                 @error="markPortraitFailed(character.id)"
               />
-              <view v-else class="cast-card__mono">{{ character.name.slice(0, 1) }}</view>
+              <view v-else class="cast-card__fallback">
+                <text class="cast-card__fallback-name">{{ character.name }}</text>
+                <text class="cast-card__fallback-hint">定妆照整理中</text>
+              </view>
               <view v-if="character.tryonable" class="cast-card__badge">可试装</view>
             </view>
             <view class="cast-card__body">
@@ -373,6 +391,40 @@ onLoad((options) => {
         <view class="cast-note">
           <text v-if="costumeIncluded">本场含基础换装 · </text>试装为模板示意，现场以门店服装为准
         </view>
+      </view>
+
+      <view v-if="tryonShots.length" class="section enter" style="animation-delay: 148ms">
+        <view class="section__head">
+          <text class="section__title">试装照</text>
+          <text class="section__more">{{ tryonShots.length }} 套 · 可试装</text>
+        </view>
+        <scroll-view scroll-x class="shot-strip">
+          <view
+            v-for="shot in tryonShots"
+            :key="shot.costume.id"
+            class="shot-card"
+            @tap="openTryon(shot.character.id, shot.costume.id)"
+          >
+            <view class="shot-card__visual">
+              <image
+                v-if="shot.costume.imageUrl && !failedCostumes.includes(shot.costume.id)"
+                class="shot-card__img"
+                :src="shot.costume.imageUrl"
+                mode="aspectFill"
+                @error="markCostumeFailed(shot.costume.id)"
+              />
+              <view v-else class="shot-card__fallback">
+                <text class="shot-card__fallback-name">{{ shot.costume.name }}</text>
+                <text class="shot-card__fallback-hint">试装照整理中</text>
+              </view>
+              <view v-if="shot.costume.rentable" class="shot-card__badge">可租</view>
+            </view>
+            <view class="shot-card__name">{{ shot.costume.name }}</view>
+            <view class="shot-card__meta">
+              {{ shot.character.name }}<text v-if="shot.costume.sizes"> · {{ shot.costume.sizes }}</text>
+            </view>
+          </view>
+        </scroll-view>
       </view>
 
       <view v-if="addons.length" class="section enter" style="animation-delay: 168ms">
@@ -523,6 +575,7 @@ onLoad((options) => {
   inset: 0;
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
 .cover__glow {
@@ -682,17 +735,33 @@ onLoad((options) => {
 .cast-card__img {
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
-.cast-card__mono {
+.cast-card__fallback {
   height: 100%;
+  padding: 18rpx;
+  box-sizing: border-box;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  color: $m-brand;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4rpx;
+  background:
+    radial-gradient(120% 90% at 84% 10%, rgba(63, 209, 180, 0.26), transparent 62%),
+    linear-gradient(150deg, #1b2b28, #0d1416 62%, #1a1712);
+}
+
+.cast-card__fallback-name {
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 80rpx;
-  opacity: 0.75;
+  font-size: 32rpx;
+  letter-spacing: 0.06em;
+}
+
+.cast-card__fallback-hint {
+  color: $m-faint;
+  font-size: 18rpx;
 }
 
 .cast-card__badge {
@@ -762,6 +831,88 @@ onLoad((options) => {
   margin-top: 10rpx;
   color: $m-faint;
   font-size: 20rpx;
+}
+
+.shot-strip {
+  margin-top: 14rpx;
+  white-space: nowrap;
+}
+
+.shot-card {
+  display: inline-block;
+  width: 220rpx;
+  margin-right: 16rpx;
+  vertical-align: top;
+}
+
+.shot-card__visual {
+  position: relative;
+  width: 220rpx;
+  height: 280rpx;
+  border-radius: 20rpx;
+  border: 1rpx solid $m-line;
+  overflow: hidden;
+  background: linear-gradient(150deg, #1b2b28, #0d1416 62%, #1a1712);
+}
+
+.shot-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shot-card__fallback {
+  height: 100%;
+  padding: 16rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4rpx;
+  background:
+    radial-gradient(120% 80% at 90% 8%, rgba(217, 182, 120, 0.24), transparent 62%),
+    linear-gradient(150deg, #262019, #12100d 62%, #1b2422);
+}
+
+.shot-card__fallback-name {
+  color: $m-ink;
+  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
+  font-size: 26rpx;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.shot-card__fallback-hint {
+  color: $m-faint;
+  font-size: 18rpx;
+}
+
+.shot-card__badge {
+  position: absolute;
+  top: 10rpx;
+  left: 10rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid $m-goldline;
+  background: $m-gold-bg;
+  color: $m-gold;
+  font-size: 18rpx;
+}
+
+.shot-card__name {
+  margin-top: 8rpx;
+  color: $m-ink2;
+  font-size: 23rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shot-card__meta {
+  margin-top: 2rpx;
+  color: $m-muted;
+  font-size: 19rpx;
 }
 
 /* B2.7-1 加购服务（到店加购，只读展示） */
@@ -933,6 +1084,7 @@ onLoad((options) => {
   color: $m-ink2;
   font-size: 26rpx;
   line-height: 1.7;
+  white-space: pre-line;
 }
 
 .cast-line {

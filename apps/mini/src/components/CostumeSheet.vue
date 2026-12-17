@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { ThemeCostume } from '@storyhouse/types';
 import { money } from '@/utils/format';
 
@@ -15,8 +15,16 @@ defineEmits<{
   (event: 'tryon', costume: ThemeCostume): void;
 }>();
 
+const imageFailed = ref(false);
 const sizesText = computed(() => props.costume?.sizes || '到店确认');
 const priceDelta = computed(() => Number(props.costume?.priceDelta ?? 0));
+
+watch(
+  () => props.costume?.id,
+  () => {
+    imageFailed.value = false;
+  },
+);
 </script>
 
 <template>
@@ -33,14 +41,15 @@ const priceDelta = computed(() => Number(props.costume?.priceDelta ?? 0));
       <scroll-view scroll-y class="cs-body">
         <view class="cs-visual">
           <image
-            v-if="costume.imageUrl"
+            v-if="costume.imageUrl && !imageFailed"
             class="cs-image"
             :src="costume.imageUrl!"
             mode="aspectFill"
+            @error="imageFailed = true"
           />
           <view v-else class="cs-placeholder">
-            <text class="cs-placeholder__word">服</text>
-            <text class="cs-placeholder__hint">门店暂未上传实拍图</text>
+            <text class="cs-placeholder__word">{{ costume.name }}</text>
+            <text class="cs-placeholder__hint">试装照整理中，现场以实物为准</text>
           </view>
         </view>
 
@@ -155,21 +164,28 @@ const priceDelta = computed(() => Number(props.costume?.priceDelta ?? 0));
 .cs-image {
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
 .cs-placeholder {
   height: 100%;
+  padding: 28rpx;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12rpx;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8rpx;
+  background:
+    radial-gradient(120% 90% at 86% 8%, rgba(217, 182, 120, 0.26), transparent 62%),
+    linear-gradient(150deg, #262019, #12100d 62%, #1b2422);
 }
 
 .cs-placeholder__word {
-  color: $m-gold;
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 96rpx;
+  font-size: 44rpx;
+  line-height: 1.4;
 }
 
 .cs-placeholder__hint {

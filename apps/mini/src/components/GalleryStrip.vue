@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 
-const props = defineProps<{ images: string[] }>();
+const props = defineProps<{ images: string[]; themeName?: string }>();
 const emit = defineEmits<{ (event: 'view', index: number): void }>();
 
 const failed = ref<Record<number, boolean>>({});
@@ -33,8 +33,9 @@ function onScroll(event: { detail: { scrollLeft: number } }): void {
           mode="aspectFill"
           @error="markFailed(index)"
         />
-        <view v-else class="gal__fallback">
-          <text class="gal__fallback-text">剧照加载失败</text>
+        <view v-else class="gal__fallback" :class="`gal__fallback--${index % 3}`">
+          <text class="gal__fallback-name">{{ themeName || '剧照' }}</text>
+          <text class="gal__fallback-index sh-mono">STILL {{ String(index + 1).padStart(2, '0') }}</text>
         </view>
       </view>
       <view class="gal__tail" />
@@ -67,19 +68,47 @@ function onScroll(event: { detail: { scrollLeft: number } }): void {
 .gal__img {
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
 .gal__fallback {
   width: 100%;
   height: 100%;
+  padding: 20rpx;
+  box-sizing: border-box;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 6rpx;
+  background:
+    radial-gradient(120% 90% at 88% 8%, rgba(63, 209, 180, 0.24), transparent 62%),
+    linear-gradient(150deg, #1b2b28, #0d1416 62%, #1a1712);
 }
 
-.gal__fallback-text {
+.gal__fallback--1 {
+  background:
+    radial-gradient(120% 90% at 12% 6%, rgba(217, 182, 120, 0.22), transparent 62%),
+    linear-gradient(150deg, #262019, #12100d 62%, #1b2422);
+}
+
+.gal__fallback--2 {
+  background:
+    radial-gradient(120% 90% at 82% 92%, rgba(96, 132, 190, 0.22), transparent 62%),
+    linear-gradient(150deg, #18222e, #0c1117 62%, #17201e);
+}
+
+.gal__fallback-name {
+  color: $m-ink2;
+  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
+  font-size: 28rpx;
+  letter-spacing: 0.08em;
+}
+
+.gal__fallback-index {
   color: $m-faint;
-  font-size: 22rpx;
+  font-size: 18rpx;
+  letter-spacing: 0.16em;
 }
 
 .gal__tail {
