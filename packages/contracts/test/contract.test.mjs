@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
 import {
   CreateOrderDtoSchema,
   ERROR_CODES,
@@ -206,6 +207,69 @@ test('负向：匿名内联请求体漏登记会被识别', () => {
   );
   const problems = diffEndpointDetails(scanned, tampered);
   assert.ok(problems.some((line) => line.includes('请求体登记缺失') && line.includes('weekly/push')));
+});
+
+test('正向：匿名内联请求体的 type 与可选性与源码一致', () => {
+  const problems = diffEndpointDetails(scanned, operations).filter((line) =>
+    line.includes('weekly/push'),
+  );
+  assert.deepEqual(problems, []);
+});
+
+test('负向：匿名内联请求体字段类型漂移会被识别', () => {
+  const target = operations.find((op) => op.path === '/api/reports/weekly/push');
+  const tampered = operations.map((op) =>
+    op === target
+      ? {
+          ...op,
+          endpoint: {
+            ...op.endpoint,
+            request: {
+              ...op.endpoint.request,
+              body: z.object({ shopId: z.number().optional(), weekStart: z.string().optional() }),
+            },
+          },
+        }
+      : op,
+  );
+  const problems = diffEndpointDetails(scanned, tampered);
+  assert.ok(
+    problems.some(
+      (line) =>
+        line.includes('weekly/push') &&
+        line.includes('shopId 类型漂移') &&
+        line.includes('登记 number') &&
+        line.includes('源码 string'),
+    ),
+  );
+});
+
+test('负向：匿名内联请求体字段可选性漂移会被识别', () => {
+  const target = operations.find((op) => op.path === '/api/reports/weekly/push');
+  const tampered = operations.map((op) =>
+    op === target
+      ? {
+          ...op,
+          endpoint: {
+            ...op.endpoint,
+            request: {
+              ...op.endpoint.request,
+              body: z.object({ shopId: z.string().optional(), weekStart: z.string() }),
+            },
+          },
+        }
+      : op,
+  );
+  const problems = diffEndpointDetails(scanned, tampered);
+  assert.ok(
+    problems.some(
+      (line) =>
+        line.includes('weekly/push') &&
+        line.includes('weekStart 可选性漂移') &&
+        line.includes('登记必填') &&
+        line.includes('源码可选'),
+    ),
+  );
 });
 
 test('请求体 schema 可执行（手机号正则生效）', () => {

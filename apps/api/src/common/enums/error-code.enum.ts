@@ -17,6 +17,8 @@ export enum ErrorCode {
   UNPROCESSABLE_ENTITY = 42200,
   TOO_MANY_REQUESTS = 42900,
   INTERNAL_SERVER_ERROR = 50000,
+  /** 强制审计写入失败：请求已拒绝（fail-closed），需按日志排查审计表/连接 */
+  AUDIT_WRITE_FAILED = 50001,
   NOT_IMPLEMENTED = 50100,
   SERVICE_UNAVAILABLE = 50300,
 }

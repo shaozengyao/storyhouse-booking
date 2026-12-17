@@ -25,10 +25,100 @@ describe('验收修复回归 (e2e)', () => {
   let frontToken = '';
   let playerToken = '';
   let dmToken = '';
-  let seedOrderId = 0;
+  /** 本套件自建的订单/场次/DM 任务：不依赖 seed 演示订单与 task#1 的状态 */
+  let fixtureOrderId = 0;
+  let fixtureSlotId = 0;
+  let fixtureTaskId = 0;
   let waitingSlotId = 0;
 
   const http = () => request(app.getHttpServer());
+
+  /**
+   * 造一条「已确认且已付定金」的订单，并在同场次给 DM 阿杰（staff#1）派一条已确认任务。
+   * REG-1 的玩家/门店/DM 三种视角都基于这条自建数据，避免全量跑时被其他套件
+   * 改写 seed 订单状态或临时挪走 task#1（B2-1 会 park seed 任务）而抖动。
+   */
+  async function createFixtureOrder(): Promise<void> {
+    const player = await db.queryOne<{ id: number }>(
+      `SELECT id FROM user_account WHERE phone = '13900000001' LIMIT 1`,
+    );
+    if (!player) throw new Error('缺少演示玩家 13900000001，请先执行 npm run seed');
+
+    const startAt = addMinutes(nowLocal(), 45 * 24 * 60);
+    const slot = (await adminExecute(
+      `INSERT INTO slot
+         (shop_id, theme_id, room_id, start_at, end_at, duration_min, buffer_min, sale_mode,
+          min_players, max_players, package_price, seat_price, deposit_type, deposit_value,
+          status, source, note, published_at)
+       VALUES (1, 1, 2, ?, ?, 120, 30, 'MIXED', 4, 8, 128800, 16800, 'RATE', 0.3000,
+               'PUBLISHED', 'SELF', 'acceptance-fixes-e2e', ?)`,
+      [startAt, addMinutes(startAt, 120), startAt],
+    )) as { insertId: number };
+    fixtureSlotId = Number(slot.insertId);
+
+    const order = (await adminExecute(
+      `INSERT INTO booking_order
+         (order_no, shop_id, slot_id, user_id, mode, seats, contact_name, contact_phone,
+          total_amount, deposit_amount, paid_amount, status, channel, group_deadline, paid_at, remark)
+       VALUES (?, 1, ?, ?, 'GROUP', 2, '验收回归', '13900000001',
+               33600, 10080, 10080, 'CONFIRMED', 'SELF', ?, ?, 'acceptance-fixes-e2e')`,
+      [
+        `AF${Date.now()}`.slice(0, 20),
+        fixtureSlotId,
+        Number(player.id),
+        addMinutes(startAt, -120),
+        nowLocal(),
+      ],
+    )) as { insertId: number };
+    fixtureOrderId = Number(order.insertId);
+
+    await adminExecute(
+      `INSERT INTO order_participant (order_id, name, phone_masked, is_lead)
+       VALUES (?, '验收回归', '139****0001', 1)`,
+      [fixtureOrderId],
+    );
+    await adminExecute(
+      `INSERT INTO payment_record (order_id, out_trade_no, pay_type, provider, amount, status, paid_at)
+       VALUES (?, ?, 'DEPOSIT', 'WECHAT', 10080, 'SUCCESS', ?)`,
+      [fixtureOrderId, `AFPAY${fixtureOrderId}`, nowLocal()],
+    );
+
+    const task = (await adminExecute(
+      `INSERT INTO task
+         (shop_id, slot_id, staff_id, role_type, character_name, difficulty, fee_type, fee_amount,
+          status, assigned_by, assigned_at, confirm_at, note)
+       VALUES (1, ?, 1, 'DM', '港务长', 'A', 'PER_SHOW', 30000, 'CONFIRMED', 1, ?, ?, 'acceptance-fixes-e2e')`,
+      [fixtureSlotId, nowLocal(), nowLocal()],
+    )) as { insertId: number };
+    fixtureTaskId = Number(task.insertId);
+  }
+
+  async function removeFixtureOrder(): Promise<void> {
+    if (fixtureOrderId) {
+      // 详情接口会补发核销码，按 FK 顺序先清理从表
+      for (const sql of [
+        'DELETE FROM checkin_code WHERE order_id = ?',
+        'DELETE FROM checkin_record WHERE order_id = ?',
+        'DELETE FROM notification_record WHERE order_id = ?',
+        'DELETE FROM order_change_log WHERE order_id = ?',
+        'DELETE FROM refund_record WHERE order_id = ?',
+        'DELETE FROM payment_record WHERE order_id = ?',
+        'DELETE FROM order_participant WHERE order_id = ?',
+        'DELETE FROM booking_order WHERE id = ?',
+      ]) {
+        await adminExecute(sql, [fixtureOrderId]).catch(() => undefined);
+      }
+    }
+    if (fixtureTaskId) {
+      await adminExecute('DELETE FROM task WHERE id = ?', [fixtureTaskId]).catch(() => undefined);
+    }
+    if (fixtureSlotId) {
+      await adminExecute('DELETE FROM checklist_record WHERE slot_id = ?', [fixtureSlotId]).catch(
+        () => undefined,
+      );
+      await adminExecute('DELETE FROM slot WHERE id = ?', [fixtureSlotId]).catch(() => undefined);
+    }
+  }
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -61,10 +151,7 @@ describe('验收修复回归 (e2e)', () => {
       .expect(200);
     dmToken = dm.body.data.accessToken;
 
-    const order = await db.queryOne<{ id: number }>(
-      `SELECT id FROM booking_order WHERE remark = '__seed__' AND status = 'CONFIRMED' ORDER BY id DESC LIMIT 1`,
-    );
-    seedOrderId = Number(order?.id ?? 0);
+    await createFixtureOrder();
 
     const slot = await db.queryOne<{ id: number }>(
       `SELECT id FROM slot WHERE note = '__seed__' AND status = 'LOCKED' ORDER BY id DESC LIMIT 1`,
@@ -73,6 +160,7 @@ describe('验收修复回归 (e2e)', () => {
   }, 60000);
 
   afterAll(async () => {
+    await removeFixtureOrder();
     await db.execute('UPDATE theme SET ai_enabled = 1 WHERE id = 1');
     await db.execute(
       `UPDATE shop_app_config SET config = JSON_SET(config, '$.aiEnabled', JSON_EXTRACT('true', '$'))
@@ -82,7 +170,7 @@ describe('验收修复回归 (e2e)', () => {
   });
 
   it('REG-1 玩家订单列表/详情可见金额，门店执行角色不可见', async () => {
-    expect(seedOrderId).toBeGreaterThan(0);
+    expect(fixtureOrderId).toBeGreaterThan(0);
 
     const list = await http()
       .get('/api/orders')
@@ -90,7 +178,7 @@ describe('验收修复回归 (e2e)', () => {
       .set('Authorization', `Bearer ${playerToken}`)
       .expect(200);
     const row = list.body.data.list.find(
-      (item: { id: string }) => item.id === String(seedOrderId),
+      (item: { id: string }) => item.id === String(fixtureOrderId),
     );
     expect(row).toBeTruthy();
     expect(row.amountVisible).toBe(true);
@@ -98,7 +186,7 @@ describe('验收修复回归 (e2e)', () => {
     expect(row.totalAmount).not.toBeNull();
 
     const detail = await http()
-      .get(`/api/orders/${seedOrderId}`)
+      .get(`/api/orders/${fixtureOrderId}`)
       .set('Authorization', `Bearer ${playerToken}`)
       .expect(200);
     expect(detail.body.data.order.amountVisible).toBe(true);
@@ -107,7 +195,7 @@ describe('验收修复回归 (e2e)', () => {
     expect(Number(detail.body.data.payments[0].amount)).toBeGreaterThan(0);
 
     const dmView = await http()
-      .get(`/api/orders/${seedOrderId}`)
+      .get(`/api/orders/${fixtureOrderId}`)
       .set('Authorization', `Bearer ${dmToken}`)
       .expect(200);
     expect(dmView.body.data.order.amountVisible).toBe(false);
@@ -115,8 +203,9 @@ describe('验收修复回归 (e2e)', () => {
   });
 
   it('D-06 前台默认脱敏且可申请查看明文', async () => {
+    expect(fixtureOrderId).toBeGreaterThan(0);
     const detail = await http()
-      .get(`/api/orders/${seedOrderId}`)
+      .get(`/api/orders/${fixtureOrderId}`)
       .set('Authorization', `Bearer ${frontToken}`)
       .expect(200);
     const order = detail.body.data.order;

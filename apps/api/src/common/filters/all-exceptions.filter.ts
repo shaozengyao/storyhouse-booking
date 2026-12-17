@@ -13,6 +13,7 @@ import { ErrorCode } from '../enums/error-code.enum';
 import type { DeniedAuditRequest } from '../interfaces/denied-audit.interface';
 import type { ApiResponse } from '../interfaces/api-response.interface';
 import { getTraceId, hasAuditWritten } from '../trace/trace.storage';
+import { clientIp } from '../utils/request-ip';
 
 interface NormalizedError {
   status: number;
@@ -98,7 +99,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         objectId: intent.objectId,
         reason: intent.reason,
         appSource: intent.appSource,
-        ip: request.ip ?? null,
+        ip: clientIp(request),
         after: {
           ...(intent.after ?? {}),
           status: error.status,
@@ -133,7 +134,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         objectType: isExport ? 'export' : 'audit_log',
         objectId: Number.isFinite(rawId) ? rawId : 0,
         reason: error.message,
-        ip: request.ip ?? null,
+        ip: clientIp(request),
         after: {
           result: 'DENIED',
           method: request.method,
@@ -151,7 +152,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       objectType: 'api.endpoint',
       objectId: 0,
       reason: error.message,
-      ip: request.ip ?? null,
+      ip: clientIp(request),
       after: {
         result: error.status === HttpStatus.UNAUTHORIZED ? 'UNAUTHENTICATED' : 'DENIED',
         method: request.method,

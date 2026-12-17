@@ -28,6 +28,12 @@ interface FlowResult {
   expectedCount: number;
   passed: boolean;
   detail: string;
+  /** 加购幂等：首次/重放响应的 addonId，供报告直接从响应复核「同 ID」 */
+  addonId?: string;
+  replayAddonId?: string;
+  /** 退款幂等：首次响应的 refundId；重放为 409，无新 ID 时留空 */
+  refundId?: string;
+  replayRefundId?: string;
 }
 
 const REPORT_DIR = join(__dirname, '..', 'test-results');
@@ -229,6 +235,14 @@ describe('B3-3b 幂等回归 (e2e)', () => {
     const second = await send();
 
     expect([200, 201]).toContain(first.status);
+    // 加购接口回放的是「订单加购列表」，从响应里按 SKU 取 addonId 供报告复核
+    const addonIdOf = (body: { data?: { addons?: Array<{ id?: string; skuId?: string }> } }): string => {
+      const list = Array.isArray(body?.data?.addons) ? body.data!.addons! : [];
+      const hit = list.find((item) => String(item.skuId) === '1');
+      return String(hit?.id ?? '');
+    };
+    const addonId = addonIdOf(first.body);
+    const replayAddonId = addonIdOf(second.body);
     const recordCount = await count('SELECT COUNT(*) AS total FROM order_addon WHERE order_id = ?', [orderId]);
     results.push({
       flow: '加购',
@@ -237,10 +251,15 @@ describe('B3-3b 幂等回归 (e2e)', () => {
       secondStatus: second.status,
       recordCount,
       expectedCount: 1,
-      passed: recordCount === 1 && second.status === first.status,
-      detail: `addonId=${String(first.body.data?.addonId ?? '')}，重放 ${second.status}，加购记录=${recordCount}`,
+      passed:
+        recordCount === 1 && second.status === first.status && Boolean(addonId) && replayAddonId === addonId,
+      detail: `addonId=${addonId}，重放 addonId=${replayAddonId || '<空>'}（${second.status}），加购记录=${recordCount}`,
+      addonId,
+      replayAddonId,
     });
     expect(recordCount).toBe(1);
+    expect(addonId).toBeTruthy();
+    expect(replayAddonId).toBe(addonId);
   });
 
   it('退款：重复提交 409 且只留一条退款单', async () => {
@@ -259,6 +278,9 @@ describe('B3-3b 幂等回归 (e2e)', () => {
       .send(body);
     expect([409, 422]).toContain(second.status);
 
+    // 退款创建返回退款详情：refundId 在 data.refund 下
+    const refundId = String(first.body.data?.refund?.refundId ?? '');
+    const replayRefundId = String(second.body.data?.refund?.refundId ?? '');
     const recordCount = await count('SELECT COUNT(*) AS total FROM refund_record WHERE order_id = ?', [
       orderId,
     ]);
@@ -269,10 +291,14 @@ describe('B3-3b 幂等回归 (e2e)', () => {
       secondStatus: second.status,
       recordCount,
       expectedCount: 1,
-      passed: recordCount === 1 && [409, 422].includes(second.status),
-      detail: `refundId=${String(first.body.data?.refundId ?? '')}，第二次 ${second.status}，退款单=${recordCount}`,
+      passed: recordCount === 1 && [409, 422].includes(second.status) && Boolean(refundId),
+      detail: `refundId=${refundId}，重放 refundId=${replayRefundId || '<未新建>'}（${second.status}），退款单=${recordCount}`,
+      refundId,
+      replayRefundId,
     });
     expect(recordCount).toBe(1);
+    expect(refundId).toBeTruthy();
+    expect(replayRefundId).toBe('');
   });
 
   it('邀请：同场同人重复邀请不产生第二条记录', async () => {
@@ -321,17 +347,22 @@ describe('B3-3b 幂等回归 (e2e)', () => {
       join(REPORT_DIR, 'b33b-idempotency.json'),
       `${JSON.stringify({ generatedAt: new Date().toISOString(), results }, null, 2)}\n`,
     );
+    const idTrace = (item: FlowResult): string => {
+      if (item.addonId !== undefined) return `${item.addonId || '-'} → ${item.replayAddonId || '-'}`;
+      if (item.refundId !== undefined) return `${item.refundId || '-'} → ${item.replayRefundId || '-'}`;
+      return '—';
+    };
     const lines = [
       '# B3-3b 幂等回归报告',
       '',
       `- 生成时间：${new Date().toISOString()}`,
       `- 链路 ${results.length} 条，通过 ${passed} 条，失败 ${results.length - passed} 条`,
       '',
-      '| 链路 | 端点 | 首次 | 重放 | 记录数 | 结论 | 说明 |',
-      '| --- | --- | --- | --- | --- | --- | --- |',
+      '| 链路 | 端点 | 首次 | 重放 | 记录数 | 结论 | ID（首次 → 重放） | 说明 |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- |',
       ...results.map(
         (item) =>
-          `| ${item.flow} | \`${item.endpoint}\` | ${item.firstStatus} | ${item.secondStatus} | ${item.recordCount}/${item.expectedCount} | ${item.passed ? '通过' : '失败'} | ${item.detail} |`,
+          `| ${item.flow} | \`${item.endpoint}\` | ${item.firstStatus} | ${item.secondStatus} | ${item.recordCount}/${item.expectedCount} | ${item.passed ? '通过' : '失败'} | ${idTrace(item)} | ${item.detail} |`,
       ),
       '',
     ];

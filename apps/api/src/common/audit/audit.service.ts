@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { DatabaseService } from '../../database/database.service';
+import { ErrorCode } from '../enums/error-code.enum';
 import { appSourceOf } from '../utils/app-source';
 import { getTraceId, markAuditWritten } from '../trace/trace.storage';
 
@@ -21,6 +22,8 @@ export interface AuditEntry {
 /** 审计日志：PRD R18 要求价格、取消、退款、改签、放行、派单变更留痕 */
 @Injectable()
 export class AuditService {
+  private readonly logger = new Logger('Audit');
+
   constructor(private readonly db: DatabaseService) {}
 
   async write(entry: AuditEntry): Promise<void> {
@@ -32,10 +35,31 @@ export class AuditService {
     }
   }
 
-  /** 审计必须成功的场景（如报表导出）：失败即抛错，调用方不得静默返回结果 */
+  /**
+   * 审计必须成功的场景（如报表导出、白名单放行）：失败即抛错，调用方不得静默返回结果。
+   * 抛带专项业务码的错误（而非裸 DB 异常），响应侧可直接定位「审计写入失败」，
+   * 原始异常只进服务端日志，不把 SQL / 堆栈暴露给客户端。
+   */
   async writeStrict(entry: AuditEntry): Promise<void> {
     markAuditWritten();
-    await this.insert(entry);
+    try {
+      await this.insert(entry);
+    } catch (error) {
+      this.logger.error(
+        `审计写入失败 action=${entry.action} objectType=${entry.objectType} objectId=${entry.objectId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new InternalServerErrorException({
+        code: ErrorCode.AUDIT_WRITE_FAILED,
+        message: `审计写入失败（${entry.action}），操作已拒绝，请稍后重试`,
+        data: {
+          action: entry.action,
+          objectType: entry.objectType,
+          objectId: entry.objectId,
+          retryable: true,
+        },
+      });
+    }
   }
 
   private async insert(entry: AuditEntry): Promise<void> {

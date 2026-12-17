@@ -11,12 +11,15 @@ import { DatabaseService } from '../src/database/database.service';
  * - 员工分包：同策略但无只读降级，403 + 40301；
  * - 白名单只认内部账号（在职员工档案），每次使用写 CLIENT_VERSION_WHITELIST 审计。
  *
- * 本用例用内存替身代替 DatabaseService，不依赖 MySQL。
+ * 本用例用内存替身代替 DatabaseService，不依赖 MySQL；
+ * MINI_* 只在本套件内生效，afterAll 原样还原，避免污染后续套件。
  */
-process.env.DB_ENABLED = 'false';
-process.env.MINI_MIN_SUPPORTED_VERSION = '9.9.9';
-process.env.MINI_READONLY_MODE = 'true';
-process.env.MINI_VERSION_WHITELIST = '13900000001';
+const GATE_ENV: Record<string, string> = {
+  DB_ENABLED: 'false',
+  MINI_MIN_SUPPORTED_VERSION: '9.9.9',
+  MINI_READONLY_MODE: 'true',
+  MINI_VERSION_WHITELIST: '13900000001',
+};
 
 const JWT_SECRET = process.env.JWT_SECRET ?? 'test-only-storyhouse-jwt-secret-0123456789';
 
@@ -79,8 +82,16 @@ function hasWhitelistAudit(): boolean {
 
 describe('B3-3c 灰度只读模式与白名单审计', () => {
   let app: INestApplication;
+  const previousEnv: Record<string, string | undefined> = {
+    DB_ENABLED: process.env.DB_ENABLED,
+    MINI_MIN_SUPPORTED_VERSION: process.env.MINI_MIN_SUPPORTED_VERSION,
+    MINI_READONLY_MODE: process.env.MINI_READONLY_MODE,
+    MINI_VERSION_WHITELIST: process.env.MINI_VERSION_WHITELIST,
+  };
 
   beforeAll(async () => {
+    // env 必须在 AppModule 初始化（ConfigModule 读取）前写入
+    Object.assign(process.env, GATE_ENV);
     const { AppModule } = await import('../src/app.module');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(DatabaseService)
@@ -93,6 +104,10 @@ describe('B3-3c 灰度只读模式与白名单审计', () => {
 
   afterAll(async () => {
     await app.close();
+    for (const [key, value] of Object.entries(previousEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   });
 
   it('版本探测：低版本玩家端进入只读，白名单内部账号放行并写审计', async () => {

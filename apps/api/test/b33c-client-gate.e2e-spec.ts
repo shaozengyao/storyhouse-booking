@@ -10,12 +10,15 @@ import { configureApp } from '../src/app.setup';
  * - 版本探测端点可达，登录豁免；
  * - 门店/平台路径不参与门禁。
  *
- * 本用例不依赖 MySQL：DB_ENABLED=false 启动，只验证门禁在守卫层的行为。
+ * 本用例不依赖 MySQL：启动前置 DB_ENABLED=false，只验证门禁在守卫层的行为。
+ * MINI_* 只在本套件内生效，afterAll 原样还原，避免污染后续套件。
  */
-process.env.DB_ENABLED = 'false';
-process.env.MINI_MIN_SUPPORTED_VERSION = '9.9.9';
-process.env.MINI_READONLY_MODE = 'false';
-process.env.MINI_VERSION_WHITELIST = '';
+const GATE_ENV: Record<string, string> = {
+  DB_ENABLED: 'false',
+  MINI_MIN_SUPPORTED_VERSION: '9.9.9',
+  MINI_READONLY_MODE: 'false',
+  MINI_VERSION_WHITELIST: '',
+};
 
 const JWT_SECRET = process.env.JWT_SECRET ?? 'test-only-storyhouse-jwt-secret-0123456789';
 
@@ -55,8 +58,16 @@ const storeToken = sign({
 
 describe('B3-3c 客户端版本门禁（强制更新）', () => {
   let app: INestApplication;
+  const previousEnv: Record<string, string | undefined> = {
+    DB_ENABLED: process.env.DB_ENABLED,
+    MINI_MIN_SUPPORTED_VERSION: process.env.MINI_MIN_SUPPORTED_VERSION,
+    MINI_READONLY_MODE: process.env.MINI_READONLY_MODE,
+    MINI_VERSION_WHITELIST: process.env.MINI_VERSION_WHITELIST,
+  };
 
   beforeAll(async () => {
+    // env 必须在 AppModule 初始化（ConfigModule 读取）前写入
+    Object.assign(process.env, GATE_ENV);
     const { AppModule } = await import('../src/app.module');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -66,6 +77,10 @@ describe('B3-3c 客户端版本门禁（强制更新）', () => {
 
   afterAll(async () => {
     await app.close();
+    for (const [key, value] of Object.entries(previousEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   });
 
   it('版本探测端点：低版本返回强制更新与升级指引', async () => {
