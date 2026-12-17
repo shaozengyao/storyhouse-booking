@@ -51,7 +51,14 @@ const transport: ApiTransport = async <T>(options: ApiRequestOptions) => {
           if (envelope?.code === 40301) {
             handleClientGateError(envelope.code, envelope.data, 'mini');
           }
-          reject(new Error(envelope?.message || `请求失败（${response.statusCode}）`));
+          // 保留业务 code / HTTP 状态：试装结果页按 code + 文案做失败映射
+          const error = new Error(envelope?.message || `请求失败（${response.statusCode}）`) as Error & {
+            code?: number;
+            statusCode?: number;
+          };
+          error.code = envelope?.code;
+          error.statusCode = response.statusCode;
+          reject(error);
           return;
         }
         resolve(envelope);
