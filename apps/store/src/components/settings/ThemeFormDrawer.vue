@@ -405,7 +405,7 @@ watch(
         <el-form-item label="封面图 URL（3:4 主海报，左侧缩略图可点击预览）">
           <div class="media-field">
             <MediaThumb :src="form.coverUrl" :name="form.name || '封面'" :width="56" :height="76" />
-            <el-input v-model="form.coverUrl" maxlength="500" placeholder="/api/media/sh-demo/wugang/cover.jpg" />
+            <el-input v-model="form.coverUrl" maxlength="500" placeholder="/api/media/sh-demo/themes/theme-1/poster.webp" />
           </div>
         </el-form-item>
         <el-form-item label="剧照 URL（每行一条，最多 8 张）">
@@ -425,7 +425,7 @@ watch(
               v-model="form.galleryText"
               type="textarea"
               :rows="2"
-              placeholder="/api/media/sh-demo/wugang/still-01.jpg"
+              placeholder="/api/media/sh-demo/themes/theme-1/stills/still-1.webp"
             />
           </div>
         </el-form-item>

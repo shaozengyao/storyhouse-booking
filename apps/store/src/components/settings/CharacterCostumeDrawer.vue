@@ -352,7 +352,7 @@ watch(
             <el-input
               v-model="character.portraitUrl"
               maxlength="500"
-              placeholder="/api/media/sh-demo/wugang/cast-101.jpg"
+              placeholder="/api/media/sh-demo/characters/101.webp"
             />
           </div>
         </el-form-item>
@@ -388,7 +388,7 @@ watch(
               v-model="costume.imageUrl"
               size="small"
               maxlength="500"
-              placeholder="服装实拍图 URL"
+              placeholder="/api/media/sh-demo/costumes/201.webp"
             />
             <div class="costume-tools">
               <el-button link size="small" :disabled="costumeIndex === 0" @click="moveCostume(character, costumeIndex, -1)">
