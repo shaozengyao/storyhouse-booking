@@ -1,0 +1,10 @@
+PASS test/b33c-readonly.e2e-spec.ts (5.448 s)
+[31m[Nest] 73307  - [39m2026/12/17 08:15:40 [31m  ERROR[39m [38;5;3m[Exception] [39m[31mPOST /api/mini/auth/login -> 503 code=50300 trace=04baa899-214a-4c25-ac80-f405ea7fc6ec 数据库未启用或连接不可用，请检查 DB_ENABLED 与 MySQL 状态[39m
+[31m[Nest] 73307  - [39m2026/12/17 08:15:40 [31m  ERROR[39m [38;5;3m[Exception] [39m[31mGET /api/orders -> 503 code=50300 trace=caf88230-2be2-4abe-acd0-4e719b5daaf3 数据库未启用或连接不可用，请检查 DB_ENABLED 与 MySQL 状态[39m
+PASS test/b33c-client-gate.e2e-spec.ts
+
+Test Suites: 2 passed, 2 total
+Tests:       15 passed, 15 total
+Snapshots:   0 total
+Time:        6.627 s, estimated 8 s
+Ran all test suites matching /b33c/i.

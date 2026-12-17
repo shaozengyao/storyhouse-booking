@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import type { Order } from '@storyhouse/types';
+import ReadonlyBanner from '@/components/ReadonlyBanner.vue';
 import { api, ensureLogin } from '@/utils/api';
 import { money, dateLabel } from '@/utils/format';
 import {
@@ -86,6 +87,8 @@ onShow(() => {
       <view class="head__title">我的订单</view>
       <view class="head__sub">成局与退款进度会在这里更新</view>
     </view>
+
+    <ReadonlyBanner />
 
     <view class="tabs">
       <view v-for="item in ORDER_TABS" :key="item.key" class="tab" :class="{ 'tab--on': filter === item.key }" @tap="setFilter(item.key)">

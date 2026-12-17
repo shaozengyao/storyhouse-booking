@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app';
 import type { PublicSlot, Shop, Theme } from '@storyhouse/types';
 import PromoBannerStrip from '@/components/PromoBannerStrip.vue';
+import ReadonlyBanner from '@/components/ReadonlyBanner.vue';
 import { api } from '@/utils/api';
 import { dateStr, money, timeOf } from '@/utils/format';
 import { FEATURES } from '@/utils/features';
@@ -119,6 +120,8 @@ onPullDownRefresh(async () => {
         </view>
       </view>
     </view>
+
+    <ReadonlyBanner />
 
     <template v-if="loading">
       <view class="hero skeleton" />

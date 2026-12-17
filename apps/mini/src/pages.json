@@ -73,6 +73,10 @@
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "客服与帮助" }
     },
     {
+      "path": "pages/upgrade/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "需要更新小程序" }
+    },
+    {
       "path": "pages/legal/index",
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "协议与隐私" }
     },

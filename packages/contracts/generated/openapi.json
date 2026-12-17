@@ -7825,6 +7825,67 @@
         }
       }
     },
+    "/api/mini/client-config": {
+      "get": {
+        "operationId": "mini.client-config.clientConfig",
+        "summary": "小程序：clientConfig",
+        "description": "实现：apps/api/src/modules/mini/mini.controller.ts#clientConfig；鉴权：public",
+        "tags": [
+          "小程序"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "number",
+                      "enum": [
+                        0
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": {}
+                    },
+                    "traceId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误（code=50000）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/mini/consents": {
       "post": {
         "operationId": "mini.consents.consent_post",

@@ -53,6 +53,13 @@ export interface AppConfiguration {
   reconcile: {
     dailyEnabled: boolean;
   };
+  /** B3-3c 客户端版本门禁 */
+  clientGate: {
+    minSupportedVersion: string;
+    readOnlyMode: boolean;
+    whitelist: string[];
+    upgradeUrl: string;
+  };
 }
 
 const toInt = (value: string | undefined, fallback: number): number => {
@@ -118,5 +125,11 @@ export default (): AppConfiguration => ({
   },
   reconcile: {
     dailyEnabled: process.env.RECONCILE_DAILY_ENABLED !== 'false',
+  },
+  clientGate: {
+    minSupportedVersion: process.env.MINI_MIN_SUPPORTED_VERSION ?? '',
+    readOnlyMode: process.env.MINI_READONLY_MODE === 'true',
+    whitelist: toList(process.env.MINI_VERSION_WHITELIST),
+    upgradeUrl: process.env.MINI_UPGRADE_URL ?? '',
   },
 });

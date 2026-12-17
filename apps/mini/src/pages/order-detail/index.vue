@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import type { OrderAddonItem, OrderCharacterState, OrderDetail } from '@storyhouse/types';
+import ReadonlyBanner from '@/components/ReadonlyBanner.vue';
 import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { dateLabel, money, timeOf } from '@/utils/format';
@@ -635,6 +636,8 @@ onShow(() => {
       <view class="sh-nav__title">订单详情</view>
       <view class="nav-space" />
     </view>
+
+    <ReadonlyBanner />
 
     <view v-if="loading" class="skeleton head-skeleton" />
     <view v-else-if="error" class="error">

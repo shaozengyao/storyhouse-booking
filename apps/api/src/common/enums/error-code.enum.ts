@@ -7,6 +7,10 @@ export enum ErrorCode {
   BAD_REQUEST = 40000,
   UNAUTHORIZED = 40100,
   FORBIDDEN = 40300,
+  /** B3-3c：小程序/员工端低于最低支持版本，需强制更新 */
+  CLIENT_VERSION_UNSUPPORTED = 40301,
+  /** B3-3c：灰度只读模式下拦截下单/支付/核销等写操作 */
+  MINI_READONLY_MODE = 40302,
   NOT_FOUND = 40400,
   METHOD_NOT_ALLOWED = 40500,
   CONFLICT = 40900,

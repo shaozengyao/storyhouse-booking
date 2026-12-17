@@ -6,6 +6,8 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module';
 import { CashierModule } from './modules/cashier/cashier.module';
 import { FinanceModule } from './modules/finance/finance.module';
+import { ClientGateGuard } from './common/client-gate/client-gate.guard';
+import { ClientGateModule } from './common/client-gate/client-gate.module';
 import { CommonModule } from './common/common.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -57,6 +59,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     }),
     DatabaseModule.register(),
     CommonModule,
+    ClientGateModule,
     IdempotencyModule,
     HealthModule,
     AuthModule,
@@ -89,6 +92,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: ClientGateGuard },
     { provide: APP_GUARD, useClass: PlatformScopeGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: PlatformPermissionGuard },

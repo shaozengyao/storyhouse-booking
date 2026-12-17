@@ -10,6 +10,23 @@ import { errorsOf, paramsOf, queryOf, type ContractEndpoint } from '../registry.
 
 export const miniEndpoints: ContractEndpoint[] = [
   {
+    method: 'GET',
+    paths: ['/api/mini/client-config'],
+    summary: '小程序：clientConfig',
+    tag: '小程序',
+    controller: 'MiniController',
+    handler: 'clientConfig',
+    source: 'apps/api/src/modules/mini/mini.controller.ts',
+    auth: { kind: 'public' },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(jsonObject()) },
+    errors: errorsOf([500]),
+  },
+  {
     method: 'POST',
     paths: ['/api/mini/account/close'],
     summary: '小程序：closeAccount',

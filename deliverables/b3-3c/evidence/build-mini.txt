@@ -1,0 +1,8 @@
+H5 build:
+DONE  Build complete.
+mp-weixin build:
+DONE  Build complete.
+构建期版本注入:
+1.3.0
+更新页注册:
+pages/upgrade/index

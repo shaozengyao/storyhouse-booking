@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post, Query, Req } from '@nestjs/common';
 import {
   IsBoolean,
   IsIn,
@@ -8,6 +8,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
+import { ClientGateService } from '../../common/client-gate/client-gate.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -92,7 +93,28 @@ class PromoBannerQuery {
 
 @Controller('mini')
 export class MiniController {
-  constructor(private readonly miniService: MiniService) {}
+  constructor(
+    private readonly miniService: MiniService,
+    private readonly clientGate: ClientGateService,
+  ) {}
+
+  /**
+   * B3-3c 客户端版本探测：小程序启动后的第一个请求，先于任何业务请求。
+   * 公开可达（强制更新页不依赖登录）；携带登录态时可识别白名单内部账号。
+   */
+  @Public()
+  @Get('client-config')
+  clientConfig(
+    @Headers('x-client-platform') platform?: string,
+    @Headers('x-client-version') clientVersion?: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    return this.clientGate.buildClientConfig({
+      platform: String(platform ?? '').toLowerCase() === 'staff' ? 'staff' : 'mini',
+      clientVersion,
+      user: this.clientGate.resolveOptionalUser(authorization),
+    });
+  }
 
   @Public()
   @Post('auth/login')
