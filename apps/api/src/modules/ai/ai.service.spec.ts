@@ -1,4 +1,4 @@
-import { UnprocessableEntityException } from '@nestjs/common';
+import { ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import type { AuditService } from '../../common/audit/audit.service';
 import type { DatabaseService } from '../../database/database.service';
 import { AiService } from './ai.service';
@@ -21,6 +21,8 @@ class FakeDb {
 
   quota: QuotaRow | null = null;
 
+  spentFen = 0;
+
   executed: Array<{ sql: string; params: unknown[] }> = [];
 
   async queryOne<T>(sql: string, params: unknown[] = []): Promise<T | null> {
@@ -35,11 +37,23 @@ class FakeDb {
       const flag = this.themeAiEnabled[themeId] ?? 1;
       return { aiEnabled: flag } as unknown as T;
     }
-    if (sql.includes('SELECT name, shop_id AS shopId FROM theme')) {
-      return { name: '雾港谜案', shopId: 1 } as unknown as T;
+    if (sql.includes('FROM theme t')) {
+      return { name: '雾港谜案', shopId: 1, shopName: '星栖剧场·静安店' } as unknown as T;
+    }
+    if (sql.includes('FROM theme WHERE id = ?')) {
+      return { id: 1, name: '雾港谜案', shopId: 1 } as unknown as T;
+    }
+    if (sql.includes('FROM theme_character')) {
+      return null;
+    }
+    if (sql.includes('FROM theme_costume')) {
+      return null;
+    }
+    if (sql.includes('FROM theme_asset')) {
+      return null;
     }
     if (sql.includes('SUM(cost_fen)')) {
-      return { total: 0 } as unknown as T;
+      return { total: this.spentFen } as unknown as T;
     }
     if (sql.includes('FROM ai_quota')) {
       return (this.quota ? { ...this.quota } : null) as unknown as T;
@@ -97,7 +111,10 @@ describe('AiService 门店/主题 AI 开关（D-25）', () => {
     process.env.AI_PROVIDER = 'mock';
     process.env.AI_MOCK_DELAY_MS = '0';
     process.env.AI_MOCK_FAIL_RATE = '0';
+    process.env.AI_IMAGE_PROVIDER = 'mock';
     delete process.env.AI_API_KEY;
+    delete process.env.AI_BASE_URL;
+    delete process.env.AI_TIMEOUT_MS;
   });
 
   it('门店关闭时 feature-flags 全部入口关闭', async () => {
@@ -174,5 +191,82 @@ describe('AiService 门店/主题 AI 开关（D-25）', () => {
     expect(audit.write).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'AI_SETTINGS_UPDATE', shopId: 1 }),
     );
+  });
+});
+
+describe('AiService B3-4b 可观测与预算保护', () => {
+  beforeEach(() => {
+    process.env.AI_PROVIDER = 'mock';
+    process.env.AI_MOCK_DELAY_MS = '0';
+    process.env.AI_MOCK_FAIL_RATE = '0';
+    process.env.AI_IMAGE_PROVIDER = 'mock';
+    delete process.env.AI_API_KEY;
+    delete process.env.AI_BASE_URL;
+    delete process.env.AI_TIMEOUT_MS;
+    delete process.env.AI_MONTHLY_BUDGET_CNY;
+  });
+
+  it('月度预算用尽时熔断并拒绝生成', async () => {
+    process.env.AI_MONTHLY_BUDGET_CNY = '10';
+    const db = new FakeDb();
+    db.spentFen = 1000;
+    const { service } = createService(db);
+    await expect(service.tryon({ themeId: '1' })).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 50300 }),
+    });
+    expect(db.executed.some((item) => item.sql.includes('INSERT INTO ai_asset'))).toBe(false);
+  });
+
+  it('mock 注入失败时落 FAILED 日志，成功率可计算', async () => {
+    process.env.AI_MOCK_FAIL_RATE = '1';
+    const db = new FakeDb();
+    const { service } = createService(db);
+    await expect(service.tryon({ themeId: '1' })).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    const failed = db.executed.find((item) => item.sql.includes("'FAILED'"));
+    expect(failed).toBeDefined();
+    expect(failed?.params).toContain('MODEL_ERROR');
+  });
+
+  it('AI_IMAGE_PROVIDER=real 未接入时明确报错且落 FAILED', async () => {
+    process.env.AI_IMAGE_PROVIDER = 'real';
+    const db = new FakeDb();
+    const { service } = createService(db);
+    await expect(service.tryon({ themeId: '1' })).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 50300 }),
+    });
+    expect(db.executed.some((item) => item.sql.includes("'FAILED'"))).toBe(true);
+  });
+
+  it('AI_TIMEOUT_MS 生效：网关挂起时超时降级并记录 TIMEOUT', async () => {
+    process.env.AI_PROVIDER = 'openai-compatible';
+    process.env.AI_BASE_URL = 'http://gw.local';
+    process.env.AI_API_KEY = 'test-key';
+    process.env.AI_TIMEOUT_MS = '30';
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = ((_url: string, init?: { signal?: AbortSignal }) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const error = new Error('aborted');
+          error.name = 'AbortError';
+          reject(error);
+        });
+      })) as typeof fetch;
+    try {
+      const db = new FakeDb();
+      const { service } = createService(db);
+      const user = { userId: 1, roles: ['SHOP_MANAGER'], shopIds: [1], name: '演示店长' } as never;
+      await expect(
+        service.materials({ themeId: '1', players: 6, durationMin: 120 }, user),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 50300 }),
+      });
+      const failed = db.executed.find((item) => item.sql.includes("'FAILED'"));
+      expect(failed?.params).toContain('TIMEOUT');
+      expect(failed?.params).toContain('50300');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

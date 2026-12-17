@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { onLoad, onShareAppMessage } from '@dcloudio/uni-app';
+import { onLoad } from '@dcloudio/uni-app';
 import type { Theme, ThemeCharacter, ThemeCostume } from '@storyhouse/types';
 import { api } from '@/utils/api';
-import { downloadPoster } from '@/utils/poster';
-import { buildTryonCardSvg, buildTryonShareCopy } from '@/utils/tryon-card';
 
 /**
- * B2.6 无脸模板试装：
- * - 选角色 + 服装，本地拼一张概念卡；
- * - 不调用任何生成接口、不采集照片、不做人脸识别；
- * - 卡面文案不承诺「像你」或真实着装效果。
+ * B2.6 无脸模板试装（B3-4b 改造）：
+ * - 选角色 + 服装后跳转独立结果页，覆盖生成中/成功/失败/重试；
+ * - 模板引擎默认可用；AI 引擎仅在非 mock 且 entries.tryon=true 时展示；
+ * - 不采集照片、不做人脸识别，卡面只承诺「风格示意」。
  */
 const themeId = ref('1');
 const initialCharacterId = ref('');
@@ -20,7 +18,9 @@ const loading = ref(true);
 const error = ref('');
 const selectedCharacterId = ref('');
 const selectedCostumeId = ref('');
-const cardVisible = ref(false);
+const engine = ref<'template' | 'ai'>('template');
+const style = ref('电影感');
+const aiAvailable = ref(false);
 const failing = ref<string[]>([]);
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
@@ -34,27 +34,7 @@ const costume = computed<ThemeCostume | null>(
   () => costumes.value.find((item) => item.id === selectedCostumeId.value) ?? null,
 );
 const canGenerate = computed(() => Boolean(character.value && costume.value));
-const shareCopy = computed(() =>
-  buildTryonShareCopy({
-    themeName: theme.value?.name ?? '戏舍主题',
-    characterName: character.value?.name ?? '',
-    costumeName: costume.value?.name ?? '',
-    archetype: character.value?.archetype ?? '',
-  }),
-);
-const cardSvg = computed(() =>
-  buildTryonCardSvg({
-    themeName: theme.value?.name ?? '戏舍主题',
-    shopName: theme.value?.shopName ?? '',
-    characterName: character.value?.name ?? '',
-    archetype: character.value?.archetype ?? '',
-    costumeName: costume.value?.name ?? '',
-    sizes: costume.value?.sizes ?? '',
-    rentable: Boolean(costume.value?.rentable),
-    portraitUrl: character.value?.portraitUrl ?? undefined,
-    costumeImageUrl: costume.value?.imageUrl ?? undefined,
-  }),
-);
+const styles = ['电影感', '海报感', '胶片感'];
 
 function markFailed(key: string): void {
   if (!failing.value.includes(key)) {
@@ -87,6 +67,7 @@ async function load(): Promise<void> {
     selectedCharacterId.value = preferred?.id ?? '';
     pickDefaultCostume(preferred, initialCostumeId.value);
     track('tryon_view', { characterId: selectedCharacterId.value || null });
+    void loadFlags(res.data);
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -94,11 +75,27 @@ async function load(): Promise<void> {
   }
 }
 
+/** AI 入口条件：总开关 + 门店/主题开关 + entries.tryon + 非 mock（AC-TR-03） */
+async function loadFlags(target: Theme): Promise<void> {
+  try {
+    const res = await api.aiFeatureFlags({ shopId: target.shopId, themeId: themeId.value });
+    const data = res.data;
+    aiAvailable.value = Boolean(
+      data.enabled &&
+        data.shopEnabled &&
+        data.themeEnabled &&
+        data.entries.tryon &&
+        !data.mock,
+    );
+  } catch {
+    aiAvailable.value = false;
+  }
+}
+
 function pickDefaultCostume(target: ThemeCharacter | undefined, preferredId?: string): void {
   const list = target?.costumes ?? [];
   const preferred = list.find((item) => item.id === preferredId);
   selectedCostumeId.value = preferred?.id ?? list[0]?.id ?? '';
-  cardVisible.value = false;
 }
 
 function selectCharacter(target: ThemeCharacter): void {
@@ -109,8 +106,19 @@ function selectCharacter(target: ThemeCharacter): void {
 
 function selectCostume(target: ThemeCostume): void {
   selectedCostumeId.value = target.id;
-  cardVisible.value = false;
   track('tryon_costume_pick', { costumeId: target.id });
+}
+
+function selectEngine(next: 'template' | 'ai'): void {
+  if (next === 'ai' && !aiAvailable.value) {
+    return;
+  }
+  engine.value = next;
+  track('tryon_engine_view', {
+    themeId: themeId.value,
+    engine: next,
+    aiAvailable: aiAvailable.value,
+  });
 }
 
 function generate(): void {
@@ -121,34 +129,19 @@ function generate(): void {
     });
     return;
   }
-  cardVisible.value = true;
-  track('tryon_card_generate', { characterId: selectedCharacterId.value, costumeId: selectedCostumeId.value });
-}
-
-function saveCard(): void {
-  const name = `storyhouse-tryon-${themeId.value}-${selectedCharacterId.value || 'role'}.svg`;
-  const saved = downloadPoster(cardSvg.value, name);
-  track('tryon_card_save', { saved });
-  uni.showToast({
-    title: saved ? '概念卡已保存，可分享给朋友' : '已生成，可截图保存或分享',
-    icon: 'none',
+  track('tryon_card_generate', {
+    characterId: selectedCharacterId.value,
+    costumeId: selectedCostumeId.value,
+    engine: engine.value,
   });
-}
-
-function shareCard(): void {
-  // #ifdef H5
-  uni.setClipboardData({
-    data: shareCopy.value,
-    success: () => uni.showToast({ title: '分享文案已复制', icon: 'success' }),
-    fail: () => uni.showToast({ title: '复制失败，请手动选择', icon: 'none' }),
-  });
-  // #endif
-  track('tryon_card_share', { channel: 'poster' });
-}
-
-function goSlots(): void {
-  const query = selectedCharacterId.value ? `&characterId=${selectedCharacterId.value}` : '';
-  uni.navigateTo({ url: `/pages/slots/index?themeId=${themeId.value}&entryScene=tryon${query}` });
+  const query = [
+    `themeId=${themeId.value}`,
+    `characterId=${selectedCharacterId.value}`,
+    `costumeId=${selectedCostumeId.value}`,
+    `engine=${engine.value}`,
+    `style=${encodeURIComponent(style.value)}`,
+  ].join('&');
+  uni.navigateTo({ url: `/pages/tryon-result/index?${query}` });
 }
 
 function goBack(): void {
@@ -158,11 +151,6 @@ function goBack(): void {
 function goTheme(): void {
   uni.redirectTo({ url: `/pages/theme/index?id=${themeId.value}` });
 }
-
-onShareAppMessage(() => ({
-  title: shareCopy.value,
-  path: `/pages/tryon/index?themeId=${themeId.value}&characterId=${selectedCharacterId.value}`,
-}));
 
 onLoad((options) => {
   if (options?.themeId) themeId.value = String(options.themeId);
@@ -187,13 +175,13 @@ onLoad((options) => {
     </view>
     <template v-else-if="theme">
       <view class="intro">
-        <view class="intro__title">无脸模板试装</view>
+        <view class="intro__title">无脸概念试装</view>
         <view class="intro__desc">
-          选角色 + 服装，生成一张概念卡。不采集人脸照片、不调用生成模型，现场以门店实际服装为准。
+          选角色 + 服装，生成一张概念卡。模板合成本地完成；AI 概念图仅在门店开启时可用，均为概念效果，非实拍、非真人照。
         </view>
         <view class="intro__chips">
           <text class="sh-chip">不上传照片</text>
-          <text class="sh-chip">本地合成</text>
+          <text class="sh-chip">概念效果</text>
           <text class="sh-chip">可保存分享</text>
         </view>
       </view>
@@ -268,62 +256,56 @@ onLoad((options) => {
           <view v-else class="empty-hint">该角色暂无上架服装，换一个角色试试。</view>
         </view>
 
+        <view class="section">
+          <view class="section__head">
+            <text class="section__title">第 3 步 · 选择方式</text>
+          </view>
+          <view class="engine-row">
+            <view
+              class="engine"
+              :class="{ 'engine--on': engine === 'template' }"
+              @tap="selectEngine('template')"
+            >
+              <view class="engine__name">模板合成</view>
+              <view class="engine__desc">本地排版 · 不消耗次数</view>
+            </view>
+            <view
+              v-if="aiAvailable"
+              class="engine"
+              :class="{ 'engine--on': engine === 'ai' }"
+              @tap="selectEngine('ai')"
+            >
+              <view class="engine__name">AI 概念图</view>
+              <view class="engine__desc">概念效果 · 非真人照</view>
+            </view>
+          </view>
+          <view v-if="engine === 'ai'" class="style-row">
+            <text
+              v-for="item in styles"
+              :key="item"
+              class="sh-chip"
+              :class="{ 'sh-chip--on': style === item }"
+              @tap="style = item"
+            >
+              {{ item }}
+            </text>
+          </view>
+        </view>
+
         <view class="generate">
           <view
             class="sh-btn"
             :class="{ 'sh-btn--disabled': !canGenerate }"
             @tap="generate"
           >
-            {{ cardVisible ? '重新生成概念卡' : '生成概念卡' }}
+            {{ engine === 'ai' ? 'AI 生成概念图' : '生成概念卡' }}
           </view>
           <view v-if="!canGenerate" class="generate__reason">
             {{ character ? '该角色暂无服装，暂不可试装' : '请先选择角色' }}
           </view>
-          <view v-else class="generate__hint">本地合成，不消耗网络请求与次数</view>
-        </view>
-
-        <view v-if="cardVisible && character && costume" class="card enter">
-          <view class="card__head">
-            <text class="card__brand">戏舍 · 角色概念卡</text>
-            <text class="card__theme">{{ theme.name }}</text>
+          <view v-else class="generate__hint">
+            {{ engine === 'ai' ? '概念效果，非实拍、非真人照；生成后可保存分享' : '本地合成，不消耗网络请求与次数' }}
           </view>
-          <view class="card__visuals">
-            <view class="card__panel">
-              <image
-                v-if="character.portraitUrl && !failing.includes(`card-role-${character.id}`)"
-                class="card__img"
-                :src="character.portraitUrl"
-                mode="aspectFill"
-                @error="markFailed(`card-role-${character.id}`)"
-              />
-              <text v-else class="card__mono">{{ character.name }}</text>
-              <text class="card__tag">角色</text>
-            </view>
-            <view class="card__panel">
-              <image
-                v-if="costume.imageUrl && !failing.includes(`card-costume-${costume.id}`)"
-                class="card__img"
-                :src="costume.imageUrl"
-                mode="aspectFill"
-                @error="markFailed(`card-costume-${costume.id}`)"
-              />
-              <text v-else class="card__mono card__mono--gold">{{ costume.name }}</text>
-              <text class="card__tag">服装</text>
-            </view>
-          </view>
-          <view class="card__name">{{ character.name }}</view>
-          <view class="card__role">{{ character.archetype || '角色' }} · {{ costume.name }}</view>
-          <view class="card__meta">
-            {{ costume.sizes ? `尺码 ${costume.sizes} · ` : '' }}{{ costume.rentable ? '可租' : '到店可选' }}
-          </view>
-          <view class="card__note">模板试穿：不采集人脸、不使用生成模型，仅作风格示意；现场以门店实际服装为准。</view>
-          <view class="card__footer">{{ theme.shopName || '戏舍门店' }} · 小程序搜：戏舍</view>
-        </view>
-
-        <view v-if="cardVisible" class="actions">
-          <button class="sh-btn" open-type="share" @tap="shareCard">分享概念卡</button>
-          <view class="sh-btn sh-btn--ghost" @tap="saveCard">保存概念卡</view>
-          <view class="sh-btn sh-btn--ghost" @tap="goSlots">看这个角色的场次</view>
         </view>
         <view class="foot-note">试装与预订互不阻断；角色分配以门店现场安排为准。</view>
       </template>
@@ -552,6 +534,44 @@ onLoad((options) => {
   border-radius: 20rpx;
   color: $m-muted;
   font-size: 23rpx;
+}
+
+.engine-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14rpx;
+}
+
+.engine {
+  padding: 18rpx 20rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 20rpx;
+  background: $m-card;
+}
+
+.engine--on {
+  border-color: $m-goldline;
+  background: $m-gold-bg;
+}
+
+.engine__name {
+  color: $m-ink;
+  font-size: 25rpx;
+  font-weight: 600;
+}
+
+.engine__desc {
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.style-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 14rpx;
 }
 
 .generate {

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -12,6 +13,11 @@ import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
 import { nowLocal, toIso } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
+import {
+  assertImageProviderReady,
+  buildMockTryonImages,
+  resolveImageProvider,
+} from './image-provider';
 
 export interface AiUsage {
   inputTokens: number;
@@ -113,6 +119,17 @@ export class AiService {
 
   private get baseUrl(): string {
     return process.env.AI_BASE_URL ?? '';
+  }
+
+  /** 网关超时：真正生效，超时按 50300 降级并落 FAILED 日志 */
+  private get timeoutMs(): number {
+    const value = Number(process.env.AI_TIMEOUT_MS ?? 60000);
+    return Number.isFinite(value) && value > 0 ? value : 60000;
+  }
+
+  /** 图片链路供应商（mock/real）；与文本网关 AI_PROVIDER 解耦 */
+  private get imageProvider(): string {
+    return resolveImageProvider();
   }
 
   private get isProduction(): boolean {
@@ -352,26 +369,40 @@ export class AiService {
     let cost = IMAGE_CAPABILITIES.has(capability) ? 28 : 6;
     let providerName = 'mock';
 
-    if (this.provider === 'mock') {
-      const delay = Number(process.env.AI_MOCK_DELAY_MS ?? 120);
-      if (delay > 0) {
-        await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      if (this.provider === 'mock') {
+        const delay = Number(process.env.AI_MOCK_DELAY_MS ?? 120);
+        if (delay > 0) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
+        const failRate = Number(process.env.AI_MOCK_FAIL_RATE ?? 0);
+        if (failRate > 0 && Math.random() < failRate) {
+          throw new ServiceUnavailableException({
+            code: 50300,
+            message: 'AI 服务暂时不可用，已自动降级，请稍后重试',
+          });
+        }
       }
-      const failRate = Number(process.env.AI_MOCK_FAIL_RATE ?? 0);
-      if (failRate > 0 && Math.random() < failRate) {
-        throw new ServiceUnavailableException({
-          code: 50300,
-          message: 'AI 服务暂时不可用，已自动降级，请稍后重试',
-        });
+
+      if (capability === 'AI-01') {
+        // 图片链路独立开关：mock 用门店素材合成概念图，real 未接入时明确报错
+        assertImageProviderReady();
+        output = await factory();
+        providerName = this.imageProvider;
+      } else if (this.provider === 'mock') {
+        output = await factory();
+      } else {
+        // 真实模型网关适配（D-14）：openai-compatible 协议，失败按降级处理
+        const gateway = await this.callGateway<T>(capability, context);
+        output = { result: gateway.result, moderation: inputModeration, images: 0 };
+        usageOverride = gateway.usage;
+        cost = gateway.costFen;
+        providerName = this.provider;
       }
-      output = await factory();
-    } else {
-      // 真实模型网关适配（D-14）：openai-compatible 协议，失败按降级处理
-      const gateway = await this.callGateway<T>(capability, context);
-      output = { result: gateway.result, moderation: inputModeration, images: 0 };
-      usageOverride = gateway.usage;
-      cost = gateway.costFen;
-      providerName = this.provider;
+    } catch (error) {
+      // 网关失败/超时/解析失败一律落 FAILED，成功率才可计算（B3-4b）
+      await this.logFailure(capability, context, error, Date.now() - startedAt);
+      throw error;
     }
 
     const latencyMs = Date.now() - startedAt;
@@ -441,6 +472,77 @@ export class AiService {
     } catch {
       // 审核留痕失败不阻断错误返回
     }
+  }
+
+  /**
+   * 网关/图片链路失败落库：status=FAILED，带 error_code / degrade_reason / latency_ms。
+   * 成功率 = SUCCEEDED / (SUCCEEDED + FAILED + REJECTED)，失败不吞日志。
+   */
+  private async logFailure(
+    capability: AiCapability,
+    context: AiContext,
+    error: unknown,
+    latencyMs: number,
+  ): Promise<void> {
+    if (!this.db.enabled) {
+      return;
+    }
+    const info = this.errorInfo(error);
+    try {
+      await this.db.execute(
+        `INSERT INTO ai_request_log
+           (request_id, capability, shop_id, theme_id, slot_id, order_id, wx_user_id,
+            actor_type, actor_id, app_source, status, degrade_reason, provider, model,
+            latency_ms, error_code, error_message, finished_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FAILED', ?, ?, ?, ?, ?, ?, NOW())`,
+        [
+          `ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          capability,
+          context.shopId ?? null,
+          context.themeId ?? null,
+          context.slotId ?? null,
+          context.orderId ?? null,
+          context.wxUserId ?? null,
+          context.actorType ?? 'SYSTEM',
+          context.actorId ?? context.wxUserId ?? null,
+          context.appSource ?? 'SYSTEM',
+          info.degradeReason,
+          capability === 'AI-01' ? this.imageProvider : this.provider,
+          this.model,
+          latencyMs,
+          info.code,
+          info.message,
+        ],
+      );
+    } catch {
+      // 失败日志写入异常不改变原始错误返回
+    }
+  }
+
+  private errorInfo(error: unknown): { code: string; message: string; degradeReason: string } {
+    if (error instanceof HttpException) {
+      const response = error.getResponse();
+      const body =
+        typeof response === 'string'
+          ? { message: response }
+          : (response as { code?: unknown; message?: unknown });
+      const rawMessage = Array.isArray(body.message)
+        ? body.message.join('；')
+        : String(body.message ?? error.message ?? 'AI 调用失败');
+      const code = body.code === undefined ? String(error.getStatus()) : String(body.code);
+      const message = rawMessage.slice(0, 200);
+      return {
+        code,
+        message,
+        degradeReason: /超时|timeout/i.test(message) ? 'TIMEOUT' : 'MODEL_ERROR',
+      };
+    }
+    const message = String((error as Error)?.message ?? 'AI 调用失败').slice(0, 200);
+    return {
+      code: '50000',
+      message,
+      degradeReason: /超时|timeout/i.test(message) ? 'TIMEOUT' : 'MODEL_ERROR',
+    };
   }
 
   /** 配额与月度预算校验；返回配额行用于成功后扣减。 */
@@ -563,7 +665,10 @@ export class AiService {
     }
 
     const startedAt = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     let response: Awaited<ReturnType<typeof fetchFn>>;
+    let payload: Record<string, unknown>;
     try {
       response = await fetchFn(`${this.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
@@ -579,20 +684,33 @@ export class AiService {
             { role: 'user', content: this.promptFor(capability, context) },
           ],
         }),
+        signal: controller.signal,
       });
-    } catch {
+      if (!response.ok) {
+        throw new ServiceUnavailableException({
+          code: 50300,
+          message: `AI 网关返回异常（HTTP ${response.status}），已降级为模板文案`,
+        });
+      }
+      payload = await response.json();
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new ServiceUnavailableException({
+          code: 50300,
+          message: `AI 网关响应超时（>${this.timeoutMs}ms），已降级为模板文案，请稍后重试`,
+        });
+      }
+      if (error instanceof HttpException) {
+        throw error;
+      }
       throw new ServiceUnavailableException({
         code: 50300,
         message: 'AI 网关连接失败，已降级为模板文案，请稍后重试',
       });
+    } finally {
+      clearTimeout(timer);
     }
-    if (!response.ok) {
-      throw new ServiceUnavailableException({
-        code: 50300,
-        message: `AI 网关返回异常（HTTP ${response.status}），已降级为模板文案`,
-      });
-    }
-    const payload = await response.json();
+
     const choices = payload.choices as Array<{ message?: { content?: string } }> | undefined;
     const content = choices?.[0]?.message?.content ?? '';
     let parsed: unknown = { text: content };
@@ -772,28 +890,6 @@ export class AiService {
     return [];
   }
 
-  mockImage(title: string, subtitle: string, width: number, height: number, accent = '#3FD1B4'): string {
-    const safeTitle = this.escapeXml(title);
-    const safeSubtitle = this.escapeXml(subtitle);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0A0E10"/><stop offset="0.55" stop-color="#111A1C"/><stop offset="1" stop-color="#1B2622"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.7" cy="0.15" r="0.8">
-      <stop offset="0" stop-color="${accent}" stop-opacity="0.35"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect width="100%" height="100%" fill="url(#g)"/>
-  <rect width="100%" height="100%" fill="url(#glow)"/>
-  <rect x="24" y="24" width="${width - 48}" height="${height - 48}" fill="none" stroke="${accent}" stroke-opacity="0.35"/>
-  <text x="50%" y="46%" text-anchor="middle" fill="#E8F0ED" font-family="serif" font-size="${Math.round(width / 16)}">${safeTitle}</text>
-  <text x="50%" y="54%" text-anchor="middle" fill="#94A29D" font-family="sans-serif" font-size="${Math.round(width / 32)}">${safeSubtitle}</text>
-  <text x="${width - 40}" y="${height - 40}" text-anchor="end" fill="#D9B678" font-family="sans-serif" font-size="${Math.round(width / 40)}">AI 生成</text>
-</svg>`;
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }
-
   /** 分享卡底图：只出氛围与纹理，标题文案由页面叠加，避免双层文字。 */
   mockBackdrop(width: number, height: number, accent = '#3FD1B4'): string {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
@@ -821,46 +917,74 @@ export class AiService {
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
 
-  private escapeXml(value: string): string {
-    return value
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
   async tryon(input: { themeId: string; role?: string; style?: string }) {
-    const theme = await this.db.queryOne<{ name: string; shopId: number }>(
-      'SELECT name, shop_id AS shopId FROM theme WHERE id = ?',
+    const theme = await this.db.queryOne<{ name: string; shopId: number; shopName: string | null }>(
+      `SELECT t.name, t.shop_id AS shopId, sh.name AS shopName
+         FROM theme t
+         LEFT JOIN shop sh ON sh.id = t.shop_id
+        WHERE t.id = ?`,
       [Number(input.themeId)],
     );
     const themeName = theme?.name ?? '本场主题';
     const role = input.role?.trim() || '主角';
     const style = input.style?.trim() || '电影感';
 
+    // 概念试装沿用门店真实素材：角色立绘 + 该角色首套服装 + 主题封面
+    const character = await this.db
+      .queryOne<{ id: number; name: string; archetype: string | null; portraitUrl: string | null }>(
+        `SELECT id, name, archetype, portrait_url AS portraitUrl
+           FROM theme_character
+          WHERE theme_id = ? AND name = ? AND status = 'ONLINE'
+          ORDER BY sort_no, id
+          LIMIT 1`,
+        [Number(input.themeId), role],
+      )
+      .catch(() => null);
+    const costume = character
+      ? await this.db
+          .queryOne<{ name: string; imageUrl: string | null }>(
+            `SELECT name, image_url AS imageUrl
+               FROM theme_costume
+              WHERE character_id = ? AND status = 'ONLINE'
+              ORDER BY sort_no, id
+              LIMIT 1`,
+            [Number(character.id)],
+          )
+          .catch(() => null)
+      : null;
+    const cover = await this.db
+      .queryOne<{ url: string }>(
+        `SELECT url FROM theme_asset
+          WHERE theme_id = ? AND asset_type = 'COVER'
+          ORDER BY sort_no, id
+          LIMIT 1`,
+        [Number(input.themeId)],
+      )
+      .catch(() => null);
+
     return this.run(
       'AI-01',
-      async () => ({
-        result: {
-          images: [
-            {
-              url: this.mockImage(themeName, `${role} · ${style}`, 1080, 1440),
-              width: 1080,
-              height: 1440,
-              watermark: 'AI 生成',
-            },
-            {
-              url: this.mockImage(themeName, `${role} · ${style} · 备选`, 1080, 1440, '#D9B678'),
-              width: 1080,
-              height: 1440,
-              watermark: 'AI 生成',
-            },
-          ],
-          roleName: role,
+      async () => {
+        const images = await buildMockTryonImages({
+          themeName,
+          shopName: theme?.shopName ?? undefined,
+          roleName: character?.name ?? role,
+          archetype: character?.archetype ?? undefined,
+          costumeName: costume?.name,
           style,
-        },
-        images: 2,
-      }),
+          posterUrl: cover?.url,
+          portraitUrl: character?.portraitUrl,
+          costumeImageUrl: costume?.imageUrl,
+        });
+        return {
+          result: {
+            images,
+            roleName: character?.name ?? role,
+            style,
+          },
+          images: images.length,
+        };
+      },
       {
         shopId: theme ? Number(theme.shopId) : null,
         themeId: Number(input.themeId),
