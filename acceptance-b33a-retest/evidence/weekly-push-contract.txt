@@ -1,0 +1,6 @@
+paths: /api/reports/weekly/push, /api/store/reports/weekly/push
+method: POST
+query fields: shopId
+body fields: shopId, weekStart
+body required: n/a
+expanded: POST /api/reports/weekly/push | POST /api/store/reports/weekly/push

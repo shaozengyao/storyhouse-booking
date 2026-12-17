@@ -1,0 +1,11 @@
+paths: 330
+paths with colon (:param): 0
+paths with braces ({param}): 191
+in:path parameter declarations: 211
+declared param not in template: 0
+template param not declared: 0
+sample: /api/ai/materials/{assetNo}/review
+/api/checklists/{slotId}
+/api/checklists/{slotId}/complete
+/api/checklists/{slotId}/save
+/api/finance/reconcile-runs/diffs/{id}/resolve

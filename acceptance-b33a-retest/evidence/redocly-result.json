@@ -1,0 +1,130 @@
+{
+  "totals": {
+    "errors": 0,
+    "warnings": 5,
+    "ignored": 0
+  },
+  "version": "2.94.0",
+  "problems": [
+    {
+      "ruleId": "no-ambiguous-paths",
+      "severity": "warn",
+      "message": "Paths should resolve unambiguously. Found two ambiguous paths: `/api/ops/themes/reviews/{reviewId}` and `/api/ops/themes/{themeId}/take-down`.",
+      "location": [
+        {
+          "source": {
+            "ref": "generated/openapi.json"
+          },
+          "pointer": "#/paths/~1api~1ops~1themes~1{themeId}~1take-down",
+          "reportOnKey": true,
+          "start": {
+            "line": 15538,
+            "col": 5
+          },
+          "end": {
+            "line": 15538,
+            "col": 42
+          }
+        }
+      ],
+      "reference": "https://redocly.com/docs/cli/rules/oas/no-ambiguous-paths",
+      "suggest": []
+    },
+    {
+      "ruleId": "no-ambiguous-paths",
+      "severity": "warn",
+      "message": "Paths should resolve unambiguously. Found two ambiguous paths: `/api/staff/shifts/tasks/{id}` and `/api/staff/shifts/{id}/approve`.",
+      "location": [
+        {
+          "source": {
+            "ref": "generated/openapi.json"
+          },
+          "pointer": "#/paths/~1api~1staff~1shifts~1{id}~1approve",
+          "reportOnKey": true,
+          "start": {
+            "line": 28400,
+            "col": 5
+          },
+          "end": {
+            "line": 28400,
+            "col": 37
+          }
+        }
+      ],
+      "reference": "https://redocly.com/docs/cli/rules/oas/no-ambiguous-paths",
+      "suggest": []
+    },
+    {
+      "ruleId": "no-ambiguous-paths",
+      "severity": "warn",
+      "message": "Paths should resolve unambiguously. Found two ambiguous paths: `/api/staff/shifts/tasks/{id}` and `/api/staff/shifts/{id}/cancel`.",
+      "location": [
+        {
+          "source": {
+            "ref": "generated/openapi.json"
+          },
+          "pointer": "#/paths/~1api~1staff~1shifts~1{id}~1cancel",
+          "reportOnKey": true,
+          "start": {
+            "line": 28540,
+            "col": 5
+          },
+          "end": {
+            "line": 28540,
+            "col": 36
+          }
+        }
+      ],
+      "reference": "https://redocly.com/docs/cli/rules/oas/no-ambiguous-paths",
+      "suggest": []
+    },
+    {
+      "ruleId": "no-ambiguous-paths",
+      "severity": "warn",
+      "message": "Paths should resolve unambiguously. Found two ambiguous paths: `/api/staff/shifts/tasks/{id}` and `/api/staff/shifts/{id}/reject`.",
+      "location": [
+        {
+          "source": {
+            "ref": "generated/openapi.json"
+          },
+          "pointer": "#/paths/~1api~1staff~1shifts~1{id}~1reject",
+          "reportOnKey": true,
+          "start": {
+            "line": 28650,
+            "col": 5
+          },
+          "end": {
+            "line": 28650,
+            "col": 36
+          }
+        }
+      ],
+      "reference": "https://redocly.com/docs/cli/rules/oas/no-ambiguous-paths",
+      "suggest": []
+    },
+    {
+      "ruleId": "no-ambiguous-paths",
+      "severity": "warn",
+      "message": "Paths should resolve unambiguously. Found two ambiguous paths: `/api/staff/shifts/tasks/{id}` and `/api/staff/shifts/{id}/respond`.",
+      "location": [
+        {
+          "source": {
+            "ref": "generated/openapi.json"
+          },
+          "pointer": "#/paths/~1api~1staff~1shifts~1{id}~1respond",
+          "reportOnKey": true,
+          "start": {
+            "line": 28790,
+            "col": 5
+          },
+          "end": {
+            "line": 28790,
+            "col": 37
+          }
+        }
+      ],
+      "reference": "https://redocly.com/docs/cli/rules/oas/no-ambiguous-paths",
+      "suggest": []
+    }
+  ]
+}
