@@ -1,0 +1,54 @@
+{
+  "total": 61,
+  "ok": 61,
+  "uniqueUrls": 61,
+  "contentTypes": [
+    "image/webp"
+  ],
+  "widths": [
+    "1080",
+    "1600",
+    "1920"
+  ],
+  "cacheControl": [
+    "public, max-age=86400"
+  ],
+  "theme2Refreshed": [
+    {
+      "file": "poster.webp",
+      "status": 200,
+      "contentType": "image/webp",
+      "matchShared": true,
+      "sha256": "50eca4ae11db7b45"
+    },
+    {
+      "file": "stills/still-1.webp",
+      "status": 200,
+      "contentType": "image/webp",
+      "matchShared": true,
+      "sha256": "00eef52bb88b6d36"
+    },
+    {
+      "file": "stills/still-2.webp",
+      "status": 200,
+      "contentType": "image/webp",
+      "matchShared": true,
+      "sha256": "02dd8eb65bae36fb"
+    },
+    {
+      "file": "stills/still-3.webp",
+      "status": 200,
+      "contentType": "image/webp",
+      "matchShared": true,
+      "sha256": "3cce47c2089850ea"
+    },
+    {
+      "file": "stills/still-4.webp",
+      "status": 200,
+      "contentType": "image/webp",
+      "matchShared": true,
+      "sha256": "95f294e274bd164a"
+    }
+  ],
+  "failures": []
+}

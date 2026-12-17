@@ -245,8 +245,8 @@
     "passed": 301,
     "failed": 0,
     "command": "npx jest --config test/jest-e2e.json --runInBand",
-    "env": "DB=storyhouse_int（bootstrap + seed×2 后首跑，含前端合并）",
-    "log": "deliverables/demo-content/e2e-合并后全量日志.txt"
+    "env": "DB=storyhouse_final3（bootstrap + seed×2 后首跑）",
+    "log": "deliverables/demo-content/e2e-收尾全量日志.txt"
   },
   "media": {
     "route": "GET /api/media/*",
@@ -277,6 +277,43 @@
       "cacheControl": [
         "public, max-age=86400"
       ],
+      "theme2Refreshed": [
+        {
+          "file": "poster.webp",
+          "status": 200,
+          "contentType": "image/webp",
+          "matchShared": true,
+          "sha256": "50eca4ae11db7b45"
+        },
+        {
+          "file": "stills/still-1.webp",
+          "status": 200,
+          "contentType": "image/webp",
+          "matchShared": true,
+          "sha256": "00eef52bb88b6d36"
+        },
+        {
+          "file": "stills/still-2.webp",
+          "status": 200,
+          "contentType": "image/webp",
+          "matchShared": true,
+          "sha256": "02dd8eb65bae36fb"
+        },
+        {
+          "file": "stills/still-3.webp",
+          "status": 200,
+          "contentType": "image/webp",
+          "matchShared": true,
+          "sha256": "3cce47c2089850ea"
+        },
+        {
+          "file": "stills/still-4.webp",
+          "status": 200,
+          "contentType": "image/webp",
+          "matchShared": true,
+          "sha256": "95f294e274bd164a"
+        }
+      ],
       "failures": []
     }
   },
@@ -306,5 +343,13 @@
       "theme_detail_fullpage.jpg",
       "tryon_page_fullpage.jpg"
     ]
+  },
+  "closeout": {
+    "patch": "a249a9b",
+    "mergeCommit": "07edec6",
+    "patchScope": "store 表单素材示例路径（2 文件 4 行）",
+    "conflicts": 0,
+    "theme2Assets": "poster.webp + still-1..4.webp 已用重做版覆盖，线上字节与共享源一致",
+    "themePublishedAt": "NOW()-7 天，重跑 COALESCE 不漂移"
   }
 }

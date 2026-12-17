@@ -371,14 +371,15 @@ async function main(): Promise<void> {
 
   console.log('→ 写入演示主题内容包（3 主题 / 12 标签 / 18 角色 / 28 服装 / 15 素材）');
   for (const theme of DEMO_THEMES) {
+    // published_at 首跑写「当前时间前 7 天」，重跑用 COALESCE 保持不变（幂等、不漂移）
     await connection.query(
       `INSERT INTO theme
          (id, shop_id, name, type, duration_min, buffer_min, min_players, max_players, age_min,
           horror_level, difficulty_level, price_package, price_seat, deposit_type, deposit_value,
           min_deposit_per_person, description, age_notice, selling_points, filing_status, filing_no,
-          content_review_status, status, review_status, reviewed_at, ai_enabled)
+          content_review_status, status, review_status, reviewed_at, published_at, ai_enabled)
        VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RATE', 0.3000, 5000, ?, ?, ?, 'FILED', ?,
-               'PASSED', 'ACTIVE', 'APPROVED', NOW(), 1)
+               'PASSED', 'ACTIVE', 'APPROVED', NOW(), DATE_SUB(NOW(), INTERVAL 7 DAY), 1)
        ON DUPLICATE KEY UPDATE
          shop_id = VALUES(shop_id), name = VALUES(name), type = VALUES(type),
          duration_min = VALUES(duration_min), buffer_min = VALUES(buffer_min),
@@ -391,7 +392,9 @@ async function main(): Promise<void> {
          selling_points = VALUES(selling_points), filing_status = VALUES(filing_status),
          filing_no = VALUES(filing_no), content_review_status = VALUES(content_review_status),
          status = VALUES(status), review_status = VALUES(review_status),
-         reviewed_at = VALUES(reviewed_at), ai_enabled = VALUES(ai_enabled)`,
+         reviewed_at = VALUES(reviewed_at),
+         published_at = COALESCE(published_at, VALUES(published_at)),
+         ai_enabled = VALUES(ai_enabled)`,
       [
         theme.id,
         theme.name,
