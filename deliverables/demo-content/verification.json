@@ -245,8 +245,8 @@
     "passed": 301,
     "failed": 0,
     "command": "npx jest --config test/jest-e2e.json --runInBand",
-    "env": "DB=storyhouse_final（bootstrap + seed×2 后首跑）",
-    "log": "deliverables/demo-content/e2e-全量日志.txt"
+    "env": "DB=storyhouse_int（bootstrap + seed×2 后首跑，含前端合并）",
+    "log": "deliverables/demo-content/e2e-合并后全量日志.txt"
   },
   "media": {
     "route": "GET /api/media/*",
@@ -279,5 +279,32 @@
       ],
       "failures": []
     }
+  },
+  "mergedFrontend": {
+    "branch": "feat/demo-content-display",
+    "commit": "2b3b5c4",
+    "mergeCommit": "0506f99",
+    "conflicts": 0,
+    "files": 10,
+    "insertions": 594,
+    "deletions": 60
+  },
+  "build": {
+    "typecheck": "pass (api/store/mini)",
+    "store": "pass (vue-tsc + vite build)",
+    "api": "pass",
+    "miniMpWeixin": "pass"
+  },
+  "render": {
+    "storeThemeCovers": "PASS 3/3",
+    "miniHomePosters": "PASS 3/3",
+    "themeDetail": "PASS cover+4 stills+6 portraits",
+    "tryon": "PASS 2 costumes + 6 portraits",
+    "screenshots": [
+      "theme_settings.jpg",
+      "home_fullpage.jpg",
+      "theme_detail_fullpage.jpg",
+      "tryon_page_fullpage.jpg"
+    ]
   }
 }
