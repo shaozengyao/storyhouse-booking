@@ -1,0 +1,76 @@
+{
+  "results": [
+    {
+      "viewport": "320x760",
+      "screenshot": "/workspace/b33c-verify/shots/upgrade-320.png",
+      "innerWidth": 320,
+      "docScrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "horizontalOverflow": false,
+      "bodyText": "↑ 需要更新小程序 当前版本已停止服务，升级后即可继续浏览与下单。你的订单与账号信息不会丢失。 当前版本 v1.2.9 → 最低版本 v1.3.0 1 退出小程序后重新进入，微信会自动加载最新版本 2 若仍提示版本过低：在微信「发现 → 小程序」中删除本小程序，再重新搜索进入 3 仍无法更新时请联系门店前台协助升级 重新进入小程序 我已更新，重新检测 无法更新？点此复制求助信息发给门店",
+      "buttons": [
+        {
+          "text": "重新进入小程序",
+          "width": 238,
+          "height": 48,
+          "minHeight": "48px",
+          "fontSize": "16px",
+          "visible": true
+        },
+        {
+          "text": "我已更新，重新检测",
+          "width": 238,
+          "height": 48,
+          "minHeight": "48px",
+          "fontSize": "16px",
+          "visible": true
+        }
+      ],
+      "versionItems": [
+        "v1.2.9",
+        "v1.3.0"
+      ]
+    },
+    {
+      "viewport": "375x812",
+      "screenshot": "/workspace/b33c-verify/shots/upgrade-375.png",
+      "innerWidth": 375,
+      "docScrollWidth": 375,
+      "bodyScrollWidth": 375,
+      "horizontalOverflow": false,
+      "bodyText": "↑ 需要更新小程序 当前版本已停止服务，升级后即可继续浏览与下单。你的订单与账号信息不会丢失。 当前版本 v1.2.9 → 最低版本 v1.3.0 1 退出小程序后重新进入，微信会自动加载最新版本 2 若仍提示版本过低：在微信「发现 → 小程序」中删除本小程序，再重新搜索进入 3 仍无法更新时请联系门店前台协助升级 重新进入小程序 我已更新，重新检测 无法更新？点此复制求助信息发给门店",
+      "buttons": [
+        {
+          "text": "重新进入小程序",
+          "width": 293,
+          "height": 48,
+          "minHeight": "48px",
+          "fontSize": "16px",
+          "visible": true
+        },
+        {
+          "text": "我已更新，重新检测",
+          "width": 293,
+          "height": 48,
+          "minHeight": "48px",
+          "fontSize": "16px",
+          "visible": true
+        }
+      ],
+      "versionItems": [
+        "v1.2.9",
+        "v1.3.0"
+      ]
+    }
+  ],
+  "requestOrder": [
+    {
+      "url": "http://127.0.0.1:4173/api/mini/client-config",
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:4173/api/mini/auth/login",
+      "method": "POST"
+    }
+  ]
+}
