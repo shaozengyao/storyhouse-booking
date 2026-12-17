@@ -13,6 +13,10 @@
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "主题详情" }
     },
     {
+      "path": "pages/theme-poster/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "分享海报" }
+    },
+    {
       "path": "pages/slots/index",
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "选择场次" }
     },
