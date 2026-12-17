@@ -29,7 +29,12 @@
     "contracts:lint": "npm run lint:openapi -w @storyhouse/contracts",
     "contracts:check": "npm run verify -w @storyhouse/contracts && npm run lint:openapi -w @storyhouse/contracts && node --test packages/contracts/test/*.test.mjs",
     "onboarding:dry-run": "node deploy/onboarding/import-onboarding.mjs --dry-run",
-    "onboarding:import": "node deploy/onboarding/import-onboarding.mjs"
+    "onboarding:import": "node deploy/onboarding/import-onboarding.mjs",
+    "permissions:generate": "npm run permissions:generate -w @storyhouse/contracts",
+    "permissions:verify": "npm run permissions:verify -w @storyhouse/contracts",
+    "permissions:sample": "npm run test:permissions -w @storyhouse/api",
+    "permissions:idempotency": "npm run test:idempotency -w @storyhouse/api",
+    "permissions:check": "npm run permissions:verify && npm run permissions:sample && npm run permissions:idempotency"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

@@ -7,12 +7,11 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
-import { AuditService } from '../audit/audit.service';
 import { REQUIRE_PERMISSION_KEY } from '../decorators/require-permission.decorator';
 import { ErrorCode } from '../enums/error-code.enum';
-import { clientIp } from '../utils/request-ip';
+import type { DeniedAuditIntent, DeniedAuditRequest } from '../interfaces/denied-audit.interface';
 
-interface GuardedRequest {
+interface GuardedRequest extends DeniedAuditRequest {
   user?: AuthUser;
   path?: string;
   url?: string;
@@ -25,14 +24,11 @@ interface GuardedRequest {
  * 平台权限码守卫：端点只声明 @RequirePermission('ops.xxx')，不写角色名。
  * - 仅对 scope=platform 生效；过渡期门店令牌（REGIONAL_OPS）由 @Roles 判定；
  * - 权限码来自登录时 ops_role_permission 写入 JWT 的 permissions；
- * - 权限不足 40300 并写审计。
+ * - 权限不足 40300，并记录专项留痕意图（由 AllExceptionsFilter 统一落一条审计）。
  */
 @Injectable()
 export class PlatformPermissionGuard implements CanActivate {
-  constructor(
-    private readonly reflector: Reflector,
-    private readonly audit: AuditService,
-  ) {}
+  constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
     const raw = this.reflector.getAllAndOverride<string | string[]>(REQUIRE_PERMISSION_KEY, [
@@ -62,14 +58,12 @@ export class PlatformPermissionGuard implements CanActivate {
     }
 
     const path = (request.path ?? request.url ?? '').split('?')[0] ?? '';
-    void this.audit.write({
-      actor: user,
+    request.deniedAudit = {
       action: 'OPS_PERMISSION_DENIED',
       objectType: 'ops.auth',
       objectId: Number(user.userId) || 0,
       reason: `缺少权限码 ${required.join(' / ')}`,
       appSource: 'OPS',
-      ip: clientIp(request),
       after: {
         operator_type: 'OPS_USER',
         operator_id: Number(user.userId) || 0,
@@ -80,7 +74,7 @@ export class PlatformPermissionGuard implements CanActivate {
         method: request.method ?? null,
         result: 'DENIED',
       },
-    });
+    } satisfies DeniedAuditIntent;
 
     throw new ForbiddenException({
       code: ErrorCode.FORBIDDEN,

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { DatabaseService } from '../../database/database.service';
 import { appSourceOf } from '../utils/app-source';
-import { getTraceId } from '../trace/trace.storage';
+import { getTraceId, markAuditWritten } from '../trace/trace.storage';
 
 export interface AuditEntry {
   shopId?: number | null;
@@ -24,6 +24,7 @@ export class AuditService {
   constructor(private readonly db: DatabaseService) {}
 
   async write(entry: AuditEntry): Promise<void> {
+    markAuditWritten();
     try {
       await this.insert(entry);
     } catch {
@@ -33,6 +34,7 @@ export class AuditService {
 
   /** 审计必须成功的场景（如报表导出）：失败即抛错，调用方不得静默返回结果 */
   async writeStrict(entry: AuditEntry): Promise<void> {
+    markAuditWritten();
     await this.insert(entry);
   }
 

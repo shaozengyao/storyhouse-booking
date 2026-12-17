@@ -1,0 +1,770 @@
+[
+  {
+    "id": "reports-200-overview",
+    "module": "报表",
+    "method": "GET",
+    "path": "/api/reports/overview",
+    "principal": "shopManager",
+    "expect": 200,
+    "query": {
+      "shopId": "1"
+    }
+  },
+  {
+    "id": "reports-403-pending-player",
+    "module": "报表",
+    "method": "GET",
+    "path": "/api/overview/pending-counts",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "reports-401-themes-anon",
+    "module": "报表",
+    "method": "GET",
+    "path": "/api/reports/themes",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "finance-200-transactions",
+    "module": "财务对账",
+    "method": "GET",
+    "path": "/api/finance/transactions",
+    "principal": "shopManager",
+    "expect": 200,
+    "query": {
+      "shopId": "1",
+      "from": "$YESTERDAY",
+      "to": "$TODAY"
+    }
+  },
+  {
+    "id": "finance-403-reconcile-player",
+    "module": "财务对账",
+    "method": "GET",
+    "path": "/api/store/finance/reconcile-runs",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "finance-401-diffs-anon",
+    "module": "财务对账",
+    "method": "GET",
+    "path": "/api/finance/reconcile-runs/diffs",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "slots-200-detail",
+    "module": "场次",
+    "method": "GET",
+    "path": "/api/slots/:slotId",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "slots-403-publish-player",
+    "module": "场次",
+    "method": "POST",
+    "path": "/api/store/slots/:slotId/publish",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "slots-401-shop-slots-anon",
+    "module": "场次",
+    "method": "GET",
+    "path": "/api/shops/:shopId/slots",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "slots-422-assign-no-skill",
+    "module": "场次",
+    "method": "POST",
+    "path": "/api/store/slots/:slotId/assign",
+    "principal": "shopManager",
+    "expect": 422,
+    "validation": true,
+    "body": {
+      "staffId": "5",
+      "roleType": "DM"
+    }
+  },
+  {
+    "id": "exports-200-list",
+    "module": "导出中心",
+    "method": "GET",
+    "path": "/api/store/exports",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "exports-403-create-player",
+    "module": "导出中心",
+    "method": "POST",
+    "path": "/api/store/exports",
+    "principal": "player",
+    "expect": 403,
+    "body": {
+      "exportType": "ORDER"
+    }
+  },
+  {
+    "id": "exports-401-download-anon",
+    "module": "导出中心",
+    "method": "GET",
+    "path": "/api/store/exports/:id/download",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "auth-200-login",
+    "module": "登录鉴权",
+    "method": "POST",
+    "path": "/api/auth/login",
+    "principal": "anonymous",
+    "expect": 200,
+    "body": {
+      "phone": "13800000000",
+      "code": "123456"
+    }
+  },
+  {
+    "id": "auth-200-me",
+    "module": "登录鉴权",
+    "method": "GET",
+    "path": "/api/auth/me",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "auth-401-me-anon",
+    "module": "登录鉴权",
+    "method": "GET",
+    "path": "/api/auth/me",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "orders-200-list",
+    "module": "订单",
+    "method": "GET",
+    "path": "/api/store/orders",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "orders-403-revert-frontdesk",
+    "module": "订单",
+    "method": "POST",
+    "path": "/api/store/orders/:orderId/checkin/revert",
+    "principal": "frontDesk",
+    "expect": 403,
+    "body": {
+      "reason": "矩阵抽样：前台无撤销核销权限"
+    }
+  },
+  {
+    "id": "orders-401-detail-anon",
+    "module": "订单",
+    "method": "GET",
+    "path": "/api/orders/:orderId",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "subscriptions-200-templates",
+    "module": "订阅消息",
+    "method": "GET",
+    "path": "/api/public/subscription-templates",
+    "principal": "anonymous",
+    "expect": 200
+  },
+  {
+    "id": "subscriptions-200-mini",
+    "module": "订阅消息",
+    "method": "GET",
+    "path": "/api/mini/subscriptions",
+    "principal": "player",
+    "expect": 200
+  },
+  {
+    "id": "subscriptions-403-store-player",
+    "module": "订阅消息",
+    "method": "GET",
+    "path": "/api/store/notifications/subscriptions",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "addons-200-store-list",
+    "module": "加购",
+    "method": "GET",
+    "path": "/api/store/addons",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "addons-403-cashier-player",
+    "module": "加购",
+    "method": "GET",
+    "path": "/api/store/cashier/orders/:orderId/addons",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "addons-401-mini-anon",
+    "module": "加购",
+    "method": "POST",
+    "path": "/api/mini/orders/:orderId/addons",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "checklists-200-get",
+    "module": "检查单",
+    "method": "GET",
+    "path": "/api/checklists/:slotId",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "checklists-403-complete-player",
+    "module": "检查单",
+    "method": "POST",
+    "path": "/api/checklists/:slotId/complete",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "checklists-401-save-anon",
+    "module": "检查单",
+    "method": "POST",
+    "path": "/api/checklists/:slotId/save",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "health-200-live",
+    "module": "健康检查",
+    "method": "GET",
+    "path": "/api/health",
+    "principal": "anonymous",
+    "expect": 200
+  },
+  {
+    "id": "health-200-ready-player",
+    "module": "健康检查",
+    "method": "GET",
+    "path": "/api/health/ready",
+    "principal": "player",
+    "expect": 200
+  },
+  {
+    "id": "characters-200-intents",
+    "module": "角色",
+    "method": "GET",
+    "path": "/api/mini/me/character-intents",
+    "principal": "player",
+    "expect": 200
+  },
+  {
+    "id": "characters-403-store-player",
+    "module": "角色",
+    "method": "GET",
+    "path": "/api/store/themes/:themeId/characters",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "characters-200-public-anon",
+    "module": "角色",
+    "method": "GET",
+    "path": "/api/public/themes/:themeId/characters",
+    "principal": "anonymous",
+    "expect": 200
+  },
+  {
+    "id": "offers-200-public",
+    "module": "每日特惠",
+    "method": "GET",
+    "path": "/api/public/daily-offers",
+    "principal": "anonymous",
+    "expect": 200
+  },
+  {
+    "id": "offers-200-settings-frontdesk",
+    "module": "每日特惠",
+    "method": "GET",
+    "path": "/api/shops/:shopId/daily-offers/settings",
+    "principal": "frontDesk",
+    "expect": 200
+  },
+  {
+    "id": "offers-403-publish-player",
+    "module": "每日特惠",
+    "method": "POST",
+    "path": "/api/shops/:shopId/daily-offers",
+    "principal": "player",
+    "expect": 403,
+    "body": {}
+  },
+  {
+    "id": "shops-200-list",
+    "module": "门店与主题",
+    "method": "GET",
+    "path": "/api/shops",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "shops-200-ops-tenant-regional",
+    "module": "门店与主题",
+    "method": "GET",
+    "path": "/api/ops/tenants",
+    "principal": "regionalOps",
+    "expect": 200
+  },
+  {
+    "id": "shops-401-detail-anon",
+    "module": "门店与主题",
+    "method": "GET",
+    "path": "/api/shops/:shopId",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "shopDetail-403-ops-shop-manager",
+    "module": "平台运营",
+    "method": "GET",
+    "path": "/api/ops/shops",
+    "principal": "shopManager",
+    "expect": 403
+  },
+  {
+    "id": "opsAuth-200-login",
+    "module": "平台登录",
+    "method": "POST",
+    "path": "/api/ops/auth/login",
+    "principal": "anonymous",
+    "expect": 200,
+    "body": {
+      "phone": "$OPS_ADMIN_PHONE",
+      "password": "$OPS_PASSWORD"
+    }
+  },
+  {
+    "id": "opsAuth-200-me",
+    "module": "平台登录",
+    "method": "GET",
+    "path": "/api/ops/me",
+    "principal": "platformAdmin",
+    "expect": 200
+  },
+  {
+    "id": "opsAuth-403-me-manager",
+    "module": "平台登录",
+    "method": "GET",
+    "path": "/api/ops/auth/me",
+    "principal": "shopManager",
+    "expect": 403
+  },
+  {
+    "id": "opsAuth-401-me-anon",
+    "module": "平台登录",
+    "method": "GET",
+    "path": "/api/ops/me",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "opsConsole-200-accounts",
+    "module": "平台运营",
+    "method": "GET",
+    "path": "/api/ops/accounts",
+    "principal": "platformAdmin",
+    "expect": 200
+  },
+  {
+    "id": "opsConsole-403-banners-finance",
+    "module": "平台运营",
+    "method": "GET",
+    "path": "/api/ops/banners",
+    "principal": "platformFinance",
+    "expect": 403
+  },
+  {
+    "id": "opsConsole-403-audit-manager",
+    "module": "平台运营",
+    "method": "GET",
+    "path": "/api/ops/audit-logs",
+    "principal": "shopManager",
+    "expect": 403
+  },
+  {
+    "id": "opsConsole-401-banners-anon",
+    "module": "平台运营",
+    "method": "GET",
+    "path": "/api/ops/banners",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "tasks-200-store-list",
+    "module": "任务",
+    "method": "GET",
+    "path": "/api/store/tasks",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "tasks-403-hold-player",
+    "module": "任务",
+    "method": "POST",
+    "path": "/api/store/tasks/:taskId/hold/confirm",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "tasks-403-accept-staff",
+    "module": "任务",
+    "method": "POST",
+    "path": "/api/tasks/:taskId/accept",
+    "principal": "staff",
+    "expect": 403
+  },
+  {
+    "id": "audit-200-list",
+    "module": "审计查询",
+    "method": "GET",
+    "path": "/api/store/audit-logs",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "audit-403-export-player",
+    "module": "审计查询",
+    "method": "GET",
+    "path": "/api/store/audit-logs/export",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "audit-401-detail-anon",
+    "module": "审计查询",
+    "method": "GET",
+    "path": "/api/store/audit-logs/:id",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "cashier-200-slots",
+    "module": "收银",
+    "method": "GET",
+    "path": "/api/store/cashier/slots",
+    "principal": "frontDesk",
+    "expect": 200,
+    "query": {
+      "shopId": "1"
+    }
+  },
+  {
+    "id": "cashier-403-payments-regional",
+    "module": "收银",
+    "method": "GET",
+    "path": "/api/store/orders/:orderId/payments",
+    "principal": "regionalOps",
+    "expect": 403
+  },
+  {
+    "id": "cashier-403-create-player",
+    "module": "收银",
+    "method": "POST",
+    "path": "/api/store/cashier/orders",
+    "principal": "player",
+    "expect": 403,
+    "body": {}
+  },
+  {
+    "id": "imports-200-templates",
+    "module": "数据导入",
+    "method": "GET",
+    "path": "/api/imports/templates",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "imports-403-validate-player",
+    "module": "数据导入",
+    "method": "POST",
+    "path": "/api/store/imports/validate",
+    "principal": "player",
+    "expect": 403,
+    "body": {}
+  },
+  {
+    "id": "imports-401-templates-anon",
+    "module": "数据导入",
+    "method": "GET",
+    "path": "/api/store/imports/templates",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "refunds-200-list",
+    "module": "退款",
+    "method": "GET",
+    "path": "/api/refunds",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "refunds-403-detail-player",
+    "module": "退款",
+    "method": "GET",
+    "path": "/api/refunds/:refundId",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "refunds-401-list-anon",
+    "module": "退款",
+    "method": "GET",
+    "path": "/api/store/refunds",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "refunds-422-addon-empty",
+    "module": "退款",
+    "method": "POST",
+    "path": "/api/store/refunds",
+    "principal": "shopManager",
+    "expect": 422,
+    "validation": true,
+    "body": {
+      "orderId": "$ORDER_ID",
+      "scope": "ADDON"
+    }
+  },
+  {
+    "id": "public-200-slots",
+    "module": "玩家公开接口",
+    "method": "GET",
+    "path": "/api/public/slots",
+    "principal": "anonymous",
+    "expect": 200,
+    "query": {
+      "shopId": "1"
+    }
+  },
+  {
+    "id": "public-401-orders-anon",
+    "module": "玩家公开接口",
+    "method": "GET",
+    "path": "/api/public/orders/:orderId",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "public-200-mini-shop-anon",
+    "module": "玩家公开接口",
+    "method": "GET",
+    "path": "/api/mini/public/shops/:shopId",
+    "principal": "anonymous",
+    "expect": 200
+  },
+  {
+    "id": "notifications-200-templates",
+    "module": "消息通知",
+    "method": "GET",
+    "path": "/api/store/notifications/templates",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "notifications-200-messages",
+    "module": "消息通知",
+    "method": "GET",
+    "path": "/api/mini/messages",
+    "principal": "player",
+    "expect": 200
+  },
+  {
+    "id": "notifications-403-slots-player",
+    "module": "消息通知",
+    "method": "GET",
+    "path": "/api/store/notifications/slots",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "notifications-401-unread-anon",
+    "module": "消息通知",
+    "method": "GET",
+    "path": "/api/mini/messages/unread-count",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "mini-200-favorites",
+    "module": "小程序",
+    "method": "GET",
+    "path": "/api/mini/favorites",
+    "principal": "player",
+    "expect": 200
+  },
+  {
+    "id": "mini-403-banners-dm",
+    "module": "小程序",
+    "method": "GET",
+    "path": "/api/mini/promo-banners",
+    "principal": "dm",
+    "expect": 403
+  },
+  {
+    "id": "mini-401-close-anon",
+    "module": "小程序",
+    "method": "GET",
+    "path": "/api/mini/account/close-preview",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "casting-200-board",
+    "module": "选角",
+    "method": "GET",
+    "path": "/api/store/slots/:slotId/casting",
+    "principal": "shopManager",
+    "expect": 200
+  },
+  {
+    "id": "casting-403-notify-player",
+    "module": "选角",
+    "method": "POST",
+    "path": "/api/store/slots/:slotId/casting/notify",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "casting-401-character-anon",
+    "module": "选角",
+    "method": "GET",
+    "path": "/api/mini/orders/:orderId/character",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "staff-200-me",
+    "module": "员工端",
+    "method": "GET",
+    "path": "/api/staff/me",
+    "principal": "staff",
+    "expect": 200
+  },
+  {
+    "id": "staff-200-tasks",
+    "module": "员工端",
+    "method": "GET",
+    "path": "/api/staff/tasks",
+    "principal": "staff",
+    "expect": 200
+  },
+  {
+    "id": "staff-200-entry-player",
+    "module": "员工端",
+    "method": "GET",
+    "path": "/api/mini/staff/entry",
+    "principal": "player",
+    "expect": 200
+  },
+  {
+    "id": "staff-403-income-player",
+    "module": "员工端",
+    "method": "GET",
+    "path": "/api/staff/income",
+    "principal": "player",
+    "expect": 403
+  },
+  {
+    "id": "staff-401-schedule-anon",
+    "module": "员工端",
+    "method": "GET",
+    "path": "/api/staff/schedule",
+    "principal": "anonymous",
+    "expect": 401
+  },
+  {
+    "id": "payments-200-prepay",
+    "module": "支付",
+    "method": "POST",
+    "path": "/api/payments/prepay",
+    "principal": "player",
+    "expect": 200,
+    "body": {
+      "orderId": "$PENDING_ORDER_ID"
+    }
+  },
+  {
+    "id": "payments-403-settle-manager",
+    "module": "支付",
+    "method": "POST",
+    "path": "/api/payments/mock/settle",
+    "principal": "shopManager",
+    "expect": 403,
+    "body": {
+      "orderId": "$PENDING_ORDER_ID"
+    }
+  },
+  {
+    "id": "payments-401-callback-anon",
+    "module": "支付",
+    "method": "POST",
+    "path": "/api/payments/callback",
+    "principal": "anonymous",
+    "expect": 401,
+    "body": {
+      "outTradeNo": "MATRIXPROBE0001",
+      "amount": 1,
+      "status": "SUCCESS"
+    }
+  },
+  {
+    "id": "ai-200-flags-anon",
+    "module": "AI 能力",
+    "method": "GET",
+    "path": "/api/ai/feature-flags",
+    "principal": "anonymous",
+    "expect": 200
+  },
+  {
+    "id": "ai-200-settings-frontdesk",
+    "module": "AI 能力",
+    "method": "GET",
+    "path": "/api/ai/settings",
+    "principal": "frontDesk",
+    "expect": 200,
+    "query": {
+      "shopId": "1"
+    }
+  },
+  {
+    "id": "ai-403-settings-update-frontdesk",
+    "module": "AI 能力",
+    "method": "POST",
+    "path": "/api/ai/settings",
+    "principal": "frontDesk",
+    "expect": 403,
+    "body": {}
+  },
+  {
+    "id": "ai-401-materials-anon",
+    "module": "AI 能力",
+    "method": "GET",
+    "path": "/api/ai/materials/latest",
+    "principal": "anonymous",
+    "expect": 401
+  }
+]

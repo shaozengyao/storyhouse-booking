@@ -13,7 +13,9 @@
     "test:watch": "jest --watch",
     "test:e2e": "jest --config test/jest-e2e.json --runInBand",
     "seed": "ts-node -T src/scripts/seed.ts",
-    "staff:confirm-leave": "ts-node -T src/scripts/confirm-leave-ticket.ts"
+    "staff:confirm-leave": "ts-node -T src/scripts/confirm-leave-ticket.ts",
+    "test:permissions": "jest --config test/jest-e2e.json --runInBand b33b-permission-sampling",
+    "test:idempotency": "jest --config test/jest-e2e.json --runInBand b33b-idempotency"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.11",

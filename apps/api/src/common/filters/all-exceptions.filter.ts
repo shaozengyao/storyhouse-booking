@@ -10,8 +10,9 @@ import type { Request, Response } from 'express';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { AuditService } from '../audit/audit.service';
 import { ErrorCode } from '../enums/error-code.enum';
+import type { DeniedAuditRequest } from '../interfaces/denied-audit.interface';
 import type { ApiResponse } from '../interfaces/api-response.interface';
-import { getTraceId } from '../trace/trace.storage';
+import { getTraceId, hasAuditWritten } from '../trace/trace.storage';
 
 interface NormalizedError {
   status: number;
@@ -55,8 +56,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const error = this.normalize(exception);
     const traceId = getTraceId();
 
-    if (error.status === HttpStatus.FORBIDDEN) {
-      this.auditDenied(request, error.message);
+    if (error.status === HttpStatus.UNAUTHORIZED || error.status === HttpStatus.FORBIDDEN) {
+      this.auditDenied(request, error);
     }
 
     const logMessage = `${request.method} ${request.originalUrl} -> ${error.status} code=${error.code} trace=${traceId ?? '-'} ${error.message}`;
@@ -78,37 +79,87 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
   /**
    * B3-2：导出中心/审计查询的越权访问必须留痕（AC-B32-02 / AC-B32-09）。
-   * 守卫在进入控制器前即返回 403，统一在这里补写审计，业务代码无需重复。
+   * B3-3b：身份交叉调用（401/403）统一留痕（AC-B33-06），守卫在进入控制器前即返回，
+   * 统一在这里补写审计，业务代码无需重复。
+   * P2：平台守卫不再自行落库，只把专项意图挂到 request.deniedAudit（OPS_SCOPE_DENIED /
+   * OPS_PERMISSION_DENIED / OPS_TOKEN_REVOKED），由这里写且只写一条，避免同 trace 双写。
    */
-  private auditDenied(request: Request, message: string): void {
+  private auditDenied(request: Request, error: NormalizedError): void {
     const path = (request.path ?? request.originalUrl ?? '').split('?')[0] ?? '';
-    const isExport = /(^|\/)store\/exports(?:\/|$)/.test(path);
-    const isAudit = /(^|\/)store\/audit-logs(?:\/|$)/.test(path);
-    if (!isExport && !isAudit) {
+    const user = (request as Request & { user?: AuthUser }).user;
+    const at = new Date().toISOString();
+    const intent = (request as Request & DeniedAuditRequest).deniedAudit;
+
+    if (intent) {
+      void this.audit.write({
+        actor: user ?? null,
+        action: intent.action,
+        objectType: intent.objectType,
+        objectId: intent.objectId,
+        reason: intent.reason,
+        appSource: intent.appSource,
+        ip: request.ip ?? null,
+        after: {
+          ...(intent.after ?? {}),
+          status: error.status,
+          path,
+          method: request.method,
+          at,
+        },
+      });
       return;
     }
-    const user = (request as Request & { user?: AuthUser }).user;
-    const queryShop = Number(request.query?.shopId ?? request.body?.shopId ?? 0);
-    const shopId = Number.isFinite(queryShop) && queryShop > 0
-      ? queryShop
-      : user?.shopIds?.length
-        ? Number(user.shopIds[0])
-        : null;
-    const rawId = Number((request.params as Record<string, unknown> | undefined)?.id ?? 0);
+
+    // 业务层已在本请求内写过专项审计（如选角越权、平台登录失败），不再补写通用行
+    if (hasAuditWritten()) {
+      return;
+    }
+
+    const isExport = /(^|\/)store\/exports(?:\/|$)/.test(path);
+    const isAudit = /(^|\/)store\/audit-logs(?:\/|$)/.test(path);
+
+    if (error.status === HttpStatus.FORBIDDEN && (isExport || isAudit)) {
+      const queryShop = Number(request.query?.shopId ?? request.body?.shopId ?? 0);
+      const shopId = Number.isFinite(queryShop) && queryShop > 0
+        ? queryShop
+        : user?.shopIds?.length
+          ? Number(user.shopIds[0])
+          : null;
+      const rawId = Number((request.params as Record<string, unknown> | undefined)?.id ?? 0);
+      void this.audit.write({
+        shopId,
+        actor: user ?? null,
+        action: isExport ? 'EXPORT_ACCESS_DENIED' : 'AUDIT_LOG_ACCESS_DENIED',
+        objectType: isExport ? 'export' : 'audit_log',
+        objectId: Number.isFinite(rawId) ? rawId : 0,
+        reason: error.message,
+        ip: request.ip ?? null,
+        after: {
+          result: 'DENIED',
+          method: request.method,
+          path,
+          status: 403,
+          at,
+        },
+      });
+      return;
+    }
+
     void this.audit.write({
-      shopId,
       actor: user ?? null,
-      action: isExport ? 'EXPORT_ACCESS_DENIED' : 'AUDIT_LOG_ACCESS_DENIED',
-      objectType: isExport ? 'export' : 'audit_log',
-      objectId: Number.isFinite(rawId) ? rawId : 0,
-      reason: message,
+      action: error.status === HttpStatus.UNAUTHORIZED ? 'AUTH_REQUIRED' : 'ACCESS_DENIED',
+      objectType: 'api.endpoint',
+      objectId: 0,
+      reason: error.message,
       ip: request.ip ?? null,
       after: {
-        result: 'DENIED',
+        result: error.status === HttpStatus.UNAUTHORIZED ? 'UNAUTHENTICATED' : 'DENIED',
         method: request.method,
         path,
-        status: 403,
-        at: new Date().toISOString(),
+        status: error.status,
+        scope: user?.scope ?? null,
+        roles: user?.roles ?? null,
+        at,
       },
     });
   }

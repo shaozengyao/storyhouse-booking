@@ -22,6 +22,8 @@
     "verify": "npm run build && node scripts/verify.mjs",
     "coverage": "npm run build && node scripts/coverage.mjs",
     "lint:openapi": "redocly lint generated/openapi.json --config redocly.yaml",
+    "permissions:generate": "npm run build && node scripts/permission-generate.mjs",
+    "permissions:verify": "npm run build && node scripts/permission-verify.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
     "check": "npm run verify && npm run lint:openapi && node --test test/*.test.mjs"
   },

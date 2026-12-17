@@ -7,13 +7,12 @@ import {
 } from '@nestjs/common';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { DatabaseService } from '../../database/database.service';
-import { AuditService } from '../audit/audit.service';
 import { ErrorCode } from '../enums/error-code.enum';
+import type { DeniedAuditIntent, DeniedAuditRequest } from '../interfaces/denied-audit.interface';
 import { Role } from '../enums/role.enum';
 import { appSourceOf } from '../utils/app-source';
-import { clientIp } from '../utils/request-ip';
 
-interface GuardedRequest {
+interface GuardedRequest extends DeniedAuditRequest {
   user?: AuthUser;
   path?: string;
   url?: string;
@@ -27,14 +26,11 @@ interface GuardedRequest {
  * - scope=platform 每次请求校验 ops_user.status，停用后已签发令牌立即 401；
  * - scope=platform 只能访问 /api/ops/**；
  * - 门店/员工/玩家令牌不能访问 /api/ops/**；过渡期 REGIONAL_OPS 仅保留 GET 只读面；
- * - 双向越权一律 40300，并写审计。
+ * - 双向越权一律 40300，并记录专项留痕意图（由 AllExceptionsFilter 统一落一条审计）。
  */
 @Injectable()
 export class PlatformScopeGuard implements CanActivate {
-  constructor(
-    private readonly audit: AuditService,
-    private readonly db: DatabaseService,
-  ) {}
+  constructor(private readonly db: DatabaseService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<GuardedRequest>();
@@ -80,14 +76,12 @@ export class PlatformScopeGuard implements CanActivate {
       return;
     }
 
-    void this.audit.write({
-      actor: user,
+    request.deniedAudit = {
       action: 'OPS_TOKEN_REVOKED',
       objectType: 'ops.account',
       objectId: opsUserId,
       reason: '平台账号已停用或不存在',
       appSource: 'OPS',
-      ip: clientIp(request),
       after: {
         operator_type: 'OPS_USER',
         operator_id: opsUserId,
@@ -97,7 +91,7 @@ export class PlatformScopeGuard implements CanActivate {
         method: request.method ?? null,
         result: 'REVOKED',
       },
-    });
+    } satisfies DeniedAuditIntent;
 
     throw new UnauthorizedException({
       code: ErrorCode.UNAUTHORIZED,
@@ -107,14 +101,12 @@ export class PlatformScopeGuard implements CanActivate {
 
   private deny(user: AuthUser, request: GuardedRequest, path: string, message: string): never {
     const operator = auditOperator(user);
-    void this.audit.write({
-      actor: user,
+    request.deniedAudit = {
       action: 'OPS_SCOPE_DENIED',
       objectType: 'ops.auth',
       objectId: operator.operatorId,
       reason: message,
       appSource: appSourceOf(user),
-      ip: clientIp(request),
       after: {
         operator_type: operator.operatorType,
         operator_id: operator.operatorId,
@@ -124,7 +116,7 @@ export class PlatformScopeGuard implements CanActivate {
         method: request.method ?? null,
         result: 'DENIED',
       },
-    });
+    } satisfies DeniedAuditIntent;
 
     throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message });
   }
