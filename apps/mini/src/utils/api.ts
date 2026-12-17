@@ -1,5 +1,6 @@
 import { createApiClient, type ApiRequestOptions, type ApiTransport } from '@storyhouse/api-client';
 import type { ApiEnvelope } from '@storyhouse/types';
+import { ensureClientGate, handleClientGateError } from './client-version';
 
 // H5 预览走 Vite 同源代理，远程预览也能访问；小程序构建使用可配置的完整域名。
 let BASE_URL = 'http://127.0.0.1:3000/api';
@@ -21,20 +22,35 @@ function buildUrl(path: string, query?: ApiRequestOptions['query']): string {
   return `${BASE_URL}${path}${pairs.length ? `?${pairs.join('&')}` : ''}`;
 }
 
-const transport: ApiTransport = <T>(options: ApiRequestOptions) =>
-  new Promise<ApiEnvelope<T>>((resolve, reject) => {
+const transport: ApiTransport = async <T>(options: ApiRequestOptions) => {
+  // B3-3c：启动首个业务请求前先校验客户端版本
+  const gate = await ensureClientGate({
+    platform: 'mini',
+    baseUrl: BASE_URL,
+    token: getToken(),
+  });
+  if (gate.blocked) {
+    throw new Error(gate.message || '当前版本过低，请先更新小程序');
+  }
+
+  return new Promise<ApiEnvelope<T>>((resolve, reject) => {
     uni.request({
       url: buildUrl(options.path, options.query),
       method: options.method ?? 'GET',
       data: options.body as string | Record<string, unknown> | undefined,
       header: {
         'Content-Type': 'application/json',
+        'x-client-platform': 'mini',
+        'x-client-version': gate.clientVersion,
         ...(options.headers ?? {}),
       },
       timeout: 15000,
       success: (response) => {
         const envelope = response.data as ApiEnvelope<T>;
         if (response.statusCode >= 400 || !envelope || envelope.code !== 0) {
+          if (envelope?.code === 40301) {
+            handleClientGateError(envelope.code, envelope.data, 'mini');
+          }
           reject(new Error(envelope?.message || `请求失败（${response.statusCode}）`));
           return;
         }
@@ -43,6 +59,7 @@ const transport: ApiTransport = <T>(options: ApiRequestOptions) =>
       fail: (error) => reject(new Error(error.errMsg || '网络连接异常，请稍后重试')),
     });
   });
+};
 
 export const api = createApiClient({
   transport,

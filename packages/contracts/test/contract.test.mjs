@@ -38,8 +38,8 @@ test('现网端点全部登记，且没有过期登记', () => {
   const { missing, extra } = diffRoutes(scanned, operations);
   assert.deepEqual(missing, []);
   assert.deepEqual(extra, []);
-  assert.equal(scanned.length, 356);
-  assert.equal(operations.length, 356);
+  assert.equal(scanned.length, 357);
+  assert.equal(operations.length, 357);
 });
 
 test('四个命名空间均有登记', () => {

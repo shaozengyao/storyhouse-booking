@@ -16,11 +16,11 @@
     "allowedCellNote": "ALLOWED 期望值为控制器成功码；业务层仍可能按数据范围拒绝，抽样只断言可确定的端点"
   },
   "summary": {
-    "endpoints": 356,
-    "cells": 3560,
+    "endpoints": 357,
+    "cells": 3570,
     "modules": 27,
     "byStatus": {
-      "200": 858,
+      "200": 868,
       "201": 370,
       "204": 3,
       "401": 331,
@@ -1619,6 +1619,46 @@
         "platformAdmin": 201,
         "platformOps": 201,
         "platformFinance": 201
+      },
+      "reasons": {
+        "anonymous": "PUBLIC",
+        "player": "PUBLIC",
+        "staff": "PUBLIC",
+        "shopManager": "PUBLIC",
+        "frontDesk": "PUBLIC",
+        "dm": "PUBLIC",
+        "regionalOps": "PUBLIC",
+        "platformAdmin": "PUBLIC",
+        "platformOps": "PUBLIC",
+        "platformFinance": "PUBLIC"
+      },
+      "validation422": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/mini/client-config",
+      "tag": "小程序",
+      "controller": "MiniController",
+      "handler": "clientConfig",
+      "source": "apps/api/src/modules/mini/mini.controller.ts",
+      "public": true,
+      "roles": [],
+      "permissions": [],
+      "staffFeature": false,
+      "allowPlayerInStaff": false,
+      "signatureProtected": false,
+      "successStatus": 200,
+      "cells": {
+        "anonymous": 200,
+        "player": 200,
+        "staff": 200,
+        "shopManager": 200,
+        "frontDesk": 200,
+        "dm": 200,
+        "regionalOps": 200,
+        "platformAdmin": 200,
+        "platformOps": 200,
+        "platformFinance": 200
       },
       "reasons": {
         "anonymous": "PUBLIC",

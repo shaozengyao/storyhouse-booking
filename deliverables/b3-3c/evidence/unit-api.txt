@@ -1,0 +1,40 @@
+PASS src/modules/reports/reports.service.spec.ts
+PASS src/common/guards/platform-permission.guard.spec.ts
+PASS src/common/client-gate/client-gate.guard.spec.ts
+PASS src/modules/finance/reconcile-runs.service.spec.ts
+PASS src/modules/exports/exports.service.spec.ts
+PASS src/modules/mini/mini.service.spec.ts
+PASS src/auth/auth.service.spec.ts
+PASS src/modules/ops-auth/ops-auth.service.spec.ts
+PASS src/modules/notifications/notifications.service.spec.ts
+PASS src/common/client-gate/client-gate.service.spec.ts
+PASS src/modules/ai/ai.service.spec.ts
+PASS src/modules/reports/weekly-report.spec.ts
+PASS src/common/guards/platform-scope.guard.spec.ts
+PASS src/common/guards/rate-limit.guard.spec.ts
+PASS src/config/env.validation.spec.ts
+PASS src/common/access/shop-access.spec.ts
+PASS src/config/least-privilege.spec.ts
+PASS src/modules/casting/character-cast.util.spec.ts
+PASS src/common/utils/refund-item.spec.ts
+PASS src/config/security-config.spec.ts
+PASS src/modules/addons/addon-plan.spec.ts
+PASS src/modules/staff/staff-p0.util.spec.ts
+PASS src/modules/staff/staff-credit.util.spec.ts
+PASS src/modules/imports/import-spec.spec.ts
+PASS src/scripts/seed-guard.spec.ts
+PASS src/modules/payments/payment-signature.spec.ts
+PASS src/common/client-gate/client-gate.policy.spec.ts
+PASS src/modules/cashier/cashier-pricing.spec.ts
+PASS src/modules/staff/attendance-code.spec.ts
+PASS src/modules/shops/theme-review.util.spec.ts
+PASS src/modules/staff/staff.types.spec.ts
+PASS src/modules/characters/character-intent.util.spec.ts
+PASS src/common/utils/order-status.spec.ts
+PASS src/common/client-gate/client-version.spec.ts
+
+Test Suites: 34 passed, 34 total
+Tests:       263 passed, 263 total
+Snapshots:   0 total
+Time:        10.167 s
+Ran all test suites.

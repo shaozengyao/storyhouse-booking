@@ -104,6 +104,19 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
 
     // B3-2b 日终对账：每日 00:10 后自动对昨日营业门店执行；测试可关闭以保证确定性
     RECONCILE_DAILY_ENABLED: Joi.boolean().truthy('true').falsy('false').default(true),
+
+    // B3-3c 客户端版本门禁：空值表示不启用最低版本限制
+    MINI_MIN_SUPPORTED_VERSION: Joi.string()
+      .allow('')
+      .pattern(/^\d+(\.\d+){0,2}$/)
+      .default('')
+      .messages({ 'string.pattern.base': 'MINI_MIN_SUPPORTED_VERSION 必须形如 1.3.0' }),
+    // 灰度只读：低于最低版本的玩家端仍可浏览/查订单，写操作被拦截
+    MINI_READONLY_MODE: Joi.boolean().truthy('true').falsy('false').default(false),
+    // 白名单手机号（英文逗号分隔）；仅内部账号生效，每次使用写审计
+    MINI_VERSION_WHITELIST: Joi.string().allow('').default(''),
+    // 可选：升级指引附加地址（应用商店/公告页），为空时仅给站内升级步骤
+    MINI_UPGRADE_URL: Joi.string().allow('').default(''),
   });
 
   const { error, value } = schema.validate(config, {

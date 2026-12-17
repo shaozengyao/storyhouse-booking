@@ -1,4 +1,5 @@
 import { API_BASE_URL, getToken } from './api';
+import { ensureClientGate, handleClientGateError } from './client-version';
 
 const STAFF_TOKEN_KEY = 'sh_staff_token';
 
@@ -29,8 +30,14 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
 }
 
 /** 员工请求：只调 /staff/*，与玩家 request 完全分开（避免误调 /api/mini） */
-export function staffRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function staffRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const token = options.token ?? getStaffToken();
+  // B3-3c：员工分包同策略；不提供只读降级，低于最低版本直接进强制更新页
+  const gate = await ensureClientGate({ platform: 'staff', baseUrl: API_BASE_URL, token });
+  if (gate.blocked) {
+    throw new Error(gate.message || '当前版本过低，请先更新小程序');
+  }
+
   return new Promise<T>((resolve, reject) => {
     uni.request({
       url: buildUrl(path, options.query),
@@ -38,12 +45,17 @@ export function staffRequest<T>(path: string, options: RequestOptions = {}): Pro
       data: options.body as string | Record<string, unknown> | undefined,
       header: {
         'Content-Type': 'application/json',
+        'x-client-platform': 'staff',
+        'x-client-version': gate.clientVersion,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       timeout: 15000,
       success: (response) => {
         const envelope = response.data as { code: number; message: string; data: T };
         if (response.statusCode >= 400 || !envelope || envelope.code !== 0) {
+          if (envelope?.code === 40301) {
+            handleClientGateError(envelope.code, envelope.data, 'staff');
+          }
           const failure = new Error(envelope?.message || `请求失败（${response.statusCode}）`);
           (failure as Error & { data?: unknown }).data = envelope?.data;
           reject(failure);

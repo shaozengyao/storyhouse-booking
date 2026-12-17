@@ -1112,6 +1112,8 @@ export type MiniAuthLoginLoginPostBody = WechatLoginDto;
 
 export type MiniAuthLoginLoginPostResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
 
+export type MiniClientConfigClientConfigResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
+
 export type MiniConsentsConsentPostBody = ConsentDto;
 
 export type MiniConsentsConsentPostResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };

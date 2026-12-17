@@ -1,0 +1,166 @@
+TAP version 13
+# Subtest: 登记自检通过（无重复路径、无未声明路径参数、错误码映射正确）
+ok 1 - 登记自检通过（无重复路径、无未声明路径参数、错误码映射正确）
+  ---
+  duration_ms: 1.26727
+  type: 'test'
+  ...
+# Subtest: 现网端点全部登记，且没有过期登记
+ok 2 - 现网端点全部登记，且没有过期登记
+  ---
+  duration_ms: 0.641224
+  type: 'test'
+  ...
+# Subtest: 四个命名空间均有登记
+ok 3 - 四个命名空间均有登记
+  ---
+  duration_ms: 0.242759
+  type: 'test'
+  ...
+# Subtest: operationId 唯一
+ok 4 - operationId 唯一
+  ---
+  duration_ms: 0.150792
+  type: 'test'
+  ...
+# Subtest: 每个端点都有成功状态码与错误码
+ok 5 - 每个端点都有成功状态码与错误码
+  ---
+  duration_ms: 0.581765
+  type: 'test'
+  ...
+# Subtest: 生成物与登记源一致（openapi + types）
+ok 6 - 生成物与登记源一致（openapi + types）
+  ---
+  duration_ms: 28.505868
+  type: 'test'
+  ...
+# Subtest: OpenAPI 内所有 $ref 都能在 components.schemas 解析
+ok 7 - OpenAPI 内所有 $ref 都能在 components.schemas 解析
+  ---
+  duration_ms: 6.299669
+  type: 'test'
+  ...
+# Subtest: 契约错误码与 apps/api ErrorCode 枚举逐项一致
+ok 8 - 契约错误码与 apps/api ErrorCode 枚举逐项一致
+  ---
+  duration_ms: 0.852902
+  type: 'test'
+  ...
+# Subtest: 负向：未登记端点会被识别并列出
+ok 9 - 负向：未登记端点会被识别并列出
+  ---
+  duration_ms: 0.736929
+  type: 'test'
+  ...
+# Subtest: 负向：源码删除端点后，过期登记会被识别
+ok 10 - 负向：源码删除端点后，过期登记会被识别
+  ---
+  duration_ms: 0.645204
+  type: 'test'
+  ...
+# Subtest: 负向：手工改生成物会被逐字段差异捕获
+ok 11 - 负向：手工改生成物会被逐字段差异捕获
+  ---
+  duration_ms: 18.898531
+  type: 'test'
+  ...
+# Subtest: 负向：手工改类型生成物会按行给出差异
+ok 12 - 负向：手工改类型生成物会按行给出差异
+  ---
+  duration_ms: 0.673291
+  type: 'test'
+  ...
+# Subtest: 请求体 schema 可执行（手机号正则生效）
+ok 13 - 请求体 schema 可执行（手机号正则生效）
+  ---
+  duration_ms: 2.951367
+  type: 'test'
+  ...
+# Subtest: 响应信封为统一结构
+ok 14 - 响应信封为统一结构
+  ---
+  duration_ms: 1.056067
+  type: 'test'
+  ...
+# Subtest: 公开端点：任何身份都放行成功码
+ok 15 - 公开端点：任何身份都放行成功码
+  ---
+  duration_ms: 2.879526
+  type: 'test'
+  ...
+# Subtest: 签名回调：@Public 但缺签名一律 401
+ok 16 - 签名回调：@Public 但缺签名一律 401
+  ---
+  duration_ms: 0.229406
+  type: 'test'
+  ...
+# Subtest: 无令牌：非公开端点 401
+ok 17 - 无令牌：非公开端点 401
+  ---
+  duration_ms: 0.10061
+  type: 'test'
+  ...
+# Subtest: @Roles 未命中 403，命中放行
+ok 18 - @Roles 未命中 403，命中放行
+  ---
+  duration_ms: 0.132046
+  type: 'test'
+  ...
+# Subtest: 平台令牌只能访问 /api/ops/**
+ok 19 - 平台令牌只能访问 /api/ops/**
+  ---
+  duration_ms: 0.170477
+  type: 'test'
+  ...
+# Subtest: 平台权限码不足 403，多码任一命中即放行
+ok 20 - 平台权限码不足 403，多码任一命中即放行
+  ---
+  duration_ms: 0.112443
+  type: 'test'
+  ...
+# Subtest: 员工令牌只能访问员工命名空间
+ok 21 - 员工令牌只能访问员工命名空间
+  ---
+  duration_ms: 0.199655
+  type: 'test'
+  ...
+# Subtest: 员工命名空间内玩家令牌 403（绑定接口除外）
+ok 22 - 员工命名空间内玩家令牌 403（绑定接口除外）
+  ---
+  duration_ms: 0.116012
+  type: 'test'
+  ...
+# Subtest: 过渡期 REGIONAL_OPS 仅 GET 只读面放行
+ok 23 - 过渡期 REGIONAL_OPS 仅 GET 只读面放行
+  ---
+  duration_ms: 0.279917
+  type: 'test'
+  ...
+# Subtest: store 账号不能访问 /api/ops/**
+ok 24 - store 账号不能访问 /api/ops/**
+  ---
+  duration_ms: 0.307331
+  type: 'test'
+  ...
+# Subtest: 422 期望只在契约登记且存在放行身份时产生
+ok 25 - 422 期望只在契约登记且存在放行身份时产生
+  ---
+  duration_ms: 0.785701
+  type: 'test'
+  ...
+# Subtest: 矩阵完整性：缺身份期望值即报错
+ok 26 - 矩阵完整性：缺身份期望值即报错
+  ---
+  duration_ms: 0.307009
+  type: 'test'
+  ...
+1..26
+# tests 26
+# suites 0
+# pass 26
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 499.358513

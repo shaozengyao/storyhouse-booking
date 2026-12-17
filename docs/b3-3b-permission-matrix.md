@@ -6,9 +6,9 @@
 
 | 项 | 说明 |
 | --- | --- |
-| 端点 | 356 条（方法 + 路径，含多命名空间展开） |
+| 端点 | 357 条（方法 + 路径，含多命名空间展开） |
 | 身份 | 10 类（未登录 + 9 类身份） |
-| 单元格 | 3560 个，覆盖率 100% |
+| 单元格 | 3570 个，覆盖率 100% |
 | 模块 | 27 个 |
 
 身份口径：未登录（anonymous）、玩家（player / PLAYER）、员工（员工令牌）（staff / NPC）、店长（shopManager / SHOP_MANAGER）、前台（frontDesk / FRONT_DESK）、DM（dm / DM）、区域运营（regionalOps / REGIONAL_OPS）、平台超管（platformAdmin / PLATFORM_ADMIN）、平台运营（platformOps / PLATFORM_OPS）、平台财务（platformFinance / PLATFORM_FINANCE）
@@ -32,7 +32,7 @@
 
 | 状态码 | 单元格数 |
 | --- | --- |
-| 200 | 858 |
+| 200 | 868 |
 | 201 | 370 |
 | 204 | 3 |
 | 401 | 331 |
@@ -431,13 +431,14 @@
 | `GET /api/store/slots/:slotId/reminders` | 401 | 403 | 403 | 200 | 200 | 403 | 200 | 403 | 403 | 403 | — | SHOP_MANAGER,FRONT_DESK,REGIONAL_OPS |
 | `POST /api/store/slots/:slotId/remind` | 401 | 403 | 403 | 201 | 201 | 403 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER,FRONT_DESK |
 
-## 小程序（8 条）
+## 小程序（9 条）
 
 | 端点 | 未登录 | 玩家 | 员工（员工令牌） | 店长 | 前台 | DM | 区域运营 | 平台超管 | 平台运营 | 平台财务 | 422 | @Roles / 权限码 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `GET /api/mini/account/close-preview` | 401 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | — | PLAYER |
 | `POST /api/mini/account/close` | 401 | 201 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | ✅ | PLAYER |
 | `POST /api/mini/auth/login` | 201 | 201 | 201 | 201 | 201 | 201 | 201 | 201 | 201 | 201 | — | 登录即可 |
+| `GET /api/mini/client-config` | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | — | 登录即可 |
 | `POST /api/mini/consents` | 401 | 201 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | ✅ | PLAYER |
 | `POST /api/mini/favorites/toggle` | 401 | 201 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | ✅ | PLAYER |
 | `GET /api/mini/favorites` | 401 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | — | PLAYER |
