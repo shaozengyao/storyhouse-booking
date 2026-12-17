@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
-import { IsOptional, IsString, Matches } from 'class-validator';
+import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -24,9 +24,28 @@ class QrResolveBody {
   scene!: string;
 }
 
+class ShareCopyBody {
+  @IsString()
+  @MaxLength(40, { message: '邀请文案不超过 40 字' })
+  copy!: string;
+}
+
 @Controller(['public', 'mini/public'])
 export class PublicController {
   constructor(private readonly publicService: PublicService) {}
+
+  @Public()
+  @Get('shares/:shareNo')
+  shareLanding(@Param('shareNo') shareNo: string) {
+    return this.publicService.getShareLanding(shareNo);
+  }
+
+  @Public()
+  @Post('shares/:shareNo/copy')
+  @HttpCode(HttpStatus.OK)
+  updateShareCopy(@Param('shareNo') shareNo: string, @Body() dto: ShareCopyBody) {
+    return this.publicService.updateShareCopy(shareNo, dto.copy);
+  }
 
   @Public()
   @Get('shops/:shopId')
@@ -44,6 +63,13 @@ export class PublicController {
   @Get('themes/:themeId')
   theme(@Param('themeId') themeId: string) {
     return this.publicService.getTheme(themeId);
+  }
+
+  /** B2.7-1 可加购项：传 slotId 时带本场余量与建议到场时间（玩家只读） */
+  @Public()
+  @Get('themes/:themeId/addons')
+  themeAddons(@Param('themeId') themeId: string, @Query('slotId') slotId?: string) {
+    return this.publicService.getThemeAddons(themeId, slotId);
   }
 
   @Public()

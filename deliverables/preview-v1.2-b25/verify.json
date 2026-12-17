@@ -1,0 +1,302 @@
+{
+  "store": {
+    "dashboard": {
+      "markerFound": false,
+      "m1440": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflow": false,
+        "worst": null
+      },
+      "m375": {
+        "width": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false,
+        "worst": {
+          "right": 842,
+          "cls": "nav-item",
+          "tag": "A"
+        }
+      },
+      "m320": {
+        "width": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false,
+        "worst": {
+          "right": 842,
+          "cls": "nav-item",
+          "tag": "A"
+        }
+      },
+      "snippet": "S StoryHouse V2.0 星栖剧场·静安店 · 上海 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 门店运营 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 本地 MySQL 8 · 测试数据 今日 2026-12-16 · 今日运营概览与待处理事项 刷新 排期看板 今日场"
+    },
+    "orders": {
+      "markerFound": true,
+      "m1440": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflow": false,
+        "worst": null
+      },
+      "m375": {
+        "width": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false,
+        "worst": {
+          "right": 957,
+          "cls": "el-table__header",
+          "tag": "TABLE"
+        }
+      },
+      "m320": {
+        "width": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false,
+        "worst": {
+          "right": 957,
+          "cls": "el-table__header",
+          "tag": "TABLE"
+        }
+      },
+      "snippet": "S StoryHouse V2.0 星栖剧场·静安店 · 上海 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 门店运营 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 本地 MySQL 8 · 测试数据 订单 订单池、拼场作战与现场核销 全部主题 全部渠道 退款队列 订单池 2 拼场"
+    },
+    "refunds": {
+      "markerFound": true,
+      "m1440": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflow": false,
+        "worst": null
+      },
+      "m375": {
+        "width": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false,
+        "worst": {
+          "right": 1145,
+          "cls": "el-table__header",
+          "tag": "TABLE"
+        }
+      },
+      "m320": {
+        "width": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false,
+        "worst": {
+          "right": 1145,
+          "cls": "el-table__header",
+          "tag": "TABLE"
+        }
+      },
+      "snippet": "S StoryHouse V2.0 星栖剧场·静安店 · 上海 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 门店运营 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 本地 MySQL 8 · 测试数据 退款队列 待审批 / 处理中 / 失败 / 滞留 · 退款不改订单主状态 自动退"
+    },
+    "reconciliation": {
+      "markerFound": true,
+      "m1440": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflow": false,
+        "worst": null
+      },
+      "m375": {
+        "width": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false,
+        "worst": {
+          "right": 1005,
+          "cls": "el-table__header",
+          "tag": "TABLE"
+        }
+      },
+      "m320": {
+        "width": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false,
+        "worst": {
+          "right": 1005,
+          "cls": "el-table__header",
+          "tag": "TABLE"
+        }
+      },
+      "snippet": "S StoryHouse V2.0 门店加载中 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 门店运营 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 本地 MySQL 8 · 测试数据 对账 应收 / 订单实收 / 流水实收 / 差异 · 口径统一由服务端视图计算 今天 昨天 至 "
+    }
+  },
+  "mini": {
+    "orders": {
+      "markerFound": true,
+      "m320": {
+        "width": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false,
+        "worst": null
+      },
+      "m375": {
+        "width": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false,
+        "worst": null
+      },
+      "m1440": {
+        "width": 1440,
+        "scrollWidth": 1425,
+        "bodyScrollWidth": 1425,
+        "overflow": false,
+        "worst": null
+      },
+      "snippet": "我的订单 我的订单 成局与退款进度会在这里更新 全部 待支付 待成局 待到场 进行中 已完成 已取消 首页 订单 我的"
+    },
+    "orderDetail": {
+      "markerFound": true,
+      "m320": {
+        "width": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false,
+        "worst": null
+      },
+      "m375": {
+        "width": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false,
+        "worst": null
+      },
+      "m1440": {
+        "width": 1440,
+        "scrollWidth": 1425,
+        "bodyScrollWidth": 1425,
+        "overflow": false,
+        "worst": null
+      },
+      "snippet": "‹ 订单详情"
+    },
+    "profile": {
+      "markerFound": true,
+      "m320": {
+        "width": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false,
+        "worst": null
+      },
+      "m375": {
+        "width": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false,
+        "worst": null
+      },
+      "m1440": {
+        "width": 1440,
+        "scrollWidth": 1425,
+        "bodyScrollWidth": 1425,
+        "overflow": false,
+        "worst": null
+      },
+      "snippet": "我的 玩 玩家小满 已登录 员工工作台 星栖剧场·静安店 · 店长 › 审批待办 消息中心 › 我的订单 › 我的角色 › 关注与提醒 › 客服与帮助 › 协议与隐私 › 账号注销 › 动效 V2.0 骨架：微信授权、订阅消息与优惠券将在后续版本接入。 首页 订单 我的"
+    },
+    "myCharacters": {
+      "markerFound": true,
+      "m320": {
+        "width": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false,
+        "worst": null
+      },
+      "m375": {
+        "width": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false,
+        "worst": null
+      },
+      "m1440": {
+        "width": 1440,
+        "scrollWidth": 1425,
+        "bodyScrollWidth": 1425,
+        "overflow": false,
+        "worst": null
+      },
+      "snippet": "‹ 我的角色 角色状态 这里汇总你在各订单的角色状态。门店分配即生效；如需更换，可在开场前 4 小时申请 1 次。 只登记意愿、不锁座，拼场阵容以现场安排为准。 雾港谜案 未登记 12月16日 周三 · 19:00 · 星栖剧场·静安店 · SH202612169001 还未登记角色意愿 已过开场前 4 小时，意愿不可再修改 登记意愿 雾港谜案 已更换 12月17日 周四 · 14:00 · 星栖剧场·静安店 · SH202612160"
+    },
+    "theme": {
+      "markerFound": true,
+      "m320": {
+        "width": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false,
+        "worst": {
+          "right": 425,
+          "cls": "cast-card",
+          "tag": "UNI-VIEW"
+        }
+      },
+      "m375": {
+        "width": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false,
+        "worst": {
+          "right": 448,
+          "cls": "cover__glow",
+          "tag": "UNI-VIEW"
+        }
+      },
+      "m1440": {
+        "width": 1440,
+        "scrollWidth": 1425,
+        "bodyScrollWidth": 1425,
+        "overflow": false,
+        "worst": {
+          "right": 1498,
+          "cls": "cover__glow",
+          "tag": "UNI-VIEW"
+        }
+      },
+      "snippet": "‹ 主题详情 STORYHOUSE · 剧本杀 雾港谜案 悬疑 机制 星栖剧场·静安店 门店信息 › 120 分钟 4–8 人数 3 难度 含 惊吓 查看全部 › 故事简介 民国港口，一桩离奇失踪案。玩家分为港务、警署、报社三方，在 120 分钟内还原真相。 本场约 3 位演职人员参与 角色与服装 角色意愿 › 沈 可试装 沈砚 港务稽查 2 套服装 试装 林 可试装 林望 报社记者 1 套服装 试装 阿 可试装 阿蘅 码头歌女 1 套"
+    }
+  },
+  "staff": {
+    "home": {
+      "markerFound": false,
+      "m320": {
+        "width": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false,
+        "worst": null
+      },
+      "m375": {
+        "width": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false,
+        "worst": null
+      },
+      "m1440": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflow": false,
+        "worst": null
+      },
+      "snippet": "星栖剧场·静安店 演示店长 · 店长 场次 结算单 切换/绑定 今日 明日 18:30 到场 已接单 雾港谜案 DM · A厅·雾港 · 19:00 开演 打卡 18:30 到场 已接单 雾港谜案 NPC · A厅·雾港 · 19:00 开演 打卡 18:30 到场 待接单 雾港谜案 NPC · A厅·雾港 · 19:00 开演 接单 19:00 到场 已接单 民国夜行 DM · B厅·民国 · 19:30 开演 打卡 已完成（2） 1"
+    }
+  }
+}

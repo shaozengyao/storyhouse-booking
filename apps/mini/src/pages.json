@@ -29,6 +29,10 @@
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "订单详情" }
     },
     {
+      "path": "pages/reschedule/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "改签" }
+    },
+    {
       "path": "pages/success/index",
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "支付结果" }
     },
@@ -41,8 +45,12 @@
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "到店验券" }
     },
     {
-      "path": "pages/ai/index",
-      "style": { "navigationStyle": "custom", "navigationBarTitleText": "AI 定妆照" }
+      "path": "pages/tryon/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "模板试装" }
+    },
+    {
+      "path": "pages/my-characters/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "我的角色" }
     },
     {
       "path": "pages/profile/index",
@@ -51,6 +59,82 @@
     {
       "path": "pages/messages/index",
       "style": { "navigationBarTitleText": "消息中心" }
+    },
+    {
+      "path": "pages/shop/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "门店" }
+    },
+    {
+      "path": "pages/favorites/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "关注与提醒" }
+    },
+    {
+      "path": "pages/help/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "客服与帮助" }
+    },
+    {
+      "path": "pages/upgrade/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "需要更新小程序" }
+    },
+    {
+      "path": "pages/legal/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "协议与隐私" }
+    },
+    {
+      "path": "pages/account-close/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "账号注销" }
+    }
+  ],
+  "subPackages": [
+    {
+      "root": "staff",
+      "name": "staff",
+      "pages": [
+        {
+          "path": "pages/home/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "员工工作台" }
+        },
+        {
+          "path": "pages/task/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "任务详情" }
+        },
+        {
+          "path": "pages/schedule/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "我的场次" }
+        },
+        {
+          "path": "pages/shift/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "换班" }
+        },
+        {
+          "path": "pages/settlement/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "按场结算单" }
+        },
+        {
+          "path": "pages/checkin/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "员工打卡" }
+        },
+        {
+          "path": "pages/leave/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "请假" }
+        },
+        {
+          "path": "pages/income/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "我的收入" }
+        },
+        {
+          "path": "pages/my/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "我的" }
+        },
+        {
+          "path": "pages/bind/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "员工绑定" }
+        },
+        {
+          "path": "pages/approve/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "审批待办" }
+        }
+      ]
     }
   ],
   "tabBar": {

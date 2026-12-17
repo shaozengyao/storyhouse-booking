@@ -11,7 +11,7 @@ import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { assertShopAccess } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
 import { Role } from '../../common/enums/role.enum';
-import { toIso } from '../../common/utils/datetime';
+import { toIso, todayLocal } from '../../common/utils/datetime';
 import { nowLocal } from '../../common/utils/datetime';
 import { DatabaseService } from '../../database/database.service';
 
@@ -24,8 +24,14 @@ export type NotificationTemplate =
   | 'PAY_TIMEOUT'
   | 'CLASS_REMINDER'
   | 'REFUND_RESULT'
+  | 'REFUND_RESULT_B25'
+  | 'REFUND_REQUESTED'
   | 'TASK_ASSIGNED'
-  | 'WEEKLY_REPORT';
+  | 'WEEKLY_REPORT'
+  | 'FAVORITE_NEW_SLOT'
+  | 'NPC_GAP_INVITE'
+  | 'NPC_GAP_ALERT'
+  | 'CHARACTER_ASSIGNED';
 
 /** PRD §7.5 通知场景码：落 notification_record.scene_code（D-27） */
 export const SCENE_CODES: Record<NotificationTemplate, string> = {
@@ -35,8 +41,20 @@ export const SCENE_CODES: Record<NotificationTemplate, string> = {
   CLASS_REMINDER: 'N-05',
   GROUP_CANCELLED_REFUND: 'N-06',
   REFUND_RESULT: 'N-07',
+  /** B2.5 C-03/C-04 退款结果（玩家）：B2.6-2b 起改用 N-23，N-20 让位给角色确认 */
+  REFUND_RESULT_B25: 'N-23',
+  /** B2.5 C-04 玩家退款申请（门店待办） */
+  REFUND_REQUESTED: 'N-19',
   TASK_ASSIGNED: 'N-11',
   WEEKLY_REPORT: 'N-16',
+  /** B2.5 C-11 关注门店新场次（站内） */
+  FAVORITE_NEW_SLOT: 'N-18',
+  /** B2.5 ⑤ NPC 缺口补位邀请（员工站内） */
+  NPC_GAP_INVITE: 'N-21',
+  /** B2.5 ⑤ 开场前 2h 缺口汇总（店长站内） */
+  NPC_GAP_ALERT: 'N-22',
+  /** B2.6-2b 开场前 24h 角色已定（玩家站内） */
+  CHARACTER_ASSIGNED: 'N-20',
 };
 
 /** 关键节点（成局/流局/开场提醒/退款结果）订阅消息失败时补站内 + 短信兜底（D-11） */
@@ -45,6 +63,7 @@ const FALLBACK_CHANNELS: Partial<Record<NotificationTemplate, NotificationChanne
   GROUP_CANCELLED_REFUND: ['IN_APP', 'SMS'],
   CLASS_REMINDER: ['IN_APP', 'SMS'],
   REFUND_RESULT: ['IN_APP', 'SMS'],
+  REFUND_RESULT_B25: ['IN_APP', 'SMS'],
 };
 
 export type NotificationProvider = 'MOCK' | 'WECHAT' | 'SMS' | 'INBOX' | 'WECOM';
@@ -105,9 +124,11 @@ export class NotificationsService {
     const status = provider === 'MOCK' ? 'MOCK_SENT' : 'PENDING';
     const externalBlocked = provider === 'MOCK' && channel === 'WECHAT_SUBSCRIBE';
     const audience =
-      payload.template === 'TASK_ASSIGNED'
+      payload.template === 'TASK_ASSIGNED' ||
+      payload.template === 'REFUND_REQUESTED' ||
+      payload.template === 'NPC_GAP_INVITE'
         ? 'STAFF'
-        : payload.template === 'WEEKLY_REPORT'
+        : payload.template === 'WEEKLY_REPORT' || payload.template === 'NPC_GAP_ALERT'
           ? 'SHOP'
           : 'PLAYER';
     const receiverType =
@@ -217,9 +238,50 @@ export class NotificationsService {
       { key: 'PAY_TIMEOUT', channels: ['WECHAT_SUBSCRIBE', 'IN_APP'] },
       { key: 'CLASS_REMINDER', channels: ['WECHAT_SUBSCRIBE', 'IN_APP', 'SMS'] },
       { key: 'REFUND_RESULT', channels: ['WECHAT_SUBSCRIBE', 'IN_APP', 'SMS'] },
+      { key: 'REFUND_RESULT_B25', channels: ['IN_APP', 'SMS'] },
+      { key: 'REFUND_REQUESTED', channels: ['IN_APP'] },
       { key: 'TASK_ASSIGNED', channels: ['WECHAT_SUBSCRIBE', 'SMS', 'WECOM'] },
       { key: 'WEEKLY_REPORT', channels: ['IN_APP', 'WECHAT_SUBSCRIBE', 'WECOM'] },
+      { key: 'FAVORITE_NEW_SLOT', channels: ['IN_APP'] },
+      { key: 'NPC_GAP_INVITE', channels: ['IN_APP'] },
+      { key: 'NPC_GAP_ALERT', channels: ['IN_APP'] },
+      { key: 'CHARACTER_ASSIGNED', channels: ['IN_APP'] },
     ];
+  }
+
+  /**
+   * 玩家站内信收件人统一解析（与 N-04 同口径）：
+   * 优先 booking_order.wx_user_id → WX_USER；无微信身份才退回 user_account.id。
+   * 退款结果 N-23 曾直接用 user_account.id，导致玩家消息中心按 wx_user.id 查不到。
+   */
+  async resolvePlayerReceiver(
+    orderId: number,
+    fallback: { userId?: number | null; phone?: string | null } = {},
+  ): Promise<{
+    receiverType: 'WX_USER' | 'USER_ACCOUNT';
+    receiverId: number;
+    phone?: string;
+  }> {
+    let wxUserId: number | null = null;
+    let userId: number | null = fallback.userId ?? null;
+    let contactPhone: string | null = fallback.phone ?? null;
+    if (this.db.enabled) {
+      const row = await this.db.queryOne<Record<string, unknown>>(
+        `SELECT wx_user_id AS wxUserId, user_id AS userId, contact_phone AS contactPhone
+           FROM booking_order WHERE id = ?`,
+        [orderId],
+      );
+      if (row) {
+        wxUserId = row.wxUserId === null || row.wxUserId === undefined ? null : Number(row.wxUserId);
+        userId = row.userId === null || row.userId === undefined ? userId : Number(row.userId);
+        contactPhone = (row.contactPhone as string | null) ?? contactPhone;
+      }
+    }
+    return {
+      receiverType: wxUserId ? 'WX_USER' : 'USER_ACCOUNT',
+      receiverId: Number(wxUserId ?? userId ?? 0),
+      phone: contactPhone ?? undefined,
+    };
   }
 
   // ------------------------------------------------------------ B1-2 玩家消息中心（PL-17）
@@ -230,14 +292,15 @@ export class NotificationsService {
   ): Promise<{ count: number; groups: Record<string, number> }> {
     const wxUserId = Number(user.wxUserId ?? 0);
     if (!this.db.enabled || !wxUserId) {
-      return { count: 0, groups: { GROUP: 0, ORDER: 0, REFUND: 0, SYSTEM: 0 } };
+      return { count: 0, groups: { GROUP: 0, ORDER: 0, REFUND: 0, CAST: 0, SYSTEM: 0 } };
     }
     const row = await this.db.queryOne<Record<string, unknown>>(
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN scene_code IN ('N-02','N-03') THEN 1 ELSE 0 END) AS groupCount,
               SUM(CASE WHEN scene_code IN ('N-04','N-05','N-11') THEN 1 ELSE 0 END) AS orderCount,
-              SUM(CASE WHEN scene_code IN ('N-06','N-07') THEN 1 ELSE 0 END) AS refundCount,
-              SUM(CASE WHEN scene_code NOT IN ('N-02','N-03','N-04','N-05','N-06','N-07','N-11')
+              SUM(CASE WHEN scene_code IN ('N-06','N-07','N-23') THEN 1 ELSE 0 END) AS refundCount,
+              SUM(CASE WHEN scene_code = 'N-20' THEN 1 ELSE 0 END) AS castCount,
+              SUM(CASE WHEN scene_code NOT IN ('N-02','N-03','N-04','N-05','N-06','N-07','N-11','N-18','N-19','N-20','N-23')
                         THEN 1 ELSE 0 END) AS systemCount
         FROM notification_record
         WHERE channel = 'INBOX' AND receiver_type = 'WX_USER' AND receiver_id = ?
@@ -250,6 +313,7 @@ export class NotificationsService {
         GROUP: Number(row?.groupCount ?? 0),
         ORDER: Number(row?.orderCount ?? 0),
         REFUND: Number(row?.refundCount ?? 0),
+        CAST: Number(row?.castCount ?? 0),
         SYSTEM: Number(row?.systemCount ?? 0),
       },
     };
@@ -598,6 +662,172 @@ export class NotificationsService {
     return sent;
   }
 
+  /**
+   * N-18 关注门店新场次（B2.5 C-11）：
+   * 每日 10:00 扫描「近 24h 新建 + 未来 7 天开场 + 仍有位」的场次，只发站内信；
+   * bizKey = fav:<wxUserId>:<slotId> 保证同一场次重复扫描不重复生成；
+   * 频控：同一玩家同一门店每日最多 1 条（不推送营销）。
+   */
+  async scanFavoriteNewSlots(): Promise<number> {
+    if (!this.db.enabled) {
+      return 0;
+    }
+    const slots = await this.db.query<Record<string, unknown>>(
+      `SELECT f.wx_user_id AS wxUserId, f.shop_id AS shopId, s.id AS slotId,
+              s.start_at AS startAt, s.min_players AS minPlayers, s.sold_seats AS soldSeats,
+              t.name AS themeName, r.name AS roomName, sh.name AS shopName
+         FROM customer_favorite f
+         JOIN slot s ON s.shop_id = f.shop_id
+         JOIN theme t ON t.id = s.theme_id
+         JOIN room r ON r.id = s.room_id
+         JOIN shop sh ON sh.id = s.shop_id
+        WHERE f.target_type = 'SHOP' AND f.removed_at IS NULL AND sh.status = 'ACTIVE'
+          AND s.status IN ('PUBLISHED','LOCKED') AND s.mini_visible = 1
+          AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'
+          AND s.start_at > NOW() AND s.start_at <= DATE_ADD(NOW(), INTERVAL 7 DAY)
+          AND s.created_at >= DATE_SUB(NOW(), INTERVAL 1 DAY)
+          AND s.sold_seats < s.max_players
+        ORDER BY s.start_at, f.wx_user_id LIMIT 200`,
+    );
+    if (!slots.length) {
+      return 0;
+    }
+
+    // 当日已发过的（玩家, 门店）组合不再发送，避免关注多家场次时刷屏
+    const sentToday = await this.db.query<{ wxUserId: number; shopId: number }>(
+      `SELECT receiver_id AS wxUserId, shop_id AS shopId FROM notification_record
+        WHERE channel = 'INBOX' AND scene_code = 'N-18' AND status NOT IN ('CANCELLED','FAILED')
+          AND shop_id IS NOT NULL AND created_at >= ?`,
+      [`${todayLocal()} 00:00:00`],
+    );
+    const capped = new Set(sentToday.map((row) => `${Number(row.wxUserId)}:${Number(row.shopId)}`));
+
+    let sent = 0;
+    for (const slot of slots) {
+      const wxUserId = Number(slot.wxUserId);
+      const shopId = Number(slot.shopId);
+      const capKey = `${wxUserId}:${shopId}`;
+      if (capped.has(capKey)) {
+        continue;
+      }
+      await this.send({
+        template: 'FAVORITE_NEW_SLOT',
+        channel: 'IN_APP',
+        shopId,
+        receiverType: 'WX_USER',
+        receiverId: wxUserId,
+        slotId: Number(slot.slotId),
+        bizKey: `fav:${wxUserId}:${slot.slotId}`,
+        data: {
+          slotId: Number(slot.slotId),
+          diff: Math.max(0, Number(slot.minPlayers) - Number(slot.soldSeats)),
+          shopName: String(slot.shopName),
+          themeName: String(slot.themeName),
+          roomName: String(slot.roomName),
+          startAt: toIso(slot.startAt as string) ?? '',
+        },
+      });
+      capped.add(capKey);
+      sent += 1;
+    }
+    return sent;
+  }
+
+  /**
+   * N-20 角色确认（B2.6-2b）：开场前 24h ± 30min 扫描。
+   * - 只对仍生效（active_flag=1）的分配发「你的角色已定」；
+   * - 从未分配过的订单发「由主持安排」兜底；已释放/已拒绝的订单不发；
+   * - 场次/订单取消或退款不发；bizKey=N-20:<orderId>，重复扫描只落一条；
+   * - 发送成功后写 slot_character_cast.notified_at，供对账与人工兜底。
+   */
+  async scanCharacterAssignedReminders(now: string = nowLocal(), slotId?: number): Promise<number> {
+    if (!this.db.enabled) {
+      return 0;
+    }
+    const slots = await this.db.query<Record<string, unknown>>(
+      `SELECT s.id AS slotId, s.shop_id AS shopId, s.start_at AS startAt,
+              t.name AS themeName
+         FROM slot s JOIN theme t ON t.id = s.theme_id
+        WHERE s.status IN ('PUBLISHED','LOCKED','CONFIRMED')
+          AND s.start_at > ?
+          AND s.start_at >= DATE_ADD(?, INTERVAL 1410 MINUTE)
+          AND s.start_at <= DATE_ADD(?, INTERVAL 1470 MINUTE)
+          ${slotId ? 'AND s.id = ?' : ''}
+        ORDER BY s.start_at, s.id LIMIT 100`,
+      slotId ? [now, now, now, slotId] : [now, now, now],
+    );
+    let sent = 0;
+    for (const slot of slots) {
+      const orders = await this.db.query<Record<string, unknown>>(
+        `SELECT o.id AS orderId, o.wx_user_id AS wxUserId, o.user_id AS userId,
+                o.contact_phone AS contactPhone,
+                k.id AS castId, k.character_id AS characterId,
+                c.name AS characterName, c.archetype AS characterArchetype,
+                (SELECT COUNT(*) FROM slot_character_cast h WHERE h.order_id = o.id) AS castHistory,
+                (SELECT COUNT(*) FROM notification_record n
+                  WHERE n.order_id = o.id AND n.scene_code = 'N-20') AS notified
+           FROM booking_order o
+           LEFT JOIN slot_character_cast k ON k.order_id = o.id AND k.active_flag = 1
+           LEFT JOIN theme_character c ON c.id = k.character_id
+          WHERE o.slot_id = ? AND o.status IN ('PENDING_PAY','PENDING_GROUP','CONFIRMED')
+          ORDER BY o.id`,
+        [Number(slot.slotId)],
+      );
+      for (const order of orders) {
+        if (Number(order.notified ?? 0) > 0) {
+          continue;
+        }
+        const hasActiveCast = Boolean(order.castId);
+        // 释放/拒绝后不再发：有历史但当前没有生效角色
+        if (!hasActiveCast && Number(order.castHistory ?? 0) > 0) {
+          continue;
+        }
+        const result = await this.send({
+          template: 'CHARACTER_ASSIGNED',
+          channel: 'IN_APP',
+          shopId: Number(slot.shopId),
+          receiverType: order.wxUserId ? 'WX_USER' : 'USER_ACCOUNT',
+          receiverId: Number(order.wxUserId ?? order.userId ?? 0),
+          phone: order.contactPhone ? String(order.contactPhone) : undefined,
+          orderId: Number(order.orderId),
+          slotId: Number(slot.slotId),
+          bizKey: `N-20:${order.orderId}`,
+          data: hasActiveCast
+            ? {
+                variant: 'ASSIGNED',
+                orderId: Number(order.orderId),
+                themeName: String(slot.themeName ?? ''),
+                startAt: toIso(slot.startAt as string) ?? '',
+                characterId: Number(order.characterId),
+                characterName: String(order.characterName ?? ''),
+                archetype: String(order.characterArchetype ?? ''),
+              }
+            : {
+                variant: 'UNASSIGNED',
+                orderId: Number(order.orderId),
+                themeName: String(slot.themeName ?? ''),
+                startAt: toIso(slot.startAt as string) ?? '',
+              },
+        });
+        if (!result.notificationId) {
+          continue;
+        }
+        sent += 1;
+        if (hasActiveCast) {
+          await this.db
+            .execute(
+              `UPDATE slot_character_cast
+                  SET notified_at = COALESCE(notified_at, NOW(3))
+                WHERE id = ? AND active_flag = 1`,
+              [Number(order.castId)],
+            )
+            .catch(() => undefined);
+        }
+      }
+    }
+    return sent;
+  }
+
   private buildMessage(row: Record<string, unknown>): Record<string, unknown> {
     const scene = String(row.sceneCode);
     const data = parsePayloadData(row.payload);
@@ -638,6 +868,47 @@ export class NotificationsService {
         : `${themeName} 退款处理中`;
       actionLabel = '退款进度';
       actionType = 'ORDER';
+    } else if (scene === 'N-20') {
+      const characterName = String(data.characterName ?? '');
+      const archetype = String(data.archetype ?? '');
+      if (String(data.variant ?? 'ASSIGNED') === 'UNASSIGNED') {
+        title = '角色安排提醒';
+        body = `${themeName} ${startLabel}，你的角色将由主持在开场前安排，到店后凭核销码换装`;
+      } else {
+        title = '你的角色已定';
+        body = `${themeName} ${startLabel}，你演${characterName}${
+          archetype ? `（${archetype}）` : ''
+        }。到店后凭核销码换装`;
+      }
+      actionLabel = '查看角色';
+      actionType = 'ORDER';
+    } else if (scene === 'N-23') {
+      const status = String(data.status ?? 'PENDING');
+      const amount = Number(data.amount ?? 0);
+      if (status === 'SUCCESS') {
+        title = '退款到账';
+        body = amount
+          ? `${(amount / 100).toFixed(2)} 元已原路退回，1–3 个工作日到账`
+          : `${themeName} 退款已完成`;
+      } else if (status === 'REJECTED') {
+        title = '退款申请未通过';
+        body = String(data.reason ?? '如有疑问请联系门店');
+      } else if (status === 'FAILED') {
+        title = '退款异常';
+        body = '退款处理失败，门店会尽快联系你';
+      } else {
+        title = '退款进度';
+        body = '门店已受理退款，正在处理中';
+      }
+      actionLabel = '退款进度';
+      actionType = 'ORDER';
+    } else if (scene === 'N-18') {
+      const shopName = String(data.shopName ?? '你关注的门店');
+      const diff = Number(data.diff ?? 0);
+      title = `${shopName} 有新场次`;
+      body = `${themeName} ${startLabel} 开场，${diff > 0 ? `还差 ${diff} 人成局` : '已成局，可预订'}`;
+      actionLabel = '去看看';
+      actionType = 'SLOT';
     }
     return {
       id: String(row.id),
@@ -655,7 +926,7 @@ export class NotificationsService {
   }
 }
 
-const MESSAGE_GROUPS: Record<string, 'GROUP' | 'ORDER' | 'REFUND' | 'SYSTEM'> = {
+const MESSAGE_GROUPS: Record<string, 'GROUP' | 'ORDER' | 'REFUND' | 'CAST' | 'SYSTEM'> = {
   'N-02': 'GROUP',
   'N-03': 'GROUP',
   'N-04': 'ORDER',
@@ -663,14 +934,18 @@ const MESSAGE_GROUPS: Record<string, 'GROUP' | 'ORDER' | 'REFUND' | 'SYSTEM'> = 
   'N-11': 'ORDER',
   'N-06': 'REFUND',
   'N-07': 'REFUND',
+  'N-23': 'REFUND',
+  'N-20': 'CAST',
+  'N-18': 'SYSTEM',
 };
 
 const MESSAGE_SCENES: Record<string, string[] | null> = {
   ALL: null,
   GROUP: ['N-02', 'N-03'],
   ORDER: ['N-04', 'N-05', 'N-11'],
-  REFUND: ['N-06', 'N-07'],
-  SYSTEM: [],
+  REFUND: ['N-06', 'N-07', 'N-23'],
+  CAST: ['N-20'],
+  SYSTEM: ['N-18'],
 };
 
 export interface SlotReminderState {

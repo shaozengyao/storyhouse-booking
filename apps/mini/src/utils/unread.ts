@@ -3,7 +3,10 @@ import { api, ensureLogin } from './api';
 /** tabBar 订单索引（首页 0 / 订单 1 / 我的 2） */
 const ORDER_TAB_INDEX = 1;
 
-let cached = { count: 0, groups: {} as Record<string, number> };
+let cached = {
+  count: 0,
+  groups: { GROUP: 0, ORDER: 0, REFUND: 0, CAST: 0, SYSTEM: 0 } as Record<string, number>,
+};
 
 /** 未读数唯一来源：tabBar 红点、「我的」徽标、消息中心分组数字都用这一次返回值 */
 export async function refreshUnread(): Promise<{ count: number; groups: Record<string, number> }> {

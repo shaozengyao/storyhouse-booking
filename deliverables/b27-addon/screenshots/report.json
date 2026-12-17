@@ -1,0 +1,254 @@
+[
+  {
+    "page": "store-addon-config",
+    "width": 1440,
+    "url": "http://127.0.0.1:5173/settings",
+    "tabVisible": true,
+    "resourceRows": 4,
+    "skuRows": 4,
+    "limits": [
+      "化妆位：资源上限 4 · 已配置 4"
+    ],
+    "hasSaveButton": true,
+    "overflowX": 0,
+    "consoleErrors": [],
+    "shots": [
+      "store-addon-config-1440.png"
+    ]
+  },
+  {
+    "page": "store-order-addon",
+    "width": 1440,
+    "url": "http://127.0.0.1:5173/orders",
+    "addonRows": 3,
+    "summary": "加购应收 ¥396 已收 ¥109 待收 ¥287 押金 ¥200（不计营收）",
+    "paymentRows": 1,
+    "actions": [
+      "开始服务",
+      "取消",
+      "登记收款",
+      "取消",
+      "登记收款",
+      "取消",
+      "加购开单"
+    ],
+    "hasAddForm": true,
+    "consoleErrors": [],
+    "shots": [
+      "store-order-addon-1440.png"
+    ]
+  },
+  {
+    "page": "mini-order-confirm-addon",
+    "width": 1440,
+    "url": "http://127.0.0.1:5174/#/pages/order/index?slotId=10&themeId=1&mode=GROUP",
+    "addonCards": 4,
+    "remaining": [
+      "余 2 位",
+      "余 2 位",
+      "余 3 位",
+      "余 6 位"
+    ],
+    "prices": [
+      "¥58",
+      "¥109",
+      "¥199",
+      "¥88"
+    ],
+    "hasBuyButton": false,
+    "overflowX": 0,
+    "consoleErrors": [],
+    "shots": [
+      "mini-order-confirm-addon-1440.png"
+    ]
+  },
+  {
+    "page": "mini-order-confirm-addon",
+    "width": 375,
+    "url": "http://127.0.0.1:5174/#/pages/order/index?slotId=10&themeId=1&mode=GROUP",
+    "addonCards": 4,
+    "remaining": [
+      "余 2 位",
+      "余 2 位",
+      "余 3 位",
+      "余 6 位"
+    ],
+    "prices": [
+      "¥58",
+      "¥109",
+      "¥199",
+      "¥88"
+    ],
+    "hasBuyButton": false,
+    "overflowX": 0,
+    "consoleErrors": [],
+    "shots": [
+      "mini-order-confirm-addon-375.png"
+    ]
+  },
+  {
+    "page": "mini-order-confirm-addon",
+    "width": 320,
+    "url": "http://127.0.0.1:5174/#/pages/order/index?slotId=10&themeId=1&mode=GROUP",
+    "addonCards": 4,
+    "remaining": [
+      "余 2 位",
+      "余 2 位",
+      "余 3 位",
+      "余 6 位"
+    ],
+    "prices": [
+      "¥58",
+      "¥109",
+      "¥199",
+      "¥88"
+    ],
+    "hasBuyButton": false,
+    "overflowX": 0,
+    "consoleErrors": [],
+    "shots": [
+      "mini-order-confirm-addon-320.png"
+    ]
+  },
+  {
+    "page": "mini-theme-addon",
+    "width": 1440,
+    "url": "http://127.0.0.1:5174/#/pages/theme/index?themeId=1",
+    "addonCards": 4,
+    "names": [
+      "精妆 精妆",
+      "主题全妆 主题全妆",
+      "开场跟拍 跟拍",
+      "主题服装租赁 服装租赁"
+    ],
+    "prices": [
+      "¥58",
+      "¥109",
+      "¥199",
+      "¥88"
+    ],
+    "buyModeTags": 4,
+    "notice": "加购服务到店在前台办理，本页只做展示，不线上收款",
+    "hasOnlinePayButton": false,
+    "overflowX": 0,
+    "consoleErrors": [],
+    "shots": [
+      "mini-theme-addon-1440.png"
+    ]
+  },
+  {
+    "page": "mini-theme-addon",
+    "width": 375,
+    "url": "http://127.0.0.1:5174/#/pages/theme/index?themeId=1",
+    "addonCards": 4,
+    "names": [
+      "精妆 精妆",
+      "主题全妆 主题全妆",
+      "开场跟拍 跟拍",
+      "主题服装租赁 服装租赁"
+    ],
+    "prices": [
+      "¥58",
+      "¥109",
+      "¥199",
+      "¥88"
+    ],
+    "buyModeTags": 4,
+    "notice": "加购服务到店在前台办理，本页只做展示，不线上收款",
+    "hasOnlinePayButton": false,
+    "overflowX": 0,
+    "consoleErrors": [],
+    "shots": [
+      "mini-theme-addon-375.png"
+    ]
+  },
+  {
+    "page": "mini-theme-addon",
+    "width": 320,
+    "url": "http://127.0.0.1:5174/#/pages/theme/index?themeId=1",
+    "addonCards": 4,
+    "names": [
+      "精妆 精妆",
+      "主题全妆 主题全妆",
+      "开场跟拍 跟拍",
+      "主题服装租赁 服装租赁"
+    ],
+    "prices": [
+      "¥58",
+      "¥109",
+      "¥199",
+      "¥88"
+    ],
+    "buyModeTags": 4,
+    "notice": "加购服务到店在前台办理，本页只做展示，不线上收款",
+    "hasOnlinePayButton": false,
+    "overflowX": 0,
+    "consoleErrors": [],
+    "shots": [
+      "mini-theme-addon-320.png"
+    ]
+  },
+  {
+    "page": "mini-order-addon",
+    "width": 1440,
+    "url": "http://127.0.0.1:5174/#/pages/order-detail/index?orderId=1",
+    "addonRows": 3,
+    "statuses": [
+      "已收款",
+      "待收款",
+      "待收款"
+    ],
+    "amounts": [
+      "¥109",
+      "¥199",
+      "¥88"
+    ],
+    "overflowX": 0,
+    "consoleErrors": [],
+    "shots": [
+      "mini-order-addon-1440.png"
+    ]
+  },
+  {
+    "page": "mini-order-addon",
+    "width": 375,
+    "url": "http://127.0.0.1:5174/#/pages/order-detail/index?orderId=1",
+    "addonRows": 3,
+    "statuses": [
+      "已收款",
+      "待收款",
+      "待收款"
+    ],
+    "amounts": [
+      "¥109",
+      "¥199",
+      "¥88"
+    ],
+    "overflowX": 0,
+    "consoleErrors": [],
+    "shots": [
+      "mini-order-addon-375.png"
+    ]
+  },
+  {
+    "page": "mini-order-addon",
+    "width": 320,
+    "url": "http://127.0.0.1:5174/#/pages/order-detail/index?orderId=1",
+    "addonRows": 3,
+    "statuses": [
+      "已收款",
+      "待收款",
+      "待收款"
+    ],
+    "amounts": [
+      "¥109",
+      "¥199",
+      "¥88"
+    ],
+    "overflowX": 0,
+    "consoleErrors": [],
+    "shots": [
+      "mini-order-addon-320.png"
+    ]
+  }
+]

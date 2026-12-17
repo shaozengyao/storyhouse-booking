@@ -1,14 +1,31 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
-import { ensureLogin } from '@/utils/api';
+import { ensureLogin, getUserName } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
+import { fetchStaffEntry } from '@/utils/staff-api';
 import { refreshUnread } from '@/utils/unread';
 
-const nickname = ref('小满');
+const nickname = ref(getUserName() || '玩家');
 const logged = ref(false);
 const unreadCount = ref(0);
+/** N-20 角色确认未读：在「我的角色」入口单独提示 */
+const castUnread = ref(0);
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
+const staffEntry = ref<{
+  bound: boolean;
+  pendingCount?: number;
+  canApprove?: boolean;
+  staff?: { name: string; roleLabel: string; shopName: string };
+} | null>(null);
+
+function openStaff(): void {
+  uni.navigateTo({ url: '/staff/pages/home/index' });
+}
+
+function openApprove(): void {
+  uni.navigateTo({ url: '/staff/pages/approve/index' });
+}
 
 async function openOrders(): Promise<void> {
   uni.switchTab({ url: '/pages/orders/index' });
@@ -16,6 +33,10 @@ async function openOrders(): Promise<void> {
 
 function openMessages(): void {
   uni.navigateTo({ url: '/pages/messages/index' });
+}
+
+function openPage(url: string): void {
+  uni.navigateTo({ url });
 }
 
 function toggleMotion(event: Event): void {
@@ -28,8 +49,23 @@ onShow(async () => {
   try {
     await ensureLogin();
     logged.value = true;
+    nickname.value = getUserName() || '玩家';
     const unread = await refreshUnread();
     unreadCount.value = unread.count;
+    castUnread.value = unread.groups?.CAST ?? 0;
+    try {
+      const entry = await fetchStaffEntry();
+      staffEntry.value = entry.featureEnabled && entry.bound ? entry : null;
+      if (staffEntry.value) {
+        // 仅已绑定触发分包预下载，失败静默不阻塞玩家
+        const loader = (
+          uni as unknown as { loadSubpackage?: (options: { name: string; fail?: () => void }) => void }
+        ).loadSubpackage;
+        loader?.({ name: 'staff', fail: () => undefined });
+      }
+    } catch {
+      staffEntry.value = null;
+    }
   } catch {
     logged.value = false;
   }
@@ -39,10 +75,30 @@ onShow(async () => {
 <template>
   <view class="sh-page">
     <view class="profile">
-      <view class="avatar">满</view>
+      <view class="avatar">{{ nickname.slice(0, 1) }}</view>
       <view>
         <view class="name">{{ nickname }}</view>
         <view class="sub">{{ logged ? '已登录' : '未登录' }}</view>
+      </view>
+    </view>
+
+    <view v-if="staffEntry" class="staff-entry">
+      <view class="staff-entry__main" @tap="openStaff">
+        <view>
+          <view class="staff-entry__title">员工工作台</view>
+          <view class="staff-entry__sub">
+            {{ staffEntry.staff?.shopName }} · {{ staffEntry.staff?.roleLabel }}
+          </view>
+        </view>
+        <view class="staff-entry__right">
+          <text v-if="(staffEntry.pendingCount ?? 0) > 0" class="badge">
+            {{ (staffEntry.pendingCount ?? 0) > 99 ? '99+' : staffEntry.pendingCount }}
+          </text>
+          <text class="arrow">›</text>
+        </view>
+      </view>
+      <view v-if="staffEntry.canApprove" class="staff-entry__approve" @tap="openApprove">
+        审批待办
       </view>
     </view>
 
@@ -57,14 +113,24 @@ onShow(async () => {
       <view class="cell" @tap="openOrders">
         <text>我的订单</text><text class="arrow">›</text>
       </view>
-      <view class="cell">
-        <text>优惠券</text><text class="arrow">›</text>
+      <view class="cell" @tap="openPage('/pages/my-characters/index')">
+        <text>我的角色</text>
+        <view class="cell__right">
+          <text v-if="castUnread > 0" class="badge">{{ castUnread > 99 ? '99+' : castUnread }}</text>
+          <text class="arrow">›</text>
+        </view>
       </view>
-      <view class="cell">
-        <text>帮助与客服</text><text class="arrow">›</text>
+      <view class="cell" @tap="openPage('/pages/favorites/index')">
+        <text>关注与提醒</text><text class="arrow">›</text>
       </view>
-      <view class="cell">
-        <text>适龄与退改规则</text><text class="arrow">›</text>
+      <view class="cell" @tap="openPage('/pages/help/index')">
+        <text>客服与帮助</text><text class="arrow">›</text>
+      </view>
+      <view class="cell" @tap="openPage('/pages/legal/index')">
+        <text>协议与隐私</text><text class="arrow">›</text>
+      </view>
+      <view class="cell" @tap="openPage('/pages/account-close/index')">
+        <text>账号注销</text><text class="arrow">›</text>
       </view>
       <view class="cell">
         <text>动效</text>
@@ -72,7 +138,7 @@ onShow(async () => {
       </view>
     </view>
 
-    <view v-if="DEMO_MODE" class="note">V2.0 骨架：微信授权、订阅消息、优惠券与客服将在后续版本接入。</view>
+    <view v-if="DEMO_MODE" class="note">V2.0 骨架：微信授权、订阅消息与优惠券将在后续版本接入。</view>
   </view>
 </template>
 
@@ -163,5 +229,45 @@ onShow(async () => {
   color: $m-faint;
   font-size: 20rpx;
   line-height: 1.7;
+}
+
+.staff-entry {
+  margin-top: 20rpx;
+  border: 1rpx solid $m-brandline;
+  border-radius: 24rpx;
+  background: $m-card;
+  overflow: hidden;
+}
+
+.staff-entry__main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26rpx 24rpx;
+}
+
+.staff-entry__title {
+  color: $m-ink;
+  font-size: 27rpx;
+  font-weight: 650;
+}
+
+.staff-entry__sub {
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.staff-entry__right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.staff-entry__approve {
+  padding: 20rpx 24rpx;
+  border-top: 1rpx solid $m-line2;
+  color: $m-brand;
+  font-size: 23rpx;
 }
 </style>

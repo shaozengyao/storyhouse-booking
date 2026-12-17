@@ -18,3 +18,8 @@ process.env.REFUND_APPROVER_ROLE = 'SHOP_MANAGER';
 process.env.REFUND_RETRY_LIMIT = '3';
 process.env.REFUND_MOCK_FAIL_TIMES = '0';
 process.env.LOG_LEVEL = 'error';
+// B3-2 导出中心：测试用小阈值验证“同步/异步”两条路径，文件写到临时目录
+process.env.EXPORT_DIR = process.env.EXPORT_DIR ?? '/tmp/storyhouse-b32a-exports';
+process.env.EXPORT_ASYNC_THRESHOLD = process.env.EXPORT_ASYNC_THRESHOLD ?? '2';
+// B3-2b 日终对账：e2e 需要确定性，关闭启动时的自动日终任务，由用例显式触发
+process.env.RECONCILE_DAILY_ENABLED = process.env.RECONCILE_DAILY_ENABLED ?? 'false';

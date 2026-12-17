@@ -176,6 +176,11 @@ export interface TaskItem {
   feeType: string;
   feeAmount: number;
   status: string;
+  /** 冲突挂起子态（OPEN 上）：NONE/PENDING/RELEASED */
+  conflictHold?: 'NONE' | 'PENDING' | 'RELEASED';
+  holdByStaffId?: string | null;
+  holdByStaffName?: string | null;
+  holdExpiresAt?: string | null;
   confirmAt?: string | null;
   checkinAt?: string | null;
   declineReason?: string | null;
@@ -347,6 +352,45 @@ export interface AttributionResult {
   insufficientSample: boolean;
   updatedAt: string;
   rows: AttributionRow[];
+}
+
+/** B2.5 C-10 分享漏斗（看板「来源归因」第二个子视图） */
+export interface ShareFunnelRow {
+  key: string;
+  themeName?: string;
+  shares: number;
+  opens: number;
+  visitors: number;
+  orders: number;
+  paidOrders: number;
+  conversionRate: number;
+}
+
+export interface ShareFunnelResult {
+  from: string;
+  to: string;
+  amountVisible: boolean;
+  updatedAt: string;
+  summary: {
+    shares: number;
+    opens: number;
+    visits: number;
+    visitors: number;
+    uniqueVisitors: number;
+    orders: number;
+    paidOrders: number;
+    conversionRate: number;
+    insufficientSample: boolean;
+  };
+  byCard: ShareFunnelRow[];
+  byTheme: ShareFunnelRow[];
+  byDay: Array<{
+    day: string;
+    shares: number;
+    opens: number;
+    orders: number;
+    paidOrders: number;
+  }>;
 }
 
 export interface AttributionCell {

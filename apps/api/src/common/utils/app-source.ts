@@ -11,6 +11,9 @@ export function appSourceOf(user?: AuthUser | null): AppSource {
   if (!user) {
     return 'SYSTEM';
   }
+  if (user.scope === 'platform') {
+    return 'OPS';
+  }
   if (user.roles.length === 1 && user.roles.includes(Role.PLAYER)) {
     return 'MINI';
   }

@@ -58,6 +58,11 @@ services:
       # 真实退款通道未接入前保持关闭；即使误开，生产环境 worker 也会自动跳过
       REFUND_WORKER_ENABLED: ${REFUND_WORKER_ENABLED:-false}
       REFUND_APPROVER_ROLE: ${REFUND_APPROVER_ROLE:-SHOP_MANAGER}
+      # B3-3c 客户端版本门禁：最低版本为空表示不启用；灰度只读与白名单按发布节奏配置
+      MINI_MIN_SUPPORTED_VERSION: ${MINI_MIN_SUPPORTED_VERSION:-1.3.0}
+      MINI_READONLY_MODE: ${MINI_READONLY_MODE:-false}
+      MINI_VERSION_WHITELIST: ${MINI_VERSION_WHITELIST:-}
+      MINI_UPGRADE_URL: ${MINI_UPGRADE_URL:-}
     depends_on:
       mysql:
         condition: service_healthy

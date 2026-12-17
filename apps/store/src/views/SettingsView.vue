@@ -9,6 +9,7 @@ import type {
 import { aiApi, type AiSettings } from '@/api/ops';
 import { shopsApi, type ShopConfig } from '@/api/shops';
 import ImportWizard from '@/components/settings/ImportWizard.vue';
+import AddonServicePanel from '@/components/settings/AddonServicePanel.vue';
 import SubscriptionPanel from '@/components/settings/SubscriptionPanel.vue';
 import ThemeFormDrawer from '@/components/settings/ThemeFormDrawer.vue';
 import RoomFormDrawer from '@/components/settings/RoomFormDrawer.vue';
@@ -42,6 +43,7 @@ const form = reactive({
   dailyOfferEnabled: false,
   promoMinPriceRatio: 50,
   weeklyReportEnabled: true,
+  costumeIncluded: false,
 });
 
 const canEdit = () => auth.user?.roles.includes('SHOP_MANAGER');
@@ -335,6 +337,7 @@ async function load(): Promise<void> {
     dailyOfferEnabled: configData.rule.dailyOfferEnabled,
     promoMinPriceRatio: Math.round(configData.rule.promoMinPriceRatio * 100),
     weeklyReportEnabled: configData.rule.weeklyReportEnabled,
+    costumeIncluded: configData.rule.costumeIncluded,
   });
 }
 
@@ -358,6 +361,7 @@ async function saveRules(): Promise<void> {
       dailyOfferEnabled: form.dailyOfferEnabled,
       promoMinPriceRatioBp: Math.round(form.promoMinPriceRatio * 100),
       weeklyReportEnabled: form.weeklyReportEnabled,
+      costumeIncluded: form.costumeIncluded,
     });
     ElMessage.success('规则已保存，后续新建场次即时生效');
   } finally {
@@ -604,6 +608,12 @@ onMounted(async () => {
               <el-switch v-model="form.weeklyReportEnabled" />
               <span class="small muted ml">关闭后周报页仍可查看，推送接口返回 422</span>
             </el-form-item>
+            <el-form-item label="基础换装含票价">
+              <el-switch v-model="form.costumeIncluded" />
+              <span class="small muted ml">
+                开启后玩家端才显示「含服装」；默认关闭，服装与到店加价只在角色详情展示
+              </span>
+            </el-form-item>
             <el-form-item>
               <el-button type="primary" :loading="saving" :disabled="!canEdit()" @click="saveRules">
                 保存规则
@@ -611,6 +621,14 @@ onMounted(async () => {
               <span v-if="!canEdit()" class="small muted ml">仅店长可修改规则</span>
             </el-form-item>
           </el-form>
+        </el-tab-pane>
+
+        <el-tab-pane label="加购与服务" name="addons">
+          <AddonServicePanel
+            v-if="activeTab === 'addons'"
+            :shop-id="shopStore.activeShopId"
+            :can-edit="canEdit() === true"
+          />
         </el-tab-pane>
 
         <el-tab-pane label="导入" name="imports">

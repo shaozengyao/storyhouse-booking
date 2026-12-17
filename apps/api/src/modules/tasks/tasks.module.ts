@@ -1,14 +1,15 @@
 import { Module } from '@nestjs/common';
-import { StaffTasksController } from './staff-tasks.controller';
+import { StaffModule } from '../staff/staff.module';
 import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
 
-/** 员工助手命名空间默认关闭，V1 只暴露 /tasks 与 /store/tasks（D-28） */
-const STAFF_NAMESPACE_ENABLED =
-  (process.env.V1_STAFF_NAMESPACE_ENABLED ?? 'false').toLowerCase() === 'true';
-
+/**
+ * 门店端任务派单（/tasks、/store/tasks）；员工端任务见 modules/staff（/staff/tasks）。
+ * 依赖 StaffModule：签到需要写员工出勤信用（B2.5 ⑤），不反向依赖，避免模块循环。
+ */
 @Module({
-  controllers: STAFF_NAMESPACE_ENABLED ? [TasksController, StaffTasksController] : [TasksController],
+  imports: [StaffModule],
+  controllers: [TasksController],
   providers: [TasksService],
 })
 export class TasksModule {}

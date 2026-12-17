@@ -679,6 +679,21 @@ export class SlotsService {
         throw new UnprocessableEntityException({ code: 42200, message: 'V1 仅支持派单给本店人员' });
       }
 
+      // 请假与任务联动：已批准的请假时段禁止再派单（NPC-P0）
+      const onLeave = (await runner.query(
+        `SELECT id FROM staff_leave
+          WHERE staff_id = ? AND status = 'APPROVED'
+            AND start_at < ? AND end_at > ?
+          LIMIT 1`,
+        [Number(dto.staffId), slot.endAt, slot.startAt],
+      )) as Array<{ id: number }>;
+      if (onLeave.length) {
+        throw new UnprocessableEntityException({
+          code: 42200,
+          message: '该人员该时段已批准请假，不能派单',
+        });
+      }
+
       // 拒单遗留的 OPEN 待改派任务视为本次派单补位，先归档，避免与本次派单冲突
       await runner.query(
         `UPDATE task SET status = 'REPLACED' WHERE slot_id = ? AND role_type = ? AND status = 'OPEN'`,

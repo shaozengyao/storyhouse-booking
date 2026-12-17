@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
-import type { OrderDetail } from '@storyhouse/types';
+import type { OrderAddonItem, OrderCharacterState, OrderDetail } from '@storyhouse/types';
+import ReadonlyBanner from '@/components/ReadonlyBanner.vue';
 import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { dateLabel, money, timeOf } from '@/utils/format';
@@ -31,10 +32,157 @@ const submitting = ref(false);
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
+/** C-11 再来一场：完成态推荐同店最近可约主题 */
+interface ReorderCard {
+  themeId: string;
+  themeName: string;
+  startAt: string;
+  seatPrice: number;
+  remainingSeats: number;
+}
+const reorders = ref<ReorderCard[]>([]);
+const reorderLoading = ref(false);
+const favorited = ref(false);
+
 const order = computed(() => detail.value?.order ?? null);
 const slot = computed(() => detail.value?.slot ?? null);
-const paid = computed(() => (detail.value?.payments ?? []).find((item) => item.status === 'SUCCESS'));
+/** B2.6-2b：订单详情的「我的角色」，与「我的角色」页共用同一份 5 态数据 */
+const characterState = ref<OrderCharacterState | null>(null);
+const paid = computed(() =>
+  (detail.value?.payments ?? []).find((item) => item.status === 'SUCCESS'),
+);
 const refund = computed(() => (detail.value?.refunds ?? [])[0]);
+
+/** B2.7 订单加购项：B2.7-1 只读；B2.7-3 可在线预订（不预付，到店付款） */
+const addons = ref<OrderAddonItem[]>([]);
+const addonNotice = ref('');
+const addonOnlineText = computed(() => (addons.value.length ? '到店加购' : ''));
+interface ReserveOption {
+  id: string;
+  name: string;
+  skuTypeLabel: string;
+  price: number;
+  depositAmount: number;
+  durationMin: number;
+  sizes: string[];
+  remaining: number;
+  soldOut: boolean;
+  soldOutText?: string;
+  suggestArriveAt: string | null;
+  refundRuleText: string;
+  blockedReason: string | null;
+  onlineReservable: boolean;
+  onlineBlockedReason: string | null;
+}
+const reserveOptions = ref<ReserveOption[]>([]);
+const onlineReservable = ref(false);
+const reserveBlockedReason = ref('');
+const reserveOpen = ref(false);
+const addonBusy = ref(false);
+interface ReservePick {
+  qty: number;
+  size: string;
+  note: string;
+}
+const reservePicks = ref<Record<string, ReservePick>>({});
+
+async function loadAddons(): Promise<void> {
+  if (!orderId.value) return;
+  try {
+    const res = await api.orderAddons(orderId.value);
+    addons.value = res.data.addons ?? [];
+    addonNotice.value = res.data.onlineNotice ?? res.data.notice ?? '';
+    onlineReservable.value = res.data.onlinePurchasable === true;
+    reserveBlockedReason.value = res.data.onlineReserveBlockedReason ?? '';
+    reserveOptions.value = (res.data.skuOptions ?? []) as ReserveOption[];
+    if (!onlineReservable.value) {
+      reserveOpen.value = false;
+    }
+  } catch {
+    // 加购为增强信息，失败不阻断订单详情
+    addons.value = [];
+  }
+}
+
+function reservePickOf(option: ReserveOption): ReservePick {
+  if (!reservePicks.value[option.id]) {
+    reservePicks.value[option.id] = { qty: 0, size: option.sizes?.[0] ?? '', note: '' };
+  }
+  return reservePicks.value[option.id];
+}
+
+function changeReserveQty(option: ReserveOption, delta: number): void {
+  if (!option.onlineReservable) return;
+  const pick = reservePickOf(option);
+  const max = Math.max(1, Math.min(20, option.remaining));
+  pick.qty = Math.min(max, Math.max(0, pick.qty + delta));
+}
+
+const reserveItems = computed(() =>
+  reserveOptions.value
+    .map((option) => ({ option, pick: reservePicks.value[option.id] }))
+    .filter((item) => (item.pick?.qty ?? 0) > 0)
+    .map((item) => ({
+      skuId: item.option.id,
+      qty: item.pick!.qty,
+      size: item.pick!.size || undefined,
+      note: item.pick!.note.trim() || undefined,
+    })),
+);
+
+const reserveTotal = computed(() =>
+  reserveOptions.value.reduce(
+    (sum, option) => sum + (reservePicks.value[option.id]?.qty ?? 0) * option.price,
+    0,
+  ),
+);
+
+async function submitReserve(): Promise<void> {
+  if (!order.value || addonBusy.value) return;
+  if (!reserveItems.value.length) {
+    uni.showToast({ title: '请选择要预订的加购项', icon: 'none' });
+    return;
+  }
+  addonBusy.value = true;
+  try {
+    await api.reserveAddons(
+      order.value.id,
+      reserveItems.value,
+      `mini-addon-${order.value.id}-${Date.now()}`,
+    );
+    reservePicks.value = {};
+    reserveOpen.value = false;
+    uni.showToast({ title: '预订成功，到店付款', icon: 'success' });
+    await loadAddons();
+  } catch (err) {
+    uni.showToast({ title: (err as Error).message, icon: 'none' });
+  } finally {
+    addonBusy.value = false;
+  }
+}
+
+async function cancelReservation(item: OrderAddonItem): Promise<void> {
+  if (!order.value || addonBusy.value) return;
+  uni.showModal({
+    title: '取消预订',
+    content: `取消「${item.skuName}」预订后名额立即释放，未付款不产生退款。确定取消吗？`,
+    confirmText: '取消预订',
+    cancelText: '保留',
+    success: async (res) => {
+      if (!res.confirm || !order.value) return;
+      addonBusy.value = true;
+      try {
+        await api.cancelOrderAddon(order.value.id, item.id);
+        uni.showToast({ title: '已取消预订', icon: 'success' });
+        await loadAddons();
+      } catch (err) {
+        uni.showToast({ title: (err as Error).message, icon: 'none' });
+      } finally {
+        addonBusy.value = false;
+      }
+    },
+  });
+}
 
 const statusTone = computed(() => {
   const status = order.value?.status;
@@ -48,20 +196,37 @@ const statusTone = computed(() => {
 
 const statusHint = computed(() => {
   const status = order.value?.status;
-  if (status === 'TO_PAY') return `请在 ${timeOf(order.value?.payExpireAt)} 前完成支付，超时自动释放名额`;
+  if (status === 'TO_PAY')
+    return `请在 ${timeOf(order.value?.payExpireAt)} 前完成支付，超时自动释放名额`;
   if (status === 'GROUPING') {
     const need = slot.value ? Math.max(0, slot.value.minPlayers - slot.value.soldSeats) : 0;
     return need > 0 ? `还差 ${need} 人成局，未成局将原路全额退款` : '人数已达标，等待门店确认成局';
   }
-  if (status === 'UPCOMING') return '请提前 15 分钟到店，出示核销码入场';
   if (status === 'ONGOING') return '已到店，演出进行中，祝你玩得尽兴';
   if (status === 'FINISHED') return '本场已结束，期待下一场';
   if (status === 'CLOSED') {
     const sub = order.value?.refundSubStatus;
+    if (sub === 'REQUESTED') return '退款申请已提交，等待门店确认';
     if (sub === 'PENDING') return '订单已取消，退款处理中，预计 1-3 个工作日到账';
     if (sub === 'DONE') return '订单已取消，退款已完成，请留意原支付渠道';
     if (sub === 'FAILED') return '订单已取消，退款异常，门店会尽快联系你';
+    if (sub === 'REJECTED') {
+      return `申请未通过${refund.value?.rejectReason ? `：${refund.value.rejectReason}` : ''}，如有疑问请联系门店`;
+    }
     return '订单已取消';
+  }
+  if (status === 'UPCOMING') {
+    const sub = order.value?.refundSubStatus;
+    if (sub === 'REQUESTED') return '退款申请已提交，门店确认后原路退回';
+    if (sub === 'PENDING') return '退款处理中，门店确认后原路退回';
+    if (sub === 'REJECTED') {
+      return `申请未通过${refund.value?.rejectReason ? `：${refund.value.rejectReason}` : ''}，订单可正常到场`;
+    }
+    if (sub === 'FAILED') return '退款异常，门店会尽快联系你';
+    if (order.value?.canRequestRefund === false) {
+      return '退款申请已撤回，本单不可再次申请，如需帮助请联系门店';
+    }
+    return '请提前 15 分钟到店，出示核销码入场';
   }
   if (status === 'MISSED') return '本场未到场，名额已释放';
   return '';
@@ -77,7 +242,12 @@ const steps = computed<Step[]>(() => {
   const isPaid = ['GROUPING', 'UPCOMING', 'ONGOING', 'FINISHED', 'CLOSED'].includes(current.status);
 
   if (current.status === 'TO_PAY') {
-    list.push({ key: 'pay', label: '支付定金', note: `截止 ${timeOf(current.payExpireAt)}`, state: 'active' });
+    list.push({
+      key: 'pay',
+      label: '支付定金',
+      note: `截止 ${timeOf(current.payExpireAt)}`,
+      state: 'active',
+    });
     list.push({ key: 'group', label: '等待成局', state: 'todo' });
     list.push({ key: 'arrive', label: '到店核销', state: 'todo' });
     return list;
@@ -102,7 +272,12 @@ const steps = computed<Step[]>(() => {
   if (current.status === 'CLOSED') {
     const sub = current.refundSubStatus;
     if (!sub || sub === 'NONE') {
-      list.push({ key: 'cancel', label: '订单已取消', note: current.cancelReason ?? '门店调整', state: 'danger' });
+      list.push({
+        key: 'cancel',
+        label: '订单已取消',
+        note: current.cancelReason ?? '门店调整',
+        state: 'danger',
+      });
       return list;
     }
     list.push({
@@ -154,6 +329,21 @@ function goBack(): void {
   uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/orders/index' }) });
 }
 
+async function loadCharacterState(): Promise<void> {
+  if (!orderId.value) return;
+  try {
+    const res = await api.orderCharacter(orderId.value);
+    characterState.value = res.data;
+  } catch {
+    // 角色信息为增强信息，失败不阻断订单详情
+    characterState.value = null;
+  }
+}
+
+function goMyCharacters(): void {
+  uni.navigateTo({ url: '/pages/my-characters/index' });
+}
+
 async function load(): Promise<void> {
   if (!orderId.value) return;
   loading.value = true;
@@ -162,6 +352,7 @@ async function load(): Promise<void> {
     await ensureLogin();
     const res = await api.getOrder(orderId.value);
     detail.value = res.data;
+    await Promise.all([loadReorder(), loadAddons(), loadCharacterState()]);
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -205,6 +396,84 @@ function goHome(): void {
   uni.switchTab({ url: '/pages/home/index' });
 }
 
+/**
+ * C-11 再来一场：同店、未来 7 天最早有位，最多 3 张。
+ * 数据复用公开场次接口（7 天内），按主题取最早可约场次后排序，无需新增接口。
+ */
+async function loadReorder(): Promise<void> {
+  const current = order.value;
+  if (!current || current.status !== 'FINISHED') {
+    return;
+  }
+  reorderLoading.value = true;
+  try {
+    const res = await api.listSlots(current.shopId, '', '');
+    const byTheme = new Map<string, ReorderCard>();
+    for (const slot of res.data) {
+      if (slot.remainingSeats <= 0) continue;
+      if (!['PUBLISHED', 'LOCKED'].includes(String(slot.status))) continue;
+      const existing = byTheme.get(slot.themeId);
+      if (!existing || slot.startAt < existing.startAt) {
+        byTheme.set(slot.themeId, {
+          themeId: slot.themeId,
+          themeName: slot.themeName ?? '主题场次',
+          startAt: slot.startAt,
+          seatPrice: slot.seatPrice,
+          remainingSeats: slot.remainingSeats,
+        });
+      }
+    }
+    reorders.value = [...byTheme.values()]
+      .sort((a, b) => (a.startAt < b.startAt ? -1 : 1))
+      .slice(0, 3);
+    try {
+      const favorites = await api.listFavorites('SHOP');
+      favorited.value = favorites.data.list.some((item) => item.shopId === current.shopId);
+    } catch {
+      favorited.value = false;
+    }
+  } catch {
+    reorders.value = [];
+  } finally {
+    reorderLoading.value = false;
+  }
+}
+
+function openReorder(card: ReorderCard): void {
+  const current = order.value;
+  if (!current) return;
+  // 归因：reorder_click 带 orderId，看板可按来源拆分（AC-B25-3-13）
+  void api
+    .trackEvent({
+      event: 'reorder_click',
+      shopId: current.shopId,
+      themeId: card.themeId,
+      orderId: current.id,
+      source: 'reorder',
+      props: { from: 'reorder' },
+    })
+    .catch(() => undefined);
+  uni.navigateTo({
+    url: `/pages/theme/index?id=${card.themeId}&from=reorder&orderId=${current.id}`,
+  });
+}
+
+async function followShop(): Promise<void> {
+  const current = order.value;
+  if (!current) return;
+  try {
+    const res = await api.toggleFavorite({ targetType: 'SHOP', targetId: current.shopId });
+    favorited.value = res.data.favorited;
+    uni.showToast({ title: res.data.message, icon: 'none' });
+  } catch (err) {
+    uni.showToast({ title: (err as Error).message, icon: 'none' });
+  }
+}
+
+function scrollToReorder(): void {
+  uni.pageScrollTo({ selector: '#reorder', duration: 300, fail: () => undefined });
+}
+
 function onPrimary(): void {
   if (submitting.value || !order.value) return;
   switch (primaryAction.value.key) {
@@ -221,6 +490,14 @@ function onPrimary(): void {
     case 'REFUND_PROGRESS':
       showRefundProgress();
       return;
+    case 'REBOOK':
+      if (order.value?.status === 'FINISHED') {
+        // 「再约一场」滚动到推荐区，不再直接回首页（规格 §2.2 PL-09）
+        scrollToReorder();
+        return;
+      }
+      goHome();
+      return;
     default:
       goHome();
   }
@@ -231,6 +508,9 @@ function onSecondary(action: OrderAction): void {
     case 'CANCEL':
     case 'CANCEL_REQUEST':
       cancelOrder(action.label);
+      return;
+    case 'WITHDRAW_REQUEST':
+      withdrawRequest();
       return;
     case 'RESCHEDULE':
       requestReschedule();
@@ -244,7 +524,9 @@ function onSecondary(action: OrderAction): void {
 function showRefundProgress(): void {
   const current = refund.value;
   const content = current
-    ? `退款状态：${refundStatusText(current.status)}\n退款金额：${money(current.amount)}\n退款单号：${current.refundNo}`
+    ? `退款状态：${current.statusText ?? refundStatusText(current.status)}\n退款金额：${money(current.amount)}${
+        current.rejectReason ? `\n说明：${current.rejectReason}` : ''
+      }\n退款单号：${current.refundNo}`
     : `退款状态：${refundStatusText(order.value?.refundSubStatus)}`;
   uni.showModal({
     title: '退款进度',
@@ -254,23 +536,64 @@ function showRefundProgress(): void {
   });
 }
 
-/** 改签入口：完整候选场次流程依赖 C-05，本期先给入口与办理说明 */
+/** C-05 改签页：候选场次 + 差价预览 + 提交 */
 function requestReschedule(): void {
+  if (!order.value) return;
+  uni.navigateTo({ url: `/pages/reschedule/index?orderId=${order.value.id}` });
+}
+
+/** C-04 撤回退款申请 */
+function withdrawRequest(): void {
+  if (!order.value) return;
   uni.showModal({
-    title: '改签',
-    content: '每单仅可改签 1 次，需在开场前办理。在线改签即将开放，可先联系门店协助。',
-    showCancel: false,
-    confirmText: '知道了',
+    title: '撤回退款申请',
+    content: '撤回后订单恢复正常，可继续到店体验。确定撤回吗？',
+    confirmText: '撤回申请',
+    cancelText: '再想想',
+    success: async (res) => {
+      if (!res.confirm || !order.value) return;
+      try {
+        await api.withdrawRefund(order.value.id);
+        uni.showToast({ title: '已撤回退款申请', icon: 'success' });
+        await load();
+      } catch (err) {
+        uni.showToast({ title: (err as Error).message, icon: 'none' });
+      }
+    },
   });
 }
 
 function cancelOrder(actionLabel = '取消订单'): void {
   if (!order.value) return;
   const applying = actionLabel === '申请取消';
+  if (applying) {
+    uni.showActionSheet({
+      itemList: ['临时有事无法到场', '行程有变', '其他原因'],
+      success: async (sheet) => {
+        if (!order.value) return;
+        const codes: Array<'NO_TIME' | 'CHANGE_PLAN' | 'OTHER'> = [
+          'NO_TIME',
+          'CHANGE_PLAN',
+          'OTHER',
+        ];
+        try {
+          const result = await api.requestRefund(order.value.id, {
+            reasonCode: codes[sheet.tapIndex] ?? 'OTHER',
+          });
+          uni.showToast({ title: result.data.statusText || '退款申请已提交', icon: 'none' });
+          await load();
+        } catch (err) {
+          uni.showToast({ title: (err as Error).message, icon: 'none' });
+        }
+      },
+      fail: () => undefined,
+    });
+    return;
+  }
   uni.showModal({
     title: actionLabel,
-    content: applying ? '取消后将原路退款，确定申请取消吗？' : '已支付订单取消后将原路退款，确定取消吗？',
-    confirmText: applying ? '申请取消' : '确认取消',
+    content: '未支付订单会直接取消并释放名额，确定取消吗？',
+    confirmText: '确认取消',
     cancelText: '再想想',
     success: async (res) => {
       if (!res.confirm || !order.value) return;
@@ -314,6 +637,8 @@ onShow(() => {
       <view class="nav-space" />
     </view>
 
+    <ReadonlyBanner />
+
     <view v-if="loading" class="skeleton head-skeleton" />
     <view v-else-if="error" class="error">
       {{ error }}
@@ -328,8 +653,11 @@ onShow(() => {
       <view class="card enter">
         <view class="card__theme">{{ order.themeName ?? slot?.themeName ?? '主题场次' }}</view>
         <view class="card__meta">
-          {{ dateLabel(order.slotStartAt ?? slot?.startAt) }} · {{ timeOf(order.slotStartAt ?? slot?.startAt) }}
-          <text v-if="order.roomName || slot?.roomName"> · {{ order.roomName ?? slot?.roomName }}</text>
+          {{ dateLabel(order.slotStartAt ?? slot?.startAt) }} ·
+          {{ timeOf(order.slotStartAt ?? slot?.startAt) }}
+          <text v-if="order.roomName || slot?.roomName">
+            · {{ order.roomName ?? slot?.roomName }}</text
+          >
         </view>
         <view class="card__tags">
           <text class="sh-chip sh-chip--on">{{ order.mode === 'PACKAGE' ? '包场' : '拼场' }}</text>
@@ -341,7 +669,12 @@ onShow(() => {
       <view class="section">
         <view class="section__title">进度</view>
         <view class="timeline">
-          <view v-for="(step, index) in steps" :key="step.key" class="step" :class="`step--${step.state}`">
+          <view
+            v-for="(step, index) in steps"
+            :key="step.key"
+            class="step"
+            :class="`step--${step.state}`"
+          >
             <view class="step__rail">
               <view class="step__dot" />
               <view v-if="index < steps.length - 1" class="step__line" />
@@ -357,29 +690,299 @@ onShow(() => {
       <view class="section">
         <view class="section__title">订单信息</view>
         <view class="rows">
-          <view class="row"><text class="row__label">订单号</text><text class="row__value sh-mono">{{ order.orderNo }}</text></view>
-          <view class="row"><text class="row__label">联系人</text><text class="row__value">{{ order.contactName }}</text></view>
-          <view class="row"><text class="row__label">手机号</text><text class="row__value sh-mono">{{ order.contactPhone }}</text></view>
-          <view class="row"><text class="row__label">实付金额</text><text class="row__value sh-mono">{{ amountText }}</text></view>
-          <view v-if="order.checkinCode && ['UPCOMING', 'ONGOING', 'FINISHED'].includes(order.status)" class="row">
+          <view class="row"
+            ><text class="row__label">订单号</text
+            ><text class="row__value sh-mono">{{ order.orderNo }}</text></view
+          >
+          <view v-if="order.shopName" class="row"
+            ><text class="row__label">门店</text
+            ><text class="row__value">{{ order.shopName }}</text></view
+          >
+          <view class="row"
+            ><text class="row__label">联系人</text
+            ><text class="row__value">{{ order.contactName }}</text></view
+          >
+          <view class="row"
+            ><text class="row__label">手机号</text
+            ><text class="row__value sh-mono">{{ order.contactPhone }}</text></view
+          >
+          <view class="row"
+            ><text class="row__label">实付金额</text
+            ><text class="row__value sh-mono">{{ amountText }}</text></view
+          >
+          <view
+            v-if="order.checkinCode && ['UPCOMING', 'ONGOING', 'FINISHED'].includes(order.status)"
+            class="row"
+          >
             <text class="row__label">核销码</text>
             <text class="row__value sh-mono">{{ order.checkinCode }}</text>
           </view>
         </view>
       </view>
 
+      <view v-if="characterState" class="section">
+        <view class="section__head">
+          <text class="section__title">我的角色</text>
+          <text class="section__more section__more--link" @tap="goMyCharacters">角色中心 ›</text>
+        </view>
+        <view class="cast-state">
+          <text class="cast-state__tag">{{ characterState.stateText }}</text>
+          <text v-if="characterState.stateHint" class="cast-state__hint">
+            {{ characterState.stateHint }}
+          </text>
+        </view>
+        <view v-if="characterState.character" class="cast-card">
+          <view class="cast-card__avatar">
+            <image
+              v-if="characterState.character.portraitUrl"
+              class="cast-card__img"
+              :src="characterState.character.portraitUrl"
+              mode="aspectFill"
+            />
+            <text v-else class="cast-card__initial">{{ characterState.character.name.slice(0, 1) }}</text>
+          </view>
+          <view class="cast-card__body">
+            <view class="cast-card__name">{{ characterState.character.name }}</view>
+            <view class="cast-card__meta">
+              {{ characterState.character.archetype || '角色' }} ·
+              {{ characterState.character.costumeCount }} 套服装可试装
+            </view>
+            <view v-if="characterState.change.requested" class="cast-card__note">
+              已申请更换，门店处理前仍保留当前角色
+            </view>
+          </view>
+        </view>
+        <view v-else-if="characterState.unmatched" class="cast-unmatched">
+          未匹配：{{ characterState.unmatchedReason || '门店本场未能匹配到合适角色' }}
+        </view>
+        <view v-else class="cast-card__note">到店后由主持安排角色。</view>
+        <view v-if="characterState.change.blockedReason" class="cast-note">
+          {{ characterState.change.blockedReason }}
+        </view>
+        <view
+          v-else-if="characterState.character && characterState.change.deadline"
+          class="cast-note"
+        >
+          如需更换角色，请在开场前 4 小时（{{ dateLabel(characterState.change.deadline) }}
+          {{ timeOf(characterState.change.deadline) }}）前申请。
+        </view>
+      </view>
+
+      <view v-if="addons.length || onlineReservable" class="section">
+        <view class="section__head">
+          <text class="section__title">加购服务</text>
+          <text
+            v-if="onlineReservable"
+            class="section__more section__more--link"
+            @tap="reserveOpen = !reserveOpen"
+          >
+            {{ reserveOpen ? '收起' : '在线预订 · 到店付款' }}
+          </text>
+          <text v-else class="section__more">{{ addonOnlineText }}</text>
+        </view>
+        <view v-if="!addons.length" class="addon-empty"
+          >可在线预订妆造 / 跟拍 / 租赁，到店付款</view
+        >
+        <view v-for="item in addons" :key="item.id" class="addon-row">
+          <view class="addon-row__body">
+            <view class="addon-row__name">
+              {{ item.skuName }} × {{ item.qty }}
+              <text class="addon-row__status">{{ item.statusText }}</text>
+            </view>
+            <view class="addon-row__meta">
+              <text v-if="item.size">尺码 {{ item.size }}</text>
+              <text v-if="item.serviceStartAt" class="sh-mono"
+                >{{ dateLabel(item.serviceStartAt) }} {{ timeOf(item.serviceStartAt) }}</text
+              >
+              <text v-if="item.suggestArriveAt">建议 {{ timeOf(item.suggestArriveAt) }} 到店</text>
+              <text v-if="item.resourceName">{{ item.resourceName }}</text>
+            </view>
+            <view v-if="item.note" class="addon-row__rule">备注：{{ item.note }}</view>
+            <view v-if="item.source === 'ONLINE' && item.reserveExpireAt" class="addon-row__rule">
+              保留至 {{ dateLabel(item.reserveExpireAt) }}
+              {{ timeOf(item.reserveExpireAt) }}，到店付款
+            </view>
+            <view v-if="item.refundRuleText" class="addon-row__rule">{{
+              item.refundRuleText
+            }}</view>
+            <view v-if="item.cancelReason" class="addon-row__rule">{{ item.cancelReason }}</view>
+            <view v-if="item.canCancel" class="addon-row__action" @tap="cancelReservation(item)">
+              取消预订（未付款，不产生退款）
+            </view>
+          </view>
+          <view class="addon-row__side">
+            <text class="addon-row__amount sh-mono">{{ money(item.amount) }}</text>
+            <text v-if="item.paidAmount > 0" class="addon-row__paid">已付</text>
+          </view>
+        </view>
+
+        <view v-if="onlineReservable && reserveOpen" class="reserve-panel">
+          <view class="reserve-panel__title">在线预订（到店付款，以门店确认为准）</view>
+          <view v-if="!reserveOptions.length" class="reserve-empty">本场暂无可预订服务</view>
+          <view
+            v-for="option in reserveOptions"
+            :key="option.id"
+            class="reserve-item"
+            :class="{ 'reserve-item--off': option.soldOut || Boolean(option.blockedReason) }"
+          >
+            <view class="reserve-item__body">
+              <view class="reserve-item__name">
+                {{ option.name }}
+                <text class="reserve-item__type">{{ option.skuTypeLabel }}</text>
+              </view>
+              <view class="reserve-item__meta">
+                <text v-if="option.durationMin > 0">{{ option.durationMin }} 分钟</text>
+                <text v-if="option.suggestArriveAt"
+                  >建议 {{ timeOf(option.suggestArriveAt) }} 到店</text
+                >
+                <text v-if="option.depositAmount > 0"
+                  >押金 {{ money(option.depositAmount) }}（另计）</text
+                >
+              </view>
+              <view class="reserve-item__rule">{{ option.refundRuleText }}</view>
+              <template v-if="option.onlineReservable && reservePickOf(option).qty > 0">
+                <view v-if="option.sizes && option.sizes.length" class="reserve-sizes">
+                  <text
+                    v-for="size in option.sizes"
+                    :key="size"
+                    class="reserve-size"
+                    :class="{ 'reserve-size--on': reservePickOf(option).size === size }"
+                    @tap="reservePickOf(option).size = size"
+                  >
+                    {{ size }}
+                  </text>
+                </view>
+                <input
+                  v-model="reservePicks[option.id].note"
+                  class="reserve-note"
+                  placeholder="备注（选填，如过敏、发长、拍摄偏好）"
+                  placeholder-class="input-placeholder"
+                  :maxlength="60"
+                  :cursor-spacing="20"
+                  adjust-position
+                />
+              </template>
+            </view>
+            <view class="reserve-item__side">
+              <text class="reserve-item__price sh-mono">{{ money(option.price) }}</text>
+              <template v-if="option.onlineReservable">
+                <view class="reserve-stepper">
+                  <view class="reserve-step" @tap="changeReserveQty(option, -1)">−</view>
+                  <text class="reserve-qty sh-mono">{{ reservePickOf(option).qty }}</text>
+                  <view class="reserve-step" @tap="changeReserveQty(option, 1)">+</view>
+                </view>
+                <text class="reserve-item__state">余 {{ option.remaining }} 位</text>
+              </template>
+              <text v-else class="reserve-item__state reserve-item__state--off">
+                {{
+                  option.soldOut
+                    ? option.soldOutText || '本场已约满'
+                    : option.onlineBlockedReason || option.blockedReason || '暂不可预订'
+                }}
+              </text>
+            </view>
+          </view>
+          <view v-if="reserveOptions.length" class="reserve-footer">
+            <view class="reserve-footer__sum">
+              <text class="reserve-footer__label">加购合计（到店付款）</text>
+              <text class="reserve-footer__amount sh-mono">{{ money(reserveTotal) }}</text>
+            </view>
+            <view
+              class="sh-btn reserve-footer__btn"
+              :class="{ 'sh-btn--disabled': addonBusy || !reserveItems.length }"
+              @tap="submitReserve"
+            >
+              {{ addonBusy ? '提交中…' : '预订加购' }}
+            </view>
+          </view>
+        </view>
+
+        <view class="addon-note">{{ reserveBlockedReason || addonNotice }}</view>
+      </view>
+
       <view v-if="refund" class="section">
-        <view class="section__title">退款</view>
+        <view class="section__title">{{ order.status === 'CLOSED' ? '退款' : '退款进度' }}</view>
         <view class="rows">
-          <view class="row"><text class="row__label">退款单号</text><text class="row__value sh-mono">{{ refund.refundNo }}</text></view>
-          <view class="row"><text class="row__label">金额</text><text class="row__value sh-mono">{{ money(refund.amount) }}</text></view>
-          <view class="row"><text class="row__label">原因</text><text class="row__value">{{ refund.reason }}</text></view>
-          <view class="row"><text class="row__label">状态</text><text class="row__value">{{ refundStatusText(refund.status) }}</text></view>
+          <view class="row"
+            ><text class="row__label">退款单号</text
+            ><text class="row__value sh-mono">{{ refund.refundNo }}</text></view
+          >
+          <view class="row"
+            ><text class="row__label">金额</text
+            ><text class="row__value sh-mono">{{ money(refund.amount) }}</text></view
+          >
+          <view class="row"
+            ><text class="row__label">原因</text
+            ><text class="row__value">{{ refund.reason }}</text></view
+          >
+          <view class="row">
+            <text class="row__label">状态</text>
+            <text class="row__value">{{
+              refund.statusText ?? refundStatusText(refund.status)
+            }}</text>
+          </view>
+          <view v-if="refund.rejectReason" class="row">
+            <text class="row__label">说明</text>
+            <text class="row__value">{{ refund.rejectReason }}</text>
+          </view>
+        </view>
+        <view v-if="refund.items?.length" class="refund-items">
+          <view class="refund-items__title">退款明细</view>
+          <view v-for="(item, index) in refund.items" :key="item.id ?? index" class="refund-item">
+            <view class="refund-item__head">
+              <text class="refund-item__name">{{ item.itemName }}</text>
+              <text class="refund-item__amount sh-mono">{{ money(item.amount) }}</text>
+            </view>
+            <view class="refund-item__meta">
+              <text>{{ item.statusText }}</text>
+              <text v-if="item.ruleText"> · {{ item.ruleText }}</text>
+            </view>
+            <view v-if="item.rejectReason" class="refund-item__reason">{{
+              item.rejectReason
+            }}</view>
+          </view>
+        </view>
+      </view>
+
+      <view v-if="order.status === 'FINISHED'" id="reorder" class="section reorder">
+        <view class="section__head">
+          <text class="section__title">下一场，换个故事</text>
+          <text class="section__more" @tap="loadReorder">换一批</text>
+        </view>
+        <view v-if="reorderLoading" class="reorder__loading skeleton" />
+        <view v-else-if="reorders.length" class="reorder__list">
+          <view
+            v-for="card in reorders"
+            :key="card.themeId"
+            class="reorder__card"
+            @tap="openReorder(card)"
+          >
+            <view class="reorder__name">{{ card.themeName }}</view>
+            <view class="reorder__meta"
+              >{{ dateLabel(card.startAt) }} · {{ timeOf(card.startAt) }} · 余
+              {{ card.remainingSeats }}</view
+            >
+            <view class="reorder__foot">
+              <text class="reorder__price sh-mono">{{ money(card.seatPrice) }}</text>
+              <text class="reorder__cta">去看</text>
+            </view>
+          </view>
+        </view>
+        <view v-else class="reorder__empty">
+          <view class="reorder__empty-text">本店新戏筹备中，关注后开场提醒你</view>
+          <view class="sh-btn sh-btn--ghost reorder__follow" @tap="followShop">
+            {{ favorited ? '已关注本店' : '关注本店' }}
+          </view>
         </view>
       </view>
 
       <view v-if="secondaryActions.length" class="links">
-        <text v-for="action in secondaryActions" :key="action.key" class="link" @tap="onSecondary(action)">
+        <text
+          v-for="action in secondaryActions"
+          :key="action.key"
+          class="link"
+          @tap="onSecondary(action)"
+        >
           {{ action.label }}
         </text>
       </view>
@@ -493,11 +1096,194 @@ onShow(() => {
   margin-top: 36rpx;
 }
 
+.cast-state {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.cast-state__tag {
+  flex-shrink: 0;
+  padding: 2rpx 14rpx;
+  border: 1rpx solid $m-goldline;
+  border-radius: 999rpx;
+  background: $m-gold-bg;
+  color: $m-gold;
+  font-size: 20rpx;
+}
+
+.cast-state__hint {
+  flex: 1;
+  color: $m-muted;
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.cast-card {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 16rpx;
+  padding: 18rpx;
+  border: 1rpx solid $m-goldline;
+  border-radius: 20rpx;
+  background: $m-gold-bg;
+}
+
+.cast-card__avatar {
+  width: 104rpx;
+  height: 104rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: $m-card-2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cast-card__img {
+  width: 100%;
+  height: 100%;
+}
+
+.cast-card__initial {
+  color: $m-gold;
+  font-size: 42rpx;
+  font-weight: 700;
+}
+
+.cast-card__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.cast-card__name {
+  color: $m-ink;
+  font-size: 28rpx;
+  font-weight: 650;
+}
+
+.cast-card__meta {
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.cast-card__note {
+  margin-top: 8rpx;
+  color: $m-gold;
+  font-size: 20rpx;
+  line-height: 1.6;
+}
+
+.cast-unmatched {
+  margin-top: 16rpx;
+  padding: 14rpx 18rpx;
+  border: 1rpx solid $m-amberline;
+  border-radius: 16rpx;
+  background: $m-amber-bg;
+  color: $m-amber;
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.cast-note {
+  margin-top: 10rpx;
+  color: $m-faint;
+  font-size: 20rpx;
+  line-height: 1.6;
+}
+
 .section__title {
   margin-bottom: 18rpx;
   color: $m-ink;
   font-size: 28rpx;
   font-weight: 650;
+}
+
+.section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 18rpx;
+}
+
+.section__head .section__title {
+  margin-bottom: 0;
+}
+
+.section__more {
+  color: $m-muted;
+  font-size: 22rpx;
+}
+
+.reorder__list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.reorder__card {
+  padding: 22rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 24rpx;
+  background: $m-card;
+}
+
+.reorder__name {
+  color: $m-ink;
+  font-size: 28rpx;
+  font-weight: 650;
+}
+
+.reorder__meta {
+  margin-top: 6rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.reorder__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 14rpx;
+}
+
+.reorder__price {
+  color: $m-amber;
+  font-size: 26rpx;
+}
+
+.reorder__cta {
+  padding: 4rpx 16rpx;
+  border: 1rpx solid $m-brandline;
+  border-radius: 999rpx;
+  color: $m-brand;
+  font-size: 20rpx;
+}
+
+.reorder__empty {
+  padding: 28rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 24rpx;
+  background: $m-card;
+  text-align: center;
+}
+
+.reorder__empty-text {
+  color: $m-muted;
+  font-size: 23rpx;
+}
+
+.reorder__follow {
+  width: 260rpx;
+  height: 76rpx;
+  margin: 18rpx auto 0;
+  font-size: 24rpx;
+}
+
+.reorder__loading {
+  height: 150rpx;
 }
 
 .timeline {
@@ -586,6 +1372,343 @@ onShow(() => {
   border: 1rpx solid $m-line;
   border-radius: 26rpx;
   background: $m-card;
+}
+
+/* B2.7-2 退款分项：票款/加购/押金逐项中文展示 */
+.refund-items {
+  margin-top: 14rpx;
+  padding: 16rpx 26rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 22rpx;
+  background: $m-card;
+}
+
+.refund-items__title {
+  color: $m-ink;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.refund-item {
+  padding: 12rpx 0;
+  border-bottom: 1rpx dashed $m-line;
+}
+
+.refund-item:last-child {
+  border-bottom: none;
+}
+
+.refund-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.refund-item__name {
+  color: $m-ink;
+  font-size: 24rpx;
+}
+
+.refund-item__amount {
+  color: $m-brand;
+  font-size: 24rpx;
+}
+
+.refund-item__meta {
+  margin-top: 4rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.refund-item__reason {
+  margin-top: 4rpx;
+  color: #b26a00;
+  font-size: 21rpx;
+}
+
+/* B2.7-1 加购服务（只读） */
+.addon-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 18rpx 26rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 22rpx;
+  background: $m-card;
+}
+
+.addon-row + .addon-row {
+  margin-top: 12rpx;
+}
+
+.addon-row__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.addon-row__name {
+  color: $m-ink;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.addon-row__status {
+  margin-left: 8rpx;
+  padding: 2rpx 10rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 99rpx;
+  color: $m-muted;
+  font-size: 19rpx;
+  font-weight: 400;
+}
+
+.addon-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 6rpx;
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.addon-row__rule {
+  margin-top: 6rpx;
+  color: $m-faint;
+  font-size: 19rpx;
+}
+
+.addon-row__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4rpx;
+  white-space: nowrap;
+}
+
+.addon-row__amount {
+  color: $m-ink;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.addon-row__paid {
+  color: $m-muted;
+  font-size: 19rpx;
+}
+
+.addon-note {
+  margin-top: 10rpx;
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+/* B2.7-3 线上预订加购 */
+.section__more--link {
+  color: $m-brand;
+}
+
+.addon-empty {
+  padding: 16rpx 26rpx;
+  border: 1rpx dashed $m-line;
+  border-radius: 18rpx;
+  color: $m-faint;
+  font-size: 21rpx;
+}
+
+.addon-row__action {
+  margin-top: 8rpx;
+  color: $m-brand;
+  font-size: 21rpx;
+}
+
+.reserve-panel {
+  margin-top: 16rpx;
+  padding: 20rpx;
+  border: 1rpx solid $m-brandline;
+  border-radius: 20rpx;
+  background: $m-tint;
+}
+
+.reserve-panel__title {
+  color: $m-ink;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+
+.reserve-empty {
+  margin-top: 10rpx;
+  color: $m-faint;
+  font-size: 21rpx;
+}
+
+.reserve-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14rpx;
+  margin-top: 12rpx;
+  padding: 16rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 16rpx;
+  background: $m-card;
+}
+
+.reserve-item--off {
+  opacity: 0.6;
+}
+
+.reserve-item__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.reserve-item__name {
+  color: $m-ink;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.reserve-item__type {
+  margin-left: 8rpx;
+  padding: 2rpx 8rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 6rpx;
+  color: $m-muted;
+  font-size: 18rpx;
+  font-weight: 400;
+}
+
+.reserve-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 4rpx;
+  color: $m-faint;
+  font-size: 19rpx;
+}
+
+.reserve-item__rule {
+  margin-top: 4rpx;
+  color: $m-faint;
+  font-size: 18rpx;
+}
+
+.reserve-item__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4rpx;
+  white-space: nowrap;
+}
+
+.reserve-item__price {
+  color: $m-ink;
+  font-size: 25rpx;
+  font-weight: 650;
+}
+
+.reserve-item__state {
+  color: $m-muted;
+  font-size: 18rpx;
+}
+
+.reserve-item__state--off {
+  color: $m-faint;
+  white-space: normal;
+  max-width: 220rpx;
+  text-align: right;
+}
+
+.reserve-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 10rpx;
+}
+
+.reserve-size {
+  min-width: 52rpx;
+  padding: 6rpx 14rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 10rpx;
+  color: $m-muted;
+  font-size: 20rpx;
+  text-align: center;
+}
+
+.reserve-size--on {
+  border-color: $m-brand;
+  color: $m-brand;
+  background: $m-card;
+}
+
+.reserve-note {
+  margin-top: 10rpx;
+  width: 100%;
+  height: 60rpx;
+  padding: 0 14rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 12rpx;
+  background-color: #0d1416;
+  color: $m-ink;
+  font-size: 21rpx;
+  line-height: 60rpx;
+  box-sizing: border-box;
+}
+
+.reserve-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.reserve-step {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 10rpx;
+  border: 1rpx solid $m-line;
+  background: $m-card;
+  color: $m-ink;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.reserve-qty {
+  min-width: 34rpx;
+  text-align: center;
+  color: $m-ink;
+  font-size: 24rpx;
+}
+
+.reserve-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+
+.reserve-footer__label {
+  color: $m-muted;
+  font-size: 20rpx;
+}
+
+.reserve-footer__amount {
+  margin-left: 10rpx;
+  color: $m-amber;
+  font-size: 28rpx;
+  font-weight: 650;
+}
+
+.reserve-footer__btn {
+  min-width: 220rpx;
+  height: 76rpx;
+  line-height: 76rpx;
+  font-size: 24rpx;
 }
 
 .row {

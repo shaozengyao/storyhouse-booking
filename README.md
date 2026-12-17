@@ -27,26 +27,19 @@ V1 MVP 基线保留在 `feature/v1-baseline`（commit `98d6bd4`）。
 # 1. 安装依赖
 npm install
 
-# 2. 初始化数据库（V1 schema 由 DBA 维护）
-mysql -uroot -p < /path/to/schema.sql
+# 2. 初始化数据库（基线 SQL 已入库，一条命令按固定顺序执行）
+#    顺序：schema → migration → seed → b0 → b2-1×2 → b25×5 → npc-p0 → npc-gap
+#          → b26-role → b26-cast → b26-cast-2b → b27-addon → b27-refund → b27-online
+#          → 最小权限授权 → npm run seed；任一步失败立即退出，增量可重复执行
+DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=storyhouse \
+DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD='***' \
+APP_DB_HOST='10.20.%' APP_DB_PASSWORD='<强口令>' \
+db-v2/bootstrap.sh
+# 生产禁止写演示数据：加 --skip-demo-seed；应用账号由别处管理：加 --skip-grants
+# 全新库验证（建议在专用库 storyhouse_verify 上跑两遍，断言 95 表 + 9 视图 = 104）：
+#   db-v2/verify-fresh-db.sh --recreate
+# 完整步骤、期望对象数、关键对象与回滚说明见 deploy/db-baseline.md
 
-# 2.1 应用 DBA V2.0 增量迁移（可重复执行，含回滚脚本）
-#     db-v2 全量脚本由 DBA 提供；本仓库仅带 B0 通知增量补丁
-mysql -uroot -p < /path/to/db-v2/migration.sql
-mysql -uroot -p < /path/to/db-v2/seed.sql
-# 需要回滚时：mysql -uroot -p < /path/to/db-v2/rollback.sql
-
-# 2.2 应用 B0 增量：通知 MOCK_SENT/provider（可重复执行）
-mysql -uroot -p storyhouse < db-v2/migration-b0-notification.sql
-# 回滚：mysql -uroot -p storyhouse < db-v2/rollback-b0-notification.sql
-#
-# 2.3 应用 B2.5 块④增量：主题审核人 + 素材/场地主题软删（可重复执行）
-mysql -uroot -p storyhouse < db-v2/migration-b25-block4.sql
-mysql -uroot -p storyhouse < db-v2/migration-b25-block4-soft-delete.sql
-# 回滚（逆序）：rollback-b25-block4-soft-delete.sql → rollback-b25-block4.sql
-#
-# 说明：完成 2 → 2.1 → 2.2 → 2.3 → 5（npm run seed）即为完整初始化顺序。
-#       seed 会把演示主题直接写为 主题 1/2 = APPROVED、主题 3 = PENDING（未审核拦截用）。
 
 # 3. 创建应用账号（最小权限；替换 __APP_DB_PASSWORD__ 为强口令后执行）
 #    ├─ 生产网段：脚本内 host 为 '10.20.%'，按实际网段调整后再执行
@@ -180,7 +173,7 @@ storyhouse-booking/
 
 ## 数据库约定
 
-- 表结构、索引、视图与字段约束以 DBA 的 `schema.sql` 与 `db-v2/migration.sql` 为准，应用 `synchronize=false`。
+- 表结构、索引、视图与字段约束以 `db-v2/schema.sql`（V1 基线）与 `db-v2/migration.sql`（V2.0 增量）为准，应用 `synchronize=false`；初始化和全新库校验统一走 `db-v2/bootstrap.sh` 与 `db-v2/verify-fresh-db.sh`（见 `deploy/db-baseline.md`）。
 - 数据访问通过 `DatabaseService` 参数化 SQL；金额整数分；时间 `Asia/Shanghai`。
 - 幂等：创建订单支持 `Idempotency-Key`；支付回调按 `out_trade_no` 幂等；迁移脚本重复执行与回滚已本地验证。
 - V2.0 已接入的增量表/字段：`wx_user`、`booking_order.wx_user_id/channel=MINI/source_channel/share_link_id`、`slot.mini_visible`、`checkin_code`/`checkin_record`、`share_link`、`ai_request_log`/`ai_asset`。其余租户、平台、巡检、导入等表只建表不开放功能。

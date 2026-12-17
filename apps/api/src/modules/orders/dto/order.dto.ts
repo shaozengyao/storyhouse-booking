@@ -138,3 +138,14 @@ export class RefundOrderDto {
   @MaxLength(200, { message: '退款原因不超过 200 字' })
   reason?: string;
 }
+
+/** C-04 玩家申请退款/取消 */
+export class RefundRequestDto {
+  @IsIn(['NO_TIME', 'CHANGE_PLAN', 'OTHER'], { message: '请选择退款原因' })
+  reasonCode!: 'NO_TIME' | 'CHANGE_PLAN' | 'OTHER';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, { message: '补充说明不超过 200 字' })
+  reason?: string;
+}

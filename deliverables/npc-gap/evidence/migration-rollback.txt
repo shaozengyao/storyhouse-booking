@@ -1,0 +1,16 @@
+初始状态: {"tables":["gap_invite","staff_credit","staff_credit_log"],"columns":["attendance_status","gap_source","is_substitute"],"indexes":["idx_task_attendance","idx_task_slot_substitute"]}
+ok db-v2/rollback-npc-gap.sql (20 stmts)
+回滚后: {"tables":[],"columns":[],"indexes":[]}
+ok db-v2/migration-npc-gap.sql (19 stmts)
+重新迁移后: {"tables":["gap_invite","staff_credit","staff_credit_log"],"columns":["attendance_status","gap_source","is_substitute"],"indexes":["idx_task_attendance","idx_task_slot_substitute"]}
+ok db-v2/migration-npc-gap.sql (19 stmts)
+重复迁移（幂等）: {"tables":["gap_invite","staff_credit","staff_credit_log"],"columns":["attendance_status","gap_source","is_substitute"],"indexes":["idx_task_attendance","idx_task_slot_substitute"]}
+sh_app 读: {"credits":5,"invites":0,"logs":0,"tasks":3}
+sh_app DELETE gap_invite → ER_TABLEACCESS_DENIED_ERROR 1142
+sh_app DELETE staff_credit → ER_TABLEACCESS_DENIED_ERROR 1142
+sh_app DELETE staff_credit_log → ER_TABLEACCESS_DENIED_ERROR 1142
+sh_app grants: [
+  'GRANT USAGE ON *.* TO `sh_app`@`%`',
+  'GRANT SELECT, INSERT, UPDATE ON `storyhouse`.* TO `sh_app`@`%`'
+]
+VERIFY_OK

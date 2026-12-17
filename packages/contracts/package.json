@@ -1,0 +1,36 @@
+{
+  "name": "@storyhouse/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "StoryHouse 接口契约唯一来源（zod schema → OpenAPI JSON + TS 类型）",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "generated"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "generate": "npm run build && node scripts/generate.mjs",
+    "verify": "npm run build && node scripts/verify.mjs",
+    "coverage": "npm run build && node scripts/coverage.mjs",
+    "lint:openapi": "redocly lint generated/openapi.json --config redocly.yaml",
+    "permissions:generate": "npm run build && node scripts/permission-generate.mjs",
+    "permissions:verify": "npm run build && node scripts/permission-verify.mjs",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "check": "npm run verify && npm run lint:openapi && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^2.94.0"
+  }
+}

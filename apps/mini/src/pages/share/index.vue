@@ -1,33 +1,80 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { onLoad } from '@dcloudio/uni-app';
+import { onLoad, onShareAppMessage } from '@dcloudio/uni-app';
 import type { OrderDetail, ShareCardResult } from '@storyhouse/types';
-import { api, ensureLogin } from '@/utils/api';
+import { api, ensureLogin, getUserName } from '@/utils/api';
 import { buildPosterSvg, downloadPoster } from '@/utils/poster';
-import { buildMockQr } from '@/utils/qr-mock';
 import { dateLabel, timeOf } from '@/utils/format';
+
+interface ShareLanding {
+  shareNo: string;
+  needText: string;
+  shareable: boolean;
+  shop: { id: string; name: string; address: string; phone: string | null };
+  theme: { id: string; name: string; coverUrl: string | null };
+  slot: {
+    id: string;
+    startAt: string;
+    roomName: string;
+    soldSeats: number;
+    minPlayers: number;
+    remainingSeats: number;
+    status: string;
+  };
+}
 
 const slotId = ref('');
 const orderId = ref('');
+const shareNo = ref('');
+const landing = ref<ShareLanding | null>(null);
 const share = ref<ShareCardResult | null>(null);
 const fallback = ref<{ title: string; copy: string } | null>(null);
+const fallbackWhen = ref('');
+const copyText = ref('');
 const loading = ref(true);
 const saving = ref(false);
+const aiFailed = ref(false);
+const coverFailed = ref(false);
+const orderCancelled = ref(false);
+const fallbackNeedText = ref('');
 const error = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
+/** 分享卡昵称：当前登录玩家；未登录回落「一位玩家」，不再写死（AC-B25-3-08） */
+const nickname = ref(getUserName() || '一位玩家');
 const title = computed(() => share.value?.title ?? fallback.value?.title ?? '一起来开场');
-const copy = computed(() => share.value?.copy ?? fallback.value?.copy ?? '这场戏还差几个人，一起来？');
-const shareNo = computed(() => share.value?.shareNo ?? share.value?.shareId ?? slotId.value);
+const needText = computed(() => landing.value?.needText || fallbackNeedText.value);
+const shareable = computed(() => landing.value?.shareable !== false && !orderCancelled.value);
+const shopName = computed(() => landing.value?.shop.name ?? '');
+const coverUrl = computed(() => landing.value?.theme.coverUrl ?? '');
+const whenText = computed(() => {
+  const startAt = landing.value?.slot.startAt ?? fallbackWhen.value;
+  return startAt ? `${dateLabel(startAt)} ${timeOf(startAt)}` : '';
+});
 const shareUrl = computed(
-  () => share.value?.shareUrl ?? `/pages/slots/index?slotId=${slotId.value}&shareNo=${shareNo.value}`,
+  () =>
+    share.value?.shareUrl ??
+    (shareNo.value
+      ? `/pages/share/index?shareNo=${shareNo.value}`
+      : `/pages/slots/index?slotId=${slotId.value}`),
 );
-const qrMatrix = computed(() => buildMockQr(`${shareUrl.value}`));
-const imageUrl = computed(() => share.value?.imageUrl ?? '');
 let visitTracked = false;
 
-/** 分享打开归因：写 share_visit，并累加分享卡打开/访问计数 */
+/** 分享埋点：失败静默，不影响分享主链路 */
+function trackShare(event: string, props?: Record<string, unknown>): void {
+  void api
+    .trackEvent({
+      event,
+      themeId: landing.value?.theme.id,
+      slotId: slotId.value || landing.value?.slot.id,
+      source: 'mini',
+      props: { shareNo: shareNo.value || null, ...(props ?? {}) },
+    })
+    .catch(() => undefined);
+}
+
+/** 分享打开归因：写 share_visit（免登录也能记），失败静默 */
 async function trackVisit(no: string): Promise<void> {
   if (!no || visitTracked) {
     return;
@@ -44,6 +91,7 @@ function goBack(): void {
   uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/orders/index' }) });
 }
 
+/** AI-03 失败时用模板文案兜底，保留场次真实信息 */
 async function loadFallback(): Promise<void> {
   if (!orderId.value) {
     fallback.value = { title: '一起来开场', copy: '这场戏还差几个人，一起来？' };
@@ -52,77 +100,185 @@ async function loadFallback(): Promise<void> {
   try {
     const res = await api.getOrder(orderId.value);
     const detail: OrderDetail = res.data;
-    const when = `${dateLabel(detail.order.slotStartAt ?? detail.slot?.startAt)} ${timeOf(detail.order.slotStartAt ?? detail.slot?.startAt)}`;
-    const need = detail.slot
-      ? Math.max(0, detail.slot.minPlayers - detail.slot.soldSeats)
-      : 0;
+    const startAt = detail.order.slotStartAt ?? detail.slot?.startAt ?? '';
+    fallbackWhen.value = startAt;
+    const need = detail.slot ? Math.max(0, detail.slot.minPlayers - detail.slot.soldSeats) : 0;
+    const status = detail.slot?.status ?? '';
+    orderCancelled.value = status === 'CANCELLED' || status === 'DONE';
+    fallbackNeedText.value = orderCancelled.value
+      ? '本场已取消'
+      : need > 0
+        ? `还差 ${need} 人`
+        : '已成局，等你入场';
     fallback.value = {
-      title: need > 0 ? `还差 ${need} 人成局` : '已成局，等你入场',
-      copy: `${detail.order.themeName ?? detail.slot?.themeName ?? '本场主题'} · ${when}，一起来？`,
+      title: orderCancelled.value ? '本场已取消' : need > 0 ? `还差 ${need} 人成局` : '已成局，等你入场',
+      copy: `${detail.order.themeName ?? detail.slot?.themeName ?? '本场主题'} · ${nickname.value} 邀请你一起开场`,
     };
   } catch {
     fallback.value = { title: '一起来开场', copy: '这场戏还差几个人，一起来？' };
   }
 }
 
+/** 从订单进入：生成分享卡（需登录），再取落地信息统一字段 */
+async function loadFromSlot(): Promise<void> {
+  try {
+    await ensureLogin();
+    nickname.value = getUserName() || '一位玩家';
+    const res = await api.aiShareCard({ slotId: slotId.value, nickname: nickname.value });
+    share.value = res.data.result;
+    shareNo.value = share.value.shareNo ?? '';
+    if (shareNo.value) {
+      try {
+        const info = await api.getShareLanding(shareNo.value);
+        landing.value = info.data as ShareLanding;
+      } catch {
+        landing.value = null;
+      }
+      void trackVisit(shareNo.value);
+    }
+  } catch {
+    // AI 失败不阻断分享（AC-B25-3-22）
+    aiFailed.value = true;
+    await loadFallback();
+  }
+}
+
 async function load(): Promise<void> {
-  if (!slotId.value) {
+  loading.value = true;
+  error.value = '';
+  if (shareNo.value) {
+    // 从分享卡进入：先免登录渲染阅读进度，再补 AI 文案（AC-B25-3-03）
+    try {
+      const info = await api.getShareLanding(shareNo.value);
+      landing.value = info.data as ShareLanding;
+      copyText.value = info.data.needText;
+      // 阅读进度先渲染，AI 文案随后补上：未登录也能看
+      loading.value = false;
+      void trackVisit(shareNo.value);
+    } catch (err) {
+      error.value = (err as Error).message;
+      loading.value = false;
+      return;
+    }
+  }
+
+  if (!landing.value && !slotId.value) {
     error.value = '缺少场次信息，无法生成分享卡';
     loading.value = false;
     return;
   }
-  loading.value = true;
+
   try {
     await ensureLogin();
-    const [res] = await Promise.all([
-      api.aiShareCard({ slotId: slotId.value, nickname: '小满' }),
-      new Promise((resolve) => setTimeout(resolve, 800)),
-    ]);
+    nickname.value = getUserName() || '一位玩家';
+    const res = await api.aiShareCard({
+      slotId: slotId.value || landing.value?.slot.id || '',
+      nickname: nickname.value,
+    });
     share.value = res.data.result;
-    void trackVisit(shareNo.value);
+    shareNo.value = share.value.shareNo || shareNo.value;
+    copyText.value = share.value.copy;
   } catch {
-    // AI-03 失败不阻断分享：回落模板文案，图片区用渐变占位
-    error.value = 'AI 文案生成失败，已使用模板文案';
+    aiFailed.value = true;
     await loadFallback();
+    if (!copyText.value) {
+      copyText.value =
+        fallback.value?.copy ?? (landing.value ? `${landing.value.needText} · ${nickname.value} 邀请你` : '');
+    }
   } finally {
+    if (!copyText.value) {
+      copyText.value = landing.value?.needText ?? '这场戏还差几个人，一起来？';
+    }
     loading.value = false;
   }
 }
 
+/** 可编辑邀请语，失焦回写 share_link.card_copy（≤40 字，由 maxlength 兜底） */
+async function persistCopy(): Promise<void> {
+  if (!shareNo.value) return;
+  copyText.value = copyText.value.slice(0, 40);
+  try {
+    await api.updateShareCopy(shareNo.value, copyText.value);
+  } catch {
+    // 回写失败不影响本次分享文案
+  }
+}
+
 function savePoster(): void {
+  if (!shareable.value) {
+    uni.showToast({ title: '本场已取消，无法分享', icon: 'none' });
+    return;
+  }
   saving.value = true;
   try {
+    // Q-14：没有真实小程序码，海报不绘制任何二维码图形，改为「小程序搜：戏舍」
     const svg = buildPosterSvg({
       title: title.value,
-      copy: copy.value,
-      shareNo: shareNo.value,
-      footer: '扫码一起开场',
+      copy: copyText.value,
+      shareNo: shareNo.value || slotId.value,
+      footer: '小程序搜：戏舍',
+      shopName: shopName.value,
+      whenText: whenText.value,
+      needText: needText.value,
+      coverUrl: coverUrl.value || undefined,
     });
-    const downloaded = downloadPoster(svg, `storyhouse-${shareNo.value}.svg`);
+    const downloaded = downloadPoster(svg, `storyhouse-${shareNo.value || slotId.value}.svg`);
+    trackShare('share_poster_save', { saved: downloaded });
     uni.showToast({
-      title: downloaded ? '海报已下载' : '请长按海报保存到相册',
+      title: downloaded ? '海报已保存，去微信分享吧' : '保存失败，可长按图片保存',
       icon: 'none',
     });
+  } catch {
+    uni.showToast({ title: '保存失败，可长按图片保存', icon: 'none' });
   } finally {
     saving.value = false;
   }
 }
 
-function copyText(): void {
+/** 分享落地出口：进主题详情（不被强制送回首页），保留 shareNo 归因 */
+function openLanding(): void {
+  const themeId = landing.value?.theme.id;
+  if (!themeId) {
+    goBack();
+    return;
+  }
+  trackShare('share_click', { channel: 'landing' });
+  uni.navigateTo({ url: `/pages/theme/index?id=${themeId}&entryScene=share` });
+}
+
+function copyInvite(): void {
   uni.setClipboardData({
-    data: `${title.value}\n${copy.value}\n${shareUrl.value}`,
+    data: `${title.value}\n${copyText.value}${whenText.value ? `\n${whenText.value}` : ''}${needText.value ? `\n${needText.value}` : ''}`,
     success: () => uni.showToast({ title: '邀请文案已复制', icon: 'success' }),
     fail: () => uni.showToast({ title: '复制失败，请手动选择', icon: 'none' }),
   });
 }
 
+onShareAppMessage(() => ({
+  title: copyText.value || title.value,
+  path: shareNo.value
+    ? `/pages/share/index?shareNo=${shareNo.value}`
+    : `/pages/slots/index?slotId=${slotId.value}`,
+}));
+
 onLoad((options) => {
   slotId.value = String(options?.slotId ?? '');
   orderId.value = String(options?.orderId ?? '');
-  if (options?.shareNo) {
-    void trackVisit(String(options.shareNo));
+  shareNo.value = String(options?.shareNo ?? '');
+  if (shareNo.value) {
+    // 分享卡进入：不需要登录即可阅读进度
+    void load();
+    return;
   }
-  void load();
+  if (!slotId.value) {
+    error.value = '缺少场次信息，无法生成分享卡';
+    loading.value = false;
+    return;
+  }
+  void loadFromSlot().finally(() => {
+    copyText.value = share.value?.copy ?? fallback.value?.copy ?? '';
+    loading.value = false;
+  });
 });
 </script>
 
@@ -136,42 +292,73 @@ onLoad((options) => {
 
     <view v-if="loading" class="skeleton poster-skeleton" />
     <template v-else>
-      <view class="poster" :class="{ 'poster--fallback': !imageUrl }">
-        <image v-if="imageUrl" class="poster__bg" :src="imageUrl" mode="aspectFill" />
-        <view class="poster__shade" />
-        <view class="poster__content">
-          <view class="poster__brand">戏舍 · STORYHOUSE</view>
-          <view class="poster__title">{{ title }}</view>
-          <view class="poster__copy">{{ copy }}</view>
-          <view class="poster__foot">
-            <view class="qr">
-              <view v-for="(row, y) in qrMatrix" :key="y" class="qr__row">
-                <view
-                  v-for="(cell, x) in row"
-                  :key="x"
-                  class="qr__cell"
-                  :class="{ 'qr__cell--on': cell }"
-                />
-              </view>
+      <view v-if="error" class="error-state">
+        <view class="error-state__title">{{ error }}</view>
+        <view class="sh-btn sh-btn--ghost error-state__btn" @tap="goBack">返回</view>
+      </view>
+
+      <template v-else>
+        <view class="poster">
+          <image
+            v-if="coverUrl && !coverFailed"
+            class="poster__cover"
+            :src="coverUrl"
+            mode="aspectFill"
+            @error="coverFailed = true"
+          />
+          <view class="poster__shade" />
+          <view class="poster__content">
+            <view>
+              <view class="poster__brand">戏舍 · STORYHOUSE</view>
+              <view class="poster__inviter">{{ nickname }} 邀请你</view>
+              <view class="poster__title">{{ title }}</view>
+              <view class="poster__copy">{{ copyText }}</view>
             </view>
-            <view class="poster__hint">
-              <view class="poster__hint-title">扫码一起开场</view>
-              <view class="poster__hint-sub">AI 生成文案，可编辑后分享</view>
+            <view class="info-block">
+              <view class="info-block__shop">{{ shopName || '戏舍门店' }}</view>
+              <view v-if="whenText" class="info-block__when">{{ whenText }}</view>
+              <view v-if="needText" class="info-block__need">{{ needText }}</view>
+              <view class="info-block__note">暂未接入小程序码，请在小程序内搜「戏舍」</view>
             </view>
           </view>
         </view>
-      </view>
 
-      <view v-if="error" class="tip">{{ error }}</view>
+        <view v-if="!shareable" class="tip tip--danger">本场已取消，邀请已结束</view>
+        <view v-else-if="aiFailed" class="tip">AI 文案生成失败，已使用模板文案，可编辑后分享</view>
+        <view v-else-if="error" class="tip">{{ error }}</view>
 
-      <view class="actions">
-        <button class="sh-btn" open-type="share">分享给好友</button>
-        <view class="sh-btn sh-btn--ghost" :class="{ 'sh-btn--disabled': saving }" @tap="savePoster">
-          {{ saving ? '生成中…' : '保存海报' }}
+        <view class="edit-card">
+          <view class="edit-card__head">
+            <text class="edit-card__title">邀请语</text>
+            <text class="edit-card__count sh-mono">{{ copyText.length }}/40</text>
+          </view>
+          <input
+            v-model="copyText"
+            class="edit-card__input"
+            :maxlength="40"
+            placeholder="写一句邀请语"
+            placeholder-class="input-placeholder"
+            @blur="persistCopy"
+          />
+          <view class="edit-card__hint">编辑后分享会记住这句邀请语</view>
         </view>
-        <view class="sh-btn sh-btn--ghost" @tap="copyText">复制邀请文案</view>
-      </view>
-      <view class="foot-note">海报可保存到相册，或直接分享给好友</view>
+
+        <view class="actions">
+          <button class="sh-btn" open-type="share" :disabled="!shareable" @tap="trackShare('share_click', { channel: 'friend' })">分享给好友</button>
+          <view v-if="landing" class="sh-btn sh-btn--ghost" @tap="openLanding">进入这场戏</view>
+          <view
+            class="sh-btn sh-btn--ghost"
+            :class="{ 'sh-btn--disabled': saving || !shareable }"
+            @tap="savePoster"
+          >
+            {{ saving ? '生成中…' : '保存海报' }}
+          </view>
+          <view class="sh-btn sh-btn--ghost" :class="{ 'sh-btn--disabled': !shareable }" @tap="copyInvite">
+            复制邀请文案
+          </view>
+        </view>
+        <view class="foot-note">场次进度实时同步，同场玩家一起看到成局状态</view>
+      </template>
     </template>
   </view>
 </template>
@@ -200,12 +387,11 @@ onLoad((options) => {
   animation: sh-rise 800ms $e-out both;
 }
 
-.poster__bg {
+.poster__cover {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0.9;
 }
 
 .poster__shade {
@@ -230,8 +416,14 @@ onLoad((options) => {
   letter-spacing: 0.28em;
 }
 
-.poster__title {
+.poster__inviter {
   margin-top: 16rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.poster__title {
+  margin-top: 8rpx;
   color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
   font-size: 46rpx;
@@ -243,52 +435,42 @@ onLoad((options) => {
   color: $m-ink2;
   font-size: 23rpx;
   line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.poster__foot {
-  display: flex;
-  align-items: flex-end;
-  gap: 22rpx;
+.info-block {
+  padding: 18rpx 20rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 18rpx;
+  background: rgba(10, 14, 16, 0.62);
 }
 
-.qr {
-  width: 152rpx;
-  padding: 10rpx;
-  border-radius: 12rpx;
-  background: #f4f8f6;
-  animation: sh-rise 500ms $e-out both;
-  animation-delay: 550ms;
-}
-
-.qr__row {
-  display: flex;
-}
-
-.qr__cell {
-  width: 6rpx;
-  height: 6rpx;
-  background: #f4f8f6;
-}
-
-.qr__cell--on {
-  background: #0a0e10;
-}
-
-.poster__hint {
-  flex: 1;
-  padding-bottom: 6rpx;
-}
-
-.poster__hint-title {
+.info-block__shop {
   color: $m-ink;
   font-size: 24rpx;
   font-weight: 650;
 }
 
-.poster__hint-sub {
+.info-block__when {
   margin-top: 4rpx;
   color: $m-muted;
-  font-size: 19rpx;
+  font-size: 20rpx;
+}
+
+.info-block__need {
+  margin-top: 6rpx;
+  color: $m-brand;
+  font-size: 21rpx;
+}
+
+.info-block__note {
+  margin-top: 8rpx;
+  color: $m-faint;
+  font-size: 17rpx;
+  line-height: 1.5;
 }
 
 .tip {
@@ -298,11 +480,55 @@ onLoad((options) => {
   text-align: center;
 }
 
+.tip--danger {
+  color: $m-red;
+}
+
+.edit-card {
+  margin-top: 22rpx;
+  padding: 20rpx 22rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 22rpx;
+  background: $m-card;
+}
+
+.edit-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.edit-card__title {
+  color: $m-ink2;
+  font-size: 23rpx;
+}
+
+.edit-card__count {
+  color: $m-faint;
+  font-size: 19rpx;
+}
+
+.edit-card__input {
+  margin-top: 10rpx;
+  height: 76rpx;
+  padding: 0 18rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 16rpx;
+  color: $m-ink;
+  font-size: 24rpx;
+}
+
+.edit-card__hint {
+  margin-top: 8rpx;
+  color: $m-faint;
+  font-size: 19rpx;
+}
+
 .actions {
   display: flex;
   flex-direction: column;
   gap: 18rpx;
-  margin-top: 32rpx;
+  margin-top: 28rpx;
 }
 
 button.sh-btn {
@@ -315,6 +541,25 @@ button.sh-btn {
 
 button.sh-btn::after {
   border: 0;
+}
+
+.error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+  padding: 150rpx 24rpx;
+}
+
+.error-state__title {
+  color: $m-ink;
+  font-size: 28rpx;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.error-state__btn {
+  width: 240rpx;
 }
 
 .foot-note {

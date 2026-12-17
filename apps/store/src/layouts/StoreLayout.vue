@@ -6,8 +6,13 @@ import {
   Calendar,
   Cellphone,
   Checked,
+  Coin,
   DataBoard,
   DataLine,
+  Document,
+  Download,
+  Iphone,
+  Money,
   RefreshLeft,
   Setting,
   Shop,
@@ -15,10 +20,15 @@ import {
   Tickets,
   TrendCharts,
   UserFilled,
+  Wallet,
+  Warning,
 } from '@element-plus/icons-vue';
+import CashierDrawer from '@/components/CashierDrawer.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useShopStore } from '@/stores/shop';
 import { ROLE_LABELS } from '@/types/api';
+import { openCashier } from '@/utils/cashier';
+import { isDesktopOnlyRoute, narrowNoticeText } from '@/utils/desktop-only';
 import { DEMO_MODE } from '@/utils/features';
 
 const route = useRoute();
@@ -32,13 +42,18 @@ let narrowTimer: number | null = null;
 
 function syncNarrow(event: MediaQueryListEvent | MediaQueryList): void {
   narrow.value = event.matches;
+  if (narrowTimer !== null) {
+    window.clearTimeout(narrowTimer);
+    narrowTimer = null;
+  }
   if (event.matches) {
+    // B3-2：导出中心/审计查询在手机宽度停留并由页面提示“请用桌面端”，不跳现场模式
+    if (isDesktopOnlyRoute(route.name)) {
+      return;
+    }
     narrowTimer = window.setTimeout(() => {
       void router.replace({ name: 'field' });
     }, 1500);
-  } else if (narrowTimer !== null) {
-    window.clearTimeout(narrowTimer);
-    narrowTimer = null;
   }
 }
 
@@ -65,10 +80,27 @@ const navItems = [
   { name: 'multi-shop', label: '多店', icon: Shop, multiShop: true },
   { name: 'schedule', label: '排期', icon: Calendar },
   { name: 'orders', label: '订单', icon: Tickets },
+  { name: 'refunds', label: '退款', icon: Money, roles: ['SHOP_MANAGER', 'FINANCE'] },
   { name: 'dispatch', label: '派单', icon: UserFilled },
+  { name: 'npc-gap', label: '缺口', icon: Warning, roles: ['SHOP_MANAGER', 'FRONT_DESK'] },
+  { name: 'staff-code', label: '打卡码', icon: Iphone, roles: ['SHOP_MANAGER'] },
   { name: 'checklist', label: '现场', icon: Checked },
   { name: 'reports', label: '数据', icon: TrendCharts },
+  {
+    name: 'reconciliation',
+    label: '对账',
+    icon: Coin,
+    roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'],
+  },
   { name: 'weekly', label: '周报', icon: DataLine, roles: ['SHOP_MANAGER', 'FINANCE'] },
+  { name: 'exports', label: '导出', icon: Download, roles: ['SHOP_MANAGER', 'FINANCE'], desktopOnly: true },
+  {
+    name: 'audit-logs',
+    label: '审计',
+    icon: Document,
+    roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'],
+    desktopOnly: true,
+  },
   { name: 'settings', label: '设置', icon: Setting },
 ] as const;
 
@@ -94,7 +126,14 @@ const visibleNavItems = computed(() =>
 
 const miniPreviewUrl = import.meta.env.VITE_MINI_PREVIEW_URL || 'http://localhost:5174';
 
+/** C-01 收银台：店长/前台常驻入口 */
+const canCashier = computed(() =>
+  auth.user?.roles.some((role) => ['SHOP_MANAGER', 'FRONT_DESK'].includes(role)) ?? false,
+);
+
 const activeName = computed(() => route.name);
+/** B3-2：窄屏提示文案随页面变化（桌面端专页不提示“正在切换”） */
+const narrowNotice = computed(() => narrowNoticeText(route.name));
 const roleLabel = computed(
   () => auth.user?.roles.map((role) => ROLE_LABELS[role]).join(' / ') ?? '未登录',
 );
@@ -119,6 +158,10 @@ function handleLogout(): void {
         <template v-if="shopStore.activeShop"> · {{ shopStore.activeShop.city }}</template>
       </span>
       <div class="spacer" />
+      <el-button v-if="canCashier" size="small" type="primary" plain class="field-entry" @click="openCashier()">
+        <el-icon><Wallet /></el-icon>
+        收银台
+      </el-button>
       <el-button size="small" plain class="field-entry" @click="openField">
         <el-icon><Cellphone /></el-icon>
         现场模式
@@ -146,7 +189,7 @@ function handleLogout(): void {
     </header>
 
     <div v-if="narrow" class="narrow-notice">
-      手机宽度仅支持现场模式，正在为你切换…
+      {{ narrowNotice }}
     </div>
 
     <div class="body">
@@ -158,7 +201,7 @@ function handleLogout(): void {
             :key="item.name"
             :to="{ name: item.name }"
             class="nav-item"
-            :class="{ on: activeName === item.name }"
+            :class="{ on: activeName === item.name, 'nav-item--desktop': 'desktopOnly' in item && item.desktopOnly }"
           >
             <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
             <span>{{ item.label }}</span>
@@ -174,6 +217,8 @@ function handleLogout(): void {
         <router-view />
       </main>
     </div>
+
+    <CashierDrawer v-if="canCashier" />
   </div>
 </template>
 
@@ -413,6 +458,45 @@ function handleLogout(): void {
 
   .main {
     padding: 12px 12px 32px;
+  }
+}
+
+/* B3-2：320/375 不出现导出/审计入口（页面内另给“请用桌面端”提示） */
+@media (max-width: 767px) {
+  .shell {
+    overflow-x: hidden;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 52px;
+    padding: 6px 10px;
+    gap: 8px;
+  }
+
+  .topbar .spacer,
+  .topbar .field-entry {
+    display: none;
+  }
+
+  .topbar .user {
+    margin-left: auto;
+  }
+
+  .user-role {
+    display: none;
+  }
+
+  .narrow-notice {
+    height: auto;
+    min-height: 36px;
+    padding: 6px 12px;
+    line-height: 1.5;
+  }
+
+  .nav-item--desktop {
+    display: none;
   }
 }
 </style>

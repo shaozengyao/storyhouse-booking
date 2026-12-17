@@ -5,6 +5,7 @@ import type {
   AttributionResult,
   ChecklistDetail,
   MultiShopOverview,
+  ShareFunnelResult,
   SlotReminderLog,
   SlotReminderState,
   TaskItem,
@@ -19,7 +20,7 @@ import type {
 
 export interface TaskListResult {
   list: TaskItem[];
-  summary: { pending: number; confirmed: number; declined: number };
+  summary: { pending: number; confirmed: number; declined: number; held?: number };
 }
 
 export const tasksApi = {
@@ -31,6 +32,30 @@ export const tasksApi = {
     http.post(`/tasks/${taskId}/decline`, { reason }),
   checkin: (taskId: string): Promise<{ taskId: string; status: string }> =>
     http.post(`/tasks/${taskId}/checkin`),
+  /** PS-08 冲突挂起：店长确认接单 */
+  confirmHold: (taskId: string): Promise<{ taskId: string; status: string; staffId: string }> =>
+    http.post(`/tasks/${taskId}/hold/confirm`),
+  /** PS-08 冲突挂起：店长改派他人 */
+  reassignHold: (taskId: string): Promise<{ taskId: string; status: string; replacementTaskId: string }> =>
+    http.post(`/tasks/${taskId}/hold/reassign`),
+};
+
+/** 门店端员工打卡码（AC-13） */
+export interface StaffAttendanceCode {
+  shopId: string;
+  shopName: string;
+  date: string;
+  code: string;
+  scene: string;
+  expiresAt: string;
+  /** 员工绑定邀请码（6 位，30 分钟轮换） */
+  inviteCode?: string;
+  inviteExpiresAt?: string;
+}
+
+export const staffCodeApi = {
+  attendanceCode: (shopId: string): Promise<StaffAttendanceCode> =>
+    http.get<StaffAttendanceCode>('/store/staff/attendance-code', { shopId }),
 };
 
 export const checklistsApi = {
@@ -63,6 +88,9 @@ export const reportsApi = {
     to?: string,
   ): Promise<AttributionResult> =>
     http.get<AttributionResult>('/reports/attribution', { shopId, groupBy, from, to }),
+  /** B2.5 分享漏斗：分享 → 访问 → 下单 → 支付 */
+  shareFunnel: (shopId: string, from?: string, to?: string): Promise<ShareFunnelResult> =>
+    http.get<ShareFunnelResult>('/reports/share-funnel', { shopId, from, to }),
   attributionMatrix: (
     shopId: string,
     groupBy: 'material' | 'channel' | 'card',

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import {
   opsReviewApi,
@@ -9,13 +10,23 @@ import {
   type ReviewListResult,
 } from '@/api/reviews';
 
+const route = useRoute();
 const router = useRouter();
+
+/** 迁壳：同一页面同时挂在 /ops/reviews（门店令牌）与 /platform/reviews（平台令牌） */
+const isPlatformShell = computed(() => route.path.startsWith('/platform'));
+const detailRouteName = computed(() =>
+  isPlatformShell.value ? 'platform-review-detail' : 'ops-review-detail',
+);
 
 const loading = ref(false);
 const error = ref('');
 const list = ref<ReviewListItem[]>([]);
 const total = ref(0);
 const shops = ref<OpsShop[]>([]);
+const selected = ref<ReviewListItem[]>([]);
+const batchRunning = ref(false);
+const tableRef = ref();
 
 const filters = reactive({
   status: 'SUBMITTED',
@@ -112,7 +123,72 @@ function reset(): void {
 }
 
 function openDetail(row: ReviewListItem): void {
-  void router.push({ name: 'ops-review-detail', params: { reviewId: row.reviewId } });
+  void router.push({ name: detailRouteName.value, params: { reviewId: row.reviewId } });
+}
+
+// ---------------- 批量通过（brief §6.2 增量 4） ----------------
+// 仅同一风险等级可批量；高风险必须逐条人工确认，避免误放过。
+const batchBlockReason = computed(() => {
+  if (!selected.value.length) return '请先勾选待审主题';
+  if (selected.value.some((row) => row.status !== 'SUBMITTED')) return '只能批量处理待审主题';
+  const levels = new Set(selected.value.map((row) => row.riskLevel));
+  if (levels.size > 1) return '批量通过要求风险等级一致';
+  if (levels.has('HIGH')) return '高风险主题不支持批量通过';
+  return '';
+});
+
+const canBatch = computed(() => !batchBlockReason.value);
+
+function onSelectionChange(rows: ReviewListItem[]): void {
+  selected.value = rows;
+}
+
+async function batchApprove(): Promise<void> {
+  if (!canBatch.value) {
+    ElMessage.warning(batchBlockReason.value);
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      `将批量通过 ${selected.value.length} 个主题（风险等级一致）。是否继续？`,
+      '批量通过',
+      { type: 'warning', confirmButtonText: '全部通过', cancelButtonText: '取消' },
+    );
+  } catch {
+    return;
+  }
+
+  batchRunning.value = true;
+  const failed: Array<{ themeName: string; message: string }> = [];
+  let passed = 0;
+  // 逐条调用，逐条返回结果；单条失败不影响其它条
+  for (const row of selected.value) {
+    try {
+      await opsReviewApi.decide(row.reviewId, { decision: 'APPROVE' });
+      passed += 1;
+    } catch (err) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+        '处理失败';
+      failed.push({ themeName: row.themeName, message });
+    }
+  }
+  batchRunning.value = false;
+
+  if (failed.length) {
+    ElMessageBox.alert(
+      `成功 ${passed} 条，失败 ${failed.length} 条：\n${failed
+        .map((item) => `${item.themeName}：${item.message}`)
+        .join('\n')}`,
+      '批量结果',
+      { confirmButtonText: '知道了' },
+    ).catch(() => undefined);
+  } else {
+    ElMessage.success(`已批量通过 ${passed} 个主题`);
+  }
+  tableRef.value?.clearSelection?.();
+  selected.value = [];
+  await load();
 }
 
 onMounted(async () => {
@@ -132,7 +208,23 @@ onMounted(async () => {
         <div class="page-title">主题审核</div>
         <div class="page-sub">门店提交的主题与复审记录 · 按等待时长优先处理</div>
       </div>
-      <el-button size="small" :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+      <div class="head-actions">
+        <el-tooltip :content="batchBlockReason || '同风险等级可批量通过'" placement="top">
+          <span>
+            <el-button
+              size="small"
+              type="primary"
+              plain
+              :disabled="!canBatch"
+              :loading="batchRunning"
+              @click="batchApprove"
+            >
+              批量通过<template v-if="selected.length">（{{ selected.length }}）</template>
+            </el-button>
+          </span>
+        </el-tooltip>
+        <el-button size="small" :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+      </div>
     </div>
 
     <div class="filter-bar">
@@ -192,13 +284,16 @@ onMounted(async () => {
 
     <div v-else class="table-wrap">
       <el-table
+        ref="tableRef"
         v-loading="loading"
         :data="list"
         size="small"
         row-key="reviewId"
         :empty-text="filters.status === 'SUBMITTED' ? '暂无待审主题' : '没有符合条件的记录'"
         @row-click="openDetail"
+        @selection-change="onSelectionChange"
       >
+        <el-table-column type="selection" width="38" :selectable="(row: ReviewListItem) => row.status === 'SUBMITTED'" />
         <el-table-column label="门店 · 主题" min-width="210">
           <template #default="{ row }">
             <div class="strong">{{ row.themeName }}</div>
@@ -224,6 +319,11 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="提交人" width="96">
           <template #default="{ row }">{{ row.submittedBy ?? '—' }}</template>
+        </el-table-column>
+        <el-table-column label="最近复核人" width="106">
+          <template #default="{ row }">
+            <span class="small">{{ row.reviewerName ?? '—' }}</span>
+          </template>
         </el-table-column>
         <el-table-column label="提交时间" width="150">
           <template #default="{ row }">
@@ -287,6 +387,11 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.head-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .filter-bar {
   display: flex;
   flex-wrap: wrap;

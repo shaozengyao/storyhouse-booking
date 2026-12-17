@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 import type { Order } from '@storyhouse/types';
+import ReadonlyBanner from '@/components/ReadonlyBanner.vue';
 import { api, ensureLogin } from '@/utils/api';
 import { money, dateLabel } from '@/utils/format';
 import {
@@ -21,6 +22,21 @@ const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 const activeTab = computed(() => ORDER_TABS.find((item) => item.key === filter.value) ?? ORDER_TABS[0]);
 const filtered = computed(() => orders.value.filter((item) => matchesTab(item, filter.value)));
+
+/** C-08：仅跨店时显示门店分组头，单店不增加视觉噪音 */
+const groups = computed(() => {
+  const list = filtered.value;
+  const shops = new Set(list.map((item) => item.shopName ?? ''));
+  if (shops.size <= 1) {
+    return [{ shopName: '', orders: list }];
+  }
+  const map = new Map<string, Order[]>();
+  for (const order of list) {
+    const key = order.shopName ?? '其他门店';
+    map.set(key, [...(map.get(key) ?? []), order]);
+  }
+  return [...map.entries()].map(([shopName, grouped]) => ({ shopName, orders: grouped }));
+});
 
 const statusClass = (status: string): string => {
   if (['UPCOMING', 'ONGOING'].includes(status)) return 'confirmed';
@@ -72,6 +88,8 @@ onShow(() => {
       <view class="head__sub">成局与退款进度会在这里更新</view>
     </view>
 
+    <ReadonlyBanner />
+
     <view class="tabs">
       <view v-for="item in ORDER_TABS" :key="item.key" class="tab" :class="{ 'tab--on': filter === item.key }" @tap="setFilter(item.key)">
         {{ item.label }}
@@ -86,27 +104,40 @@ onShow(() => {
       <view class="sh-btn sh-btn--ghost retry" @tap="load">重试</view>
     </view>
     <view v-else class="list">
-      <view v-for="(order, index) in filtered" :key="order.id" class="order" :style="{ animationDelay: `${index * 42}ms` }" @tap="openDetail(order)">
-        <view class="order__head">
-          <text class="order__theme">{{ order.themeName ?? '主题场次' }}</text>
-          <view class="order__tags">
-            <text v-if="orderRefundSubStatusText(order)" class="order__refund">{{ orderRefundSubStatusText(order) }}</text>
-            <text class="order__state" :class="`state--${statusClass(order.status)}`">
-              {{ orderStatusText(order) }}
-            </text>
+      <template v-for="(group, groupIndex) in groups" :key="group.shopName || 'single'">
+        <view v-if="group.shopName" class="group-head">
+          <text class="group-head__name">{{ group.shopName }}</text>
+          <text class="group-head__count">{{ group.orders.length }} 单</text>
+        </view>
+        <view
+          v-for="(order, index) in group.orders"
+          :key="order.id"
+          class="order"
+          :style="{ animationDelay: `${(groupIndex * 2 + index) * 42}ms` }"
+          @tap="openDetail(order)"
+        >
+          <view class="order__head">
+            <text class="order__theme">{{ order.themeName ?? '主题场次' }}</text>
+            <view class="order__tags">
+              <text v-if="orderRefundSubStatusText(order)" class="order__refund">{{ orderRefundSubStatusText(order) }}</text>
+              <text class="order__state" :class="`state--${statusClass(order.status)}`">
+                {{ orderStatusText(order) }}
+              </text>
+            </view>
+          </view>
+          <view class="order__meta">{{ dateLabel(order.slotStartAt) }} · {{ String(order.slotStartAt ?? '').slice(11, 16) }} · {{ order.roomName }}</view>
+          <view v-if="order.shopName" class="order__shop">{{ order.shopName }}</view>
+          <view class="order__row">
+            <text class="order__seats">{{ order.mode === 'PACKAGE' ? '包场' : '拼场' }} · {{ order.seats }} 人</text>
+            <text class="order__amount sh-mono">{{ money(order.totalAmount) }}</text>
+          </view>
+          <view v-if="order.status === 'GROUPING'" class="order__hint">拼场中，成局后自动确认，未成局原路退款</view>
+          <view v-else-if="order.checkinCode" class="order__code">
+            <text class="sh-faint">核销码</text>
+            <text class="order__code-value sh-mono">{{ order.checkinCode }}</text>
           </view>
         </view>
-        <view class="order__meta">{{ dateLabel(order.slotStartAt) }} · {{ String(order.slotStartAt ?? '').slice(11, 16) }} · {{ order.roomName }}</view>
-        <view class="order__row">
-          <text class="order__seats">{{ order.mode === 'PACKAGE' ? '包场' : '拼场' }} · {{ order.seats }} 人</text>
-          <text class="order__amount sh-mono">{{ money(order.totalAmount) }}</text>
-        </view>
-        <view v-if="order.status === 'GROUPING'" class="order__hint">拼场中，成局后自动确认，未成局原路退款</view>
-        <view v-else-if="order.checkinCode" class="order__code">
-          <text class="sh-faint">核销码</text>
-          <text class="order__code-value sh-mono">{{ order.checkinCode }}</text>
-        </view>
-      </view>
+      </template>
       <view v-if="!filtered.length" class="empty">
         <view class="empty__title">{{ activeTab.empty }}</view>
         <template v-if="filter === 'ALL'">
@@ -237,6 +268,31 @@ onShow(() => {
   margin-top: 8rpx;
   color: $m-muted;
   font-size: 22rpx;
+}
+
+.group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 12rpx 0 2rpx;
+  padding: 0 4rpx;
+}
+
+.group-head__name {
+  color: $m-ink;
+  font-size: 25rpx;
+  font-weight: 650;
+}
+
+.group-head__count {
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.order__shop {
+  margin-top: 4rpx;
+  color: $m-faint;
+  font-size: 20rpx;
 }
 
 .order__row {

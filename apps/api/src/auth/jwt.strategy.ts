@@ -31,6 +31,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       roles: payload.roles ?? [],
       shopIds: payload.shopIds ?? [],
       ...(payload.wxUserId ? { wxUserId: payload.wxUserId } : {}),
+      ...(payload.scope ? { scope: payload.scope } : {}),
+      ...(payload.staffId ? { staffId: payload.staffId } : {}),
+      ...(payload.staffShopId ? { staffShopId: payload.staffShopId } : {}),
+      ...(payload.opsUserId ? { opsUserId: payload.opsUserId } : {}),
+      ...(payload.platformRole ? { platformRole: payload.platformRole } : {}),
+      ...(payload.roleCode ? { roleCode: payload.roleCode } : {}),
+      ...(payload.permissions ? { permissions: payload.permissions } : {}),
     };
   }
 }

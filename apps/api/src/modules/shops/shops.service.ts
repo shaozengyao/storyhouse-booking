@@ -35,6 +35,8 @@ export interface ShopRule {
   notifyMarketingDailyLimit: number;
   /** B2-3 经营周报：1=每周一推送（门店可关闭，AC-S23） */
   weeklyReportEnabled: boolean;
+  /** B2.6：基础换装是否含票价，默认 false（Q-10，页面不承诺含服装） */
+  costumeIncluded: boolean;
 }
 
 const DEFAULT_RULE: ShopRule = {
@@ -55,6 +57,7 @@ const DEFAULT_RULE: ShopRule = {
   promoMinPriceRatio: 0.5,
   notifyMarketingDailyLimit: 1,
   weeklyReportEnabled: true,
+  costumeIncluded: false,
 };
 
 @Injectable()
@@ -107,7 +110,8 @@ export class ShopsService {
               refund_retry_limit AS refundRetryLimit, daily_offer_enabled AS dailyOfferEnabled,
               promo_min_price_ratio AS promoMinPriceRatio,
               notify_marketing_daily_limit AS notifyMarketingDailyLimit,
-              weekly_report_enabled AS weeklyReportEnabled
+              weekly_report_enabled AS weeklyReportEnabled,
+              costume_included AS costumeIncluded
          FROM shop_rule_config WHERE shop_id = ?`,
       [Number(shopId)],
     );
@@ -124,6 +128,7 @@ export class ShopsService {
         row.notifyMarketingDailyLimit ?? DEFAULT_RULE.notifyMarketingDailyLimit,
       ),
       weeklyReportEnabled: Number(row.weeklyReportEnabled ?? 1) === 1,
+      costumeIncluded: Number(row.costumeIncluded ?? 0) === 1,
     } as ShopRule;
   }
 
@@ -143,6 +148,7 @@ export class ShopsService {
       promoMinPriceRatio: 'promo_min_price_ratio',
       notifyMarketingDailyLimit: 'notify_marketing_daily_limit',
       weeklyReportEnabled: 'weekly_report_enabled',
+      costumeIncluded: 'costume_included',
     };
 
     const fields: string[] = [];

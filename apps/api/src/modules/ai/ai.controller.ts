@@ -41,9 +41,6 @@ class TryonDto {
   @IsOptional()
   @IsString()
   style?: string;
-
-  @IsBoolean({ message: '请明确是否授权使用照片' })
-  authorized!: boolean;
 }
 
 class ShareCardDto {
@@ -172,8 +169,9 @@ export class AiController {
   @UseGuards(RateLimitGuard)
   @RateLimit({ limit: 20, windowMs: 60_000 })
   @HttpCode(HttpStatus.CREATED)
-  shareCard(@Body() dto: ShareCardDto) {
-    return this.aiService.shareCard(dto);
+  shareCard(@Body() dto: ShareCardDto, @CurrentUser() user: AuthUser) {
+    // 昵称以登录态为准，不接受客户端伪造（AC-B25-3-08）
+    return this.aiService.shareCard({ ...dto, nickname: user?.name ?? dto.nickname });
   }
 
   @Post('materials')

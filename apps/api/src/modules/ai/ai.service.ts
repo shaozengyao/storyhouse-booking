@@ -620,7 +620,7 @@ export class AiService {
     const input = context.input ?? '';
     switch (capability) {
       case 'AI-01':
-        return `为沉浸式剧场生成定妆照描述，主题与风格：${input}。输出 JSON：{"images":[{"url":"","width":1080,"height":1440}]}`;
+        return `为沉浸式剧场生成角色试装插画描述（无脸模板，不使用真人照片），主题与风格：${input}。输出 JSON：{"images":[{"url":"","width":1080,"height":1440}]}`;
       case 'AI-03':
         return `为沉浸式剧场生成分享卡文案，信息：${input}。输出 JSON：{"title":"","copy":""}`;
       case 'AI-07':
@@ -829,13 +829,7 @@ export class AiService {
       .replace(/"/g, '&quot;');
   }
 
-  async tryon(input: { themeId: string; role?: string; style?: string; authorized: boolean }) {
-    if (!input.authorized) {
-      throw new UnprocessableEntityException({
-        code: 42200,
-        message: '请先勾选“同意使用我的照片生成本次图像”，未授权不影响正常下单',
-      });
-    }
+  async tryon(input: { themeId: string; role?: string; style?: string }) {
     const theme = await this.db.queryOne<{ name: string; shopId: number }>(
       'SELECT name, shop_id AS shopId FROM theme WHERE id = ?',
       [Number(input.themeId)],

@@ -52,11 +52,12 @@ describe('C-06 文案不暴露内部枚举', () => {
   });
 
   it('退款单状态全部映射为中文', () => {
-    expect(refundStatusText('REQUESTED')).toBe('退款申请中');
-    expect(refundStatusText('PENDING')).toBe('退款中');
-    expect(refundStatusText('PROCESSING')).toBe('退款中');
+    expect(refundStatusText('REQUESTED')).toBe('申请已提交，等待门店确认');
+    expect(refundStatusText('PENDING')).toBe('退款处理中');
+    expect(refundStatusText('PROCESSING')).toBe('退款处理中');
     expect(refundStatusText('SUCCESS')).toBe('已退款');
-    expect(refundStatusText('FAILED')).toBe('退款异常');
+    expect(refundStatusText('DONE')).toBe('已退款');
+    expect(refundStatusText('FAILED')).toBe('退款异常，门店会尽快联系你');
     expect(refundStatusText('REJECTED')).toBe('申请未通过');
     expect(refundStatusText('UNKNOWN_INTERNAL')).toBe('退款处理中');
   });
@@ -101,6 +102,24 @@ describe('C-06 次操作对齐', () => {
   it('待支付与待成局可取消订单', () => {
     expect(secondaryActionsOf(makeOrder({ status: 'TO_PAY' })).map((item) => item.label)).toEqual(['取消订单']);
     expect(secondaryActionsOf(makeOrder({ status: 'GROUPING' })).map((item) => item.label)).toEqual(['取消订单']);
+  });
+
+  it('待到场退款申请中只留撤回与联系门店', () => {
+    expect(
+      secondaryActionsOf(makeOrder({ status: 'UPCOMING', refundSubStatus: 'REQUESTED' })).map((item) => item.label),
+    ).toEqual(['撤回申请', '联系门店']);
+  });
+
+  it('驳回后恢复改签 / 再次申请', () => {
+    expect(
+      secondaryActionsOf(makeOrder({ status: 'UPCOMING', refundSubStatus: 'REJECTED' })).map((item) => item.label),
+    ).toEqual(['改签', '申请取消', '联系门店']);
+  });
+
+  it('撤回后不可再次申请，隐藏「申请取消」', () => {
+    expect(
+      secondaryActionsOf(makeOrder({ status: 'UPCOMING', canRequestRefund: false })).map((item) => item.label),
+    ).toEqual(['改签', '联系门店']);
   });
 
   it('进行中 / 已完成 / 已取消只留联系门店', () => {

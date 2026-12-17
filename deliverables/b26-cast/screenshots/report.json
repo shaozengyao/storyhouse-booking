@@ -1,0 +1,112 @@
+[
+  {
+    "page": "my-characters",
+    "width": 375,
+    "states": [
+      "未登记",
+      "已分配",
+      "已登记",
+      "已登记"
+    ],
+    "unmatchedBlocks": 1,
+    "unmatchedReason": "原因：本场阿蘅已由其他玩家登记，暂无合适角色",
+    "buttons": [
+      {
+        "text": "登记意愿",
+        "width": 78,
+        "height": 44
+      },
+      {
+        "text": "申请更换",
+        "width": 78,
+        "height": 44
+      },
+      {
+        "text": "修改意愿",
+        "width": 78,
+        "height": 44
+      },
+      {
+        "text": "修改意愿",
+        "width": 78,
+        "height": 44
+      }
+    ],
+    "overflow": false,
+    "consoleErrors": []
+  },
+  {
+    "page": "my-characters",
+    "width": 320,
+    "states": [
+      "未登记",
+      "已分配",
+      "已登记",
+      "已登记"
+    ],
+    "unmatchedBlocks": 1,
+    "unmatchedReason": "原因：本场阿蘅已由其他玩家登记，暂无合适角色",
+    "buttons": [
+      {
+        "text": "登记意愿",
+        "width": 67,
+        "height": 38
+      },
+      {
+        "text": "申请更换",
+        "width": 67,
+        "height": 38
+      },
+      {
+        "text": "修改意愿",
+        "width": 67,
+        "height": 38
+      },
+      {
+        "text": "修改意愿",
+        "width": 67,
+        "height": 38
+      }
+    ],
+    "overflow": false,
+    "consoleErrors": []
+  },
+  {
+    "page": "store-casting-board",
+    "width": 1440,
+    "roleRows": 3,
+    "orderRows": 3,
+    "rejectButtons": 2,
+    "autoButton": "按第一意愿一键分配",
+    "payTags": [
+      "已分配",
+      "未付款",
+      "未匹配",
+      "未付款",
+      "已登记",
+      "未付款"
+    ],
+    "stats": "角色 1/3 已定意愿 3 单 · 待处理 1未匹配 1 按第一意愿一键分配",
+    "consoleErrors": []
+  },
+  {
+    "page": "store-casting-board",
+    "width": 375,
+    "overflowX": 0
+  },
+  {
+    "page": "store-casting-board",
+    "width": 320,
+    "overflowX": 0
+  },
+  {
+    "page": "store-auto-assign",
+    "width": 1440,
+    "assigned": 1,
+    "conflicts": 0,
+    "skippedRejected": 1,
+    "overrideButton": "覆盖已拒绝的 1 单并分配",
+    "undoButton": "撤销本次自动分配",
+    "consoleErrors": []
+  }
+]

@@ -1,0 +1,148 @@
+/**
+ * 财务对账端点登记（finance）。
+ *
+ * 只登记现网行为：路径/方法/请求/响应/错误码与 apps/api 控制器一致；
+ * 修改本文件后必须执行 npm run generate，再 npm run verify。
+ */
+import { CreateReconcileRunDtoSchema, ResolveReconcileDiffDtoSchema } from '../schemas/bodies.js';
+import { envelope, jsonObject, paged } from '../common/envelope.js';
+import { errorsOf, paramsOf, queryOf, type ContractEndpoint } from '../registry.js';
+
+export const financeEndpoints: ContractEndpoint[] = [
+  {
+    method: 'GET',
+    paths: ['/api/finance/reconcile-runs', '/api/store/finance/reconcile-runs'],
+    summary: '财务对账：listReconcileRuns',
+    tag: '财务对账',
+    controller: 'FinanceController',
+    handler: 'listReconcileRuns',
+    source: 'apps/api/src/modules/finance/finance.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'] },
+    request: {
+      query: queryOf(['date', 'from', 'page', 'pageSize', 'shopId', 'status', 'to']),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(paged(jsonObject())) },
+    errors: errorsOf([400, 401, 403, 500]),
+  },
+  {
+    method: 'POST',
+    paths: ['/api/finance/reconcile-runs', '/api/store/finance/reconcile-runs'],
+    summary: '财务对账：createReconcileRun',
+    tag: '财务对账',
+    controller: 'FinanceController',
+    handler: 'createReconcileRun',
+    source: 'apps/api/src/modules/finance/finance.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER', 'FINANCE'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: CreateReconcileRunDtoSchema,
+    },
+    success: { status: 201, schema: envelope(jsonObject()) },
+    errors: errorsOf([400, 401, 403, 422, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/finance/reconcile-runs/diffs', '/api/store/finance/reconcile-runs/diffs'],
+    summary: '财务对账：listReconcileDiffs',
+    tag: '财务对账',
+    controller: 'FinanceController',
+    handler: 'listReconcileDiffs',
+    source: 'apps/api/src/modules/finance/finance.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'] },
+    request: {
+      query: queryOf(['bizType', 'date', 'page', 'pageSize', 'reconcileId', 'shopId', 'status']),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(paged(jsonObject())) },
+    errors: errorsOf([400, 401, 403, 500]),
+  },
+  {
+    method: 'POST',
+    paths: ['/api/finance/reconcile-runs/diffs/:id/resolve', '/api/store/finance/reconcile-runs/diffs/:id/resolve'],
+    summary: '财务对账：resolveReconcileDiff',
+    tag: '财务对账',
+    controller: 'FinanceController',
+    handler: 'resolveReconcileDiff',
+    source: 'apps/api/src/modules/finance/finance.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER', 'FINANCE'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf(['id']),
+      body: ResolveReconcileDiffDtoSchema,
+    },
+    success: { status: 201, schema: envelope(jsonObject()) },
+    errors: errorsOf([400, 401, 403, 404, 422, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/finance/reconciliation', '/api/store/finance/reconciliation'],
+    summary: '财务对账：reconciliation',
+    tag: '财务对账',
+    controller: 'FinanceController',
+    handler: 'reconciliation',
+    source: 'apps/api/src/modules/finance/finance.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'] },
+    request: {
+      query: queryOf(['from', 'shopId', 'to']),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(jsonObject()) },
+    errors: errorsOf([400, 401, 403, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/finance/reconciliation/orders', '/api/store/finance/reconciliation/orders'],
+    summary: '财务对账：reconciliationOrders',
+    tag: '财务对账',
+    controller: 'FinanceController',
+    handler: 'reconciliationOrders',
+    source: 'apps/api/src/modules/finance/finance.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'] },
+    request: {
+      query: queryOf(['date', 'page', 'pageSize', 'shopId']),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(paged(jsonObject())) },
+    errors: errorsOf([400, 401, 403, 500]),
+  },
+  {
+    method: 'POST',
+    paths: ['/api/finance/reconciliation/orders/:orderId/repair', '/api/store/finance/reconciliation/orders/:orderId/repair'],
+    summary: '财务对账：repair',
+    tag: '财务对账',
+    controller: 'FinanceController',
+    handler: 'repair',
+    source: 'apps/api/src/modules/finance/finance.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf(['orderId']),
+      body: null,
+    },
+    success: { status: 201, schema: envelope(jsonObject()) },
+    errors: errorsOf([401, 403, 404, 422, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/finance/transactions', '/api/store/finance/transactions'],
+    summary: '财务对账：transactions',
+    tag: '财务对账',
+    controller: 'FinanceController',
+    handler: 'transactions',
+    source: 'apps/api/src/modules/finance/finance.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER', 'FINANCE', 'REGIONAL_OPS'] },
+    request: {
+      query: queryOf(['from', 'page', 'pageSize', 'payMethod', 'shopId', 'to', 'type']),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(paged(jsonObject())) },
+    errors: errorsOf([400, 401, 403, 500]),
+  },
+];

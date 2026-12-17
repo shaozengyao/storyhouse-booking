@@ -689,6 +689,130 @@ export class ReportsService {
     };
   }
 
+  /**
+   * 分享漏斗（B2.5 C-10，接口 3-14）：分享 → 访问 → 下单 → 支付。
+   * 口径（规格 §2.3）：分享数按 share_link.created_at + status='ACTIVE'；
+   * 打开数 = share_visit 行数；访问人数 = 区间内 visitor_key 去重；
+   * 带来下单/支付取 share_link.order_count / paid_order_count（异步累加，允许 5 分钟延迟）。
+   */
+  async shareFunnel(user: AuthUser, shopId: string, from?: string, to?: string) {
+    assertShopAccess(user, shopId);
+    assertIsoDate(from, 'from');
+    assertIsoDate(to, 'to');
+    const start = from ?? this.daysAgo(6);
+    const end = to ?? todayLocal();
+    const rangeSql = 'l.created_at >= ? AND l.created_at < DATE_ADD(?, INTERVAL 1 DAY)';
+
+    const [summaryRow, visitRow, byCard, byTheme, byDay] = await Promise.all([
+      this.db.queryOne<Record<string, unknown>>(
+        `SELECT COUNT(*) AS shares,
+                COALESCE(SUM(l.open_count), 0) AS opens,
+                COALESCE(SUM(l.visitor_count), 0) AS visitors,
+                COALESCE(SUM(l.order_count), 0) AS orders,
+                COALESCE(SUM(l.paid_order_count), 0) AS paidOrders
+           FROM share_link l
+          WHERE l.shop_id = ? AND l.status = 'ACTIVE' AND ${rangeSql}`,
+        [Number(shopId), start, end],
+      ),
+      this.db.queryOne<Record<string, unknown>>(
+        `SELECT COUNT(*) AS visits, COUNT(DISTINCT v.visitor_key) AS uniqueVisitors
+           FROM share_visit v JOIN share_link l ON l.id = v.share_link_id
+          WHERE l.shop_id = ? AND ${rangeSql}`,
+        [Number(shopId), start, end],
+      ),
+      this.db.query<Record<string, unknown>>(
+        `SELECT COALESCE(NULLIF(l.card_template, ''), 'UNSET') AS cardKey,
+                COUNT(*) AS shares,
+                COALESCE(SUM(l.open_count), 0) AS opens,
+                COALESCE(SUM(l.visitor_count), 0) AS visitors,
+                COALESCE(SUM(l.order_count), 0) AS orders,
+                COALESCE(SUM(l.paid_order_count), 0) AS paidOrders
+           FROM share_link l
+          WHERE l.shop_id = ? AND l.status = 'ACTIVE' AND ${rangeSql}
+          GROUP BY cardKey ORDER BY shares DESC`,
+        [Number(shopId), start, end],
+      ),
+      this.db.query<Record<string, unknown>>(
+        `SELECT l.theme_id AS themeId, t.name AS themeName,
+                COUNT(*) AS shares,
+                COALESCE(SUM(l.visitor_count), 0) AS visitors,
+                COALESCE(SUM(l.order_count), 0) AS orders,
+                COALESCE(SUM(l.paid_order_count), 0) AS paidOrders
+           FROM share_link l JOIN theme t ON t.id = l.theme_id
+          WHERE l.shop_id = ? AND l.status = 'ACTIVE' AND ${rangeSql}
+          GROUP BY l.theme_id, t.name ORDER BY shares DESC`,
+        [Number(shopId), start, end],
+      ),
+      this.db.query<Record<string, unknown>>(
+        `SELECT DATE(l.created_at) AS day,
+                COUNT(*) AS shares,
+                COALESCE(SUM(l.open_count), 0) AS opens,
+                COALESCE(SUM(l.order_count), 0) AS orders,
+                COALESCE(SUM(l.paid_order_count), 0) AS paidOrders
+           FROM share_link l
+          WHERE l.shop_id = ? AND l.status = 'ACTIVE' AND ${rangeSql}
+          GROUP BY DATE(l.created_at) ORDER BY day`,
+        [Number(shopId), start, end],
+      ),
+    ]);
+
+    const shares = Number(summaryRow?.shares ?? 0);
+    const opens = Number(summaryRow?.opens ?? 0);
+    const visitors = Number(summaryRow?.visitors ?? 0);
+    const orders = Number(summaryRow?.orders ?? 0);
+    const paidOrders = Number(summaryRow?.paidOrders ?? 0);
+    const visitCount = Number(visitRow?.visits ?? 0);
+    const uniqueVisitors = Number(visitRow?.uniqueVisitors ?? 0);
+    // 转化率分母统一用访问人数：分享链接计数与 share_visit 去重取较大者，避免漏记入口低估
+    const visitorBase = Math.max(visitors, uniqueVisitors);
+
+    return {
+      from: start,
+      to: end,
+      amountVisible: this.amountVisible(user),
+      summary: {
+        shares,
+        opens,
+        visits: visitCount,
+        visitors,
+        uniqueVisitors,
+        orders,
+        paidOrders,
+        /** 支付数 ÷ 访问人数（%） */
+        conversionRate: visitorBase ? Math.round((paidOrders / visitorBase) * 1000) / 10 : 0,
+        /** 样本 <30 仅作方向参考（规格 §2.3） */
+        insufficientSample: shares < 30,
+      },
+      byCard: byCard.map((row) => this.mapFunnelRow(row, 'cardKey')),
+      byTheme: byTheme.map((row) => ({
+        ...this.mapFunnelRow(row, 'themeId'),
+        themeName: row.themeName,
+      })),
+      byDay: byDay.map((row) => ({
+        day: String(row.day).slice(0, 10),
+        shares: Number(row.shares ?? 0),
+        opens: Number(row.opens ?? 0),
+        orders: Number(row.orders ?? 0),
+        paidOrders: Number(row.paidOrders ?? 0),
+      })),
+      updatedAt: nowLocal(),
+    };
+  }
+
+  private mapFunnelRow(row: Record<string, unknown>, keyField: string) {
+    const visitors = Number(row.visitors ?? 0);
+    const paidOrders = Number(row.paidOrders ?? 0);
+    return {
+      key: String(row[keyField] ?? ''),
+      shares: Number(row.shares ?? 0),
+      opens: Number(row.opens ?? 0),
+      visitors,
+      orders: Number(row.orders ?? 0),
+      paidOrders,
+      conversionRate: visitors ? Math.round((paidOrders / visitors) * 1000) / 10 : 0,
+    };
+  }
+
   private attributionLabel(groupBy: string, key: string): string {
     const dict: Record<string, Record<string, string>> = {
       material: {

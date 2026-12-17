@@ -1,5 +1,23 @@
 import { http } from './http';
+import { platformHttp } from './platform-http';
 import type { ThemeSnapshot } from './shops';
+
+/**
+ * 审核工作台迁壳（brief §6）：/ops 与 /platform 复用同一组接口与页面。
+ * 平台壳用独立令牌（platform token），因此按当前路径选择客户端，避免两套 token 串号。
+ */
+function inPlatformShell(): boolean {
+  return typeof window !== 'undefined' && window.location.pathname.startsWith('/platform');
+}
+
+const opsClient = {
+  get: <T>(url: string, params?: Record<string, unknown>): Promise<T> =>
+    inPlatformShell()
+      ? platformHttp.get<T>(url, params)
+      : http.get<T>(url, params),
+  post: <T>(url: string, data?: unknown): Promise<T> =>
+    inPlatformShell() ? platformHttp.post<T>(url, data) : http.post<T>(url, data),
+};
 
 export type ReviewRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'UNKNOWN';
 export type ReviewStatus = 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'TAKEN_DOWN';
@@ -24,6 +42,8 @@ export interface ReviewListItem {
   riskLevel: ReviewRiskLevel;
   submittedAt: string;
   submittedBy: string | null;
+  /** 最近一次复核人（平台账号名或门店账号名） */
+  reviewerName: string | null;
   waitingHours: number;
   status: ReviewStatus;
 }
@@ -87,14 +107,14 @@ export interface ReviewListParams {
 
 export const opsReviewApi = {
   list: (params: ReviewListParams): Promise<ReviewListResult> =>
-    http.get<ReviewListResult>('/ops/themes/reviews', params as Record<string, unknown>),
+    opsClient.get<ReviewListResult>('/ops/themes/reviews', params as Record<string, unknown>),
   detail: (reviewId: string): Promise<ReviewDetail> =>
-    http.get<ReviewDetail>(`/ops/themes/reviews/${reviewId}`),
+    opsClient.get<ReviewDetail>(`/ops/themes/reviews/${reviewId}`),
   decide: (
     reviewId: string,
     payload: { decision: 'APPROVE' | 'REJECT'; note?: string; rejectReason?: string },
   ): Promise<{ reviewId: string; reviewStatus: string; decision: string; reviewedAt: string }> =>
-    http.post(`/ops/themes/reviews/${reviewId}/decide`, payload),
+    opsClient.post(`/ops/themes/reviews/${reviewId}/decide`, payload),
   takeDown: (
     themeId: string,
     reason: string,
@@ -103,7 +123,7 @@ export const opsReviewApi = {
     reviewStatus: string;
     themeStatus: string;
     affectedSlotCount: number;
-  }> => http.post(`/ops/themes/${themeId}/take-down`, { reason }),
+  }> => opsClient.post(`/ops/themes/${themeId}/take-down`, { reason }),
   shops: (): Promise<{ list: OpsShop[]; total: number }> =>
-    http.get<{ list: OpsShop[]; total: number }>('/ops/shops'),
+    opsClient.get<{ list: OpsShop[]; total: number }>('/ops/shops'),
 };

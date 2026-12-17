@@ -30,6 +30,8 @@ playwright-report/
 # 运行时临时文件
 uploads/
 tmp/
+# 导出中心落盘文件（B3-2）
+storage/
 
 # 交付产物（源码 zip / bundle）
 release/

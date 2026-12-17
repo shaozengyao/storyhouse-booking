@@ -1,0 +1,20 @@
+PASS apps/api/test/npc-gap.e2e-spec.ts (5.711 s)
+  门店 NPC 缺口最小闭环 (e2e)
+    ✓ AC-NPC-01 缺口 = 需求 − 已补（排除 ABSENT / DONE），PENDING 单列，缺口不为负 (86 ms)
+    ✓ AC-NPC-01b 爽约后缺口回加（2 人派单 1 人爽约 → 缺口 1） (46 ms)
+    ✓ AC-NPC-02 候选池排除已派本场/时段冲突/非本店/非在职/冷却中；跨店与员工越权 403 (25 ms)
+    ✓ AC-NPC-03 候选人按信用分降序，同分按最近出勤降序 (18 ms)
+    ✓ AC-NPC-04 同场同人只有一条邀请 / 一条 N-21，换角色重邀也被唯一键拦住 (35 ms)
+    ✓ AC-NPC-05 接受后生成 CONFIRMED 替补任务（attendance_status=UNKNOWN），缺口即时 −1 (36 ms)
+    ✓ AC-NPC-06 拒绝写 decline_reason + cooldown_until=now+24h，冷却按 (slot, staff) 不区分角色 (46 ms)
+    ✓ AC-NPC-07 六类事件记分、日上限、迟到→爽约升级净 −5、同 task 同事件幂等 (65 ms)
+    ✓ AC-NPC-07b 日上限：ACCEPT 单日最多 +3、DECLINE 单日最多 −4 (12 ms)
+    ✓ AC-NPC-08 开场前 2h 汇总：缺口 >0 才发且只发 1 条，缺口 0 不发；回滚不前移 task.status (19 ms)
+    ✓ 缺口页刷新依赖的看板快照：接受后再次请求能看到最新缺口与邀请状态 (5 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       11 passed, 11 total
+Snapshots:   0 total
+Time:        5.971 s
+Ran all test suites matching /npc-gap/i.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?

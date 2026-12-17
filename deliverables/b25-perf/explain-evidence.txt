@@ -1,0 +1,228 @@
+storyhouse-booking B2.5 性能索引 EXPLAIN ANALYZE 原始证据
+环境：MySQL 8.0.43 / InnoDB / utf8mb4_0900_ai_ci / 82 表 + 8 视图
+数据：shop=5, slot=40015, booking_order=100002, checkin_code=100000, task=100003, notification_record=100000
+取每次实验的第 1 次运行；3 次运行的中间值见报告正文。
+
+==============================================================================
+### Q8 核销台 6 位码检索（shop_id=1, code6=016002）
+==============================================================================
+
+--- 改前 ---
+EXPLAIN
+-> Limit: 1 row(s)  (cost=30400 rows=1) (actual time=36.3..36.3 rows=1 loops=1)
+    -> Nested loop inner join  (cost=30400 rows=47230) (actual time=36.3..36.3 rows=1 loops=1)
+        -> Nested loop inner join  (cost=24496 rows=47230) (actual time=36.3..36.3 rows=1 loops=1)
+            -> Nested loop inner join  (cost=18592 rows=47230) (actual time=36.3..36.3 rows=1 loops=1)
+                -> Nested loop inner join  (cost=12689 rows=47230) (actual time=36.3..36.3 rows=1 loops=1)
+                    -> Nested loop left join  (cost=6785 rows=47230) (actual time=36.3..36.3 rows=1 loops=1)
+                        -> Sort: (cc.`status` = 'ACTIVE') DESC, cc.id DESC  (cost=881 rows=47230) (actual time=36.3..36.3 rows=1 loops=1)
+                            -> Filter: (cc.code6 = '016002')  (cost=881 rows=47230) (actual time=36.2..36.2 rows=1 loops=1)
+                                -> Index lookup on cc using uk_checkin_active (shop_id=1)  (cost=881 rows=47230) (actual time=2.39..34.8 rows=20004 loops=1)
+                        -> Single-row index lookup on ua using PRIMARY (id=cc.used_by)  (cost=0.25 rows=1) (actual time=0.0114..0.0114 rows=0 loops=1)
+                    -> Single-row index lookup on o using PRIMARY (id=cc.order_id)  (cost=0.25 rows=1) (actual time=0.02..0.02 rows=1 loops=1)
+                -> Single-row index lookup on s using PRIMARY (id=o.slot_id)  (cost=0.25 rows=1) (actual time=0.0171..0.0171 rows=1 loops=1)
+            -> Single-row index lookup on r using PRIMARY (id=s.room_id)  (cost=0.25 rows=1) (actual time=0.0103..0.0103 rows=1 loops=1)
+        -> Single-row index lookup on t using PRIMARY (id=s.theme_id)  (cost=0.25 rows=1) (actual time=0.00929..0.00929 rows=1 loops=1)
+
+
+--- 改后 ---
+EXPLAIN
+-> Limit: 1 row(s)  (cost=2.1 rows=1) (actual time=0.0705..0.0705 rows=1 loops=1)
+    -> Nested loop inner join  (cost=2.1 rows=1) (actual time=0.0697..0.0697 rows=1 loops=1)
+        -> Nested loop inner join  (cost=1.75 rows=1) (actual time=0.0637..0.0637 rows=1 loops=1)
+            -> Nested loop inner join  (cost=1.4 rows=1) (actual time=0.0587..0.0587 rows=1 loops=1)
+                -> Nested loop inner join  (cost=1.05 rows=1) (actual time=0.0504..0.0504 rows=1 loops=1)
+                    -> Nested loop left join  (cost=0.7 rows=1) (actual time=0.0403..0.0403 rows=1 loops=1)
+                        -> Sort: (cc.`status` = 'ACTIVE') DESC, cc.id DESC  (cost=0.35 rows=1) (actual time=0.0363..0.0363 rows=1 loops=1)
+                            -> Index lookup on cc using idx_checkin_shop_code6 (shop_id=1, code6='016002'), with index condition: (cc.code6 = '016002')  (cost=0.35 rows=1) (actual time=0.0243..0.0255 rows=1 loops=1)
+                        -> Single-row index lookup on ua using PRIMARY (id=cc.used_by)  (cost=0.35 rows=1) (actual time=0.00265..0.00265 rows=0 loops=1)
+                    -> Single-row index lookup on o using PRIMARY (id=cc.order_id)  (cost=0.35 rows=1) (actual time=0.00965..0.00965 rows=1 loops=1)
+                -> Single-row index lookup on s using PRIMARY (id=o.slot_id)  (cost=0.35 rows=1) (actual time=0.00813..0.00813 rows=1 loops=1)
+            -> Single-row index lookup on r using PRIMARY (id=s.room_id)  (cost=0.35 rows=1) (actual time=0.00475..0.00475 rows=1 loops=1)
+        -> Single-row index lookup on t using PRIMARY (id=s.theme_id)  (cost=0.35 rows=1) (actual time=0.00549..0.00549 rows=1 loops=1)
+
+
+==============================================================================
+### Q16 小程序单场消息流（slot_id=1, ORDER BY id DESC LIMIT 20）
+==============================================================================
+
+--- 改前 ---
+EXPLAIN
+-> Limit: 20 row(s)  (cost=2.02 rows=0.125) (actual time=11..56.3 rows=3 loops=1)
+    -> Filter: ((notification_record.slot_id = 1) and (notification_record.audience = 'PLAYER') and (notification_record.`channel` = 'INBOX'))  (cost=2.02 rows=0.125) (actual time=11..56.3 rows=3 loops=1)
+        -> Index scan on notification_record using PRIMARY (reverse)  (cost=2.02 rows=20) (actual time=0.0286..50.6 rows=100000 loops=1)
+
+
+--- 改后 ---
+EXPLAIN
+-> Limit: 20 row(s)  (cost=1.05 rows=3) (actual time=0.0297..0.0333 rows=3 loops=1)
+    -> Filter: ((notification_record.audience = 'PLAYER') and (notification_record.`channel` = 'INBOX'))  (cost=1.05 rows=3) (actual time=0.029..0.0324 rows=3 loops=1)
+        -> Index lookup on notification_record using idx_notify_slot_aud (slot_id=1, audience='PLAYER', channel='INBOX') (reverse)  (cost=1.05 rows=3) (actual time=0.027..0.0297 rows=3 loops=1)
+
+
+==============================================================================
+### Q16b 小程序 100 场提醒状态（slot_id IN 1..100）
+==============================================================================
+
+--- 改前 ---
+EXPLAIN
+-> Filter: ((notification_record.audience = 'PLAYER') and (notification_record.`channel` = 'INBOX') and (notification_record.slot_id in (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100)))  (cost=10126 rows=3112) (actual time=16.4..64.8 rows=300 loops=1)
+    -> Index scan on notification_record using PRIMARY (reverse)  (cost=10126 rows=99580) (actual time=0.1..44.9 rows=100000 loops=1)
+
+
+--- 改后 ---
+EXPLAIN
+-> Sort: notification_record.id DESC  (cost=160 rows=300) (actual time=0.763..0.786 rows=300 loops=1)
+    -> Index range scan on notification_record using idx_notify_slot_aud over (slot_id = 1 AND audience = 'PLAYER' AND channel = 'INBOX') OR (slot_id = 2 AND audience = 'PLAYER' AND channel = 'INBOX') OR (98 more), with index condition: ((notification_record.audience = 'PLAYER') and (notification_record.`channel` = 'INBOX') and (notification_record.slot_id in (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100)))  (cost=160 rows=300) (actual time=0.0309..0.694 rows=300 loops=1)
+
+
+==============================================================================
+### Q9 派单列表（shop_id=1, 2026-12-16 当日）
+==============================================================================
+
+--- 改前 ---
+EXPLAIN
+-> Sort: s.start_at, k.id  (actual time=26.4..26.4 rows=36 loops=1)
+    -> Stream results  (cost=15417 rows=5248) (actual time=7.57..26.4 rows=36 loops=1)
+        -> Nested loop left join  (cost=15417 rows=5248) (actual time=7.55..26.2 rows=36 loops=1)
+            -> Nested loop inner join  (cost=13580 rows=5248) (actual time=7.55..26.2 rows=36 loops=1)
+                -> Nested loop inner join  (cost=11743 rows=5248) (actual time=7.54..26.1 rows=36 loops=1)
+                    -> Nested loop inner join  (cost=7163 rows=4421) (actual time=7.49..25.3 rows=60 loops=1)
+                        -> Nested loop inner join  (cost=5615 rows=4421) (actual time=7.48..25.2 rows=60 loops=1)
+                            -> Filter: ((s.start_at >= TIMESTAMP'2026-12-16 00:00:00') and (s.start_at < TIMESTAMP'2026-12-17 00:00:00'))  (cost=4068 rows=4421) (actual time=7.46..25 rows=60 loops=1)
+                                -> Table scan on s  (cost=4068 rows=39798) (actual time=0.596..21.6 rows=40015 loops=1)
+                            -> Single-row index lookup on r using PRIMARY (id=s.room_id)  (cost=0.25 rows=1) (actual time=0.00225..0.00229 rows=1 loops=60)
+                        -> Single-row index lookup on t using PRIMARY (id=s.theme_id)  (cost=0.25 rows=1) (actual time=900e-6..940e-6 rows=1 loops=60)
+                    -> Filter: (k.shop_id = 1)  (cost=0.74 rows=1.19) (actual time=0.0135..0.014 rows=0.6 loops=60)
+                        -> Index lookup on k using uk_task_slot_staff (slot_id=s.id)  (cost=0.74 rows=2.96) (actual time=0.0121..0.0135 rows=3 loops=60)
+                -> Single-row index lookup on st using PRIMARY (id=k.staff_id)  (cost=0.25 rows=1) (actual time=0.00247..0.00251 rows=1 loops=36)
+            -> Single-row index lookup on hb using PRIMARY (id=k.hold_by_staff_id)  (cost=0.25 rows=1) (actual time=214e-6..214e-6 rows=0 loops=36)
+
+
+--- 改后 ---
+EXPLAIN
+-> Sort: s.start_at, k.id  (actual time=0.785..0.791 rows=36 loops=1)
+    -> Stream results  (cost=181 rows=71.2) (actual time=0.152..0.762 rows=36 loops=1)
+        -> Nested loop left join  (cost=181 rows=71.2) (actual time=0.145..0.698 rows=36 loops=1)
+            -> Nested loop inner join  (cost=156 rows=71.2) (actual time=0.143..0.688 rows=36 loops=1)
+                -> Nested loop inner join  (cost=131 rows=71.2) (actual time=0.139..0.64 rows=36 loops=1)
+                    -> Nested loop inner join  (cost=69.3 rows=60) (actual time=0.119..0.261 rows=60 loops=1)
+                        -> Nested loop inner join  (cost=48.3 rows=60) (actual time=0.112..0.214 rows=60 loops=1)
+                            -> Index range scan on s using idx_slot_start over ('2026-12-16 00:00:00' <= start_at < '2026-12-17 00:00:00'), with index condition: ((s.start_at >= TIMESTAMP'2026-12-16 00:00:00') and (s.start_at < TIMESTAMP'2026-12-17 00:00:00'))  (cost=27.3 rows=60) (actual time=0.102..0.127 rows=60 loops=1)
+                            -> Single-row index lookup on r using PRIMARY (id=s.room_id)  (cost=0.252 rows=1) (actual time=0.00121..0.00124 rows=1 loops=60)
+                        -> Single-row index lookup on t using PRIMARY (id=s.theme_id)  (cost=0.252 rows=1) (actual time=570e-6..601e-6 rows=1 loops=60)
+                    -> Filter: (k.shop_id = 1)  (cost=0.742 rows=1.19) (actual time=0.00586..0.00615 rows=0.6 loops=60)
+                        -> Index lookup on k using uk_task_slot_staff (slot_id=s.id)  (cost=0.742 rows=2.96) (actual time=0.00492..0.00579 rows=3 loops=60)
+                -> Single-row index lookup on st using PRIMARY (id=k.staff_id)  (cost=0.251 rows=1) (actual time=0.00109..0.00113 rows=1 loops=36)
+            -> Single-row index lookup on hb using PRIMARY (id=k.hold_by_staff_id)  (cost=0.251 rows=1) (actual time=129e-6..129e-6 rows=0 loops=36)
+
+
+==============================================================================
+### Q6 订单列表深分页（shop_id=1, LIMIT 20 OFFSET 20000）
+==============================================================================
+
+--- 改前 ---
+EXPLAIN
+-> Limit/Offset: 20/20000 row(s)  (cost=54842 rows=20) (actual time=178..178 rows=4 loops=1)
+    -> Nested loop left join  (cost=54842 rows=36064) (actual time=52.4..177 rows=20004 loops=1)
+        -> Nested loop inner join  (cost=42220 rows=36064) (actual time=52.4..108 rows=20004 loops=1)
+            -> Nested loop inner join  (cost=29597 rows=36064) (actual time=52.4..98.9 rows=20004 loops=1)
+                -> Nested loop inner join  (cost=16975 rows=36064) (actual time=52.4..91.9 rows=20004 loops=1)
+                    -> Sort: o.created_at DESC, o.id DESC  (cost=4353 rows=36064) (actual time=52.3..57.2 rows=20004 loops=1)
+                        -> Index lookup on o using idx_order_shop_status_created (shop_id=1)  (cost=4353 rows=36064) (actual time=0.166..34.1 rows=20004 loops=1)
+                    -> Single-row index lookup on s using PRIMARY (id=o.slot_id)  (cost=0.25 rows=1) (actual time=0.00152..0.00155 rows=1 loops=20004)
+                -> Single-row index lookup on r using PRIMARY (id=s.room_id)  (cost=0.25 rows=1) (actual time=142e-6..175e-6 rows=1 loops=20004)
+            -> Single-row index lookup on t using PRIMARY (id=s.theme_id)  (cost=0.25 rows=1) (actual time=229e-6..261e-6 rows=1 loops=20004)
+        -> Filter: (cc.`status` in ('ACTIVE','USED'))  (cost=0.25 rows=1) (actual time=0.00321..0.00331 rows=1 loops=20004)
+            -> Single-row index lookup on cc using uk_checkin_order (order_id=o.id)  (cost=0.25 rows=1) (actual time=0.00295..0.00298 rows=1 loops=20004)
+
+
+--- 改后 ---
+EXPLAIN
+-> Limit/Offset: 20/20000 row(s)  (cost=54842 rows=20) (actual time=178..178 rows=4 loops=1)
+    -> Nested loop left join  (cost=54842 rows=36064) (actual time=63.5..177 rows=20004 loops=1)
+        -> Nested loop inner join  (cost=42220 rows=36064) (actual time=63.5..119 rows=20004 loops=1)
+            -> Nested loop inner join  (cost=29597 rows=36064) (actual time=63.5..110 rows=20004 loops=1)
+                -> Nested loop inner join  (cost=16975 rows=36064) (actual time=63.4..103 rows=20004 loops=1)
+                    -> Sort: o.created_at DESC, o.id DESC  (cost=4353 rows=36064) (actual time=63.4..68.1 rows=20004 loops=1)
+                        -> Index lookup on o using idx_order_shop_status_created (shop_id=1)  (cost=4353 rows=36064) (actual time=0.211..37.2 rows=20004 loops=1)
+                    -> Single-row index lookup on s using PRIMARY (id=o.slot_id)  (cost=0.25 rows=1) (actual time=0.00154..0.00157 rows=1 loops=20004)
+                -> Single-row index lookup on r using PRIMARY (id=s.room_id)  (cost=0.25 rows=1) (actual time=139e-6..172e-6 rows=1 loops=20004)
+            -> Single-row index lookup on t using PRIMARY (id=s.theme_id)  (cost=0.25 rows=1) (actual time=238e-6..271e-6 rows=1 loops=20004)
+        -> Filter: (cc.`status` in ('ACTIVE','USED'))  (cost=0.25 rows=1) (actual time=0.00262..0.00272 rows=1 loops=20004)
+            -> Single-row index lookup on cc using uk_checkin_order (order_id=o.id)  (cost=0.25 rows=1) (actual time=0.00233..0.00236 rows=1 loops=20004)
+
+
+==============================================================================
+### Q6b 订单 keyset 分页（shop_id=1, created_at/id 边界）
+==============================================================================
+
+--- 改前 ---
+EXPLAIN
+-> Limit: 20 row(s)  (cost=7.91 rows=4) (actual time=0.0553..0.0785 rows=3 loops=1)
+    -> Nested loop left join  (cost=7.91 rows=4) (actual time=0.0548..0.0776 rows=3 loops=1)
+        -> Nested loop inner join  (cost=6.51 rows=4) (actual time=0.0457..0.0595 rows=3 loops=1)
+            -> Nested loop inner join  (cost=5.11 rows=4) (actual time=0.0412..0.0542 rows=3 loops=1)
+                -> Nested loop inner join  (cost=3.71 rows=4) (actual time=0.0369..0.049 rows=3 loops=1)
+                    -> Index range scan on o using idx_order_shop_created over (shop_id = 1 AND created_at < '2025-06-16 03:00:00') OR (shop_id = 1 AND created_at = '2025-06-16 03:00:00' AND id < 1101) (reverse), with index condition: ((o.shop_id = 1) and ((o.created_at < TIMESTAMP'2025-06-16 03:00:00') or ((o.created_at = TIMESTAMP'2025-06-16 03:00:00') and (o.id < 1101))))  (cost=2.31 rows=4) (actual time=0.0279..0.0343 rows=3 loops=1)
+                    -> Single-row index lookup on s using PRIMARY (id=o.slot_id)  (cost=0.275 rows=1) (actual time=0.00422..0.00425 rows=1 loops=3)
+                -> Single-row index lookup on r using PRIMARY (id=s.room_id)  (cost=0.275 rows=1) (actual time=0.00144..0.00147 rows=1 loops=3)
+            -> Single-row index lookup on t using PRIMARY (id=s.theme_id)  (cost=0.275 rows=1) (actual time=0.00149..0.00152 rows=1 loops=3)
+        -> Filter: (cc.`status` in ('ACTIVE','USED'))  (cost=0.275 rows=1) (actual time=0.00542..0.00556 rows=1 loops=3)
+            -> Single-row index lookup on cc using uk_checkin_order (order_id=o.id)  (cost=0.275 rows=1) (actual time=0.00478..0.00482 rows=1 loops=3)
+
+
+--- 改后 ---
+EXPLAIN
+-> Limit: 20 row(s)  (cost=7.91 rows=4) (actual time=0.0601..0.085 rows=3 loops=1)
+    -> Nested loop left join  (cost=7.91 rows=4) (actual time=0.0595..0.0841 rows=3 loops=1)
+        -> Nested loop inner join  (cost=6.51 rows=4) (actual time=0.0491..0.0642 rows=3 loops=1)
+            -> Nested loop inner join  (cost=5.11 rows=4) (actual time=0.0436..0.0577 rows=3 loops=1)
+                -> Nested loop inner join  (cost=3.71 rows=4) (actual time=0.0387..0.0519 rows=3 loops=1)
+                    -> Index range scan on o using idx_order_shop_created over (shop_id = 1 AND created_at < '2025-06-16 03:00:00') OR (shop_id = 1 AND created_at = '2025-06-16 03:00:00' AND id < 1101) (reverse), with index condition: ((o.shop_id = 1) and ((o.created_at < TIMESTAMP'2025-06-16 03:00:00') or ((o.created_at = TIMESTAMP'2025-06-16 03:00:00') and (o.id < 1101))))  (cost=2.31 rows=4) (actual time=0.0289..0.0352 rows=3 loops=1)
+                    -> Single-row index lookup on s using PRIMARY (id=o.slot_id)  (cost=0.275 rows=1) (actual time=0.00481..0.00484 rows=1 loops=3)
+                -> Single-row index lookup on r using PRIMARY (id=s.room_id)  (cost=0.275 rows=1) (actual time=0.00166..0.00169 rows=1 loops=3)
+            -> Single-row index lookup on t using PRIMARY (id=s.theme_id)  (cost=0.275 rows=1) (actual time=0.00185..0.00189 rows=1 loops=3)
+        -> Filter: (cc.`status` in ('ACTIVE','USED'))  (cost=0.275 rows=1) (actual time=0.00604..0.00617 rows=1 loops=3)
+            -> Single-row index lookup on cc using uk_checkin_order (order_id=o.id)  (cost=0.275 rows=1) (actual time=0.00515..0.00519 rows=1 loops=3)
+
+
+==============================================================================
+### Q4 订单 COUNT（shop_id=1, JOIN slot）
+==============================================================================
+
+--- 改前 ---
+EXPLAIN
+-> Aggregate: count(0)  (cost=20581 rows=1) (actual time=76.7..76.7 rows=1 loops=1)
+    -> Nested loop inner join  (cost=16975 rows=36064) (actual time=2.11..75.4 rows=20004 loops=1)
+        -> Index lookup on o using idx_order_shop_status_created (shop_id=1)  (cost=4353 rows=36064) (actual time=2.09..35.2 rows=20004 loops=1)
+        -> Single-row covering index lookup on s using PRIMARY (id=o.slot_id)  (cost=0.25 rows=1) (actual time=0.00175..0.00179 rows=1 loops=20004)
+
+
+--- 改后 ---
+EXPLAIN
+-> Aggregate: count(0)  (cost=20581 rows=1) (actual time=51..51 rows=1 loops=1)
+    -> Nested loop inner join  (cost=16975 rows=36064) (actual time=1.52..49.9 rows=20004 loops=1)
+        -> Index lookup on o using idx_order_shop_status_created (shop_id=1)  (cost=4353 rows=36064) (actual time=1.51..23.9 rows=20004 loops=1)
+        -> Single-row covering index lookup on s using PRIMARY (id=o.slot_id)  (cost=0.25 rows=1) (actual time=0.0011..0.00113 rows=1 loops=20004)
+
+
+==============================================================================
+### 小程序收件箱（receiver_id=1, id<100000, LIMIT 20）
+==============================================================================
+
+--- 改前 ---
+EXPLAIN
+-> Limit: 20 row(s)  (cost=86.6 rows=20) (actual time=1.24..1.24 rows=20 loops=1)
+    -> Sort: notification_record.id DESC, limit input to 20 row(s) per chunk  (cost=86.6 rows=334) (actual time=1.24..1.24 rows=20 loops=1)
+        -> Filter: ((notification_record.`channel` = 'INBOX') and (notification_record.`status` not in ('CANCELLED','FAILED')))  (cost=86.6 rows=334) (actual time=0.0253..1.17 rows=334 loops=1)
+            -> Index lookup on notification_record using idx_notify_inbox (receiver_type='WX_USER', receiver_id=1), with index condition: ((notification_record.receiver_type = 'WX_USER') and (notification_record.id < 100000))  (cost=86.6 rows=334) (actual time=0.0237..1.11 rows=334 loops=1)
+
+
+--- 改后 ---
+EXPLAIN
+-> Limit: 20 row(s)  (cost=86.6 rows=20) (actual time=1.31..1.31 rows=20 loops=1)
+    -> Sort: notification_record.id DESC, limit input to 20 row(s) per chunk  (cost=86.6 rows=334) (actual time=1.31..1.31 rows=20 loops=1)
+        -> Filter: ((notification_record.`channel` = 'INBOX') and (notification_record.`status` not in ('CANCELLED','FAILED')))  (cost=86.6 rows=334) (actual time=0.0236..1.24 rows=334 loops=1)
+            -> Index lookup on notification_record using idx_notify_inbox (receiver_type='WX_USER', receiver_id=1), with index condition: ((notification_record.receiver_type = 'WX_USER') and (notification_record.id < 100000))  (cost=86.6 rows=334) (actual time=0.0221..1.18 rows=334 loops=1)
+

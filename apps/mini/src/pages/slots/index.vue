@@ -4,10 +4,12 @@ import { onLoad } from '@dcloudio/uni-app';
 import type { Theme } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { dayChip, GROUP_STATE_LABELS, money, timeOf } from '@/utils/format';
+import { resolveShopContext } from '@/utils/shop-context';
 import { orderModeOf, packageDepositPreview } from '@/utils/order-pricing';
 import type { PublicSlot } from '@storyhouse/types';
 
 const themeId = ref('1');
+const shopId = ref('');
 const theme = ref<Theme | null>(null);
 const activeDate = ref(dayChip(0).date);
 const dates = Array.from({ length: 7 }, (_, index) => dayChip(index));
@@ -21,12 +23,28 @@ const qrScene = ref('');
 const targetSlotId = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
+/** B2.7-3：本主题是否支持在线预订加购（到店付款），只做提示，不在此页选 SKU */
+const addonOnlineHint = ref('');
+
+/** 选场漏斗埋点：slotId 必须进 DTO，服务端据此落 object_type=slot；失败静默 */
+function track(event: string, props?: Record<string, unknown>, slotId?: string): void {
+  void api
+    .trackEvent({
+      event,
+      themeId: themeId.value,
+      shopId: shopId.value,
+      slotId,
+      source: 'mini',
+      props: { ...props, shareNo: shareNo.value || null },
+    })
+    .catch(() => undefined);
+}
 
 async function loadSlots(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
-    const res = await api.listSlots('1', themeId.value, activeDate.value);
+    const res = await api.listSlots(shopId.value, themeId.value, activeDate.value);
     slots.value = res.data;
     if (targetSlotId.value) {
       const target = slots.value.find((item) => item.id === targetSlotId.value);
@@ -56,17 +74,23 @@ function diffOf(slot: PublicSlot): number {
 }
 
 function openSheet(slot: PublicSlot): void {
-  if (slot.status === 'CONFIRMED' || slot.remainingSeats <= 0) {
+  // C-07/S1 P2：包场先判「已被订走」，避免售罄时误报拼场成局文案
+  if (slot.saleMode === 'PACKAGE') {
+    if (slot.soldSeats > 0) {
+      uni.showToast({ title: '这场包场已被订走', icon: 'none' });
+      return;
+    }
+    if (slot.status === 'CONFIRMED') {
+      uni.showToast({ title: '该场次已成局', icon: 'none' });
+      return;
+    }
+  } else if (slot.status === 'CONFIRMED' || slot.remainingSeats <= 0) {
     uni.showToast({ title: '该场次已成局', icon: 'none' });
-    return;
-  }
-  // C-07：包场场次已有订单时不能再包场（服务端 409 同口径）
-  if (slot.saleMode === 'PACKAGE' && slot.soldSeats > 0) {
-    uni.showToast({ title: '这场包场已被订走', icon: 'none' });
     return;
   }
   selected.value = slot;
   sheetOpen.value = true;
+  track('slot_view', { mode: slot.saleMode }, slot.id);
 }
 
 function closeSheet(): void {
@@ -75,6 +99,7 @@ function closeSheet(): void {
 
 function confirm(): void {
   if (!selected.value) return;
+  track('slot_order_click', { mode: selected.value.saleMode }, selected.value.id);
   uni.navigateTo({
     url: `/pages/order/index?slotId=${selected.value.id}&themeId=${themeId.value}&date=${activeDate.value}&mode=${orderModeOf(selected.value.saleMode)}&shareNo=${shareNo.value}&qr=${qrScene.value}`,
   });
@@ -86,19 +111,49 @@ function goBack(): void {
 
 onLoad(async (options) => {
   if (options?.themeId) themeId.value = String(options.themeId);
+  if (options?.shopId) shopId.value = String(options.shopId);
   if (options?.shareNo) shareNo.value = String(options.shareNo);
   if (options?.qr) qrScene.value = String(options.qr);
   if (options?.slotId) targetSlotId.value = String(options.slotId);
   if (shareNo.value) {
     // 分享进入：记录访问归因，失败不阻断选场
-    void api.trackShareVisit({ shareNo: shareNo.value, entryScene: 'slots' }).catch(() => undefined);
+    void api
+      .trackShareVisit({ shareNo: shareNo.value, entryScene: 'slots' })
+      .catch(() => undefined);
   }
   try {
     const res = await api.getTheme(themeId.value);
     theme.value = res.data;
+    if (!shopId.value) shopId.value = res.data.shopId;
   } catch {
     // 主题加载失败不阻断场次列表
   }
+  if (!shopId.value) {
+    // 兜底走门店上下文；仍无上下文则不请求任何门店数据（不默认落到 1 号店）
+    const context = await resolveShopContext({ shareNo: shareNo.value, scene: qrScene.value });
+    shopId.value = context?.shopId ?? '';
+  }
+  if (!shopId.value) {
+    error.value = '请扫描门店或海报上的小程序码进入';
+    loading.value = false;
+    return;
+  }
+  // 加购可预订提示：失败不阻断选场
+  void api
+    .themeAddons(themeId.value)
+    .then((res) => {
+      const usable = (res.data.addons ?? []).filter((item) => item.onlineReservable);
+      addonOnlineHint.value =
+        res.data.onlinePurchaseEnabled && usable.length
+          ? `本场可在线预订妆造/跟拍，到店付款 · ${usable
+              .map((item) => item.name)
+              .slice(0, 3)
+              .join(' / ')}`
+          : '';
+    })
+    .catch(() => {
+      addonOnlineHint.value = '';
+    });
   await loadSlots();
 });
 </script>
@@ -113,7 +168,12 @@ onLoad(async (options) => {
 
     <view class="theme-line">
       <text class="theme-line__name">{{ theme?.name ?? '场次列表' }}</text>
-      <text class="theme-line__meta">{{ theme?.durationMin ?? 120 }} 分钟 · {{ theme?.minPlayers }}–{{ theme?.maxPlayers }} 人</text>
+      <text class="theme-line__meta"
+        >{{ theme?.durationMin ?? 120 }} 分钟 · {{ theme?.minPlayers }}–{{
+          theme?.maxPlayers
+        }}
+        人</text
+      >
     </view>
 
     <scroll-view scroll-x class="dates" :show-scrollbar="false">
@@ -132,6 +192,7 @@ onLoad(async (options) => {
     <view class="rule-bar">
       拼场：人满开场，未满自动退款 · 包场：锁定整场名额 · 开场前 4 小时可退
     </view>
+    <view v-if="addonOnlineHint" class="addon-hint">{{ addonOnlineHint }}</view>
 
     <view v-if="loading" class="list">
       <view v-for="i in 3" :key="i" class="slot skeleton" />
@@ -148,7 +209,9 @@ onLoad(async (options) => {
       >
         <view class="slot__head">
           <view class="slot__time sh-mono">{{ timeOf(slot.startAt) }}</view>
-          <view class="slot__room">{{ slot.roomName }} · {{ slot.saleMode === 'PACKAGE' ? '包场' : '拼场' }}</view>
+          <view class="slot__room"
+            >{{ slot.roomName }} · {{ slot.saleMode === 'PACKAGE' ? '包场' : '拼场' }}</view
+          >
           <view class="slot__state" :class="`state--${slot.groupState.toLowerCase()}`">
             {{ slot.status === 'CONFIRMED' ? '已成局' : GROUP_STATE_LABELS[slot.groupState] }}
           </view>
@@ -160,7 +223,11 @@ onLoad(async (options) => {
           </template>
           <template v-else>
             <text v-if="diffOf(slot) > 0" class="slot__diff">还差 {{ diffOf(slot) }} 人</text>
-            <text v-else-if="slot.groupState === 'READY' || slot.status === 'CONFIRMED'" class="slot__full">已成局</text>
+            <text
+              v-else-if="slot.groupState === 'READY' || slot.status === 'CONFIRMED'"
+              class="slot__full"
+              >已成局</text
+            >
             <text v-else class="slot__full">已满员，待成局</text>
             <text v-if="slot.groupDeadline" class="slot__deadline">
               {{ timeOf(slot.groupDeadline) }} 截止
@@ -169,12 +236,18 @@ onLoad(async (options) => {
           </template>
         </view>
         <view v-if="slot.saleMode === 'PACKAGE'" class="slot__foot">
-          <view class="slot__price sh-mono">{{ money(slot.packagePrice) }}<text class="unit">/场</text></view>
+          <view class="slot__price sh-mono"
+            >{{ money(slot.packagePrice) }}<text class="unit">/场</text></view
+          >
           <view class="slot__left">包场 · 共 {{ slot.maxPlayers }} 人</view>
         </view>
         <view v-else class="slot__foot">
-          <view class="slot__price sh-mono">{{ money(slot.seatPrice) }}<text class="unit">/人</text></view>
-          <view class="slot__left">余 {{ slot.remainingSeats }} 位 · 定金 {{ money(slot.seatPrice) }}</view>
+          <view class="slot__price sh-mono"
+            >{{ money(slot.seatPrice) }}<text class="unit">/人</text></view
+          >
+          <view class="slot__left"
+            >余 {{ slot.remainingSeats }} 位 · 定金 {{ money(slot.seatPrice) }}</view
+          >
         </view>
       </view>
       <view v-if="!slots.length" class="empty">当天暂无可约场次，换个日期看看</view>
@@ -185,9 +258,15 @@ onLoad(async (options) => {
         <view class="sheet__grip" />
         <view class="sheet__head">
           <view>
-            <view class="sheet__title">{{ timeOf(selected.startAt) }} · {{ selected.roomName }}</view>
+            <view class="sheet__title"
+              >{{ timeOf(selected.startAt) }} · {{ selected.roomName }}</view
+            >
             <view class="sheet__meta">
-              {{ selected.saleMode === 'PACKAGE' ? `包场 · 共 ${selected.maxPlayers} 人` : `已拼 ${selected.soldSeats}/${selected.maxPlayers} 人` }}
+              {{
+                selected.saleMode === 'PACKAGE'
+                  ? `包场 · 共 ${selected.maxPlayers} 人`
+                  : `已拼 ${selected.soldSeats}/${selected.maxPlayers} 人`
+              }}
             </view>
           </view>
           <view class="sheet__close" @tap="closeSheet">×</view>
@@ -213,10 +292,14 @@ onLoad(async (options) => {
             <view class="slot__bar">
               <view
                 class="slot__fill progress-grow"
-                :style="{ width: `${Math.min(100, (selected.soldSeats / selected.maxPlayers) * 100)}%` }"
+                :style="{
+                  width: `${Math.min(100, (selected.soldSeats / selected.maxPlayers) * 100)}%`,
+                }"
               />
             </view>
-            <text class="slot__count sh-mono">{{ selected.soldSeats }}/{{ selected.maxPlayers }}</text>
+            <text class="slot__count sh-mono"
+              >{{ selected.soldSeats }}/{{ selected.maxPlayers }}</text
+            >
           </view>
           <view class="sheet__row">
             <text>拼场价</text>
@@ -311,6 +394,17 @@ onLoad(async (options) => {
   background: $m-card-2;
   color: $m-muted;
   font-size: 21rpx;
+}
+
+/* B2.7-3：本主题支持在线预订加购的提示 */
+.addon-hint {
+  margin-top: 12rpx;
+  padding: 12rpx 18rpx;
+  border: 1rpx solid $m-brandline;
+  border-radius: 16rpx;
+  background: $m-tint;
+  color: $m-brand;
+  font-size: 20rpx;
 }
 
 .list {

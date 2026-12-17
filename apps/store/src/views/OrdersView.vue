@@ -4,13 +4,16 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import CheckinDesk from '@/components/CheckinDesk.vue';
+import AddonOrderPanel from '@/components/AddonOrderPanel.vue';
 import GroupBattlePanel from '@/components/GroupBattlePanel.vue';
 import StatusPill from '@/components/StatusPill.vue';
 import { offersApi, type DailyOfferCandidate } from '@/api/ops';
+import { cashierApi } from '@/api/cashier';
 import { ordersApi, type OrderDetailResult } from '@/api/orders';
 import { slotsApi } from '@/api/slots';
 import { shopsApi } from '@/api/shops';
 import { useShopStore } from '@/stores/shop';
+import { useAuthStore } from '@/stores/auth';
 import { FEATURES } from '@/utils/features';
 import type { Order, Slot, Theme } from '@/types/domain';
 import {
@@ -24,8 +27,20 @@ import {
 } from '@/utils/format';
 
 const shopStore = useShopStore();
+const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+
+/** B2.7-1 到店加购：前台/店长可开单、收款、标记服务（后端同样校验） */
+const canManageAddon = computed(() => {
+  const roles = auth.user?.roles ?? [];
+  return roles.includes('SHOP_MANAGER') || roles.includes('FRONT_DESK');
+});
+
+async function reloadDetail(): Promise<void> {
+  if (!detail.value) return;
+  detail.value = await ordersApi.detail(detail.value.order.id);
+}
 
 type ViewTab = 'pool' | 'group' | 'checkin';
 
@@ -82,6 +97,70 @@ const rescheduleOpen = ref(false);
 const rescheduleTarget = ref('');
 const targetSlots = ref<Slot[]>([]);
 const rescheduleDate = ref(todayStr());
+
+/** C-01 登记收款（定金/尾款/补差） */
+const paymentOpen = ref(false);
+const paymentOrder = ref<Order | null>(null);
+const paymentSubmitting = ref(false);
+const paymentKey = ref('');
+const paymentForm = reactive({
+  payType: 'FULL' as 'DEPOSIT' | 'FULL' | 'EXTRA',
+  payMethod: 'CASH',
+  amountYuan: 0,
+  collectedNote: '',
+});
+const paymentRemaining = computed(() => {
+  const order = paymentOrder.value;
+  if (!order) return 0;
+  return Math.max(0, Number(order.totalAmount ?? 0) - Number(order.paidAmount ?? 0));
+});
+
+function openPayment(order: Order): void {
+  paymentOrder.value = order;
+  paymentForm.payType = Number(order.paidAmount ?? 0) > 0 ? 'EXTRA' : 'FULL';
+  paymentForm.payMethod = 'CASH';
+  paymentForm.amountYuan = Number(
+    (Math.max(0, Number(order.totalAmount ?? 0) - Number(order.paidAmount ?? 0)) / 100).toFixed(2),
+  );
+  paymentForm.collectedNote = '';
+  paymentKey.value = `pay-${order.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  paymentOpen.value = true;
+}
+
+async function submitPayment(): Promise<void> {
+  const order = paymentOrder.value;
+  if (!order) return;
+  const amount = Math.round((Number(paymentForm.amountYuan) || 0) * 100);
+  if (amount <= 0) {
+    ElMessage.warning('请填写收款金额');
+    return;
+  }
+  if (amount > paymentRemaining.value) {
+    ElMessage.warning('收款金额超过应收，请核对后再提交');
+    return;
+  }
+  paymentSubmitting.value = true;
+  try {
+    await cashierApi.registerPayment(
+      order.id,
+      {
+        payType: paymentForm.payType,
+        payMethod: paymentForm.payMethod,
+        amount,
+        collectedNote: paymentForm.collectedNote.trim() || undefined,
+      },
+      paymentKey.value,
+    );
+    ElMessage.success('收款已登记');
+    paymentOpen.value = false;
+    detail.value = await ordersApi.detail(order.id);
+    await load();
+  } catch (err) {
+    ElMessage.error((err as Error).message);
+  } finally {
+    paymentSubmitting.value = false;
+  }
+}
 
 const currentStatus = computed(() => {
   // 退款 tab 用 refund 参数筛选（主状态仍可能是 CONFIRMED），不叠加主状态
@@ -557,6 +636,7 @@ watch(page, load);
         </el-select>
         <el-button :loading="loading" @click="load"><el-icon><Refresh /></el-icon></el-button>
         <el-button v-if="FEATURES.dailyOffers" type="primary" plain @click="openOffers">今日可约</el-button>
+        <el-button plain @click="router.push({ name: 'refunds' })">退款队列</el-button>
       </div>
     </div>
 
@@ -699,7 +779,7 @@ watch(page, load);
 
     <CheckinDesk v-else variant="desktop" />
 
-    <el-drawer v-model="drawerOpen" size="560px" :with-header="false" destroy-on-close>
+    <el-drawer v-model="drawerOpen" size="560px" :with-header="false" destroy-on-close class="order-detail-drawer">
       <div v-if="detail" class="detail">
         <div class="detail-head">
           <div>
@@ -777,6 +857,18 @@ watch(page, load);
             取消
           </el-button>
           <el-button
+            v-if="
+              ['PENDING_PAY', 'PENDING_GROUP', 'CONFIRMED'].includes(detail.order.status) &&
+              Number(detail.order.paidAmount ?? 0) < Number(detail.order.totalAmount ?? 0)
+            "
+            size="small"
+            type="primary"
+            plain
+            @click="openPayment(detail.order)"
+          >
+            登记收款
+          </el-button>
+          <el-button
             v-if="(detail.order.paidAmount ?? 0) > (detail.order.refundedAmount ?? 0)"
             size="small"
             type="danger"
@@ -804,17 +896,69 @@ watch(page, load);
         <div class="section">支付 / 退款</div>
         <div v-if="!detail.payments.length && !detail.refunds.length" class="empty">暂无支付记录</div>
         <div v-for="pay in detail.payments" :key="`pay-${pay.id}`" class="row-item">
-          <span>{{ pay.outTradeNo }}</span>
+          <span>
+            {{ pay.outTradeNo }}
+            <span v-if="pay.collectedNote" class="small muted">· {{ pay.collectedNote }}</span>
+          </span>
           <span class="small">
             {{ money(Number(pay.amount)) }} · {{ pay.status }}
+            <span v-if="pay.provider" class="muted">· {{ pay.provider }}</span>
           </span>
         </div>
         <div v-for="refund in detail.refunds" :key="`refund-${refund.id}`" class="row-item">
           <span class="muted">退款 {{ refund.refundNo }}</span>
           <span class="small">{{ money(Number(refund.amount)) }} · {{ refund.status }}</span>
         </div>
+
+        <AddonOrderPanel
+          :order-id="detail.order.id"
+          :can-manage="canManageAddon"
+          @refresh="reloadDetail"
+        />
       </div>
     </el-drawer>
+
+    <el-dialog v-model="paymentOpen" title="登记收款" width="420px">
+      <div v-if="paymentOrder" class="small muted mb">
+        {{ paymentOrder.orderNo }} · 应收 {{ money(paymentRemaining) }} ·
+        已付 {{ money(paymentOrder.paidAmount) }}
+      </div>
+      <el-form label-width="76px" size="small">
+        <el-form-item label="收款类型">
+          <el-select v-model="paymentForm.payType">
+            <el-option label="定金" value="DEPOSIT" />
+            <el-option label="全款" value="FULL" />
+            <el-option label="补差" value="EXTRA" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="收款方式">
+          <el-select v-model="paymentForm.payMethod">
+            <el-option label="现金" value="CASH" />
+            <el-option label="线下转账" value="TRANSFER" />
+            <el-option label="团购券" value="GROUPON" />
+            <el-option label="其他" value="OTHER" />
+            <el-option label="微信" value="WECHAT" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="收款金额">
+          <el-input-number
+            v-model="paymentForm.amountYuan"
+            :min="0"
+            :precision="2"
+            :step="1"
+            controls-position="right"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="paymentForm.collectedNote" maxlength="100" placeholder="券号 / 转账流水（选填）" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="paymentOpen = false">取消</el-button>
+        <el-button type="primary" :loading="paymentSubmitting" @click="submitPayment">确认收款</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="rescheduleOpen" title="订单改签" width="420px">
       <div class="small muted mb">仅可改签 1 次，且需在开场前 4 小时操作；新订单需重新支付定金，原支付原路退回。</div>
@@ -1110,5 +1254,12 @@ watch(page, load);
 .strike {
   margin-left: 6px;
   text-decoration: line-through;
+}
+</style>
+
+<style>
+/* 订单详情抽屉在窄屏（320/375）铺满视口，避免加购面板被 560px 固定宽度裁切 */
+.order-detail-drawer {
+  max-width: 100vw;
 }
 </style>

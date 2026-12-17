@@ -1,0 +1,238 @@
+{
+  "store": {
+    "dashboard": {
+      "320": {
+        "innerWidth": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false
+      },
+      "375": {
+        "innerWidth": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false
+      },
+      "1440": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflow": false
+      },
+      "text320": "现场 · 雾港谜案 14:00 演 手机模式：仅保留 开场 / 复位 / 核销 × 2026-12-16 14:00 雾港谜案 A厅·雾港 可约 开场检查 复位 核销 0/12 必检 0/5 已开场 321 分钟 场地与安全 0/4 消防通",
+      "text375": "现场 · 雾港谜案 14:00 演 手机模式：仅保留 开场 / 复位 / 核销 × 2026-12-16 14:00 雾港谜案 A厅·雾港 可约 开场检查 复位 核销 0/12 必检 0/5 已开场 321 分钟 场地与安全 0/4 消防通",
+      "text1440": "S StoryHouse V2.0 星栖剧场·静安店 · 上海 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 门店运营 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 本地 MySQL 8 · 测试数据 "
+    },
+    "orders": {
+      "320": {
+        "innerWidth": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false
+      },
+      "375": {
+        "innerWidth": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false
+      },
+      "1440": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflow": false
+      },
+      "text320": "现场 · 雾港谜案 14:00 演 手机模式：仅保留 开场 / 复位 / 核销 × 2026-12-16 14:00 雾港谜案 A厅·雾港 可约 开场检查 复位 核销 0/12 必检 0/5 已开场 322 分钟 场地与安全 0/4 消防通",
+      "text375": "现场 · 雾港谜案 14:00 演 手机模式：仅保留 开场 / 复位 / 核销 × 2026-12-16 14:00 雾港谜案 A厅·雾港 可约 开场检查 复位 核销 0/12 必检 0/5 已开场 322 分钟 场地与安全 0/4 消防通",
+      "text1440": "S StoryHouse V2.0 星栖剧场·静安店 · 上海 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 门店运营 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 本地 MySQL 8 · 测试数据 "
+    },
+    "refunds": {
+      "320": {
+        "innerWidth": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false
+      },
+      "375": {
+        "innerWidth": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false
+      },
+      "1440": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflow": false
+      },
+      "text320": "S StoryHouse V2.0 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 手机宽度仅支持现场模式，正在为你切换… 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 退款队列 待审批 / 处理中 / ",
+      "text375": "S StoryHouse V2.0 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 手机宽度仅支持现场模式，正在为你切换… 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 退款队列 待审批 / 处理中 / ",
+      "text1440": "S StoryHouse V2.0 星栖剧场·静安店 · 上海 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 门店运营 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 本地 MySQL 8 · 测试数据 "
+    },
+    "reconciliation": {
+      "320": {
+        "innerWidth": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false
+      },
+      "375": {
+        "innerWidth": 559,
+        "scrollWidth": 559,
+        "bodyScrollWidth": 559,
+        "overflow": false
+      },
+      "1440": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflow": false
+      },
+      "text320": "S StoryHouse V2.0 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 手机宽度仅支持现场模式，正在为你切换… 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 对账 应收 / 订单实收 / 流水",
+      "text375": "S StoryHouse V2.0 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 手机宽度仅支持现场模式，正在为你切换… 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 对账 应收 / 订单实收 / 流水",
+      "text1440": "S StoryHouse V2.0 星栖剧场·静安店 · 上海 收银台 现场模式 玩家端小程序预览 演 演示店长 店长 退出 门店运营 今日 排期 订单 退款 派单 打卡码 现场 数据 对账 周报 设置 本地 MySQL 8 · 测试数据 "
+    }
+  },
+  "mini": {
+    "orders": {
+      "320": {
+        "innerWidth": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false
+      },
+      "375": {
+        "innerWidth": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false
+      },
+      "1440": {
+        "innerWidth": 1440,
+        "scrollWidth": 1425,
+        "bodyScrollWidth": 1425,
+        "overflow": false
+      },
+      "text320": "我的订单 我的订单 成局与退款进度会在这里更新 全部 待支付 待成局 待到场 进行中 已完成 已取消 雾港谜案 待到场 12月17日 周四 · 19:00 · A厅·雾港 星栖剧场·静安店 包场 · 6 人 ¥1288 雾港谜案 已退款 已",
+      "text375": "我的订单 我的订单 成局与退款进度会在这里更新 全部 待支付 待成局 待到场 进行中 已完成 已取消 雾港谜案 待到场 12月17日 周四 · 19:00 · A厅·雾港 星栖剧场·静安店 包场 · 6 人 ¥1288 雾港谜案 已退款 已",
+      "text1440": "我的订单 我的订单 成局与退款进度会在这里更新 全部 待支付 待成局 待到场 进行中 已完成 已取消 雾港谜案 待到场 12月17日 周四 · 19:00 · A厅·雾港 星栖剧场·静安店 包场 · 6 人 ¥1288 雾港谜案 已退款 已"
+    },
+    "orderDetail": {
+      "320": {
+        "innerWidth": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false
+      },
+      "375": {
+        "innerWidth": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false
+      },
+      "1440": {
+        "innerWidth": 1440,
+        "scrollWidth": 1425,
+        "bodyScrollWidth": 1425,
+        "overflow": false
+      },
+      "text320": "‹ 订单详情",
+      "text375": "‹ 订单详情",
+      "text1440": "‹ 订单详情"
+    },
+    "profile": {
+      "320": {
+        "innerWidth": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false
+      },
+      "375": {
+        "innerWidth": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false
+      },
+      "1440": {
+        "innerWidth": 1440,
+        "scrollWidth": 1425,
+        "bodyScrollWidth": 1425,
+        "overflow": false
+      },
+      "text320": "我的 玩 玩家小满 已登录 员工工作台 星栖剧场·静安店 · 店长 › 审批待办 消息中心 › 我的订单 › 我的角色 › 关注与提醒 › 客服与帮助 › 协议与隐私 › 账号注销 › 动效 V2.0 骨架：微信授权、订阅消息与优惠券将在后",
+      "text375": "我的 玩 玩家小满 已登录 员工工作台 星栖剧场·静安店 · 店长 › 审批待办 消息中心 › 我的订单 › 我的角色 › 关注与提醒 › 客服与帮助 › 协议与隐私 › 账号注销 › 动效 V2.0 骨架：微信授权、订阅消息与优惠券将在后",
+      "text1440": "我的 玩 玩家小满 已登录 员工工作台 星栖剧场·静安店 · 店长 › 审批待办 消息中心 › 我的订单 › 我的角色 › 关注与提醒 › 客服与帮助 › 协议与隐私 › 账号注销 › 动效 V2.0 骨架：微信授权、订阅消息与优惠券将在后"
+    },
+    "myCharacters": {
+      "320": {
+        "innerWidth": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false
+      },
+      "375": {
+        "innerWidth": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false
+      },
+      "1440": {
+        "innerWidth": 1440,
+        "scrollWidth": 1425,
+        "bodyScrollWidth": 1425,
+        "overflow": false
+      },
+      "text320": "‹ 我的角色 角色状态 这里汇总你在各订单的角色状态。门店分配即生效；如需更换，可在开场前 4 小时申请 1 次。 只登记意愿、不锁座，拼场阵容以现场安排为准。 雾港谜案 未登记 12月16日 周三 · 19:00 · 星栖剧场·静安店 ·",
+      "text375": "‹ 我的角色 角色状态 这里汇总你在各订单的角色状态。门店分配即生效；如需更换，可在开场前 4 小时申请 1 次。 只登记意愿、不锁座，拼场阵容以现场安排为准。 雾港谜案 未登记 12月16日 周三 · 19:00 · 星栖剧场·静安店 ·",
+      "text1440": "‹ 我的角色 角色状态 这里汇总你在各订单的角色状态。门店分配即生效；如需更换，可在开场前 4 小时申请 1 次。 只登记意愿、不锁座，拼场阵容以现场安排为准。 雾港谜案 未登记 12月16日 周三 · 19:00 · 星栖剧场·静安店 ·"
+    },
+    "theme": {
+      "320": {
+        "innerWidth": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false
+      },
+      "375": {
+        "innerWidth": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false
+      },
+      "1440": {
+        "innerWidth": 1440,
+        "scrollWidth": 1425,
+        "bodyScrollWidth": 1425,
+        "overflow": false
+      },
+      "text320": "‹ 主题详情 STORYHOUSE · 剧本杀 雾港谜案 悬疑 机制 星栖剧场·静安店 门店信息 › 120 分钟 4–8 人数 3 难度 含 惊吓 查看全部 › 故事简介 民国港口，一桩离奇失踪案。玩家分为港务、警署、报社三方，在 120",
+      "text375": "‹ 主题详情 STORYHOUSE · 剧本杀 雾港谜案 悬疑 机制 星栖剧场·静安店 门店信息 › 120 分钟 4–8 人数 3 难度 含 惊吓 查看全部 › 故事简介 民国港口，一桩离奇失踪案。玩家分为港务、警署、报社三方，在 120",
+      "text1440": "‹ 主题详情 STORYHOUSE · 剧本杀 雾港谜案 悬疑 机制 星栖剧场·静安店 门店信息 › 120 分钟 4–8 人数 3 难度 含 惊吓 查看全部 › 故事简介 民国港口，一桩离奇失踪案。玩家分为港务、警署、报社三方，在 120"
+    }
+  },
+  "staff": {
+    "home": {
+      "320": {
+        "innerWidth": 320,
+        "scrollWidth": 320,
+        "bodyScrollWidth": 320,
+        "overflow": false
+      },
+      "375": {
+        "innerWidth": 375,
+        "scrollWidth": 375,
+        "bodyScrollWidth": 375,
+        "overflow": false
+      },
+      "1440": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "overflow": false
+      },
+      "text320": "星栖剧场·静安店 演示店长 · 店长 场次 结算单 切换/绑定 今日 明日 18:30 到场 已接单 雾港谜案 DM · A厅·雾港 · 19:00 开演 打卡 18:30 到场 已接单 雾港谜案 NPC · A厅·雾港 · 19:00 开",
+      "text375": "星栖剧场·静安店 演示店长 · 店长 场次 结算单 切换/绑定 今日 明日 18:30 到场 已接单 雾港谜案 DM · A厅·雾港 · 19:00 开演 打卡 18:30 到场 已接单 雾港谜案 NPC · A厅·雾港 · 19:00 开",
+      "text1440": "星栖剧场·静安店 演示店长 · 店长 场次 结算单 切换/绑定 今日 明日 18:30 到场 已接单 雾港谜案 DM · A厅·雾港 · 19:00 开演 打卡 18:30 到场 已接单 雾港谜案 NPC · A厅·雾港 · 19:00 开"
+    }
+  }
+}

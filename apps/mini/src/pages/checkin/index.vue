@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import type { OrderDetail } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
-import { buildMockQr } from '@/utils/qr-mock';
 import { dateLabel, timeOf, money } from '@/utils/format';
 
 const orderId = ref('');
@@ -23,8 +22,6 @@ const formattedCode = computed(() => {
   if (!value || value.length !== 6) return value || '— — — — — —';
   return `${value.slice(0, 3)} ${value.slice(3)}`;
 });
-const qrMatrix = computed(() => buildMockQr(`${order.value?.orderNo ?? orderId.value}:${code.value}`));
-
 const checkedIn = computed(() => ['ONGOING', 'FINISHED'].includes(order.value?.status ?? ''));
 const cancelled = computed(
   () => ['CANCELLED', 'REFUNDED'].includes(order.value?.status ?? '') || Boolean(order.value?.cancelReason),
@@ -185,21 +182,6 @@ onBeforeUnmount(() => {
       </view>
 
       <template v-else>
-        <view class="qr-card">
-          <view class="qr-quiet">
-            <view class="qr">
-              <view v-for="(row, y) in qrMatrix" :key="y" class="qr__row">
-                <view
-                  v-for="(cell, x) in row"
-                  :key="x"
-                  class="qr__cell"
-                  :class="{ 'qr__cell--on': cell }"
-                />
-              </view>
-            </view>
-          </view>
-        </view>
-
         <view class="code-value sh-mono">{{ formattedCode }}</view>
         <view class="code-countdown">{{ countdown ? `${countdown} 后自动刷新` : '核销码随场次有效' }}</view>
 
@@ -208,7 +190,7 @@ onBeforeUnmount(() => {
         </view>
         <view v-else class="tail-row tail-row--paid">尾款已结清</view>
 
-        <view class="tip">屏幕已调亮；无法扫码？让前台输入数字码</view>
+        <view class="tip">向前台报上方 6 位核销码即可；本页不展示二维码</view>
         <view class="refresh-link" @tap="refresh">{{ refreshing ? '刷新中…' : '刷新状态' }}</view>
       </template>
 
@@ -252,51 +234,8 @@ onBeforeUnmount(() => {
   font-size: 24rpx;
 }
 
-.qr-card {
-  margin: 28rpx auto 0;
-  width: 686rpx;
-  height: 544rpx;
-  padding: 32rpx;
-  border-radius: 32rpx;
-  background: $m-qr-card;
-  box-sizing: border-box;
-}
-
-.qr-quiet {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  padding: 18rpx;
-  box-sizing: border-box;
-}
-
-.qr {
-  display: flex;
-  flex-direction: column;
-  width: 480rpx;
-  height: 480rpx;
-  max-width: 100%;
-  max-height: 100%;
-}
-
-.qr__row {
-  display: flex;
-  flex: 1;
-}
-
-.qr__cell {
-  flex: 1;
-  background: $m-qr-card;
-}
-
-.qr__cell--on {
-  background: #0a0e10;
-}
-
 .code-value {
-  margin-top: 28rpx;
+  margin-top: 64rpx;
   color: $m-ink;
   font-size: 60rpx;
   font-weight: 600;

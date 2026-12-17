@@ -40,6 +40,26 @@ export interface AppConfiguration {
     logging: boolean;
     timezone: string;
   };
+  /** B3-2 导出中心：超阈值转异步、文件落盘目录与保留时长 */
+  exportTask: {
+    dir: string;
+    asyncThreshold: number;
+    maxRows: number;
+    ttlHours: number;
+    auditMaxRows: number;
+    timeoutMs: number;
+  };
+  /** B3-2b 日终对账：每日 00:10 后对全部营业门店跑昨日对账 */
+  reconcile: {
+    dailyEnabled: boolean;
+  };
+  /** B3-3c 客户端版本门禁 */
+  clientGate: {
+    minSupportedVersion: string;
+    readOnlyMode: boolean;
+    whitelist: string[];
+    upgradeUrl: string;
+  };
 }
 
 const toInt = (value: string | undefined, fallback: number): number => {
@@ -94,5 +114,22 @@ export default (): AppConfiguration => ({
     database: process.env.DB_DATABASE ?? 'storyhouse',
     logging: process.env.DB_LOGGING === 'true',
     timezone: process.env.DB_TIMEZONE ?? '+08:00',
+  },
+  exportTask: {
+    dir: process.env.EXPORT_DIR ?? 'storage/exports',
+    asyncThreshold: toInt(process.env.EXPORT_ASYNC_THRESHOLD, 5000),
+    maxRows: toInt(process.env.EXPORT_MAX_ROWS, 50000),
+    ttlHours: toInt(process.env.EXPORT_TTL_HOURS, 168),
+    auditMaxRows: toInt(process.env.EXPORT_AUDIT_MAX_ROWS, 5000),
+    timeoutMs: toInt(process.env.EXPORT_TIMEOUT_MS, 60000),
+  },
+  reconcile: {
+    dailyEnabled: process.env.RECONCILE_DAILY_ENABLED !== 'false',
+  },
+  clientGate: {
+    minSupportedVersion: process.env.MINI_MIN_SUPPORTED_VERSION ?? '',
+    readOnlyMode: process.env.MINI_READONLY_MODE === 'true',
+    whitelist: toList(process.env.MINI_VERSION_WHITELIST),
+    upgradeUrl: process.env.MINI_UPGRADE_URL ?? '',
   },
 });

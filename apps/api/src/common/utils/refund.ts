@@ -16,12 +16,12 @@ export interface EnsureRefundInput {
  * 生成确定性退款单并保证幂等：
  * - 单号 RF-{orderId}-{paidSeq}，同一订单同一笔成功支付只会有一张退款单；
  * - 已存在 PENDING/PROCESSING/SUCCESS/FAILED 时不再新建，由退款 worker 重试；
- * - 返回 created=false 表示复用了已有退款单。
+ * - 返回 created=false 表示复用了已有退款单；refundId 供分项退款继续写入。
  */
 export async function ensureRefundRecord(
   exec: Executor,
   input: EnsureRefundInput,
-): Promise<{ refundNo: string; created: boolean }> {
+): Promise<{ refundNo: string; created: boolean; refundId: number }> {
   const seqRows = (await exec.query(
     `SELECT COUNT(*) AS cnt FROM payment_record WHERE order_id = ? AND status = 'SUCCESS'`,
     [input.orderId],
@@ -46,7 +46,11 @@ export async function ensureRefundRecord(
     ],
   )) as { affectedRows?: number };
 
-  return { refundNo, created: Number(result.affectedRows ?? 0) === 1 };
+  const rows = (await exec.query('SELECT id FROM refund_record WHERE refund_no = ?', [
+    refundNo,
+  ])) as Array<{ id: number }>;
+
+  return { refundNo, created: Number(result.affectedRows ?? 0) === 1, refundId: Number(rows[0]?.id ?? 0) };
 }
 
 /** 按有效订单重算 sold_seats；调用方必须已持有 slot 行锁。 */

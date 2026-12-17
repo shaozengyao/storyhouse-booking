@@ -1,0 +1,505 @@
+{
+  "mini": {
+    "theme-375": {
+      "viewport": 375,
+      "scrollWidth": 375,
+      "bodyScrollWidth": 375,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cover__glow",
+          "right": 448
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card",
+          "right": 430
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__visual",
+          "right": 429
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__mono",
+          "right": 429
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__body",
+          "right": 429
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__name",
+          "right": 421
+        }
+      ],
+      "textLen": 422,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    },
+    "character-sheet-375": {
+      "clicked": true,
+      "viewport": 375,
+      "scrollWidth": 375,
+      "bodyScrollWidth": 375,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cover__glow",
+          "right": 448
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card",
+          "right": 430
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__visual",
+          "right": 429
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__mono",
+          "right": 429
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__body",
+          "right": 429
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__name",
+          "right": 421
+        }
+      ],
+      "textLen": 645,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    },
+    "costume-sheet-375": {
+      "clicked": true,
+      "viewport": 375,
+      "scrollWidth": 375,
+      "bodyScrollWidth": 375,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cover__glow",
+          "right": 448
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card",
+          "right": 430
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__visual",
+          "right": 429
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__mono",
+          "right": 429
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__body",
+          "right": 429
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cast-card__name",
+          "right": 421
+        }
+      ],
+      "textLen": 773,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    },
+    "theme-320": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cover__glow",
+          "right": 382
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        }
+      ],
+      "textLen": 773,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    },
+    "character-sheet-320": {
+      "clicked": true,
+      "viewport": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cover__glow",
+          "right": 382
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        }
+      ],
+      "textLen": 773,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    },
+    "costume-sheet-320": {
+      "clicked": true,
+      "viewport": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "UNI-VIEW",
+          "cls": "cover__glow",
+          "right": 382
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        }
+      ],
+      "textLen": 773,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    },
+    "tryon-375": {
+      "viewport": 375,
+      "scrollWidth": 375,
+      "bodyScrollWidth": 375,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip",
+          "right": 380
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip",
+          "right": 566
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip__avatar",
+          "right": 443
+        },
+        {
+          "tag": "UNI-TEXT",
+          "cls": "",
+          "right": 430
+        },
+        {
+          "tag": "SPAN",
+          "cls": "",
+          "right": 430
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip__body",
+          "right": 492
+        }
+      ],
+      "textLen": 248,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    },
+    "tryon-card-375": {
+      "clicked": true,
+      "viewport": 375,
+      "scrollWidth": 375,
+      "bodyScrollWidth": 375,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip",
+          "right": 380
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip",
+          "right": 566
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip__avatar",
+          "right": 443
+        },
+        {
+          "tag": "UNI-TEXT",
+          "cls": "",
+          "right": 430
+        },
+        {
+          "tag": "SPAN",
+          "cls": "",
+          "right": 430
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip__body",
+          "right": 492
+        }
+      ],
+      "textLen": 391,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    },
+    "tryon-320": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip",
+          "right": 325
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip",
+          "right": 484
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip__avatar",
+          "right": 379
+        },
+        {
+          "tag": "UNI-TEXT",
+          "cls": "",
+          "right": 367
+        },
+        {
+          "tag": "SPAN",
+          "cls": "",
+          "right": 367
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip__body",
+          "right": 421
+        }
+      ],
+      "textLen": 391,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    },
+    "tryon-card-320": {
+      "clicked": true,
+      "viewport": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip",
+          "right": 325
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip",
+          "right": 484
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip__avatar",
+          "right": 379
+        },
+        {
+          "tag": "UNI-TEXT",
+          "cls": "",
+          "right": 367
+        },
+        {
+          "tag": "SPAN",
+          "cls": "",
+          "right": 367
+        },
+        {
+          "tag": "UNI-VIEW",
+          "cls": "role-chip__body",
+          "right": 421
+        }
+      ],
+      "textLen": 391,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    },
+    "my-characters-375": {
+      "viewport": 375,
+      "scrollWidth": 375,
+      "bodyScrollWidth": 375,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        }
+      ],
+      "textLen": 343,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    },
+    "my-characters-320": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "overflow": false,
+      "offenders": [
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 400
+        }
+      ],
+      "textLen": 343,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    }
+  },
+  "store": {
+    "settings": {
+      "viewport": 1440,
+      "scrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "overflow": false,
+      "offenders": [],
+      "textLen": 612,
+      "consoleErrors": [],
+      "exceptions": [],
+      "logErrors": [],
+      "networkFailed": []
+    }
+  }
+}

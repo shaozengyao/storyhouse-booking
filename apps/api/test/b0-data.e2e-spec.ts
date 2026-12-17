@@ -357,11 +357,11 @@ describe('Batch 0-B 数据与并发一致性 (e2e)', () => {
       request(app.getHttpServer())
         .post('/api/ai/tryon-tasks')
         .set('Authorization', `Bearer ${staff()}`)
-        .send({ themeId: '1', authorized: true }),
+        .send({ themeId: '1' }),
       request(app.getHttpServer())
         .post('/api/ai/tryon-tasks')
         .set('Authorization', `Bearer ${staff()}`)
-        .send({ themeId: '1', authorized: true }),
+        .send({ themeId: '1' }),
     ]);
     expect([first.status, second.status].sort()).toEqual([201, 422]);
     const quota = await db.queryOne<{ usedCount: number }>(

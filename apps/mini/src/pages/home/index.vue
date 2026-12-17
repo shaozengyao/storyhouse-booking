@@ -1,34 +1,69 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app';
-import type { PublicSlot, Theme } from '@storyhouse/types';
+import type { PublicSlot, Shop, Theme } from '@storyhouse/types';
+import PromoBannerStrip from '@/components/PromoBannerStrip.vue';
+import ReadonlyBanner from '@/components/ReadonlyBanner.vue';
 import { api } from '@/utils/api';
 import { dateStr, money, timeOf } from '@/utils/format';
 import { FEATURES } from '@/utils/features';
+import { resolveShopContext, type ShopContext } from '@/utils/shop-context';
 
 const loading = ref(true);
 const themes = ref<Theme[]>([]);
 const tonight = ref<PublicSlot[]>([]);
 const error = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
+/** 封面加载失败按卡降级为渐变，不出现破图（P0-3） */
+const coverFailed = ref<Record<string, boolean>>({});
+function markCoverFailed(themeId: string): void {
+  coverFailed.value = { ...coverFailed.value, [themeId]: true };
+}
 /** B2-4 服务端开关：关闭后今日可约入口隐藏（不依赖前端构建开关） */
 const dailyOfferEnabled = ref(FEATURES.dailyOffers);
+/** C-08 门店上下文：无上下文（多店形态且未识别）时只展示「扫码进店」空态 */
+const shopContext = ref<ShopContext | null>(null);
+const shop = ref<Shop | null>(null);
+const entrance = ref<{ scene?: string; shareNo?: string }>({});
 
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
+const THEME_TYPE_LABELS: Record<string, string> = {
+  SCRIPT: '剧本杀',
+  ESCAPE: '剧情密室',
+  NPC_HALL: '互动馆',
+};
+function themeTypeLabel(type: string): string {
+  return THEME_TYPE_LABELS[type] ?? '主题';
+}
 
 async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
+    const context = await resolveShopContext(entrance.value);
+    shopContext.value = context;
+    if (!context) {
+      // 多店形态未识别门店：不请求任何门店数据，更不默认落到 1 号店（AC-B25-3-04）
+      themes.value = [];
+      tonight.value = [];
+      shop.value = null;
+      return;
+    }
     const [themeRes, slotRes] = await Promise.all([
-      api.listThemes('1'),
-      api.listSlots('1', '', dateStr(0)),
+      api.listThemes(context.shopId),
+      api.listSlots(context.shopId, '', dateStr(0)),
     ]);
     themes.value = themeRes.data;
     tonight.value = slotRes.data.slice(0, 4);
+    try {
+      const shopRes = await api.getShop(context.shopId);
+      shop.value = shopRes.data;
+    } catch {
+      shop.value = null;
+    }
     if (FEATURES.dailyOffers) {
       try {
-        const feature = await api.dailyOfferFeature('1');
+        const feature = await api.dailyOfferFeature(context.shopId);
         dailyOfferEnabled.value = Boolean(feature.data.enabled);
       } catch {
         dailyOfferEnabled.value = false;
@@ -45,18 +80,26 @@ async function load(): Promise<void> {
 }
 
 function openTheme(themeId: string): void {
-  uni.navigateTo({ url: `/pages/theme/index?id=${themeId}` });
-}
-
-function openOrders(): void {
-  uni.switchTab({ url: '/pages/orders/index' });
+  uni.navigateTo({ url: `/pages/theme/index?id=${themeId}&entryScene=home` });
 }
 
 function openToday(): void {
-  uni.navigateTo({ url: '/pages/today/index' });
+  uni.navigateTo({
+    url: `/pages/today/index${shopContext.value ? `?shopId=${shopContext.value.shopId}` : ''}`,
+  });
 }
 
-onLoad(() => {
+function openShop(): void {
+  if (!shopContext.value) return;
+  uni.navigateTo({ url: `/pages/shop/index?id=${shopContext.value.shopId}` });
+}
+
+onLoad((options) => {
+  // 门店码 scene / 分享落地 shareNo 都从 query 进入；单店构建下忽略（AC-B25-3-02）
+  entrance.value = {
+    scene: options?.scene ? decodeURIComponent(String(options.scene)) : undefined,
+    shareNo: options?.shareNo ? String(options.shareNo) : undefined,
+  };
   void load();
 });
 
@@ -69,14 +112,16 @@ onPullDownRefresh(async () => {
 <template>
   <view :class="rootClass">
     <view class="sh-nav">
-      <view class="brand">
+      <view class="brand" @tap="openShop">
         <view class="brand__mark">S</view>
         <view>
           <view class="brand__name">戏舍 StoryHouse</view>
-          <view class="brand__sub">静安店 · 今晚有雾</view>
+          <view class="brand__sub">{{ shop ? `${shop.city} · ${shop.name}` : '扫码进店' }}</view>
         </view>
       </view>
     </view>
+
+    <ReadonlyBanner />
 
     <template v-if="loading">
       <view class="hero skeleton" />
@@ -92,21 +137,29 @@ onPullDownRefresh(async () => {
         <view class="sh-btn sh-btn--ghost retry" @tap="load">重新加载</view>
       </view>
 
+      <view v-else-if="!shopContext" class="entrance">
+        <view class="entrance__mark">S</view>
+        <view class="entrance__title">请扫描门店或海报上的小程序码进入</view>
+        <view class="entrance__sub">扫码后会自动定位到对应门店，避免走错店</view>
+      </view>
+
       <view v-else>
-        <view class="hero enter" style="animation-delay: 0ms">
+        <PromoBannerStrip :shop-id="shopContext.shopId" position="MINI_HOME" :limit="3" />
+
+        <view v-if="themes.length" class="hero enter" style="animation-delay: 0ms">
           <view class="hero__glow" />
           <view class="hero__veil" />
-          <view class="hero__tag sh-mono">TONIGHT · 19:00</view>
-          <view class="hero__title">雾港谜案</view>
-          <view class="hero__sub">民国港口 · 一桩离奇失踪案</view>
+          <view class="hero__tag sh-mono">TONIGHT · 可约</view>
+          <view class="hero__title">{{ themes[0].name }}</view>
+          <view class="hero__sub">{{ themes[0].description }}</view>
           <view class="hero__meta">
-            <text>120 分钟</text>
+            <text>{{ themes[0].durationMin }} 分钟</text>
             <text class="dot">·</text>
-            <text>4–8 人</text>
+            <text>{{ themes[0].minPlayers }}–{{ themes[0].maxPlayers }} 人</text>
             <text class="dot">·</text>
-            <text>16+</text>
+            <text>{{ themes[0].ageMin }}+</text>
           </view>
-          <view class="hero__cta" @tap="openTheme('1')">进入这场戏</view>
+          <view class="hero__cta" @tap="openTheme(themes[0].id)">进入这场戏</view>
         </view>
 
         <view class="sh-section enter" style="animation-delay: 42ms">
@@ -145,11 +198,24 @@ onPullDownRefresh(async () => {
               @tap="openTheme(theme.id)"
             >
               <view class="theme__cover" :class="`theme__cover--${index % 3}`">
-                <view class="theme__mono sh-mono">{{ theme.type === 'SCRIPT' ? 'SCRIPT' : theme.type }}</view>
+                <image
+                  v-if="theme.coverUrl && !coverFailed[theme.id]"
+                  class="theme__cover-img"
+                  :src="theme.coverUrl"
+                  mode="aspectFill"
+                  @error="markCoverFailed(theme.id)"
+                />
+                <view class="theme__cover-veil" />
+                <view class="theme__mono sh-mono">{{ themeTypeLabel(theme.type) }}</view>
                 <view class="theme__title">{{ theme.name }}</view>
+                <view class="theme__cover-meta sh-mono">{{ theme.durationMin }} 分钟 · {{ theme.minPlayers }}–{{ theme.maxPlayers }} 人</view>
               </view>
               <view class="theme__body">
                 <view class="theme__desc">{{ theme.description }}</view>
+                <view v-if="theme.horrorLevel || theme.difficultyLevel" class="theme__badges">
+                  <text v-if="theme.horrorLevel" class="theme__badge">恐怖 {{ theme.horrorLevel }}</text>
+                  <text v-if="theme.difficultyLevel" class="theme__badge">难度 {{ theme.difficultyLevel }}</text>
+                </view>
                 <view class="theme__meta">
                   <text>{{ theme.durationMin }} 分钟</text>
                   <text>·</text>
@@ -166,13 +232,17 @@ onPullDownRefresh(async () => {
           </view>
         </view>
 
-        <view class="shop-card enter" style="animation-delay: 126ms">
+        <view v-if="shop" class="shop-card enter" style="animation-delay: 126ms" @tap="openShop">
           <view>
-            <view class="shop-card__name">星栖剧场 · 静安店</view>
-            <view class="shop-card__addr">上海市静安区愚园路 88 号 3F</view>
-            <view class="shop-card__time sh-mono">10:00 – 23:30</view>
+            <view class="shop-card__name">{{ shop.name }}</view>
+            <view class="shop-card__addr">{{ shop.address }}</view>
+            <view class="shop-card__time sh-mono">
+              {{ shop.businessOpenTime ? String(shop.businessOpenTime).slice(0, 5) : '' }}
+              <template v-if="shop.businessOpenTime && shop.businessCloseTime"> – </template>
+              {{ shop.businessCloseTime ? String(shop.businessCloseTime).slice(0, 5) : '' }}
+            </view>
           </view>
-          <view class="shop-card__action" @tap="openOrders">到店验券</view>
+          <view class="shop-card__action">门店详情</view>
         </view>
       </view>
     </template>
@@ -379,7 +449,21 @@ onPullDownRefresh(async () => {
   background: linear-gradient(140deg, #222a1b, #101511);
 }
 
+.theme__cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.theme__cover-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(6, 10, 11, 0.05) 35%, rgba(6, 10, 11, 0.72) 100%);
+}
+
 .theme__mono {
+  position: relative;
   color: $m-faint;
   font-size: 18rpx;
   letter-spacing: 0.14em;
@@ -388,11 +472,35 @@ onPullDownRefresh(async () => {
 .theme__title {
   position: absolute;
   left: 24rpx;
-  bottom: 22rpx;
+  bottom: 46rpx;
   color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
   font-size: 44rpx;
   letter-spacing: 0.04em;
+  text-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.55);
+}
+
+.theme__cover-meta {
+  position: absolute;
+  left: 24rpx;
+  bottom: 22rpx;
+  color: $m-ink2;
+  font-size: 19rpx;
+}
+
+.theme__badges {
+  margin-top: 12rpx;
+  display: flex;
+  gap: 10rpx;
+}
+
+.theme__badge {
+  padding: 2rpx 12rpx;
+  border: 1rpx solid $m-amberline;
+  border-radius: 999rpx;
+  background: $m-amber-bg;
+  color: $m-amber;
+  font-size: 20rpx;
 }
 
 .theme__body {
@@ -484,6 +592,44 @@ onPullDownRefresh(async () => {
   display: flex;
   gap: 16rpx;
   margin-top: 32rpx;
+}
+
+.entrance {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14rpx;
+  margin-top: 120rpx;
+  padding: 0 24rpx;
+  text-align: center;
+}
+
+.entrance__mark {
+  width: 108rpx;
+  height: 108rpx;
+  border-radius: 30rpx;
+  border: 1rpx solid $m-brandline;
+  background: $m-tint;
+  color: $m-brand;
+  font-size: 46rpx;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.entrance__title {
+  margin-top: 10rpx;
+  color: $m-ink;
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.entrance__sub {
+  color: $m-muted;
+  font-size: 22rpx;
+  line-height: 1.6;
 }
 
 .sk-card {

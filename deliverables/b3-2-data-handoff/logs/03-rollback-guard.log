@@ -1,0 +1,3 @@
+export_task_rows
+1
+ERROR 1644 (45000) at line 100: 回滚中止：export_task 有数据，请先导出留档（b3-execution-spec §9.5）
