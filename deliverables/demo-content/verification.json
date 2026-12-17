@@ -1,0 +1,251 @@
+{
+  "generatedAt": "2026-12-17T08:37:28.855Z",
+  "baseline": "1e2583d",
+  "branch": "preview/v1.2-demo-content",
+  "typecheck": "pass (api/store/mini)",
+  "bootstrap": "pass 22/22 steps, 96 tables / 9 views",
+  "seedIdempotent": {
+    "runs": 2,
+    "slots": 49,
+    "orders": 6,
+    "themes": 3,
+    "tags": 12,
+    "characters": 18,
+    "costumes": 28,
+    "assets": 15,
+    "skus": 7
+  },
+  "slotRules": {
+    "package": 3,
+    "locked": 1,
+    "confirmed": 3,
+    "soldSeatsMismatch": 0
+  },
+  "addons": {
+    "onlineEnabled": 0,
+    "visiblePerTheme": [
+      {
+        "themeId": "1",
+        "addons": 5
+      },
+      {
+        "themeId": "2",
+        "addons": 5
+      },
+      {
+        "themeId": "3",
+        "addons": 5
+      }
+    ]
+  },
+  "theme3": {
+    "reviewStatus": "APPROVED",
+    "status": "ACTIVE"
+  },
+  "slotCoverage": [
+    {
+      "themeId": 1,
+      "date": "2026-12-17",
+      "count": 2
+    },
+    {
+      "themeId": 2,
+      "date": "2026-12-17",
+      "count": 2
+    },
+    {
+      "themeId": 3,
+      "date": "2026-12-17",
+      "count": 3
+    },
+    {
+      "themeId": 1,
+      "date": "2026-12-18",
+      "count": 2
+    },
+    {
+      "themeId": 2,
+      "date": "2026-12-18",
+      "count": 2
+    },
+    {
+      "themeId": 3,
+      "date": "2026-12-18",
+      "count": 3
+    },
+    {
+      "themeId": 1,
+      "date": "2026-12-19",
+      "count": 2
+    },
+    {
+      "themeId": 2,
+      "date": "2026-12-19",
+      "count": 2
+    },
+    {
+      "themeId": 3,
+      "date": "2026-12-19",
+      "count": 3
+    },
+    {
+      "themeId": 1,
+      "date": "2026-12-20",
+      "count": 2
+    },
+    {
+      "themeId": 2,
+      "date": "2026-12-20",
+      "count": 2
+    },
+    {
+      "themeId": 3,
+      "date": "2026-12-20",
+      "count": 3
+    },
+    {
+      "themeId": 1,
+      "date": "2026-12-21",
+      "count": 2
+    },
+    {
+      "themeId": 2,
+      "date": "2026-12-21",
+      "count": 2
+    },
+    {
+      "themeId": 3,
+      "date": "2026-12-21",
+      "count": 3
+    },
+    {
+      "themeId": 1,
+      "date": "2026-12-22",
+      "count": 2
+    },
+    {
+      "themeId": 2,
+      "date": "2026-12-22",
+      "count": 2
+    },
+    {
+      "themeId": 3,
+      "date": "2026-12-22",
+      "count": 3
+    },
+    {
+      "themeId": 1,
+      "date": "2026-12-23",
+      "count": 2
+    },
+    {
+      "themeId": 2,
+      "date": "2026-12-23",
+      "count": 2
+    },
+    {
+      "themeId": 3,
+      "date": "2026-12-23",
+      "count": 3
+    }
+  ],
+  "themes": [
+    {
+      "id": "1",
+      "name": "雾港谜案",
+      "characters": 6,
+      "gallery": 4,
+      "cover": 1,
+      "addons": 5,
+      "addonsBuyMode": [
+        "ONSITE"
+      ],
+      "descriptionLength": 565,
+      "horrorLevel": 4,
+      "difficultyLevel": 3,
+      "filingNo": "沪演备字〔2026〕第 0417 号",
+      "reviewVisible": true,
+      "costumeCounts": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "portraitsPresent": true
+    },
+    {
+      "id": "2",
+      "name": "民国夜行",
+      "characters": 6,
+      "gallery": 4,
+      "cover": 1,
+      "addons": 5,
+      "addonsBuyMode": [
+        "ONSITE"
+      ],
+      "descriptionLength": 482,
+      "horrorLevel": 2,
+      "difficultyLevel": 2,
+      "filingNo": "沪演备字〔2026〕第 0418 号",
+      "reviewVisible": true,
+      "costumeCounts": [
+        2,
+        2,
+        1,
+        2,
+        1,
+        2
+      ],
+      "portraitsPresent": true
+    },
+    {
+      "id": "3",
+      "name": "星尘旅馆",
+      "characters": 6,
+      "gallery": 4,
+      "cover": 1,
+      "addons": 5,
+      "addonsBuyMode": [
+        "ONSITE"
+      ],
+      "descriptionLength": 510,
+      "horrorLevel": 0,
+      "difficultyLevel": 1,
+      "filingNo": "沪演备字〔2026〕第 0419 号",
+      "reviewVisible": true,
+      "costumeCounts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "portraitsPresent": true
+    }
+  ],
+  "e2e": {
+    "suites": 35,
+    "tests": 301,
+    "passed": 301,
+    "failed": 0,
+    "log": "deliverables/demo-content/e2e-全量日志.txt"
+  },
+  "media": {
+    "route": "GET /api/media/*",
+    "probe": {
+      "get": "200 image/png, Content-Length 70, Cache-Control public, max-age=86400",
+      "head": "200",
+      "missing": 404,
+      "traversal": 404,
+      "directory": 404,
+      "post": 404,
+      "nonImage": 404,
+      "clientGateExempt": "200 (mini header below min version) while /api/mini/** = 403"
+    },
+    "demoAssets": "blocked: /trae/shared/agv2_6d2a54934efc83efb887a402e55f7475cf2e8435/demo-assets 未产出",
+    "demoUrlsResolvable": false
+  }
+}
