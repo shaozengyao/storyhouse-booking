@@ -23,7 +23,10 @@ const groups = computed(() =>
     <view class="cn-sheet" @tap.stop>
       <view class="cn-grip" />
       <view class="cn-head">
-        <text class="cn-title">内容提示</text>
+        <view>
+          <text class="cn-title">内容分级与适龄</text>
+          <text class="cn-sub">门店自评，非官方分级</text>
+        </view>
         <text class="cn-close" @tap="$emit('close')">×</text>
       </view>
       <scroll-view scroll-y class="cn-body">
@@ -93,9 +96,17 @@ const groups = computed(() =>
 }
 
 .cn-title {
+  display: block;
   color: $m-ink;
   font-size: 32rpx;
   font-weight: 650;
+}
+
+.cn-sub {
+  display: block;
+  margin-top: 4rpx;
+  color: $m-faint;
+  font-size: 21rpx;
 }
 
 .cn-close {
