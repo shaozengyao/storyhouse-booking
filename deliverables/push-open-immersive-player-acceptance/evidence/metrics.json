@@ -1,0 +1,2698 @@
+[
+ {
+  "name": "home-ticket",
+  "width": 375,
+  "file": "/tmp/acc-shots/home-ticket-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 7.5,
+    "text": "STORYHOUSE · 星栖剧场·静安店",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "厅",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "拼场",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "合计",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "票号",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "本场你演 / YOUR ROLE",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "MY STUB / 01",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "THIS TICKET",
+    "cls": ""
+   }
+  ],
+  "minFont": 7.5,
+  "textLength": 278
+ },
+ {
+  "name": "home-noticket",
+  "width": 375,
+  "file": "/tmp/acc-shots/home-noticket-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 310,
+    "right": 598
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 310,
+    "right": 598
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "stack__veil",
+    "left": 310,
+    "right": 598
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 568,
+    "right": 586
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 324,
+    "right": 428
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 324,
+    "right": 432
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 372,
+    "right": 390
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 406,
+    "right": 424
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 8,
+    "text": "MY STUB / 01",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "3 部在演",
+    "cls": ""
+   },
+   {
+    "size": 9,
+    "text": "STORYHOUSE",
+    "cls": ""
+   },
+   {
+    "size": 9,
+    "text": "剧本杀",
+    "cls": ""
+   },
+   {
+    "size": 9,
+    "text": "可约",
+    "cls": ""
+   },
+   {
+    "size": 9,
+    "text": "悬疑",
+    "cls": ""
+   },
+   {
+    "size": 9,
+    "text": "机制",
+    "cls": ""
+   },
+   {
+    "size": 9,
+    "text": "民国",
+    "cls": ""
+   }
+  ],
+  "minFont": 8,
+  "textLength": 463
+ },
+ {
+  "name": "theme",
+  "width": 375,
+  "file": "/tmp/acc-shots/theme-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "UNI-VIEW",
+    "cls": "cover__glow",
+    "left": 139,
+    "right": 449
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 355,
+    "right": 515
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 355,
+    "right": 515
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 524,
+    "right": 684
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 524,
+    "right": 684
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "gal__tail",
+    "left": 692,
+    "right": 708
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 297,
+    "right": 427
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 297,
+    "right": 427
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 8.5,
+    "text": "SEALED",
+    "cls": ""
+   },
+   {
+    "size": 9,
+    "text": "DOSSIER · 剧本杀",
+    "cls": "cover__mono sh-mono"
+   },
+   {
+    "size": 9,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   },
+   {
+    "size": 9,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   },
+   {
+    "size": 9,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   },
+   {
+    "size": 9,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   },
+   {
+    "size": 9,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   },
+   {
+    "size": 9,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   }
+  ],
+  "minFont": 8.5,
+  "textLength": 2028
+ },
+ {
+  "name": "slots",
+  "width": 375,
+  "file": "/tmp/acc-shots/slots-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 406,
+    "right": 426
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 399,
+    "right": 432
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 8.5,
+    "text": "每张票对应一个场次；点一行看确认单。",
+    "cls": "rule-bar rule-bar--mono"
+   },
+   {
+    "size": 9.5,
+    "text": "可预订",
+    "cls": "slot__state state--empty"
+   },
+   {
+    "size": 9.5,
+    "text": "可预订",
+    "cls": "slot__state state--empty"
+   },
+   {
+    "size": 9.5,
+    "text": "已成局",
+    "cls": "slot__state state--ready"
+   },
+   {
+    "size": 9.5,
+    "text": "可预订",
+    "cls": "slot__state state--empty"
+   },
+   {
+    "size": 9.5,
+    "text": "已成局",
+    "cls": "slot__state state--ready"
+   },
+   {
+    "size": 9.5,
+    "text": "已成局",
+    "cls": "slot__state state--ready"
+   },
+   {
+    "size": 10,
+    "text": "今天",
+    "cls": ""
+   }
+  ],
+  "minFont": 8.5,
+  "textLength": 507
+ },
+ {
+  "name": "ticket",
+  "width": 375,
+  "file": "/tmp/acc-shots/ticket-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 7,
+    "text": "STORYHOUSE · 星栖剧场·静安店",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "ADMIT ONE",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "开场",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "厅",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "人数",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "本场你演",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "合计 / 已支付",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "到店核销码 / 6 位",
+    "cls": ""
+   }
+  ],
+  "minFont": 7,
+  "textLength": 438
+ },
+ {
+  "name": "orders",
+  "width": 375,
+  "file": "/tmp/acc-shots/orders-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 7,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "NO.",
+    "cls": ""
+   }
+  ],
+  "minFont": 7,
+  "textLength": 1219
+ },
+ {
+  "name": "share",
+  "width": 375,
+  "file": "/tmp/acc-shots/share-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 8.5,
+    "text": "暂未接入小程序码，请在小程序内搜「戏舍」",
+    "cls": "info-block__note"
+   },
+   {
+    "size": 9.5,
+    "text": "36/40",
+    "cls": ""
+   },
+   {
+    "size": 9.5,
+    "text": "编辑后分享会记住这句邀请语",
+    "cls": "edit-card__hint"
+   },
+   {
+    "size": 10,
+    "text": "戏舍 · STORYHOUSE",
+    "cls": "poster__brand"
+   },
+   {
+    "size": 10,
+    "text": "12月18日 周五 19:00",
+    "cls": "info-block__when"
+   },
+   {
+    "size": 10,
+    "text": "场次进度实时同步，同场玩家一起看到成局状态",
+    "cls": "foot-note"
+   },
+   {
+    "size": 10,
+    "text": "首页",
+    "cls": "uni-tabbar__label"
+   },
+   {
+    "size": 10,
+    "text": "票根",
+    "cls": "uni-tabbar__label"
+   }
+  ],
+  "minFont": 8.5,
+  "textLength": 218
+ },
+ {
+  "name": "box-ready",
+  "width": 375,
+  "file": "/tmp/acc-shots/box-ready-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 6.5,
+    "text": "P2",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "ROLE CARD · 01/06",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "已发放 / 固定发放",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "道具 / PROP",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "内层 / INNER TRAY",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "戏舍 · 本场道具箱",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "NO. 9100 / 4 PAX",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "01",
+    "cls": ""
+   }
+  ],
+  "minFont": 6.5,
+  "textLength": 306
+ },
+ {
+  "name": "box-pending",
+  "width": 375,
+  "file": "/tmp/acc-shots/box-pending-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 7.5,
+    "text": "内层 / INNER TRAY",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "戏舍 · 本场道具箱",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "NO. 9102 / 6 PAX",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "01",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "已就绪",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "02",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "已就绪",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "03",
+    "cls": ""
+   }
+  ],
+  "minFont": 7.5,
+  "textLength": 268
+ },
+ {
+  "name": "box-locked",
+  "width": 375,
+  "file": "/tmp/acc-shots/box-locked-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 7.5,
+    "text": "内层 / INNER TRAY",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "戏舍 · 本场道具箱",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "NO. 9101 / 1 PAX",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "01",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "已就绪",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "02",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "已就绪",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "03",
+    "cls": ""
+   }
+  ],
+  "minFont": 7.5,
+  "textLength": 283
+ },
+ {
+  "name": "box-finished",
+  "width": 375,
+  "file": "/tmp/acc-shots/box-finished-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 6.5,
+    "text": "P2",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "ROLE CARD · 01/06",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "已发放 / 固定发放",
+    "cls": ""
+   },
+   {
+    "size": 7,
+    "text": "道具 / PROP",
+    "cls": ""
+   },
+   {
+    "size": 7.5,
+    "text": "内层 / INNER TRAY",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "戏舍 · 本场道具箱",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "NO. 9106 / 2 PAX",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "01",
+    "cls": ""
+   }
+  ],
+  "minFont": 6.5,
+  "textLength": 306
+ },
+ {
+  "name": "door",
+  "width": 375,
+  "file": "/tmp/acc-shots/door-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 8,
+    "text": "AUTHORIZED ONLY",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "STORYHOUSE · MIST HARBOR",
+    "cls": "engrave"
+   },
+   {
+    "size": 8,
+    "text": "轻推即可入场",
+    "cls": ""
+   },
+   {
+    "size": 9,
+    "text": "雾港谜案 · 已核销",
+    "cls": ""
+   },
+   {
+    "size": 9,
+    "text": "DOORS OPEN / 已可入场",
+    "cls": ""
+   },
+   {
+    "size": 10,
+    "text": "首页",
+    "cls": "uni-tabbar__label"
+   },
+   {
+    "size": 10,
+    "text": "票根",
+    "cls": "uni-tabbar__label"
+   },
+   {
+    "size": 10,
+    "text": "我的",
+    "cls": "uni-tabbar__label"
+   }
+  ],
+  "minFont": 8,
+  "textLength": 205
+ },
+ {
+  "name": "tryon",
+  "width": 375,
+  "file": "/tmp/acc-shots/tryon-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 395,
+    "right": 439
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 395,
+    "right": 439
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "role-chip__name",
+    "left": 447,
+    "right": 489
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "role-chip__role",
+    "left": 447,
+    "right": 489
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "role-chip__meta",
+    "left": 447,
+    "right": 489
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 580,
+    "right": 624
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 580,
+    "right": 624
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "role-chip__name",
+    "left": 632,
+    "right": 674
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 9.5,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 9.5,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 9.5,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 9.5,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 9.5,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 9.5,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 10,
+    "text": "· M / L / XL",
+    "cls": ""
+   },
+   {
+    "size": 10,
+    "text": "· M / L",
+    "cls": ""
+   }
+  ],
+  "minFont": 9.5,
+  "textLength": 349
+ },
+ {
+  "name": "tryon-result",
+  "width": 375,
+  "file": "/tmp/acc-shots/tryon-result-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 9,
+    "text": "角色",
+    "cls": ""
+   },
+   {
+    "size": 9,
+    "text": "服装",
+    "cls": ""
+   },
+   {
+    "size": 9.5,
+    "text": "戏舍 · 角色概念卡",
+    "cls": ""
+   },
+   {
+    "size": 9.5,
+    "text": "模板试穿：不采集人脸、不使用生成模型，仅作风格示",
+    "cls": "card__note"
+   },
+   {
+    "size": 10,
+    "text": "模板合成 · 概念卡",
+    "cls": ""
+   },
+   {
+    "size": 10,
+    "text": "不采集人脸",
+    "cls": ""
+   },
+   {
+    "size": 10,
+    "text": "可保存分享",
+    "cls": ""
+   },
+   {
+    "size": 10,
+    "text": "模板合成",
+    "cls": ""
+   }
+  ],
+  "minFont": 9,
+  "textLength": 262
+ },
+ {
+  "name": "my-characters",
+  "width": 375,
+  "file": "/tmp/acc-shots/my-characters-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 9.5,
+    "text": "已分配",
+    "cls": ""
+   },
+   {
+    "size": 9.5,
+    "text": "· ACCWIN0001",
+    "cls": ""
+   },
+   {
+    "size": 9.5,
+    "text": "已分配",
+    "cls": ""
+   },
+   {
+    "size": 9.5,
+    "text": "· SH202612189100",
+    "cls": ""
+   },
+   {
+    "size": 9.5,
+    "text": "未登记",
+    "cls": ""
+   },
+   {
+    "size": 9.5,
+    "text": "· SH202612180046",
+    "cls": ""
+   },
+   {
+    "size": 9.5,
+    "text": "未登记",
+    "cls": ""
+   },
+   {
+    "size": 9.5,
+    "text": "· SH202612180047",
+    "cls": ""
+   }
+  ],
+  "minFont": 9.5,
+  "textLength": 1078
+ },
+ {
+  "name": "today",
+  "width": 375,
+  "file": "/tmp/acc-shots/today-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "bodyScrollWidth": 375,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 8,
+    "text": "01",
+    "cls": ""
+   },
+   {
+    "size": 8,
+    "text": "02",
+    "cls": ""
+   },
+   {
+    "size": 9,
+    "text": "13:06",
+    "cls": ""
+   },
+   {
+    "size": 10,
+    "text": "雾港谜案 · A厅·雾港",
+    "cls": ""
+   },
+   {
+    "size": 10,
+    "text": "看票根 ›",
+    "cls": ""
+   },
+   {
+    "size": 10,
+    "text": "角色卡已放进来",
+    "cls": ""
+   },
+   {
+    "size": 10,
+    "text": "打开 ›",
+    "cls": ""
+   },
+   {
+    "size": 10,
+    "text": "今天",
+    "cls": ""
+   }
+  ],
+  "minFont": 8,
+  "textLength": 171
+ },
+ {
+  "name": "home-ticket",
+  "width": 320,
+  "file": "/tmp/acc-shots/home-ticket-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 6.4,
+    "text": "STORYHOUSE · 星栖剧场·静安店",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "厅",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "拼场",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "合计",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "票号",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "本场你演 / YOUR ROLE",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "MY STUB / 01",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "THIS TICKET",
+    "cls": ""
+   }
+  ],
+  "minFont": 6.4,
+  "textLength": 278
+ },
+ {
+  "name": "home-noticket",
+  "width": 320,
+  "file": "/tmp/acc-shots/home-noticket-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 240,
+    "right": 461
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 240,
+    "right": 461
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "stack__veil",
+    "left": 240,
+    "right": 461
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 435,
+    "right": 451
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 252,
+    "right": 331
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 252,
+    "right": 344
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 323,
+    "right": 338
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 323,
+    "right": 332
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 6.8,
+    "text": "MY STUB / 01",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "3 部在演",
+    "cls": ""
+   },
+   {
+    "size": 7.7,
+    "text": "STORYHOUSE",
+    "cls": ""
+   },
+   {
+    "size": 7.7,
+    "text": "剧本杀",
+    "cls": ""
+   },
+   {
+    "size": 7.7,
+    "text": "可约",
+    "cls": ""
+   },
+   {
+    "size": 7.7,
+    "text": "悬疑",
+    "cls": ""
+   },
+   {
+    "size": 7.7,
+    "text": "机制",
+    "cls": ""
+   },
+   {
+    "size": 7.7,
+    "text": "民国",
+    "cls": ""
+   }
+  ],
+  "minFont": 6.8,
+  "textLength": 463
+ },
+ {
+  "name": "theme",
+  "width": 320,
+  "file": "/tmp/acc-shots/theme-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "UNI-VIEW",
+    "cls": "cover__glow",
+    "left": 118,
+    "right": 383
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 269,
+    "right": 388
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 269,
+    "right": 388
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 396,
+    "right": 515
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 396,
+    "right": 515
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "gal__tail",
+    "left": 523,
+    "right": 536
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 319,
+    "right": 412
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 319,
+    "right": 412
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 7.3,
+    "text": "SEALED",
+    "cls": ""
+   },
+   {
+    "size": 7.7,
+    "text": "DOSSIER · 剧本杀",
+    "cls": "cover__mono sh-mono"
+   },
+   {
+    "size": 7.7,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   },
+   {
+    "size": 7.7,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   },
+   {
+    "size": 7.7,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   },
+   {
+    "size": 7.7,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   },
+   {
+    "size": 7.7,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   },
+   {
+    "size": 7.7,
+    "text": "可试装",
+    "cls": "cast-card__badge"
+   }
+  ],
+  "minFont": 7.3,
+  "textLength": 2028
+ },
+ {
+  "name": "slots",
+  "width": 320,
+  "file": "/tmp/acc-shots/slots-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 347,
+    "right": 364
+   },
+   {
+    "tag": "SPAN",
+    "cls": "",
+    "left": 342,
+    "right": 369
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 7.3,
+    "text": "每张票对应一个场次；点一行看确认单。",
+    "cls": "rule-bar rule-bar--mono"
+   },
+   {
+    "size": 8.1,
+    "text": "可预订",
+    "cls": "slot__state state--empty"
+   },
+   {
+    "size": 8.1,
+    "text": "可预订",
+    "cls": "slot__state state--empty"
+   },
+   {
+    "size": 8.1,
+    "text": "已成局",
+    "cls": "slot__state state--ready"
+   },
+   {
+    "size": 8.1,
+    "text": "可预订",
+    "cls": "slot__state state--empty"
+   },
+   {
+    "size": 8.1,
+    "text": "已成局",
+    "cls": "slot__state state--ready"
+   },
+   {
+    "size": 8.1,
+    "text": "已成局",
+    "cls": "slot__state state--ready"
+   },
+   {
+    "size": 8.5,
+    "text": "今天",
+    "cls": ""
+   }
+  ],
+  "minFont": 7.3,
+  "textLength": 507
+ },
+ {
+  "name": "ticket",
+  "width": 320,
+  "file": "/tmp/acc-shots/ticket-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 6,
+    "text": "STORYHOUSE · 星栖剧场·静安店",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "ADMIT ONE",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "开场",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "厅",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "人数",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "本场你演",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "合计 / 已支付",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "到店核销码 / 6 位",
+    "cls": ""
+   }
+  ],
+  "minFont": 6,
+  "textLength": 438
+ },
+ {
+  "name": "orders",
+  "width": 320,
+  "file": "/tmp/acc-shots/orders-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 6,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "NO.",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "NO.",
+    "cls": ""
+   }
+  ],
+  "minFont": 6,
+  "textLength": 1219
+ },
+ {
+  "name": "share",
+  "width": 320,
+  "file": "/tmp/acc-shots/share-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 7.3,
+    "text": "暂未接入小程序码，请在小程序内搜「戏舍」",
+    "cls": "info-block__note"
+   },
+   {
+    "size": 8.1,
+    "text": "36/40",
+    "cls": ""
+   },
+   {
+    "size": 8.1,
+    "text": "编辑后分享会记住这句邀请语",
+    "cls": "edit-card__hint"
+   },
+   {
+    "size": 8.5,
+    "text": "戏舍 · STORYHOUSE",
+    "cls": "poster__brand"
+   },
+   {
+    "size": 8.5,
+    "text": "12月18日 周五 19:00",
+    "cls": "info-block__when"
+   },
+   {
+    "size": 8.5,
+    "text": "场次进度实时同步，同场玩家一起看到成局状态",
+    "cls": "foot-note"
+   },
+   {
+    "size": 9,
+    "text": "验收玩家 邀请你",
+    "cls": "poster__inviter"
+   },
+   {
+    "size": 9,
+    "text": "已成局，等你入场",
+    "cls": "info-block__need"
+   }
+  ],
+  "minFont": 7.3,
+  "textLength": 218
+ },
+ {
+  "name": "box-ready",
+  "width": 320,
+  "file": "/tmp/acc-shots/box-ready-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 5.5,
+    "text": "P2",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "ROLE CARD · 01/06",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "已发放 / 固定发放",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "道具 / PROP",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "内层 / INNER TRAY",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "戏舍 · 本场道具箱",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "NO. 9100 / 4 PAX",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "01",
+    "cls": ""
+   }
+  ],
+  "minFont": 5.5,
+  "textLength": 306
+ },
+ {
+  "name": "box-pending",
+  "width": 320,
+  "file": "/tmp/acc-shots/box-pending-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 6.4,
+    "text": "内层 / INNER TRAY",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "戏舍 · 本场道具箱",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "NO. 9102 / 6 PAX",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "01",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "已就绪",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "02",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "已就绪",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "03",
+    "cls": ""
+   }
+  ],
+  "minFont": 6.4,
+  "textLength": 268
+ },
+ {
+  "name": "box-locked",
+  "width": 320,
+  "file": "/tmp/acc-shots/box-locked-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 6.4,
+    "text": "内层 / INNER TRAY",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "戏舍 · 本场道具箱",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "NO. 9101 / 1 PAX",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "01",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "已就绪",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "02",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "已就绪",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "03",
+    "cls": ""
+   }
+  ],
+  "minFont": 6.4,
+  "textLength": 283
+ },
+ {
+  "name": "box-finished",
+  "width": 320,
+  "file": "/tmp/acc-shots/box-finished-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 5.5,
+    "text": "P2",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "ROLE CARD · 01/06",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "已发放 / 固定发放",
+    "cls": ""
+   },
+   {
+    "size": 6,
+    "text": "道具 / PROP",
+    "cls": ""
+   },
+   {
+    "size": 6.4,
+    "text": "内层 / INNER TRAY",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "戏舍 · 本场道具箱",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "NO. 9106 / 2 PAX",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "01",
+    "cls": ""
+   }
+  ],
+  "minFont": 5.5,
+  "textLength": 306
+ },
+ {
+  "name": "door",
+  "width": 320,
+  "file": "/tmp/acc-shots/door-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 6.8,
+    "text": "AUTHORIZED ONLY",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "STORYHOUSE · MIST HARBOR",
+    "cls": "engrave"
+   },
+   {
+    "size": 6.8,
+    "text": "轻推即可入场",
+    "cls": ""
+   },
+   {
+    "size": 7.7,
+    "text": "雾港谜案 · 已核销",
+    "cls": ""
+   },
+   {
+    "size": 7.7,
+    "text": "DOORS OPEN / 已可入场",
+    "cls": ""
+   },
+   {
+    "size": 9.4,
+    "text": "跳过，直接进入本场",
+    "cls": ""
+   },
+   {
+    "size": 10,
+    "text": "首页",
+    "cls": "uni-tabbar__label"
+   },
+   {
+    "size": 10,
+    "text": "票根",
+    "cls": "uni-tabbar__label"
+   }
+  ],
+  "minFont": 6.8,
+  "textLength": 205
+ },
+ {
+  "name": "tryon",
+  "width": 320,
+  "file": "/tmp/acc-shots/tryon-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 337,
+    "right": 375
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 337,
+    "right": 375
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "role-chip__name",
+    "left": 381,
+    "right": 417
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "role-chip__role",
+    "left": 381,
+    "right": 417
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "role-chip__meta",
+    "left": 381,
+    "right": 417
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 495,
+    "right": 533
+   },
+   {
+    "tag": "IMG",
+    "cls": "",
+    "left": 495,
+    "right": 533
+   },
+   {
+    "tag": "UNI-VIEW",
+    "cls": "role-chip__name",
+    "left": 539,
+    "right": 575
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 8.1,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 8.1,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 8.1,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 8.1,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 8.1,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 8.1,
+    "text": "2 套服装",
+    "cls": "role-chip__meta"
+   },
+   {
+    "size": 8.5,
+    "text": "· M / L / XL",
+    "cls": ""
+   },
+   {
+    "size": 8.5,
+    "text": "· M / L",
+    "cls": ""
+   }
+  ],
+  "minFont": 8.1,
+  "textLength": 349
+ },
+ {
+  "name": "tryon-result",
+  "width": 320,
+  "file": "/tmp/acc-shots/tryon-result-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 7.7,
+    "text": "角色",
+    "cls": ""
+   },
+   {
+    "size": 7.7,
+    "text": "服装",
+    "cls": ""
+   },
+   {
+    "size": 8.1,
+    "text": "戏舍 · 角色概念卡",
+    "cls": ""
+   },
+   {
+    "size": 8.1,
+    "text": "模板试穿：不采集人脸、不使用生成模型，仅作风格示",
+    "cls": "card__note"
+   },
+   {
+    "size": 8.5,
+    "text": "模板合成 · 概念卡",
+    "cls": ""
+   },
+   {
+    "size": 8.5,
+    "text": "不采集人脸",
+    "cls": ""
+   },
+   {
+    "size": 8.5,
+    "text": "可保存分享",
+    "cls": ""
+   },
+   {
+    "size": 8.5,
+    "text": "模板合成",
+    "cls": ""
+   }
+  ],
+  "minFont": 7.7,
+  "textLength": 262
+ },
+ {
+  "name": "my-characters",
+  "width": 320,
+  "file": "/tmp/acc-shots/my-characters-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 8.1,
+    "text": "已分配",
+    "cls": ""
+   },
+   {
+    "size": 8.1,
+    "text": "· ACCWIN0001",
+    "cls": ""
+   },
+   {
+    "size": 8.1,
+    "text": "已分配",
+    "cls": ""
+   },
+   {
+    "size": 8.1,
+    "text": "· SH202612189100",
+    "cls": ""
+   },
+   {
+    "size": 8.1,
+    "text": "未登记",
+    "cls": ""
+   },
+   {
+    "size": 8.1,
+    "text": "· SH202612180046",
+    "cls": ""
+   },
+   {
+    "size": 8.1,
+    "text": "未登记",
+    "cls": ""
+   },
+   {
+    "size": 8.1,
+    "text": "· SH202612180047",
+    "cls": ""
+   }
+  ],
+  "minFont": 8.1,
+  "textLength": 1078
+ },
+ {
+  "name": "today",
+  "width": 320,
+  "file": "/tmp/acc-shots/today-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "bodyScrollWidth": 320,
+  "overflow": false,
+  "wideElements": [
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "tag": "DIV",
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ],
+  "smallestFonts": [
+   {
+    "size": 6.8,
+    "text": "01",
+    "cls": ""
+   },
+   {
+    "size": 6.8,
+    "text": "02",
+    "cls": ""
+   },
+   {
+    "size": 7.7,
+    "text": "13:06",
+    "cls": ""
+   },
+   {
+    "size": 8.5,
+    "text": "雾港谜案 · A厅·雾港",
+    "cls": ""
+   },
+   {
+    "size": 8.5,
+    "text": "看票根 ›",
+    "cls": ""
+   },
+   {
+    "size": 8.5,
+    "text": "角色卡已放进来",
+    "cls": ""
+   },
+   {
+    "size": 8.5,
+    "text": "打开 ›",
+    "cls": ""
+   },
+   {
+    "size": 8.5,
+    "text": "今天",
+    "cls": ""
+   }
+  ],
+  "minFont": 6.8,
+  "textLength": 171
+ }
+]
