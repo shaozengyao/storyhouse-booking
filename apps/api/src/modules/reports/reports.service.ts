@@ -382,6 +382,135 @@ export class ReportsService {
   }
 
   /**
+   * 平台经营数据（OPS 数据看板）：订单 / 核销 / 退款三类统计 + 实收。
+   * 口径逐项对齐 PS-02 门店看板：
+   * - 订单 = 当日开场场次的订单数（与 overview.todayOrders 同一 WHERE）；
+   * - 核销 = 已到店订单数 / 到店人数（与 overview 上座人数同一状态集合）；
+   * - 退款 = refund_record 成功单数 / 金额（与 overview.refundAmount 同一日口径）；
+   * - 实收 = 当日支付金额 − 当日退款金额（R-27）。
+   */
+  async platformSummary(date?: string) {
+    assertIsoDate(date, 'date');
+    const day = date ?? todayLocal();
+
+    const [orderRows, refundRows] = await Promise.all([
+      this.db.query<Record<string, unknown>>(
+        `SELECT s.shop_id AS shopId, sh.name AS shopName,
+                COUNT(*) AS orders,
+                SUM(CASE WHEN o.status IN ('CHECKED_IN','IN_PROGRESS','COMPLETED') THEN 1 ELSE 0 END) AS checkedInOrders,
+                SUM(CASE WHEN o.status IN ('CHECKED_IN','IN_PROGRESS','COMPLETED') THEN o.seats ELSE 0 END) AS checkedInSeats,
+                SUM(CASE WHEN o.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completedOrders,
+                COALESCE(SUM(CASE WHEN DATE(o.paid_at) = ? THEN o.paid_amount ELSE 0 END), 0) AS paidAmount
+           FROM booking_order o
+           JOIN slot s ON s.id = o.slot_id
+           LEFT JOIN shop sh ON sh.id = s.shop_id
+          WHERE DATE(s.start_at) = ?
+          GROUP BY s.shop_id, sh.name
+          ORDER BY s.shop_id`,
+        [day, day],
+      ),
+      this.db.query<Record<string, unknown>>(
+        `SELECT o.shop_id AS shopId, sh.name AS shopName, COUNT(*) AS refundOrders,
+                COALESCE(SUM(r.amount), 0) AS refundAmount
+           FROM refund_record r
+           JOIN booking_order o ON o.id = r.order_id
+           LEFT JOIN shop sh ON sh.id = o.shop_id
+          WHERE r.status = 'SUCCESS' AND DATE(COALESCE(r.finished_at, r.created_at)) = ?
+          GROUP BY o.shop_id, sh.name`,
+        [day],
+      ),
+    ]);
+
+    const shopMap = new Map<
+      number,
+      {
+        shopId: string;
+        shopName: string;
+        orders: number;
+        checkedInOrders: number;
+        checkedInSeats: number;
+        completedOrders: number;
+        paidAmount: number;
+        refundOrders: number;
+        refundAmount: number;
+      }
+    >();
+
+    const ensure = (shopId: number, shopName?: unknown) => {
+      let item = shopMap.get(shopId);
+      if (!item) {
+        item = {
+          shopId: String(shopId),
+          shopName: shopName ? String(shopName) : '',
+          orders: 0,
+          checkedInOrders: 0,
+          checkedInSeats: 0,
+          completedOrders: 0,
+          paidAmount: 0,
+          refundOrders: 0,
+          refundAmount: 0,
+        };
+        shopMap.set(shopId, item);
+      }
+      return item;
+    };
+
+    for (const row of orderRows) {
+      const item = ensure(Number(row.shopId), row.shopName);
+      item.orders = Number(row.orders ?? 0);
+      item.checkedInOrders = Number(row.checkedInOrders ?? 0);
+      item.checkedInSeats = Number(row.checkedInSeats ?? 0);
+      item.completedOrders = Number(row.completedOrders ?? 0);
+      item.paidAmount = Number(row.paidAmount ?? 0);
+    }
+    // 只发生退款的店（当日无场次）也要出现在平台列表里，不能漏统计
+    for (const row of refundRows) {
+      const item = ensure(Number(row.shopId), row.shopName);
+      item.refundOrders = Number(row.refundOrders ?? 0);
+      item.refundAmount = Number(row.refundAmount ?? 0);
+    }
+
+    const shops = [...shopMap.values()]
+      .sort((left, right) => Number(left.shopId) - Number(right.shopId))
+      .map((item) => ({
+        ...item,
+        netRevenue: Math.max(0, item.paidAmount - item.refundAmount),
+      }));
+
+    const total = shops.reduce(
+      (acc, shop) => ({
+        orders: acc.orders + shop.orders,
+        checkedInOrders: acc.checkedInOrders + shop.checkedInOrders,
+        checkedInSeats: acc.checkedInSeats + shop.checkedInSeats,
+        completedOrders: acc.completedOrders + shop.completedOrders,
+        paidAmount: acc.paidAmount + shop.paidAmount,
+        refundOrders: acc.refundOrders + shop.refundOrders,
+        refundAmount: acc.refundAmount + shop.refundAmount,
+      }),
+      {
+        orders: 0,
+        checkedInOrders: 0,
+        checkedInSeats: 0,
+        completedOrders: 0,
+        paidAmount: 0,
+        refundOrders: 0,
+        refundAmount: 0,
+      },
+    );
+
+    return {
+      date: day,
+      shopCount: shops.length,
+      summary: {
+        ...total,
+        netRevenue: Math.max(0, total.paidAmount - total.refundAmount),
+      },
+      shops,
+      updatedAt: nowLocal(),
+    };
+  }
+
+  /**
    * B1-1 多店只读总览：一次集合聚合，禁止按店循环（N+1）。
    * 口径与 PS-02 的 reports.overview() 一致：上座分母 = 已开场容量，实收 = 支付 − 退款。
    */
@@ -654,6 +783,11 @@ export class ReportsService {
       [Number(shopId), start, end],
     );
 
+    const labels =
+      dimension === 'card'
+        ? await this.shareLabels(rows.map((row) => String(row.groupKey)))
+        : new Map<string, string>();
+
     // 前台只做现场接待，不展示金额列（B1-3 验收④）；店长/财务/区域运营可见。
     const amountVisible = this.amountVisible(user);
     const totalOrders = rows.reduce((sum, row) => sum + Number(row.orders ?? 0), 0);
@@ -672,7 +806,9 @@ export class ReportsService {
         const confirmedOrders = Number(row.confirmedOrders ?? 0);
         const item: Record<string, unknown> = {
           key: String(row.groupKey),
-          label: this.attributionLabel(dimension, String(row.groupKey)),
+          label:
+            labels.get(String(row.groupKey)) ??
+            this.attributionLabel(dimension, String(row.groupKey)),
           orders,
           paidOrders,
           confirmedOrders,
@@ -813,6 +949,35 @@ export class ReportsService {
     };
   }
 
+  /**
+   * 分享卡标签：按 share_no 补卡号与邀请人昵称。
+   * 归因行/列标题只用这里的结果，未命中的卡号回落为「分享卡 · <share_no>」。
+   */
+  private async shareLabels(keys: string[]): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    const shareNos = [...new Set(keys.filter((key) => key && key !== 'NO_SHARE'))];
+    if (!shareNos.length) {
+      return map;
+    }
+    const rows = await this.db.query<{
+      shareNo: string;
+      inviterName: string | null;
+    }>(
+      `SELECT l.share_no AS shareNo, u.nickname AS inviterName
+         FROM share_link l LEFT JOIN wx_user u ON u.id = l.inviter_wx_user_id
+        WHERE l.share_no IN (${shareNos.map(() => '?').join(',')})`,
+      shareNos,
+    );
+    for (const row of rows) {
+      const shareNo = String(row.shareNo);
+      map.set(
+        shareNo,
+        row.inviterName ? `分享卡 · ${row.inviterName}（${shareNo}）` : `分享卡 · ${shareNo}`,
+      );
+    }
+    return map;
+  }
+
   private attributionLabel(groupBy: string, key: string): string {
     const dict: Record<string, Record<string, string>> = {
       material: {
@@ -833,14 +998,15 @@ export class ReportsService {
         OFFLINE: '线下',
       },
       card: {
-        FRIEND: '好友分享',
-        TIMELINE: '朋友圈',
-        POSTER: '分享海报',
-        QR: '分享二维码',
         NO_SHARE: '非分享',
       },
     };
-    return dict[groupBy]?.[key] ?? key;
+    const label = dict[groupBy]?.[key] ?? key;
+    // 分享卡维度按 share_link 实例（share_no）分组：未命中的键仍是卡号，不回落成「非分享」
+    if (groupBy === 'card' && key !== 'NO_SHARE' && !dict.card[key]) {
+      return `分享卡 · ${key}`;
+    }
+    return label;
   }
 
   /**
@@ -894,6 +1060,10 @@ export class ReportsService {
     const columnKeys = [...new Set(cells.map((cell) => String(cell.colKey)))].sort((left, right) =>
       this.compareAttributionKey(dimension, left, right),
     );
+    const cardLabels: Map<string, string> =
+      dimension === 'card' ? await this.shareLabels(columnKeys) : new Map<string, string>();
+    const labelOf = (key: string): string =>
+      cardLabels.get(key) ?? this.attributionLabel(dimension, key);
 
     const rowMap = new Map<
       string,
@@ -924,7 +1094,7 @@ export class ReportsService {
       const netAmount = Number(cell.netAmount ?? 0);
       const item: AttributionCell = {
         key: colKey,
-        label: this.attributionLabel(dimension, colKey),
+        label: labelOf(colKey),
         orders,
         paidOrders,
         confirmedOrders,
@@ -960,7 +1130,7 @@ export class ReportsService {
             (columnKey) =>
               value.cells.get(columnKey) ?? {
                 key: columnKey,
-                label: this.attributionLabel(dimension, columnKey),
+                label: labelOf(columnKey),
                 orders: 0,
                 paidOrders: 0,
                 confirmedOrders: 0,
@@ -1015,7 +1185,7 @@ export class ReportsService {
       amountVisible,
       updatedAt: nowLocal(),
       sampleThreshold: ATTRIBUTION_SAMPLE_THRESHOLD,
-      columns: columnKeys.map((key) => ({ key, label: this.attributionLabel(dimension, key) })),
+      columns: columnKeys.map((key) => ({ key, label: labelOf(key) })),
       rows,
       totals,
       boardRevenue,
@@ -1090,6 +1260,11 @@ export class ReportsService {
       [...params, size, offset],
     );
 
+    const cardLabels =
+      dimension === 'card'
+        ? await this.shareLabels(rows.map((row) => String(row.groupKey)))
+        : new Map<string, string>();
+
     return {
       page: current,
       pageSize: size,
@@ -1102,7 +1277,9 @@ export class ReportsService {
         netAmount: Number(row.netAmount ?? 0),
         status: String(row.status),
         channelLabel: this.sourceChannelLabel(String(row.sourceChannel)),
-        groupLabel: this.attributionLabel(dimension, String(row.groupKey)),
+        groupLabel:
+          cardLabels.get(String(row.groupKey)) ??
+          this.attributionLabel(dimension, String(row.groupKey)),
         phoneMasked: maskPhone(row.contactPhone ? String(row.contactPhone) : null),
       })),
     };
@@ -1133,7 +1310,7 @@ export class ReportsService {
     ]);
 
     const groupLabel =
-      dimension === 'material' ? '物料' : dimension === 'channel' ? '下单渠道' : '分享卡版式';
+      dimension === 'material' ? '物料' : dimension === 'channel' ? '下单渠道' : '分享卡';
     const filename = `归因_${shop?.name ?? shopId}_${matrix.from.replace(/-/g, '')}-${matrix.to.replace(/-/g, '')}.csv`;
 
     const lines: string[] = [];
@@ -1220,7 +1397,9 @@ export class ReportsService {
       return 'a.channel';
     }
     if (groupBy === 'card') {
-      return "COALESCE(a.share_type, 'NO_SHARE')";
+      // 归因键 = 分享实例（share_no），不是卡版式：同一场两个分享号的订单必须分行，
+      // 非分享单（share_link_id 为空）才归 NO_SHARE，避免 NULL 与 SHARE 合并。
+      return "COALESCE(NULLIF(a.share_no, ''), 'NO_SHARE')";
     }
     return "COALESCE(a.material, 'UNATTRIBUTED')";
   }

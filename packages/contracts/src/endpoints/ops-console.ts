@@ -283,6 +283,23 @@ export const opsConsoleEndpoints: ContractEndpoint[] = [
   },
   {
     method: 'GET',
+    paths: ['/api/ops/reports/summary'],
+    summary: '平台运营：platformSummary',
+    tag: '平台运营',
+    controller: 'OpsReportsController',
+    handler: 'summary',
+    source: 'apps/api/src/modules/reports/ops-reports.controller.ts',
+    auth: { kind: 'platform', roles: ['PLATFORM_ROLES'], permissions: ['ops.data.view'] },
+    request: {
+      query: queryOf(['date']),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(jsonObject()) },
+    errors: errorsOf([400, 401, 403, 500]),
+  },
+  {
+    method: 'GET',
     paths: ['/api/ops/templates'],
     summary: '平台运营：listTemplates',
     tag: '平台运营',

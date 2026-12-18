@@ -2,6 +2,7 @@ import { platformHttp } from './platform-http';
 import type {
   PlatformLoginPayload,
   PlatformLoginResult,
+  PlatformOpsSummary,
   PlatformTenant,
   PlatformUser,
 } from '@/types/platform';
@@ -19,6 +20,13 @@ export const platformOpsApi = {
     platformHttp.get<{ list: PlatformTenant[]; total: number }>(
       '/ops/tenants',
       undefined,
+      { noRedirect: true, silent: true },
+    ),
+  /** 平台经营数据：订单 / 核销 / 退款 / 实收，按店汇总 */
+  summary: (date?: string): Promise<PlatformOpsSummary> =>
+    platformHttp.get<PlatformOpsSummary>(
+      '/ops/reports/summary',
+      date ? { date } : undefined,
       { noRedirect: true, silent: true },
     ),
 };

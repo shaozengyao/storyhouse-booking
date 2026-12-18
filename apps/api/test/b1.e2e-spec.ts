@@ -410,7 +410,10 @@ describe('Batch 1 能签单 (e2e)', () => {
       .query({ shopId: '1', groupBy: 'card', from: slotDate, to: slotDate })
       .set('Authorization', `Bearer ${staffToken}`)
       .expect(200);
-    const friend = cardAttr.body.data.rows.find((row: { key: string }) => row.key === 'FRIEND');
+    // 分享卡维度按 share_link 实例（share_no）分组，不再按卡版式 FRIEND 合并
+    const friend = cardAttr.body.data.rows.find(
+      (row: { key: string }) => row.key === shareNo?.shareNo,
+    );
     expect(friend?.orders).toBe(1);
 
     const [channelAttr, channelsReport] = await Promise.all([

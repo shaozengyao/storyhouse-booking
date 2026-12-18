@@ -16,15 +16,15 @@
     "allowedCellNote": "ALLOWED 期望值为控制器成功码；业务层仍可能按数据范围拒绝，抽样只断言可确定的端点"
   },
   "summary": {
-    "endpoints": 360,
-    "cells": 3600,
+    "endpoints": 361,
+    "cells": 3610,
     "modules": 27,
     "byStatus": {
-      "200": 876,
+      "200": 879,
       "201": 366,
       "204": 3,
-      "401": 333,
-      "403": 2022
+      "401": 334,
+      "403": 2028
     },
     "with422": 169
   },
@@ -4491,6 +4491,54 @@
       "public": false,
       "roles": [],
       "permissions": [],
+      "staffFeature": false,
+      "allowPlayerInStaff": false,
+      "signatureProtected": false,
+      "successStatus": 200,
+      "cells": {
+        "anonymous": 401,
+        "player": 403,
+        "staff": 403,
+        "shopManager": 403,
+        "frontDesk": 403,
+        "dm": 403,
+        "regionalOps": 403,
+        "platformAdmin": 200,
+        "platformOps": 200,
+        "platformFinance": 200
+      },
+      "reasons": {
+        "anonymous": "UNAUTHENTICATED",
+        "player": "SCOPE_DENIED",
+        "staff": "SCOPE_DENIED",
+        "shopManager": "SCOPE_DENIED",
+        "frontDesk": "SCOPE_DENIED",
+        "dm": "SCOPE_DENIED",
+        "regionalOps": "SCOPE_DENIED",
+        "platformAdmin": "ALLOWED",
+        "platformOps": "ALLOWED",
+        "platformFinance": "ALLOWED"
+      },
+      "validation422": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/ops/reports/summary",
+      "tag": "平台运营",
+      "controller": "OpsReportsController",
+      "handler": "summary",
+      "source": "apps/api/src/modules/reports/ops-reports.controller.ts",
+      "public": false,
+      "roles": [
+        "PLATFORM_ADMIN",
+        "PLATFORM_OPS",
+        "CONTENT_REVIEWER",
+        "PLATFORM_CS",
+        "PLATFORM_FINANCE"
+      ],
+      "permissions": [
+        "ops.data.view"
+      ],
       "staffFeature": false,
       "allowPlayerInStaff": false,
       "signatureProtected": false,

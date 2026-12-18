@@ -3,7 +3,8 @@ import { computed, onMounted, ref } from 'vue';
 import { Refresh } from '@element-plus/icons-vue';
 import { platformOpsApi } from '@/api/platform-auth';
 import { usePlatformAuthStore } from '@/stores/platform-auth';
-import type { PlatformTenant } from '@/types/platform';
+import type { PlatformOpsSummary, PlatformTenant } from '@/types/platform';
+import { money } from '@/utils/format';
 import { visiblePlatformMenu } from '@/utils/platform-menu';
 
 const auth = usePlatformAuthStore();
@@ -17,7 +18,12 @@ const tenantsError = ref('');
 const tenantsLoaded = ref(false);
 
 const canReadTenants = computed(() => auth.hasPermission('ops.tenant.read'));
+const canReadData = computed(() => auth.hasPermission('ops.data.view'));
 const menuGroups = computed(() => visiblePlatformMenu(auth.permissions));
+
+const dataSummary = ref<PlatformOpsSummary | null>(null);
+const dataLoading = ref(false);
+const dataError = ref('');
 
 const lastLoginText = computed(() => {
   const value = auth.user?.lastLoginAt;
@@ -70,13 +76,32 @@ async function loadTenants(): Promise<void> {
   }
 }
 
+async function loadSummary(): Promise<void> {
+  if (!canReadData.value) {
+    dataSummary.value = null;
+    return;
+  }
+  dataLoading.value = true;
+  dataError.value = '';
+  try {
+    dataSummary.value = await platformOpsApi.summary();
+  } catch {
+    dataSummary.value = null;
+    dataError.value = '经营数据加载失败';
+  } finally {
+    dataLoading.value = false;
+  }
+}
+
 function refresh(): void {
   void loadMe();
   void loadTenants();
+  void loadSummary();
 }
 
 onMounted(() => {
   void loadTenants();
+  void loadSummary();
 });
 </script>
 
@@ -125,6 +150,76 @@ onMounted(() => {
           {{ auth.user?.passwordExpired ? '密码已超 90 天，建议联系超管重置' : '密码在有效期内' }}
         </div>
       </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        <h3>今日经营数据</h3>
+        <span class="small muted">
+          订单 / 核销 / 退款，口径与门店端看板一致 · 更新至
+          {{ dataSummary?.updatedAt?.slice(11, 16) ?? '—' }}
+        </span>
+      </div>
+
+      <div v-if="!canReadData" class="empty">
+        当前角色没有「平台数据看板」权限，经营数据不展示。
+      </div>
+      <div v-else-if="dataError" class="state-bar">
+        <span>{{ dataError }}</span>
+        <el-button size="small" text @click="loadSummary">重试</el-button>
+      </div>
+      <div v-else-if="dataLoading && !dataSummary" class="empty">正在加载经营数据…</div>
+      <template v-else>
+        <div class="metric-grid">
+          <div class="metric">
+            <div class="metric-label">订单</div>
+            <div class="metric-value">{{ dataSummary?.summary.orders ?? 0 }}</div>
+            <div class="metric-foot">
+              {{ dataSummary?.shopCount ?? 0 }} 家门店 · 完成
+              {{ dataSummary?.summary.completedOrders ?? 0 }}
+            </div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">核销</div>
+            <div class="metric-value">{{ dataSummary?.summary.checkedInSeats ?? 0 }}</div>
+            <div class="metric-foot">
+              到店 {{ dataSummary?.summary.checkedInSeats ?? 0 }} 人 · 已核销
+              {{ dataSummary?.summary.checkedInOrders ?? 0 }} 单
+            </div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">退款</div>
+            <div class="metric-value">{{ dataSummary?.summary.refundOrders ?? 0 }}</div>
+            <div class="metric-foot">
+              退款金额 {{ money(dataSummary?.summary.refundAmount ?? 0) }}
+            </div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">实收</div>
+            <div class="metric-value">{{ money(dataSummary?.summary.netRevenue ?? 0) }}</div>
+            <div class="metric-foot">
+              支付 {{ money(dataSummary?.summary.paidAmount ?? 0) }} − 退款
+              {{ money(dataSummary?.summary.refundAmount ?? 0) }}
+            </div>
+          </div>
+        </div>
+
+        <div v-if="dataSummary?.shops.length" class="tenant-list">
+          <div v-for="shop in dataSummary.shops" :key="shop.shopId" class="tenant-row">
+            <div class="tenant-main">
+              <span class="strong">{{ shop.shopName || `门店 ${shop.shopId}` }}</span>
+              <span class="mono small muted">
+                订单 {{ shop.orders }} · 核销 {{ shop.checkedInSeats }} 人 · 退款
+                {{ shop.refundOrders }} 单 · 实收 {{ money(shop.netRevenue) }}
+              </span>
+            </div>
+            <div class="tenant-meta">
+              <span class="small muted">{{ shop.shopId }}</span>
+            </div>
+          </div>
+        </div>
+        <div v-else class="empty">当日暂无订单、核销与退款数据。</div>
+      </template>
     </div>
 
     <div class="section">
