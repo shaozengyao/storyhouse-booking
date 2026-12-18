@@ -180,12 +180,14 @@
 | 契约校验 | `npm run contracts:check` | 通过（359 端点） |
 | 权限矩阵 | `npm run permissions:verify` | 通过（359 端点 / 10 身份 / 3590 单元格 / 27 模块） |
 | 小程序单测 | `npm run test -w @storyhouse/mini` | 78 / 78 通过（11 文件） |
-| 全量 e2e | `DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD=rootpass npm run test:e2e -- --forceExit` | 311 / 311 通过（37 suites） |
+| 全量 e2e | `MINI_MIN_SUPPORTED_VERSION= DB_HOST=127.0.0.1 DB_PORT=3307 DB_DATABASE=storyhouse DB_USERNAME=root DB_PASSWORD=rootpass DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD=rootpass npm run test:e2e -- --forceExit` | 311 / 311 通过（37 suites，58s） |
 | 干净库 | `db-v2/bootstrap.sh` + seed | 23 步成功，97 张表，50 场，7 单 |
 | H5 构建 | `npm run build:h5 -w @storyhouse/mini` | 通过（仅既有 Sass `@import` deprecation 警告） |
 | 微信小程序构建 | `npm run build:mp-weixin -w @storyhouse/mini` | 通过（同上警告） |
 | SQL 校验和 | `cd db-v2 && sha256sum -c SHA256SUMS` | 全部 OK |
 | 迁移回滚 | 见 3.3 | 幂等、可回滚 |
+
+e2e 复现说明：本机 `apps/api/.env`（未跟踪）里 `MINI_MIN_SUPPORTED_VERSION=1.3.0` 会让没有 `x-client-version` 的用例统一返回 40301，因此跑 e2e 时把该变量置空以关闭客户端版本门；这是本地环境配置，与本次改动无关。干净库为“DROP DATABASE → `db-v2/bootstrap.sh`（23 步）→ 全量 e2e”。
 
 ## 5. 截图（`screenshots/p1/`）
 
