@@ -39,6 +39,28 @@ export const ThemeSchema = z.looseObject({
   aiEnabled: z.boolean().optional(),
 });
 
+export const ThemeAssetPackItemSchema = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  fileName: z.string(),
+  url: z.string(),
+});
+
+export const ThemeAssetPackCategorySchema = z.looseObject({
+  key: z.enum(['COVER', 'GALLERY', 'PORTRAIT', 'COSTUME']),
+  label: z.string(),
+  items: z.array(ThemeAssetPackItemSchema),
+});
+
+/** 商家素材包：四类恒定返回，空类用空数组表达 */
+export const ThemeAssetPackSchema = z.looseObject({
+  themeId: z.string(),
+  themeName: z.string(),
+  shopId: z.string(),
+  totalCount: z.number(),
+  categories: z.array(ThemeAssetPackCategorySchema),
+});
+
 export const PublicSlotSchema = z.looseObject({
   id: z.string(),
   themeId: z.string(),

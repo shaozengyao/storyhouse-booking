@@ -45,6 +45,13 @@ export class ThemesController {
     return this.themeEditor.updateTheme(user, themeId, dto);
   }
 
+  /** 4-8 商家素材包：封面/剧照/角色立绘/服装参考，仅本店有效素材 */
+  @Get(':themeId/asset-pack')
+  @Roles(Role.SHOP_MANAGER)
+  assetPack(@CurrentUser() user: AuthUser, @Param('themeId') themeId: string) {
+    return this.themeEditor.getAssetPack(user, themeId);
+  }
+
   /** 4-6 AI-08 预检：24h 内复用结果 */
   @Post(':themeId/precheck')
   @Roles(Role.SHOP_MANAGER)

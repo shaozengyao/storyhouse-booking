@@ -3230,6 +3230,84 @@
         ],
         "additionalProperties": {}
       },
+      "ThemeAssetPack": {
+        "type": "object",
+        "properties": {
+          "themeId": {
+            "type": "string"
+          },
+          "themeName": {
+            "type": "string"
+          },
+          "shopId": {
+            "type": "string"
+          },
+          "totalCount": {
+            "type": "number"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "COVER",
+                    "GALLERY",
+                    "PORTRAIT",
+                    "COSTUME"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "fileName": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "fileName",
+                      "url"
+                    ],
+                    "additionalProperties": {}
+                  }
+                }
+              },
+              "required": [
+                "key",
+                "label",
+                "items"
+              ],
+              "additionalProperties": {}
+            }
+          }
+        },
+        "required": [
+          "themeId",
+          "themeName",
+          "shopId",
+          "totalCount",
+          "categories"
+        ],
+        "additionalProperties": {}
+      },
       "ThemeFormDto": {
         "type": "object",
         "properties": {
@@ -44180,6 +44258,104 @@
           },
           "422": {
             "description": "业务校验未通过（code=42200）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误（code=50000）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/store/themes/{themeId}/asset-pack": {
+      "get": {
+        "operationId": "store.themes.byThemeId.asset-pack.assetPack",
+        "summary": "门店与主题：assetPack",
+        "description": "实现：apps/api/src/modules/shops/themes.controller.ts#assetPack；鉴权：store",
+        "tags": [
+          "门店与主题"
+        ],
+        "parameters": [
+          {
+            "name": "themeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "number",
+                      "enum": [
+                        0
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ThemeAssetPack"
+                    },
+                    "traceId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或登录态失效（code=40100）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权访问该资源（code=40300）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（code=40400）",
             "content": {
               "application/json": {
                 "schema": {

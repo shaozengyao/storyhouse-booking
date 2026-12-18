@@ -159,6 +159,30 @@ export interface StoreCharacterConfig {
   characters: Array<CharacterInput & { id: string; costumeCount: number; tryonable: boolean }>;
 }
 
+// ---------- 商家素材包（封面 / 剧照 / 角色立绘 / 服装参考） ----------
+export type ThemeAssetPackCategoryKey = 'COVER' | 'GALLERY' | 'PORTRAIT' | 'COSTUME';
+
+export interface ThemeAssetPackItem {
+  id: string;
+  name: string;
+  fileName: string;
+  url: string;
+}
+
+export interface ThemeAssetPackCategory {
+  key: ThemeAssetPackCategoryKey;
+  label: string;
+  items: ThemeAssetPackItem[];
+}
+
+export interface ThemeAssetPack {
+  themeId: string;
+  themeName: string;
+  shopId: string;
+  totalCount: number;
+  categories: ThemeAssetPackCategory[];
+}
+
 export const shopsApi = {
   list: (): Promise<Shop[]> => http.get<Shop[]>('/shops'),
   themes: (shopId: string, status?: string): Promise<Theme[]> =>
@@ -193,6 +217,8 @@ export const shopsApi = {
     http.post<ThemePrecheckResult>(
       `/store/themes/${themeId}/precheck${force ? '?force=1' : ''}`,
     ),
+  themeAssetPack: (themeId: string): Promise<ThemeAssetPack> =>
+    http.get<ThemeAssetPack>(`/store/themes/${themeId}/asset-pack`),
   submitThemeReview: (
     themeId: string,
   ): Promise<{ themeId: string; reviewStatus: string; submitNo: number; riskLevel: string }> =>

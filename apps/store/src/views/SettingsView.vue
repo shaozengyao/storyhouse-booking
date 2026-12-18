@@ -12,6 +12,7 @@ import ImportWizard from '@/components/settings/ImportWizard.vue';
 import AddonServicePanel from '@/components/settings/AddonServicePanel.vue';
 import SubscriptionPanel from '@/components/settings/SubscriptionPanel.vue';
 import ThemeFormDrawer from '@/components/settings/ThemeFormDrawer.vue';
+import ThemeAssetPackDrawer from '@/components/settings/ThemeAssetPackDrawer.vue';
 import MediaThumb from '@/components/settings/MediaThumb.vue';
 import RoomFormDrawer from '@/components/settings/RoomFormDrawer.vue';
 import PrecheckPanel from '@/components/settings/PrecheckPanel.vue';
@@ -150,6 +151,8 @@ const submitOpen = ref(false);
 const submitTheme = ref<Theme | null>(null);
 const roomDrawerOpen = ref(false);
 const editingRoom = ref<Room | null>(null);
+const assetPackOpen = ref(false);
+const assetPackTheme = ref<Theme | null>(null);
 
 const canReview = computed(() => auth.user?.roles.includes('SHOP_MANAGER'));
 
@@ -186,6 +189,19 @@ function openPrecheck(theme: Theme): void {
 function openSubmit(theme: Theme): void {
   submitTheme.value = theme;
   submitOpen.value = true;
+}
+
+function openAssetPack(theme: Theme): void {
+  assetPackTheme.value = theme;
+  assetPackOpen.value = true;
+}
+
+/** 空素材抽屉里点「去补充素材」：回到该主题的编辑表单 */
+function editFromAssetPack(): void {
+  const theme = assetPackTheme.value;
+  if (theme) {
+    openThemeEdit(theme);
+  }
 }
 
 function openRoomCreate(): void {
@@ -475,6 +491,20 @@ onMounted(async () => {
                 <el-tag size="small" :type="reviewStatusMeta(row as Theme).type">
                   {{ reviewStatusMeta(row as Theme).label }}
                 </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="素材包" width="82" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  link
+                  type="primary"
+                  size="small"
+                  :disabled="!canEdit()"
+                  :title="canEdit() ? '查看并下载封面 / 剧照 / 立绘 / 服装参考' : '仅店长可下载素材包'"
+                  @click="openAssetPack(row as Theme)"
+                >
+                  下载
+                </el-button>
               </template>
             </el-table-column>
             <el-table-column label="AI 物料" width="132" fixed="right">
@@ -780,6 +810,12 @@ onMounted(async () => {
       v-model="submitOpen"
       :theme="submitTheme"
       @submitted="reloadThemes"
+    />
+    <ThemeAssetPackDrawer
+      v-model="assetPackOpen"
+      :theme-id="assetPackTheme?.id ?? null"
+      :theme-name="assetPackTheme?.name"
+      @edit="editFromAssetPack"
     />
   </div>
 </template>

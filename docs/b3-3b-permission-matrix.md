@@ -6,9 +6,9 @@
 
 | 项 | 说明 |
 | --- | --- |
-| 端点 | 361 条（方法 + 路径，含多命名空间展开） |
+| 端点 | 362 条（方法 + 路径，含多命名空间展开） |
 | 身份 | 10 类（未登录 + 9 类身份） |
-| 单元格 | 3610 个，覆盖率 100% |
+| 单元格 | 3620 个，覆盖率 100% |
 | 模块 | 27 个 |
 
 身份口径：未登录（anonymous）、玩家（player / PLAYER）、员工（员工令牌）（staff / NPC）、店长（shopManager / SHOP_MANAGER）、前台（frontDesk / FRONT_DESK）、DM（dm / DM）、区域运营（regionalOps / REGIONAL_OPS）、平台超管（platformAdmin / PLATFORM_ADMIN）、平台运营（platformOps / PLATFORM_OPS）、平台财务（platformFinance / PLATFORM_FINANCE）
@@ -32,11 +32,11 @@
 
 | 状态码 | 单元格数 |
 | --- | --- |
-| 200 | 879 |
+| 200 | 880 |
 | 201 | 366 |
 | 204 | 3 |
-| 401 | 334 |
-| 403 | 2028 |
+| 401 | 335 |
+| 403 | 2036 |
 
 ## 报表（28 条）
 
@@ -252,7 +252,7 @@
 | `GET /api/shops/:shopId/daily-offers/settings` | 401 | 403 | 403 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | — | SHOP_MANAGER,FRONT_DESK |
 | `POST /api/shops/:shopId/daily-offers` | 401 | 403 | 403 | 201 | 201 | 403 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER,FRONT_DESK |
 
-## 门店与主题（20 条）
+## 门店与主题（21 条）
 
 | 端点 | 未登录 | 玩家 | 员工（员工令牌） | 店长 | 前台 | DM | 区域运营 | 平台超管 | 平台运营 | 平台财务 | 422 | @Roles / 权限码 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -271,6 +271,7 @@
 | `POST /api/store/rooms/:roomId/update` | 401 | 403 | 403 | 201 | 403 | 403 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER |
 | `GET /api/store/rooms/meta` | 401 | 403 | 403 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | — | SHOP_MANAGER,FRONT_DESK |
 | `POST /api/store/rooms` | 401 | 403 | 403 | 201 | 403 | 403 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER |
+| `GET /api/store/themes/:themeId/asset-pack` | 401 | 403 | 403 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | — | SHOP_MANAGER |
 | `GET /api/store/themes/:themeId/edit` | 401 | 403 | 403 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | — | SHOP_MANAGER |
 | `POST /api/store/themes/:themeId/precheck` | 401 | 403 | 403 | 201 | 403 | 403 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER |
 | `POST /api/store/themes/:themeId/submit-review` | 401 | 403 | 403 | 201 | 403 | 403 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER |
