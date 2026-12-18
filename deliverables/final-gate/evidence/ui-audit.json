@@ -1,0 +1,156 @@
+[
+ {
+  "name": "home-fallback",
+  "w": 375,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "slots-deadline",
+  "w": 375,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "order-amount",
+  "w": 375,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "ticket",
+  "w": 375,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "box-card",
+  "w": 375,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "share-receiver",
+  "w": 375,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "npc-home",
+  "w": 375,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "npc-task",
+  "w": 375,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "npc-timeline",
+  "w": 375,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "npc-bind",
+  "w": 375,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "npc-my",
+  "w": 375,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "home-fallback",
+  "w": 320,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "slots-deadline",
+  "w": 320,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "order-amount",
+  "w": 320,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "ticket",
+  "w": 320,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "box-card",
+  "w": 320,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "share-receiver",
+  "w": 320,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "npc-home",
+  "w": 320,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "npc-task",
+  "w": 320,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "npc-timeline",
+  "w": 320,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "npc-bind",
+  "w": 320,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ },
+ {
+  "name": "npc-my",
+  "w": 320,
+  "overflowX": false,
+  "small": [],
+  "smallCount": 0
+ }
+]
