@@ -30,6 +30,9 @@ playwright-report/
 # 运行时临时文件
 uploads/
 tmp/
+# 本地 MySQL 运行时快照与预览工作区（仅本地保留，不入库）
+.runtime/
+preview/
 # 导出中心落盘文件（B3-2）
 storage/
 
