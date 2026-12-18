@@ -284,7 +284,7 @@ onLoad((options) => {
   <view :class="rootClass">
     <view class="sh-nav">
       <view class="sh-nav__back" @tap="goBack">‹</view>
-      <view class="sh-nav__title">{{ mode === 'character' ? '角色海报' : '主题海报' }}</view>
+      <view class="sh-nav__title">{{ mode === 'character' ? '试装概念海报' : '主题海报' }}</view>
       <view class="sh-nav__save" @tap="save">保存</view>
     </view>
 
@@ -332,7 +332,7 @@ onLoad((options) => {
       <view class="poster-note">
         <text class="poster-note__dot" />
         <text class="poster-note__text">
-          画面为氛围示意，现场以门店实际服装为准；分享后可在微信小程序搜索「戏舍」
+          画面为试装概念或氛围示意，不代表本场角色；现场以门店实际服装为准，分享后可在微信小程序搜索「戏舍」
         </text>
       </view>
 
@@ -344,7 +344,7 @@ onLoad((options) => {
           分享给好友
         </button>
         <view v-if="character" class="row-actions">
-          <view class="sh-btn sh-btn--ghost row-actions__btn" @tap="changeCharacter">换角色</view>
+          <view class="sh-btn sh-btn--ghost row-actions__btn" @tap="changeCharacter">换一张面具</view>
           <view class="sh-btn sh-btn--ghost row-actions__btn" @tap="openCharacterSlots">
             看 TA 的场次
           </view>

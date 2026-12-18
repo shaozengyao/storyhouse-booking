@@ -122,7 +122,7 @@ onUnload(() => {
   <view :class="rootClass">
     <view class="sh-nav">
       <view class="sh-nav__back" @tap="goHome">‹</view>
-      <view class="sh-nav__title">支付结果</view>
+      <view class="sh-nav__title">支付完成</view>
       <view class="nav-space" />
     </view>
 
@@ -135,9 +135,9 @@ onUnload(() => {
           <view class="ring__core">✓</view>
         </view>
         <view class="seal">已支付</view>
-        <view class="hero__title">{{ isGroup ? '名额已锁定，等待成局' : '支付成功，等你入场' }}</view>
+        <view class="hero__title">{{ isGroup ? '支付完成，名额已锁定' : '支付完成' }}</view>
         <view class="hero__sub">
-          {{ isGroup ? `还差 ${need} 人成局，未成局将原路全额退款` : '请提前 15 分钟到店，出示核销码入场' }}
+          {{ isGroup ? `还差 ${need} 人成局，未成局将原路全额退款` : '请提前 15 分钟到店，向前台报核销码入场' }}
         </view>
       </view>
 

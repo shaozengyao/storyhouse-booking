@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
-import type { DailyOffer } from '@storyhouse/types';
-import { api } from '@/utils/api';
-import { dayChip, money, timeOf } from '@/utils/format';
+import type { DailyOffer, Order } from '@storyhouse/types';
+import { api, ensureLogin } from '@/utils/api';
+import { dateStr, dayChip, money, timeOf } from '@/utils/format';
 import { resolveShopContext } from '@/utils/shop-context';
 import { orderModeOf } from '@/utils/order-pricing';
 
@@ -28,6 +28,44 @@ const statusLabels: Record<string, string> = {
   GROUPED: '已成局',
 };
 
+/** 今天两件事：取票 / 开箱；只读现有订单，不改业务规则 */
+const todayTicket = ref<Order | null>(null);
+
+async function loadTodayTicket(): Promise<void> {
+  try {
+    await ensureLogin();
+    const res = await api.listMyOrders({ pageSize: 20 });
+    const today = dateStr(0);
+    todayTicket.value =
+      res.data.list
+        .filter(
+          (item) =>
+            String(item.slotStartAt ?? '').startsWith(today) &&
+            ['UPCOMING', 'ONGOING', 'GROUPING', 'TO_PAY'].includes(String(item.status)),
+        )
+        .sort((a, b) => String(a.slotStartAt ?? '').localeCompare(String(b.slotStartAt ?? '')))[0] ?? null;
+  } catch {
+    todayTicket.value = null;
+  }
+}
+
+const boxOpened = computed(
+  () => Boolean(todayTicket.value?.checkedInAt) || todayTicket.value?.status === 'ONGOING',
+);
+
+function openTodayTicket(): void {
+  if (!todayTicket.value) {
+    uni.switchTab({ url: '/pages/home/index' });
+    return;
+  }
+  uni.navigateTo({ url: `/pages/order-detail/index?orderId=${todayTicket.value.id}` });
+}
+
+function openTodayBox(): void {
+  if (!todayTicket.value) return;
+  uni.navigateTo({ url: `/pages/box/index?orderId=${todayTicket.value.id}` });
+}
+
 async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
@@ -41,6 +79,7 @@ async function load(): Promise<void> {
     }
     const res = await api.listDailyOffers(shopId.value, activeDate.value);
     offers.value = res.data;
+    void loadTodayTicket();
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -85,8 +124,33 @@ onLoad(() => {
   <view :class="rootClass">
     <view class="sh-nav">
       <view class="sh-nav__back" @tap="goBack">‹</view>
-      <view class="sh-nav__title">今日可约</view>
+      <view class="sh-nav__title">今日</view>
       <view class="nav-space" />
+    </view>
+
+    <view class="twothings">
+      <view class="twothings__head">
+        <text class="twothings__title">今天两件事</text>
+        <text class="twothings__mono">{{ todayTicket ? timeOf(todayTicket.slotStartAt) : '—' }}</text>
+      </view>
+      <view class="things">
+        <view class="thing" :class="{ 'thing--off': !todayTicket }" @tap="openTodayTicket">
+          <text class="thing__no">01</text>
+          <view class="thing__tx">
+            <text class="thing__b">取票</text>
+            <text class="thing__s">{{ todayTicket ? `${todayTicket.themeName} · ${todayTicket.roomName}` : '今天还没有票' }}</text>
+          </view>
+          <text class="thing__go">{{ todayTicket ? '看票根 ›' : '去选场 ›' }}</text>
+        </view>
+        <view class="thing" :class="{ 'thing--off': !boxOpened }" @tap="openTodayBox">
+          <text class="thing__no">02</text>
+          <view class="thing__tx">
+            <text class="thing__b">开箱</text>
+            <text class="thing__s">{{ boxOpened ? '角色卡已放进来' : '核销后可开' }}</text>
+          </view>
+          <text class="thing__go">{{ boxOpened ? '打开 ›' : '未开 ›' }}</text>
+        </view>
+      </view>
     </view>
 
     <view class="intro">门店放出的余位与特价场次，售完即止</view>
@@ -155,6 +219,92 @@ onLoad(() => {
 <style lang="scss" scoped>
 .nav-space {
   width: 64rpx;
+}
+
+.twothings {
+  margin-top: 24rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.24);
+  border-radius: 6rpx;
+  background: linear-gradient(150deg, #17241f, #0d1512);
+  padding: 20rpx;
+}
+
+.twothings__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 12rpx;
+  border-bottom: 1rpx dashed rgba(230, 180, 92, 0.22);
+}
+
+.twothings__title {
+  font-family: $i-serif;
+  font-weight: 900;
+  font-size: 30rpx;
+  color: $i-ink;
+}
+
+.twothings__mono {
+  font-family: $i-mono;
+  font-size: 18rpx;
+  color: $i-gold;
+}
+
+.things {
+  display: flex;
+  flex-direction: column;
+}
+
+.thing {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid $i-line-soft;
+
+  &:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+}
+
+.thing--off {
+  opacity: 0.62;
+}
+
+.thing__no {
+  font-family: $i-mono;
+  font-size: 16rpx;
+  color: $i-faint;
+  width: 34rpx;
+  flex: none;
+}
+
+.thing__tx {
+  flex: 1;
+  min-width: 0;
+}
+
+.thing__b {
+  display: block;
+  font-size: 24rpx;
+  color: $i-ink;
+}
+
+.thing__s {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: $i-muted;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.thing__go {
+  font-size: 20rpx;
+  color: $i-gold;
+  flex: none;
 }
 
 .intro {

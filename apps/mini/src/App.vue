@@ -23,6 +23,7 @@ onShow(() => {
 <style lang="scss">
 @import '@storyhouse/design-tokens/tokens.scss';
 @import './styles/theme.scss';
+@import './styles/immersive.scss';
 @import './styles/animations.scss';
 
 page {

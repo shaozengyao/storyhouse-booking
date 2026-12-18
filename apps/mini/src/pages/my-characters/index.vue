@@ -105,14 +105,14 @@ onShow(() => {
   <view :class="rootClass">
     <view class="sh-nav">
       <view class="sh-nav__back" @tap="goBack">‹</view>
-      <view class="sh-nav__title">我的角色</view>
+      <view class="sh-nav__title">试装概念卡</view>
       <view class="nav-space" />
     </view>
 
     <view class="intro">
-      <view class="intro__title">角色状态</view>
+      <view class="intro__title">试装概念 / 不是本场角色</view>
       <view class="intro__desc">
-        {{ headerHint }}。门店分配即生效；如需更换，可在开场前 4 小时申请 1 次。
+        {{ headerHint }}。试装概念卡只做风格示意，不代表本场角色；本场角色由门店排定，核销后在道具箱发放。
         只登记意愿、不锁座，拼场阵容以现场安排为准。
       </view>
     </view>
@@ -164,7 +164,7 @@ onShow(() => {
               {{
                 order.cast.changeRequested
                   ? '已申请更换，门店处理前仍保留当前角色'
-                  : order.castHint || '到店后凭核销码换装'
+                  : order.castHint || '核销后在道具箱发放角色卡'
               }}
             </view>
           </view>

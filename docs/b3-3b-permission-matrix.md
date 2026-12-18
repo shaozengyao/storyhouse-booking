@@ -6,9 +6,9 @@
 
 | 项 | 说明 |
 | --- | --- |
-| 端点 | 358 条（方法 + 路径，含多命名空间展开） |
+| 端点 | 359 条（方法 + 路径，含多命名空间展开） |
 | 身份 | 10 类（未登录 + 9 类身份） |
-| 单元格 | 3580 个，覆盖率 100% |
+| 单元格 | 3590 个，覆盖率 100% |
 | 模块 | 27 个 |
 
 身份口径：未登录（anonymous）、玩家（player / PLAYER）、员工（员工令牌）（staff / NPC）、店长（shopManager / SHOP_MANAGER）、前台（frontDesk / FRONT_DESK）、DM（dm / DM）、区域运营（regionalOps / REGIONAL_OPS）、平台超管（platformAdmin / PLATFORM_ADMIN）、平台运营（platformOps / PLATFORM_OPS）、平台财务（platformFinance / PLATFORM_FINANCE）
@@ -32,11 +32,11 @@
 
 | 状态码 | 单元格数 |
 | --- | --- |
-| 200 | 878 |
+| 200 | 883 |
 | 201 | 370 |
 | 204 | 3 |
-| 401 | 331 |
-| 403 | 1998 |
+| 401 | 332 |
+| 403 | 2002 |
 
 ## 报表（28 条）
 
@@ -446,10 +446,11 @@
 | `GET /api/mini/promo-banners` | 401 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | — | PLAYER |
 | `POST /api/mini/subscribe-grants` | 401 | 201 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | ✅ | PLAYER |
 
-## 选角（11 条）
+## 选角（12 条）
 
 | 端点 | 未登录 | 玩家 | 员工（员工令牌） | 店长 | 前台 | DM | 区域运营 | 平台超管 | 平台运营 | 平台财务 | 422 | @Roles / 权限码 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET /api/mini/orders/:orderId/box` | 401 | 200 | 403 | 200 | 200 | 200 | 200 | 403 | 403 | 403 | — | 登录即可 |
 | `POST /api/mini/orders/:orderId/character/change-request` | 401 | 201 | 403 | 201 | 201 | 201 | 201 | 403 | 403 | 403 | ✅ | 登录即可 |
 | `GET /api/mini/orders/:orderId/character` | 401 | 200 | 403 | 200 | 200 | 200 | 200 | 403 | 403 | 403 | — | 登录即可 |
 | `POST /api/store/slots/:slotId/casting/assign` | 401 | 403 | 403 | 201 | 201 | 201 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER,FRONT_DESK,DM |

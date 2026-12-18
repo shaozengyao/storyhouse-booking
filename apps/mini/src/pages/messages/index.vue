@@ -9,7 +9,7 @@ const tabs = [
   { key: 'ALL', label: '全部' },
   { key: 'GROUP', label: '拼场' },
   { key: 'ORDER', label: '订单' },
-  { key: 'CAST', label: '角色' },
+  { key: 'CAST', label: '角色卡' },
   { key: 'REFUND', label: '退款' },
   { key: 'SYSTEM', label: '系统' },
 ] as const;
@@ -126,7 +126,7 @@ onShow(() => {
 <template>
   <view class="sh-page">
     <view class="head">
-      <view class="head__title">消息中心</view>
+      <view class="head__title">消息</view>
       <view v-if="unreadTotal > 0" class="head__action" @tap="readAll">全部已读</view>
     </view>
 
@@ -174,7 +174,7 @@ onShow(() => {
     </view>
     <view v-else class="empty">
       <view class="empty__title">{{ group === 'ALL' ? '还没有消息' : '这个分类还没有消息' }}</view>
-      <view class="empty__sub">成局、角色、截止与退款进度会在这里通知你</view>
+      <view class="empty__sub">成局、角色卡、截止与退款进度会在这里通知你</view>
       <view class="sh-btn sh-btn--ghost" @tap="goHome">去看看今晚的场次</view>
     </view>
   </view>

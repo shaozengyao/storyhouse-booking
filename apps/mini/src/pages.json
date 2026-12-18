@@ -26,7 +26,11 @@
     },
     {
       "path": "pages/orders/index",
-      "style": { "navigationBarTitleText": "我的订单" }
+      "style": { "navigationBarTitleText": "我的票根" }
+    },
+    {
+      "path": "pages/box/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "本场道具箱" }
     },
     {
       "path": "pages/order-detail/index",
@@ -146,20 +150,20 @@
     }
   ],
   "tabBar": {
-    "color": "#7A8883",
-    "selectedColor": "#3FD1B4",
-    "backgroundColor": "#0D1416",
+    "color": "#776F63",
+    "selectedColor": "#E6B45C",
+    "backgroundColor": "#080E0C",
     "borderStyle": "black",
     "list": [
       { "pagePath": "pages/home/index", "text": "首页" },
-      { "pagePath": "pages/orders/index", "text": "订单" },
+      { "pagePath": "pages/orders/index", "text": "票根" },
       { "pagePath": "pages/profile/index", "text": "我的" }
     ]
   },
   "globalStyle": {
     "navigationBarTextStyle": "white",
-    "navigationBarBackgroundColor": "#080C0E",
-    "backgroundColor": "#080C0E",
+    "navigationBarBackgroundColor": "#080E0C",
+    "backgroundColor": "#080E0C",
     "backgroundTextStyle": "dark"
   }
 }

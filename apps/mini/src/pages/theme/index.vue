@@ -17,6 +17,7 @@ import {
 import ContentNoticeSheet from '@/components/ContentNoticeSheet.vue';
 import GalleryStrip from '@/components/GalleryStrip.vue';
 import CharacterSheet from '@/components/CharacterSheet.vue';
+import IxWaxSeal from '@/components/immersive/IxWaxSeal.vue';
 
 const TYPE_LABELS: Record<string, string> = {
   SCRIPT: '剧本杀',
@@ -302,7 +303,7 @@ onLoad((options) => {
   <view :class="rootClass">
     <view class="sh-nav">
       <view class="sh-nav__back" @tap="goBack">‹</view>
-      <view class="sh-nav__title">主题详情</view>
+      <view class="sh-nav__title">主题档案</view>
       <view class="sh-nav__share" @tap="openPoster">分享</view>
     </view>
 
@@ -319,11 +320,12 @@ onLoad((options) => {
         />
         <view class="cover__glow" />
         <view class="cover__veil" />
-        <view class="cover__mono sh-mono">STORYHOUSE · {{ typeLabel }}</view>
+        <view class="cover__mono sh-mono">DOSSIER · {{ typeLabel }}</view>
         <view class="cover__title">{{ theme.name }}</view>
         <view class="cover__tags">
           <text v-for="tag in theme.tags" :key="tag" class="sh-chip sh-chip--on">{{ tag }}</text>
         </view>
+        <view class="cover__seal"><IxWaxSeal text="档" size="sm" /></view>
       </view>
 
       <view
@@ -403,14 +405,14 @@ onLoad((options) => {
 
       <view id="immersion-story" class="story enter" style="animation-delay: 84ms">
         <view class="story__head">
-          <text class="story__title">故事背景</text>
-          <text class="story__kicker sh-mono">STORY</text>
+          <text class="story__title">封存的故事</text>
+          <text class="story__kicker sh-mono">SEALED</text>
         </view>
         <view class="story__text" :class="{ 'story__text--clamp': !storyExpanded }">
           {{ story.synopsis }}
         </view>
         <view class="story__toggle" @tap="storyExpanded = !storyExpanded">
-          {{ storyExpanded ? '收起' : '展开全文' }}
+          {{ storyExpanded ? '收起' : '拆封' }}
         </view>
         <view v-if="castCount > 0" class="story__meta">
           本场约 {{ castCount }} 位演职人员参与
@@ -424,7 +426,7 @@ onLoad((options) => {
 
       <view v-if="characters.length" class="section enter" style="animation-delay: 126ms">
         <view class="section__head">
-          <text class="section__title">角色与服装</text>
+          <text class="section__title">面具墙 · 本场角色</text>
           <text class="section__more" @tap="openMyCharacters">角色意愿 ›</text>
         </view>
         <scroll-view scroll-x class="cast-strip">
@@ -468,7 +470,7 @@ onLoad((options) => {
           </view>
         </scroll-view>
         <view class="cast-note">
-          <text v-if="costumeIncluded">本场含基础换装 · </text>试装为模板示意，现场以门店服装为准
+          <text v-if="costumeIncluded">本场含基础换装 · </text>试装是概念卡，不是本场角色；本场角色核销后发放
         </view>
       </view>
 
@@ -750,7 +752,7 @@ onLoad((options) => {
           >
           <view class="price__note">{{ costumeIncluded ? '含基础换装' : '服装到店可选' }}</view>
         </view>
-        <view v-if="tryonableCharacters.length" class="bar-tryon" @tap="openTryon()">试装</view>
+        <view v-if="tryonableCharacters.length" class="bar-tryon" @tap="openTryon()">试装概念</view>
         <view class="sh-btn bar-cta" @tap="openSlots('bottom')">选择场次</view>
       </view>
 
@@ -860,6 +862,16 @@ onLoad((options) => {
   bottom: 32rpx;
   display: flex;
   gap: 12rpx;
+  max-width: 70%;
+  flex-wrap: wrap;
+}
+
+.cover__seal {
+  position: absolute;
+  right: 26rpx;
+  bottom: 26rpx;
+  z-index: 4;
+  transform: rotate(8deg);
 }
 
 .facts {

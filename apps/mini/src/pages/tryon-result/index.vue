@@ -524,7 +524,7 @@ onLoad((options) => {
         </view>
       </view>
 
-      <view class="foot-note">试装与预订互不阻断；概念卡仅作风格示意，角色分配以门店现场安排为准。</view>
+      <view class="foot-note">试装概念卡仅作风格示意，不是本场角色；本场角色在核销后发放。</view>
     </template>
   </view>
 </template>

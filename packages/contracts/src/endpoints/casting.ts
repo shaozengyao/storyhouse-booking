@@ -28,6 +28,23 @@ export const castingEndpoints: ContractEndpoint[] = [
     errors: errorsOf([401, 404, 500]),
   },
   {
+    method: 'GET',
+    paths: ['/api/mini/orders/:orderId/box'],
+    summary: '选角：box',
+    tag: '选角',
+    controller: 'CastingMiniController',
+    handler: 'box',
+    source: 'apps/api/src/modules/casting/casting.mini.controller.ts',
+    auth: { kind: 'store' },
+    request: {
+      query: queryOf([]),
+      params: paramsOf(['orderId']),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(jsonObject()) },
+    errors: errorsOf([401, 403, 404, 500]),
+  },
+  {
     method: 'POST',
     paths: ['/api/mini/orders/:orderId/character/change-request'],
     summary: '选角：requestChange',

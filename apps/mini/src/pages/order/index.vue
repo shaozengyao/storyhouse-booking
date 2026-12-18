@@ -295,7 +295,7 @@ onLoad(async (options) => {
   <view :class="rootClass">
     <view class="sh-nav">
       <view class="sh-nav__back" @tap="goBack">‹</view>
-      <view class="sh-nav__title">确认订单</view>
+      <view class="sh-nav__title">入场登记</view>
       <view class="nav-space" />
     </view>
 
@@ -303,6 +303,7 @@ onLoad(async (options) => {
     <view v-else-if="error" class="error">{{ error }}</view>
     <template v-else-if="theme && slot">
       <view class="card enter">
+        <view class="card__kicker">本场信息 / ENTRY</view>
         <view class="card__title">{{ theme.name }}</view>
         <view class="card__meta"
           >{{ dateLabel(slot.startAt) }} · {{ timeOf(slot.startAt) }} · {{ slot.roomName }}</view
@@ -318,6 +319,7 @@ onLoad(async (options) => {
             <text class="sh-chip">还差 {{ Math.max(0, slot.minPlayers - slot.soldSeats) }} 人</text>
           </template>
         </view>
+        <view class="card__note">登记后进入支付；角色在本场核销后发放。</view>
       </view>
 
       <view class="section">
@@ -510,7 +512,7 @@ onLoad(async (options) => {
           :class="{ 'sh-btn--disabled': !rulesAccepted || submitting }"
           @tap="submit"
         >
-          {{ submitting ? '提交中…' : '确认支付' }}
+          {{ submitting ? '提交中…' : '去支付' }}
         </view>
       </view>
 
@@ -532,10 +534,21 @@ onLoad(async (options) => {
 .card {
   margin-top: 20rpx;
   padding: 26rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.2);
+  background: linear-gradient(150deg, #17241f, #0d1512);
+  border-radius: 6rpx;
+}
+
+.card__kicker {
+  font-family: $i-mono;
+  font-size: 16rpx;
+  letter-spacing: 0.18em;
+  color: $i-gold;
 }
 
 .card__title {
-  color: $m-ink;
+  margin-top: 10rpx;
+  color: $i-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
   font-size: 40rpx;
   letter-spacing: 0.04em;
@@ -543,8 +556,17 @@ onLoad(async (options) => {
 
 .card__meta {
   margin-top: 6rpx;
-  color: $m-muted;
+  color: $i-muted;
   font-size: 22rpx;
+}
+
+.card__note {
+  margin-top: 16rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx dashed rgba(230, 180, 92, 0.22);
+  font-size: 21rpx;
+  line-height: 1.5;
+  color: $i-ink-2;
 }
 
 .card__tags {

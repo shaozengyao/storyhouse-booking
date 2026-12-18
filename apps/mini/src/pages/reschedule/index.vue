@@ -157,7 +157,7 @@ onLoad(async (options) => {
   <view class="sh-page reschedule">
     <view class="sh-nav">
       <view class="sh-nav__back" @tap="goBack">‹</view>
-      <view class="sh-nav__title">改签</view>
+      <view class="sh-nav__title">改签 · 换一场</view>
       <view class="nav-space" />
     </view>
 

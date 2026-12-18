@@ -39,6 +39,10 @@ function openPage(url: string): void {
   uni.navigateTo({ url });
 }
 
+function openBox(): void {
+  uni.navigateTo({ url: '/pages/box/index' });
+}
+
 function toggleMotion(event: Event): void {
   const detail = (event as unknown as { detail: { value: boolean } }).detail;
   motionOn.value = Boolean(detail?.value);
@@ -85,9 +89,9 @@ onShow(async () => {
     <view v-if="staffEntry" class="staff-entry">
       <view class="staff-entry__main" @tap="openStaff">
         <view>
-          <view class="staff-entry__title">员工工作台</view>
+          <view class="staff-entry__title">后台通行证</view>
           <view class="staff-entry__sub">
-            {{ staffEntry.staff?.shopName }} · {{ staffEntry.staff?.roleLabel }}
+            {{ staffEntry.staff?.shopName }} · {{ staffEntry.staff?.roleLabel }} · 仅员工可见
           </view>
         </view>
         <view class="staff-entry__right">
@@ -110,11 +114,21 @@ onShow(async () => {
           <text class="arrow">›</text>
         </view>
       </view>
+      <view class="cell" @tap="openBox">
+        <view>
+          <text>我的道具箱</text>
+          <text class="cell__sub">本场角色卡和道具在这里</text>
+        </view>
+        <text class="arrow">›</text>
+      </view>
       <view class="cell" @tap="openOrders">
-        <text>我的订单</text><text class="arrow">›</text>
+        <text>票根夹</text><text class="arrow">›</text>
       </view>
       <view class="cell" @tap="openPage('/pages/my-characters/index')">
-        <text>我的角色</text>
+        <view>
+          <text>试装概念卡</text>
+          <text class="cell__sub">不是本场角色</text>
+        </view>
         <view class="cell__right">
           <text v-if="castUnread > 0" class="badge">{{ castUnread > 99 ? '99+' : castUnread }}</text>
           <text class="arrow">›</text>
@@ -134,7 +148,7 @@ onShow(async () => {
       </view>
       <view class="cell">
         <text>动效</text>
-        <switch :checked="motionOn" color="#3FD1B4" @change="toggleMotion" />
+        <switch :checked="motionOn" color="#E6B45C" @change="toggleMotion" />
       </view>
     </view>
 
@@ -210,6 +224,13 @@ onShow(async () => {
   display: flex;
   align-items: center;
   gap: 12rpx;
+}
+
+.cell__sub {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: $i-muted;
 }
 
 .badge {

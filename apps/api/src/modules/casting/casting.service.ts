@@ -10,6 +10,7 @@ import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import { assertShopAccess, canViewOrderAmount } from '../../common/access/shop-access';
 import { AuditService } from '../../common/audit/audit.service';
 import { addMinutes, nowLocal, toIso } from '../../common/utils/datetime';
+import { toPlayerOrderStatus } from '../../common/utils/order-status';
 import { DatabaseService } from '../../database/database.service';
 import { INTENT_ALLOWED_ORDER_STATUS, intentEditState } from '../characters/character-intent.util';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -69,6 +70,33 @@ export interface OrderPlayerCastView {
   resolution: PlayerCastResolution;
   character: CastCharacterCard | null;
   casts: CastRowLite[];
+}
+
+/** 玩家道具箱状态：未核销 / 已核销待发卡 / 已发卡 / 已散场 / 未到场 / 已取消 */
+export type PlayerBoxState =
+  | 'LOCKED'
+  | 'PENDING_CARD'
+  | 'READY'
+  | 'FINISHED'
+  | 'MISSED'
+  | 'CLOSED';
+
+interface PlayerBoxRoleCard {
+  characterId: string;
+  name: string;
+  archetype: string;
+  summary: string;
+  portraitUrl: string | null;
+  assetMissing: boolean;
+  tags: string[];
+  cardNo: string;
+  costumes: Array<{
+    name: string;
+    imageUrl: string | null;
+    sizes: string;
+    rentable: boolean;
+  }>;
+  issuedAt: string | null;
 }
 
 /** B2.6 二期 2a：场次角色分配（门店选角工作台 + 玩家 5 态） */
@@ -945,6 +973,101 @@ export class CastingService {
     };
   }
 
+  /**
+   * 玩家道具箱（P1）：只读派生，不新增表/列、不改状态机。
+   * 开箱条件为到店核销；角色卡取 slot_character_cast 当前占用行 + theme_character/theme_costume。
+   * 台词与本场任务暂无内容模型，接口不下发，前端只显示系统提示，不编造。
+   */
+  async getPlayerBox(user: AuthUser, orderId: string) {
+    const { order } = await this.requirePlayerOrder(user, orderId);
+    const player = toPlayerOrderStatus(
+      order.status,
+      order.refundStatus,
+      order.latestRefundStatus,
+      order.latestRefundRejectReason,
+    );
+    const casts = (await this.loadCasts([Number(orderId)])).get(Number(orderId)) ?? [];
+    const active = casts.find((row) => row.activeFlag === 1) ?? null;
+    const checkedIn =
+      Boolean(order.checkedInAt) ||
+      ['CHECKED_IN', 'IN_PROGRESS', 'COMPLETED'].includes(String(order.status));
+
+    const box = resolveBoxState({
+      playerStatus: player.status,
+      checkedIn,
+      checkedInAt: toIso(order.checkedInAt),
+      hasCharacter: Boolean(active),
+    });
+
+    let card: PlayerBoxRoleCard | null = null;
+    if (active && box.opened) {
+      const rows = await this.db.query<Record<string, unknown>>(
+        `SELECT c.id, c.name, c.archetype, c.summary, c.fit_tags AS fitTags,
+                c.portrait_url AS portraitUrl, c.sort_no AS sortNo,
+                (SELECT COUNT(*) FROM theme_character tc
+                  WHERE tc.theme_id = c.theme_id AND tc.status = 'ONLINE') AS characterCount
+           FROM theme_character c
+          WHERE c.id = ?
+          LIMIT 1`,
+        [active.characterId],
+      );
+      const row = rows[0];
+      if (row) {
+        const costumeRows = await this.db.query<Record<string, unknown>>(
+          `SELECT name, image_url AS imageUrl, sizes, rentable
+             FROM theme_costume
+            WHERE character_id = ? AND status = 'ONLINE'
+            ORDER BY sort_no, id
+            LIMIT 2`,
+          [active.characterId],
+        );
+        const portraitUrl = (row.portraitUrl as string | null) ?? null;
+        const total = Math.max(1, Number(row.characterCount ?? 1));
+        const index = Math.min(total, Math.max(1, Number(row.sortNo ?? 0) + 1));
+        card = {
+          characterId: String(row.id),
+          name: String(row.name ?? ''),
+          archetype: String(row.archetype ?? ''),
+          summary: String(row.summary ?? ''),
+          portraitUrl,
+          // 无立绘时前端走文字卡兜底，不伪装成有图卡面
+          assetMissing: !portraitUrl,
+          tags: String(row.fitTags ?? '')
+            .split('|')
+            .map((item) => item.trim())
+            .filter(Boolean)
+            .slice(0, 3),
+          cardNo: `${String(index).padStart(2, '0')}/${String(total).padStart(2, '0')}`,
+          costumes: costumeRows.map((item) => ({
+            name: String(item.name ?? ''),
+            imageUrl: (item.imageUrl as string | null) ?? null,
+            sizes: String(item.sizes ?? ''),
+            rentable: Number(item.rentable ?? 0) === 1,
+          })),
+          issuedAt: toIso(active.assignedAt),
+        };
+      }
+    }
+
+    return {
+      orderId: String(order.orderId),
+      orderNo: order.orderNo,
+      shopName: order.shopName,
+      themeId: String(order.themeId),
+      themeName: order.themeName,
+      slotId: String(order.slotId),
+      slotStartAt: toIso(order.slotStartAt),
+      roomName: order.roomName,
+      seats: Number(order.seats ?? 1),
+      playerStatus: player.status,
+      playerStatusText: player.statusText,
+      checkedInAt: toIso(order.checkedInAt),
+      checkinCode: order.checkinCode,
+      box,
+      card,
+    };
+  }
+
   /** 玩家申请更换：角色不悬空（AC-P2-11），消耗唯一一次更换机会（AC-P2-10） */
   async requestChange(user: AuthUser, orderId: string, reasonRaw: unknown) {
     const { order } = await this.requirePlayerOrder(user, orderId);
@@ -1395,4 +1518,75 @@ export class CastingService {
     );
     return errno === 1062 || code === 'ER_DUP_ENTRY';
   }
+}
+
+/**
+ * 箱子状态：核销前一律锁定；核销后按是否已分配角色区分「待发卡 / 已发卡」；
+ * 散场保留角色卡（已散场），未到场与已取消不伪造卡片。
+ */
+export function resolveBoxState(params: {
+  playerStatus: string;
+  checkedIn: boolean;
+  checkedInAt: string | null;
+  hasCharacter: boolean;
+}) {
+  const opened = params.checkedIn;
+  if (params.playerStatus === 'CLOSED') {
+    return {
+      state: 'CLOSED' as PlayerBoxState,
+      stateText: '已取消',
+      hint: '本场已取消，箱子不再开启。',
+      opened: false,
+      openedAt: null,
+      lockedReason: '本场已取消',
+    };
+  }
+  if (params.playerStatus === 'MISSED') {
+    return {
+      state: 'MISSED' as PlayerBoxState,
+      stateText: '未到场',
+      hint: '本场未到场，名额已释放。',
+      opened: false,
+      openedAt: null,
+      lockedReason: '本场未到场',
+    };
+  }
+  if (!opened) {
+    return {
+      state: 'LOCKED' as PlayerBoxState,
+      stateText: '箱子还锁着',
+      hint: '到店核销后，角色卡和第一件道具会一起放进来。',
+      opened: false,
+      openedAt: null,
+      lockedReason: '到店核销后开箱',
+    };
+  }
+  if (params.playerStatus === 'FINISHED') {
+    return {
+      state: 'FINISHED' as PlayerBoxState,
+      stateText: '已散场',
+      hint: params.hasCharacter ? '戏散了，角色卡可以带走。' : '这场没有生成角色卡。',
+      opened: true,
+      openedAt: params.checkedInAt,
+      lockedReason: '',
+    };
+  }
+  if (!params.hasCharacter) {
+    return {
+      state: 'PENDING_CARD' as PlayerBoxState,
+      stateText: '角色卡准备中',
+      hint: '角色卡正在准备，请稍候。',
+      opened: true,
+      openedAt: params.checkedInAt,
+      lockedReason: '',
+    };
+  }
+  return {
+    state: 'READY' as PlayerBoxState,
+    stateText: '箱子开了',
+    hint: '角色卡已经放进来。',
+    opened: true,
+    openedAt: params.checkedInAt,
+    lockedReason: '',
+  };
 }

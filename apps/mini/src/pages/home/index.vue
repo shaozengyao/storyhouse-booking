@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app';
-import type { PublicSlot, Shop, Theme } from '@storyhouse/types';
-import PromoBannerStrip from '@/components/PromoBannerStrip.vue';
+import { onLoad, onPullDownRefresh, onShow } from '@dcloudio/uni-app';
+import type { Order, PublicSlot, Shop, Theme } from '@storyhouse/types';
 import ReadonlyBanner from '@/components/ReadonlyBanner.vue';
-import { api } from '@/utils/api';
+import IxCountdown from '@/components/immersive/IxCountdown.vue';
+import IxGrain from '@/components/immersive/IxGrain.vue';
+import IxStamp from '@/components/immersive/IxStamp.vue';
+import IxTicket from '@/components/immersive/IxTicket.vue';
+import IxWaxSeal from '@/components/immersive/IxWaxSeal.vue';
+import { api, ensureLogin } from '@/utils/api';
 import { dateStr, money, timeOf } from '@/utils/format';
+import { orderStatusText } from '@/utils/order-status';
 import { FEATURES } from '@/utils/features';
 import { resolveShopContext, type ShopContext } from '@/utils/shop-context';
 
@@ -14,23 +19,30 @@ const themes = ref<Theme[]>([]);
 const tonight = ref<PublicSlot[]>([]);
 const error = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
-/** 封面加载失败按卡降级为渐变，不出现破图（P0-3） */
 const coverFailed = ref<Record<string, boolean>>({});
-function markCoverFailed(themeId: string): void {
-  coverFailed.value = { ...coverFailed.value, [themeId]: true };
-}
-/** B2-4 服务端开关：关闭后今日可约入口隐藏（不依赖前端构建开关） */
 const dailyOfferEnabled = ref(FEATURES.dailyOffers);
-/** C-08 门店上下文：无上下文（多店形态且未识别）时只展示「扫码进店」空态 */
 const shopContext = ref<ShopContext | null>(null);
 const shop = ref<Shop | null>(null);
 const entrance = ref<{ scene?: string; shareNo?: string }>({});
 
+/** 外层票箱：当前最需要处理的一张票（进行中 > 待到场 > 待成局 > 待支付） */
+const myTicket = ref<Order | null>(null);
+const ticketRole = ref('');
+const loadedOnce = ref(false);
+
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
-/** 首页 hero 取第 1 个主题：卖点第 1 条作副标题，避免 200+ 字简介溢出（演示内容包 G-23） */
+const hasTicket = computed(() => Boolean(myTicket.value));
+/** 门店未识别：上锁箱子，只给两条真实出路 */
+const locked = computed(() => !loading.value && !error.value && !shopContext.value);
+const ticketStampTone = computed<'red' | 'gold' | 'cyan'>(() => {
+  const status = String(myTicket.value?.status ?? '');
+  if (status === 'ONGOING') return 'cyan';
+  if (status === 'UPCOMING') return 'red';
+  return 'gold';
+});
+const boxOpen = computed(() => Boolean(myTicket.value?.checkedInAt) || myTicket.value?.status === 'ONGOING');
 const heroTheme = computed<Theme | null>(() => themes.value[0] ?? null);
-const heroCoverUrl = computed(() => heroTheme.value?.coverUrl ?? '');
-const heroSelling = computed(() => sellingText(heroTheme.value, 1));
+
 const THEME_TYPE_LABELS: Record<string, string> = {
   SCRIPT: '剧本杀',
   ESCAPE: '剧情密室',
@@ -40,14 +52,50 @@ function themeTypeLabel(type: string): string {
   return THEME_TYPE_LABELS[type] ?? '主题';
 }
 
-/** 主题卡/hero 文案：优先卖点（最多 2 条），无卖点时回落到简介 */
-function sellingText(theme: Theme | null, max = 2): string {
-  if (!theme) return '';
+function hookOf(theme: Theme): string {
   const points = (Array.isArray(theme.sellingPoints) ? theme.sellingPoints : [])
     .map((item) => String(item ?? '').trim())
     .filter(Boolean);
-  if (points.length) return points.slice(0, max).join(' · ');
+  if (points.length) return points[0];
   return String(theme.description ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function markCoverFailed(themeId: string): void {
+  coverFailed.value = { ...coverFailed.value, [themeId]: true };
+}
+
+/** 有票优先：等服务端状态刷新，避免把已取消的票放首屏 */
+async function loadTicket(): Promise<void> {
+  try {
+    await ensureLogin();
+    const res = await api.listMyOrders({ pageSize: 20 });
+    const priority: Record<string, number> = { ONGOING: 0, UPCOMING: 1, GROUPING: 2, TO_PAY: 3 };
+    const active = res.data.list
+      .filter((item) => item.status in priority)
+      .sort((a, b) => {
+        const diff = (priority[String(a.status)] ?? 9) - (priority[String(b.status)] ?? 9);
+        if (diff !== 0) return diff;
+        return String(a.slotStartAt ?? '').localeCompare(String(b.slotStartAt ?? ''));
+      });
+    myTicket.value = active[0] ?? null;
+    ticketRole.value = '';
+    if (myTicket.value) {
+      try {
+        const cast = await api.orderCharacter(myTicket.value.id);
+        if ((cast.data.state === 'ASSIGNED' || cast.data.state === 'CHANGED') && cast.data.character) {
+          ticketRole.value = `本场你演 ${cast.data.character.name} · 核销后发放角色卡`;
+        } else {
+          ticketRole.value = '门店还在安排角色';
+        }
+      } catch {
+        ticketRole.value = '门店还在安排角色';
+      }
+    }
+  } catch {
+    // 未登录 / 登录失败：按无票处理，不阻断主题浏览
+    myTicket.value = null;
+    ticketRole.value = '';
+  }
 }
 
 async function load(): Promise<void> {
@@ -57,10 +105,10 @@ async function load(): Promise<void> {
     const context = await resolveShopContext(entrance.value);
     shopContext.value = context;
     if (!context) {
-      // 多店形态未识别门店：不请求任何门店数据，更不默认落到 1 号店（AC-B25-3-04）
       themes.value = [];
       tonight.value = [];
       shop.value = null;
+      myTicket.value = null;
       return;
     }
     const [themeRes, slotRes] = await Promise.all([
@@ -83,13 +131,14 @@ async function load(): Promise<void> {
         dailyOfferEnabled.value = false;
       }
     }
+    await loadTicket();
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
-    // 演示骨架最短 600ms；真实接口按首屏返回为准
     setTimeout(() => {
       loading.value = false;
-    }, 650);
+      loadedOnce.value = true;
+    }, 520);
   }
 }
 
@@ -108,13 +157,88 @@ function openShop(): void {
   uni.navigateTo({ url: `/pages/shop/index?id=${shopContext.value.shopId}` });
 }
 
+function openTicket(): void {
+  if (!myTicket.value) return;
+  uni.navigateTo({ url: `/pages/order-detail/index?orderId=${myTicket.value.id}` });
+}
+
+function openBox(): void {
+  if (!myTicket.value) return;
+  uni.navigateTo({ url: `/pages/box/index?orderId=${myTicket.value.id}` });
+}
+
+function openCheckin(): void {
+  if (!myTicket.value) return;
+  uni.navigateTo({ url: `/pages/checkin/index?orderId=${myTicket.value.id}` });
+}
+
+function scanEntrance(): void {
+  const scanner = (uni as unknown as {
+    scanCode?: (options: {
+      success?: (res: { path?: string; result?: string }) => void;
+      fail?: () => void;
+    }) => void;
+  }).scanCode;
+  if (!scanner) {
+    uni.showModal({
+      title: '扫门店码',
+      content: '当前版本不支持应用内扫码，请用微信「扫一扫」门店海报上的小程序码进入。',
+      showCancel: false,
+      confirmText: '知道了',
+    });
+    return;
+  }
+  scanner({
+    success: (res) => {
+      const raw = res.path || res.result || '';
+      const matched = /scene=([^&]+)/.exec(raw);
+      if (!matched) {
+        uni.showModal({
+          title: '这张码不是门店码',
+          content: '请扫门店或海报上的小程序码，或从朋友发你的邀请进入。',
+          showCancel: false,
+          confirmText: '知道了',
+        });
+        return;
+      }
+      entrance.value = { scene: decodeURIComponent(matched[1]) };
+      void load();
+    },
+    fail: () => undefined,
+  });
+}
+
+function explainInvite(): void {
+  uni.showModal({
+    title: '从邀请进入',
+    content: '打开朋友分享的邀请卡片，会直接进入对应门店与场次。',
+    showCancel: false,
+    confirmText: '知道了',
+  });
+}
+
+function contactShop(): void {
+  uni.showModal({
+    title: '需要帮助',
+    content: '请到店联系工作人员，或在小程序内留言。',
+    showCancel: false,
+    confirmText: '知道了',
+  });
+}
+
 onLoad((options) => {
-  // 门店码 scene / 分享落地 shareNo 都从 query 进入；单店构建下忽略（AC-B25-3-02）
   entrance.value = {
     scene: options?.scene ? decodeURIComponent(String(options.scene)) : undefined,
     shareNo: options?.shareNo ? String(options.shareNo) : undefined,
   };
   void load();
+});
+
+onShow(() => {
+  // 从票根/箱子返回时刷新票态；首次进入由 onLoad 负责
+  if (loadedOnce.value) {
+    void loadTicket();
+  }
 });
 
 onPullDownRefresh(async () => {
@@ -125,572 +249,1086 @@ onPullDownRefresh(async () => {
 
 <template>
   <view :class="rootClass">
-    <view class="sh-nav">
+    <view class="top">
       <view class="brand" @tap="openShop">
-        <view class="brand__mark">S</view>
-        <view>
-          <view class="brand__name">戏舍 StoryHouse</view>
-          <view class="brand__sub">{{ shop ? `${shop.city} · ${shop.name}` : '扫码进店' }}</view>
-        </view>
+        <text class="brand__zh">戏舍</text>
+        <view class="brand__vr" />
+        <text class="brand__en">STORYHOUSE</text>
       </view>
+      <view class="avatar">{{ (shop?.name || 'S').slice(0, 1) }}</view>
+    </view>
+
+    <view v-if="shop" class="store">
+      <view class="store__left">
+        <view class="store__pin" />
+        <text class="store__name">{{ shop.name }}</text>
+        <text v-if="shop.city" class="store__city">· {{ shop.city }}</text>
+      </view>
+      <text class="store__mono">MY STUB / 01</text>
     </view>
 
     <ReadonlyBanner />
 
     <template v-if="loading">
-      <view class="hero skeleton" />
-      <view class="sk-row">
-        <view v-for="i in 3" :key="i" class="sk-card skeleton" />
-      </view>
-      <view v-for="i in 3" :key="`line-${i}`" class="sk-line skeleton" />
+      <view class="skeleton sk-hero" />
+      <view class="skeleton sk-ticket" />
+      <view class="skeleton sk-row" />
     </template>
 
+    <view v-else-if="error" class="state">
+      <text class="state__title">没加载出来。</text>
+      <text class="state__sub">网络中断，点这里重试。</text>
+      <view class="ix-btn ix-btn--ghost state__btn" @tap="load">重新加载</view>
+    </view>
+
+    <view v-else-if="locked" class="state state--lock">
+      <view class="lock">
+        <view class="lock__shackle" />
+        <view class="lock__body">
+          <view class="lock__hole" />
+        </view>
+      </view>
+      <text class="state__title">箱子还锁着。</text>
+      <text class="state__sub">扫门店码，或从朋友发你的邀请进入。</text>
+      <view class="state__actions">
+        <view class="ix-btn state__btn" @tap="scanEntrance">扫门店码</view>
+        <view class="ix-btn ix-btn--ghost state__btn" @tap="explainInvite">从邀请进入</view>
+      </view>
+      <text class="state__link" @tap="contactShop">门店码失效？联系门店</text>
+    </view>
+
     <template v-else>
-      <view v-if="error" class="error">
-        <text>{{ error }}</text>
-        <view class="sh-btn sh-btn--ghost retry" @tap="load">重新加载</view>
-      </view>
-
-      <view v-else-if="!shopContext" class="entrance">
-        <view class="entrance__mark">S</view>
-        <view class="entrance__title">请扫描门店或海报上的小程序码进入</view>
-        <view class="entrance__sub">扫码后会自动定位到对应门店，避免走错店</view>
-      </view>
-
-      <view v-else>
-        <PromoBannerStrip :shop-id="shopContext.shopId" position="MINI_HOME" :limit="3" />
-
-        <view v-if="heroTheme" class="hero enter" style="animation-delay: 0ms">
-          <image
-            v-if="heroCoverUrl && !coverFailed[heroTheme.id]"
-            class="hero__bg"
-            :src="heroCoverUrl"
-            mode="aspectFill"
-            @error="markCoverFailed(heroTheme.id)"
-          />
-          <view class="hero__glow" />
-          <view class="hero__veil" />
-          <view class="hero__tag sh-mono">TONIGHT · 可约</view>
-          <view class="hero__title">{{ heroTheme.name }}</view>
-          <view class="hero__sub">{{ heroSelling }}</view>
-          <view class="hero__meta">
-            <text>{{ heroTheme.durationMin }} 分钟</text>
-            <text class="dot">·</text>
-            <text>{{ heroTheme.minPlayers }}–{{ heroTheme.maxPlayers }} 人</text>
-            <text class="dot">·</text>
-            <text>{{ heroTheme.ageMin }}+</text>
+      <!-- 有票：首屏只出票根与一个主行动 -->
+      <template v-if="hasTicket && myTicket">
+        <view class="hero">
+          <text class="ix-display">你有票。</text>
+          <view v-if="myTicket.status === 'UPCOMING'" class="hero__cd">
+            <IxCountdown label="DOORS OPEN IN" :target="myTicket.slotStartAt" />
           </view>
-          <view class="hero__cta" @tap="openTheme(heroTheme.id)">进入这场戏</view>
+          <view v-else class="hero__cd">
+            <text class="hero__cd-label">THIS TICKET</text>
+            <text class="hero__cd-value">{{ orderStatusText(myTicket) }}</text>
+          </view>
         </view>
 
-        <view class="sh-section enter" style="animation-delay: 42ms">
-          <view class="sh-section__head">
-            <text class="sh-section__title">今晚还有位</text>
-            <text v-if="dailyOfferEnabled" class="sh-section__more" @tap="openToday">今日可约 ›</text>
-          </view>
-          <scroll-view scroll-x class="tonight" :show-scrollbar="false">
-            <view
-              v-for="(slot, index) in tonight"
-              :key="slot.id"
-              class="tonight__card"
-              :style="{ animationDelay: `${index * 42}ms` }"
-              @tap="openTheme(slot.themeId)"
-            >
-              <view class="tonight__time sh-mono">{{ timeOf(slot.startAt) }}</view>
-              <view class="tonight__name">{{ slot.themeName }}</view>
-              <view class="tonight__meta">{{ slot.roomName }} · 余 {{ slot.remainingSeats }}</view>
-              <view class="tonight__price sh-mono">{{ money(slot.seatPrice) }}<text class="unit">/人</text></view>
+        <IxTicket class="ticket enter" :rotate="true">
+          <template #main>
+            <view class="tk-top">
+              <view>
+                <text class="tk-brand">戏舍</text>
+                <text class="tk-brand__en">STORYHOUSE · {{ shop?.name || '本店' }}</text>
+              </view>
+              <text class="tk-admit">ADMIT ONE</text>
             </view>
-            <view v-if="!tonight.length" class="tonight__empty">今晚暂无余位，看看明天</view>
-          </scroll-view>
+
+            <text class="tk-title">{{ myTicket.themeName || '主题场次' }}</text>
+
+            <view class="tk-when">
+              <text class="tk-date">{{ String(myTicket.slotStartAt ?? '').slice(5, 10).replace('-', '.') }}</text>
+              <text class="tk-week">{{ String(myTicket.slotStartAt ?? '').slice(0, 10) }}</text>
+              <view class="tk-time">
+                <text class="tk-time__value">{{ timeOf(myTicket.slotStartAt) }}</text>
+                <text class="tk-time__hint">开场</text>
+              </view>
+            </view>
+
+            <view class="tk-meta">
+              <view class="tk-meta__item">
+                <text class="tk-meta__b">{{ myTicket.roomName || '本场厅' }}</text>
+                <text class="tk-meta__s">厅</text>
+              </view>
+              <view class="tk-meta__item">
+                <text class="tk-meta__b">{{ myTicket.seats }} 人</text>
+                <text class="tk-meta__s">{{ myTicket.mode === 'PACKAGE' ? '包场' : '拼场' }}</text>
+              </view>
+              <view class="tk-meta__item">
+                <text class="tk-meta__b">{{ money(myTicket.totalAmount) }}</text>
+                <text class="tk-meta__s">合计</text>
+              </view>
+              <view class="tk-meta__item">
+                <text class="tk-meta__b sh-mono">{{ myTicket.orderNo.slice(-4) }}</text>
+                <text class="tk-meta__s">票号</text>
+              </view>
+            </view>
+
+            <view class="tk-role">
+              <view class="tk-role__left">
+                <text class="tk-role__label">本场你演 / YOUR ROLE</text>
+                <text class="tk-role__name">{{ ticketRole || '门店还在安排角色' }}</text>
+              </view>
+              <IxStamp :text="orderStatusText(myTicket)" :tone="ticketStampTone" animate />
+            </view>
+          </template>
+          <template #stub>
+            <text class="tk-stub__mono">NO. {{ myTicket.orderNo }}</text>
+            <text class="tk-stub__hint">
+              {{ myTicket.status === 'GROUPING' ? `待成局 · 截止 ${timeOf(myTicket.groupDeadline)}` : '开场前 15 分钟到店' }}
+            </text>
+            <IxWaxSeal class="tk-wax" text="票" size="sm" />
+          </template>
+        </IxTicket>
+
+        <view class="cta">
+          <view class="ix-btn cta__main" @tap="openTicket">看票根</view>
+          <view class="cta__side" @tap="openCheckin">
+            <text class="cta__side-title">到店验券</text>
+            <text class="cta__side-code">{{ myTicket.checkinCode || '见票根' }}</text>
+          </view>
         </view>
 
-        <view class="sh-section enter" style="animation-delay: 84ms">
-          <view class="sh-section__head">
-            <text class="sh-section__title">全部主题</text>
-            <text class="sh-section__more">{{ themes.length }} 部在演</text>
+        <view class="boxlink" @tap="openBox">
+          <view class="boxlink__key">
+            <view class="boxlink__key-hole" />
           </view>
-          <view class="themes">
+          <view class="boxlink__tx">
+            <text class="boxlink__title">{{ boxOpen ? '本场道具箱 · 已开' : '本场道具箱 · 还锁着' }}</text>
+            <text class="boxlink__sub">
+              {{ boxOpen ? '角色卡已经放进来，去箱子里看。' : '核销后，角色卡和第一件道具会一起放进来。' }}
+            </text>
+          </view>
+          <text class="boxlink__go">{{ boxOpen ? '打开 ›' : '核销后开 ›' }}</text>
+        </view>
+      </template>
+
+      <!-- 无票：主题票堆 -->
+      <template v-else>
+        <view class="hero">
+          <text class="ix-display">今晚想看哪一场？</text>
+          <view class="hero__cd">
+            <text class="hero__cd-label">{{ themes.length }} 部在演</text>
+            <text class="hero__cd-value">{{ tonight[0] ? `最近 ${timeOf(tonight[0].startAt)}` : '待排期' }}</text>
+          </view>
+        </view>
+
+        <scroll-view scroll-x class="stack" :show-scrollbar="false">
+          <view class="stack__inner">
             <view
               v-for="(theme, index) in themes"
               :key="theme.id"
-              class="theme"
-              :style="{ animationDelay: `${index * 42}ms` }"
+              class="stack__card ix-paper"
+              :class="`stack__card--${index % 3}`"
               @tap="openTheme(theme.id)"
             >
-              <view class="theme__cover" :class="`theme__cover--${index % 3}`">
-                <image
-                  v-if="theme.coverUrl && !coverFailed[theme.id]"
-                  class="theme__cover-img"
-                  :src="theme.coverUrl"
-                  mode="aspectFill"
-                  @error="markCoverFailed(theme.id)"
-                />
-                <view class="theme__cover-veil" />
-                <view class="theme__mono sh-mono">{{ themeTypeLabel(theme.type) }}</view>
-                <view class="theme__title">{{ theme.name }}</view>
-                <view class="theme__cover-meta sh-mono">{{ theme.durationMin }} 分钟 · {{ theme.minPlayers }}–{{ theme.maxPlayers }} 人</view>
+              <image
+                v-if="theme.coverUrl && !coverFailed[theme.id]"
+                class="stack__cover"
+                :src="theme.coverUrl"
+                mode="aspectFill"
+                @error="markCoverFailed(theme.id)"
+              />
+              <view class="stack__veil" />
+              <view class="stack__head">
+                <text class="stack__type">{{ themeTypeLabel(theme.type) }}</text>
+                <text class="stack__when">{{ theme.nextSlotAt ? '可约' : '待排期' }}</text>
               </view>
-              <view class="theme__body">
-                <view class="theme__desc">{{ sellingText(theme) }}</view>
-                <view v-if="theme.horrorLevel || theme.difficultyLevel" class="theme__badges">
-                  <text v-if="theme.horrorLevel" class="theme__badge">恐怖 {{ theme.horrorLevel }}</text>
-                  <text v-if="theme.difficultyLevel" class="theme__badge">难度 {{ theme.difficultyLevel }}</text>
+              <view class="stack__body">
+                <text class="stack__title">{{ theme.name }}</text>
+                <text class="stack__hook">{{ hookOf(theme) }}</text>
+                <view class="stack__tags">
+                  <text v-for="tag in (theme.tags || []).slice(0, 3)" :key="tag" class="stack__tag">{{ tag }}</text>
                 </view>
-                <view class="theme__meta">
+                <view class="stack__meta">
                   <text>{{ theme.durationMin }} 分钟</text>
                   <text>·</text>
                   <text>{{ theme.minPlayers }}–{{ theme.maxPlayers }} 人</text>
                   <text>·</text>
                   <text>{{ theme.ageMin }}+</text>
                 </view>
-                <view class="theme__foot">
-                  <text class="theme__price sh-mono">{{ money(theme.priceSeat) }}<text class="unit">起</text></text>
-                  <text class="theme__next">{{ theme.nextSlotAt ? '可约' : '待排期' }}</text>
+                <view class="stack__foot">
+                  <text class="stack__price">{{ money(theme.priceSeat) }}<text class="stack__unit"> 起</text></text>
+                  <text class="stack__next">{{ theme.nextSlotAt ? `最近 ${String(theme.nextSlotAt).slice(11, 16)}` : '看场次' }}</text>
                 </view>
               </view>
             </view>
+            <view v-if="!themes.length" class="stack__empty">
+              <text>这家店还没有上架主题。</text>
+              <text class="stack__empty-sub">可以先去「今日」看看其他场次。</text>
+            </view>
           </view>
+        </scroll-view>
+
+        <view class="quick">
+          <view class="ix-btn ix-btn--ghost quick__btn" @tap="openToday">今日可约</view>
+          <view v-if="dailyOfferEnabled" class="quick__link" @tap="openToday">看全部场次 ›</view>
         </view>
 
-        <view v-if="shop" class="shop-card enter" style="animation-delay: 126ms" @tap="openShop">
+        <view class="section">
+          <view class="section__head">
+            <text class="section__title">今晚还有位</text>
+            <text class="section__more">{{ tonight.length }} 场</text>
+          </view>
+          <scroll-view scroll-x class="tonight" :show-scrollbar="false">
+            <view class="tonight__inner">
+              <view v-for="slot in tonight" :key="slot.id" class="tonight__card" @tap="openTheme(slot.themeId)">
+                <text class="tonight__time">{{ timeOf(slot.startAt) }}</text>
+                <text class="tonight__name">{{ slot.themeName }}</text>
+                <text class="tonight__meta">{{ slot.roomName }} · 余 {{ slot.remainingSeats }}</text>
+                <text class="tonight__price">{{ money(slot.seatPrice) }}<text class="tonight__unit">/人</text></text>
+              </view>
+              <view v-if="!tonight.length" class="tonight__empty">今晚暂无余位，看看明天</view>
+            </view>
+          </scroll-view>
+        </view>
+
+        <view v-if="shop" class="shop-card" @tap="openShop">
           <view>
-            <view class="shop-card__name">{{ shop.name }}</view>
-            <view class="shop-card__addr">{{ shop.address }}</view>
-            <view class="shop-card__time sh-mono">
+            <text class="shop-card__name">{{ shop.name }}</text>
+            <text class="shop-card__addr">{{ shop.address }}</text>
+            <text class="shop-card__time">
               {{ shop.businessOpenTime ? String(shop.businessOpenTime).slice(0, 5) : '' }}
               <template v-if="shop.businessOpenTime && shop.businessCloseTime"> – </template>
               {{ shop.businessCloseTime ? String(shop.businessCloseTime).slice(0, 5) : '' }}
-            </view>
+            </text>
           </view>
-          <view class="shop-card__action">门店详情</view>
+          <text class="shop-card__action">门店详情 ›</text>
         </view>
-      </view>
+      </template>
     </template>
+
+    <IxGrain />
   </view>
 </template>
 
 <style lang="scss" scoped>
-.brand {
+.top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 0 0;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
   gap: 16rpx;
 }
 
-.brand__mark {
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: 16rpx;
-  background: linear-gradient(135deg, $m-brand, #12897b);
-  color: $m-on-brand;
-  font-weight: 800;
-  font-size: 26rpx;
+.brand__zh {
+  font-family: $i-serif;
+  font-weight: 900;
+  font-size: 38rpx;
+  letter-spacing: 0.06em;
+  color: $i-ink;
+}
+
+.brand__vr {
+  width: 1rpx;
+  height: 26rpx;
+  background: $i-line;
+  align-self: center;
+}
+
+.brand__en {
+  font-family: $i-mono;
+  font-size: 18rpx;
+  letter-spacing: 0.2em;
+  color: $i-muted;
+}
+
+.avatar {
+  width: 66rpx;
+  height: 66rpx;
+  border-radius: 50%;
+  border: 1rpx solid rgba(230, 180, 92, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.brand__name {
+  font-family: $i-serif;
   font-size: 26rpx;
-  font-weight: 650;
-  color: $m-ink;
-  letter-spacing: 0.02em;
+  color: $i-gold;
+  background: rgba(230, 180, 92, 0.06);
 }
 
-.brand__sub {
-  font-size: 20rpx;
-  color: $m-faint;
+.store {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 18rpx;
 }
 
-.motion {
-  padding: 8rpx 18rpx;
-  border: 1rpx solid $m-line;
-  border-radius: 999rpx;
-  color: $m-muted;
-  font-size: 20rpx;
+.store__left {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
 }
 
-.hero {
-  position: relative;
-  margin-top: 24rpx;
-  height: 424rpx;
-  border-radius: 36rpx;
-  border: 1rpx solid $m-brandline;
-  background: linear-gradient(155deg, #142322 0%, #0d1416 55%, #161d1a 100%);
-  overflow: hidden;
-}
-
-.hero__glow {
-  position: absolute;
-  width: 520rpx;
-  height: 520rpx;
-  right: -120rpx;
-  top: -200rpx;
+.store__pin {
+  width: 8rpx;
+  height: 8rpx;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(63, 209, 180, 0.36), transparent 65%);
+  background: $i-vermilion;
+  flex: none;
 }
 
-.hero__bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.hero__veil {
-  position: absolute;
-  inset: auto 0 0;
-  height: 60%;
-  background: linear-gradient(180deg, transparent, rgba(8, 12, 14, 0.92));
-}
-
-.hero__tag {
-  position: absolute;
-  top: 32rpx;
-  left: 32rpx;
-  padding: 6rpx 16rpx;
-  border: 1rpx solid rgba(217, 182, 120, 0.45);
-  border-radius: 999rpx;
-  color: $m-gold;
-  font-size: 18rpx;
-  letter-spacing: 0.12em;
-}
-
-.hero__title {
-  position: absolute;
-  left: 32rpx;
-  bottom: 150rpx;
-  color: $m-ink;
-  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 64rpx;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-shadow: 0 12rpx 32rpx rgba(0, 0, 0, 0.6);
-}
-
-.hero__sub {
-  position: absolute;
-  left: 32rpx;
-  right: 32rpx;
-  bottom: 112rpx;
-  color: $m-ink2;
-  font-size: 24rpx;
+.store__name {
+  font-size: 22rpx;
+  color: $i-ink-2;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.hero__meta {
-  position: absolute;
-  left: 32rpx;
-  bottom: 72rpx;
-  color: $m-muted;
-  font-size: 22rpx;
-  display: flex;
-  gap: 10rpx;
+.store__city {
+  font-size: 20rpx;
+  color: $i-muted;
 }
 
-.hero__cta {
-  position: absolute;
-  right: 32rpx;
-  bottom: 32rpx;
-  height: 68rpx;
-  padding: 0 28rpx;
-  border-radius: 20rpx;
-  background: $m-brand;
-  color: $m-on-brand;
+.store__mono {
+  font-family: $i-mono;
+  font-size: 16rpx;
+  letter-spacing: 0.14em;
+  color: $i-faint;
+  flex: none;
+}
+
+.hero {
+  margin-top: 26rpx;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.hero__cd {
+  text-align: right;
+  flex: none;
+}
+
+.hero__cd-label {
+  display: block;
+  font-family: $i-mono;
+  font-size: 16rpx;
+  letter-spacing: 0.16em;
+  color: $i-muted;
+}
+
+.hero__cd-value {
+  display: block;
+  margin-top: 6rpx;
+  font-family: $i-mono;
+  font-size: 30rpx;
+  color: $i-gold;
+}
+
+.ticket {
+  margin-top: 30rpx;
+}
+
+.tk-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.tk-brand {
+  display: block;
+  font-family: $i-serif;
+  font-weight: 900;
   font-size: 24rpx;
-  font-weight: 650;
+  letter-spacing: 0.16em;
+  color: $i-paper-ink;
+}
+
+.tk-brand__en {
+  display: block;
+  margin-top: 4rpx;
+  font-family: $i-mono;
+  font-size: 15rpx;
+  letter-spacing: 0.2em;
+  color: $i-paper-muted;
+}
+
+.tk-admit {
+  font-family: $i-mono;
+  font-size: 16rpx;
+  letter-spacing: 0.18em;
+  color: $i-vermilion-deep;
+  border: 1rpx solid rgba(179, 34, 26, 0.55);
+  padding: 6rpx 10rpx;
+  transform: rotate(3deg);
+}
+
+.tk-title {
+  display: block;
+  margin-top: 20rpx;
+  font-family: $i-serif;
+  font-weight: 900;
+  font-size: 62rpx;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: $i-paper-ink;
+}
+
+.tk-when {
+  display: flex;
+  align-items: flex-end;
+  gap: 16rpx;
+  margin-top: 22rpx;
+  padding-bottom: 16rpx;
+  border-bottom: 1rpx solid rgba(33, 26, 18, 0.28);
+}
+
+.tk-date {
+  font-family: $i-mono;
+  font-size: 42rpx;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  color: $i-paper-ink;
+}
+
+.tk-week {
+  font-family: $i-mono;
+  font-size: 16rpx;
+  color: $i-paper-muted;
+  padding-bottom: 4rpx;
+}
+
+.tk-time {
+  margin-left: auto;
+  text-align: right;
+}
+
+.tk-time__value {
+  display: block;
+  font-family: $i-mono;
+  font-size: 52rpx;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  color: $i-vermilion-deep;
+}
+
+.tk-time__hint {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 16rpx;
+  letter-spacing: 0.1em;
+  color: $i-paper-muted;
+}
+
+.tk-meta {
+  display: flex;
+  margin-top: 16rpx;
+}
+
+.tk-meta__item {
+  flex: 1;
+  padding-left: 14rpx;
+  border-left: 1rpx solid rgba(33, 26, 18, 0.16);
+
+  &:first-child {
+    padding-left: 0;
+    border-left: none;
+  }
+}
+
+.tk-meta__b {
+  display: block;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: $i-paper-ink;
+}
+
+.tk-meta__s {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 15rpx;
+  letter-spacing: 0.08em;
+  color: $i-paper-muted;
+}
+
+.tk-role {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 18rpx;
 }
 
-.tonight {
+.tk-role__left {
+  min-width: 0;
+}
+
+.tk-role__label {
+  display: block;
+  font-family: $i-mono;
+  font-size: 15rpx;
+  letter-spacing: 0.16em;
+  color: $i-paper-muted;
+}
+
+.tk-role__name {
+  display: block;
+  margin-top: 6rpx;
+  font-family: $i-serif;
+  font-weight: 700;
+  font-size: 26rpx;
+  color: $i-paper-ink;
+  line-height: 1.4;
+}
+
+.tk-stub__mono {
+  font-family: $i-mono;
+  font-size: 18rpx;
+  letter-spacing: 0.1em;
+  color: $i-paper-ink;
+}
+
+.tk-stub__hint {
+  font-size: 18rpx;
+  color: $i-paper-muted;
+  margin-right: 84rpx;
+}
+
+.tk-wax {
+  position: absolute;
+  right: 24rpx;
+  top: -42rpx;
+  z-index: 6;
+}
+
+.cta {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 28rpx;
+}
+
+.cta__main {
+  flex: 1;
+  justify-content: flex-start;
+  padding-left: 34rpx;
+}
+
+.cta__side {
+  width: 200rpx;
+  height: $i-h-btn;
+  flex: none;
+  border: 1rpx solid $i-line;
+  border-radius: $i-r-sm;
+  background: rgba(255, 255, 255, 0.03);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4rpx;
+}
+
+.cta__side-title {
+  font-size: 22rpx;
+  color: $i-ink-2;
+}
+
+.cta__side-code {
+  font-family: $i-mono;
+  font-size: 18rpx;
+  letter-spacing: 0.12em;
+  color: $i-faint;
+}
+
+.boxlink {
+  margin-top: 22rpx;
+  padding: 22rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.22);
+  border-radius: $i-r-sm;
+  background: linear-gradient(110deg, rgba(230, 180, 92, 0.08), rgba(230, 180, 92, 0.02));
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.boxlink__key {
+  width: 60rpx;
+  height: 60rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.45);
+  border-radius: 50%;
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.boxlink__key-hole {
+  width: 14rpx;
+  height: 14rpx;
+  border: 3rpx solid $i-gold;
+  border-radius: 50%;
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 4rpx;
+    top: 10rpx;
+    width: 3rpx;
+    height: 12rpx;
+    background: $i-gold;
+  }
+}
+
+.boxlink__tx {
+  flex: 1;
+  min-width: 0;
+}
+
+.boxlink__title {
+  display: block;
+  font-size: 24rpx;
+  color: $i-gold;
+}
+
+.boxlink__sub {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: $i-ink-2;
+}
+
+.boxlink__go {
+  font-family: $i-mono;
+  font-size: 18rpx;
+  letter-spacing: 0.1em;
+  color: $i-muted;
+  flex: none;
+}
+
+.stack {
+  margin-top: 30rpx;
   white-space: nowrap;
 }
 
-.tonight__card {
-  display: inline-block;
-  width: 300rpx;
-  margin-right: 18rpx;
-  padding: 22rpx;
-  border: 1rpx solid $m-line;
-  border-radius: 26rpx;
-  background: $m-card;
-  animation: sh-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+.stack__inner {
+  display: inline-flex;
+  gap: 18rpx;
+  padding-right: 12rpx;
 }
 
-.tonight__time {
-  color: $m-brand;
-  font-size: 30rpx;
-  font-weight: 600;
-}
-
-.tonight__name {
-  margin-top: 4rpx;
-  color: $m-ink;
-  font-size: 28rpx;
-  font-weight: 600;
-}
-
-.tonight__meta {
-  margin-top: 6rpx;
-  color: $m-muted;
-  font-size: 20rpx;
-}
-
-.tonight__price {
-  margin-top: 14rpx;
-  color: $m-amber;
-  font-size: 28rpx;
-  font-weight: 600;
-}
-
-.tonight__empty {
-  padding: 32rpx;
-  color: $m-faint;
-  font-size: 24rpx;
-}
-
-.themes {
-  display: flex;
-  flex-direction: column;
-  gap: 24rpx;
-}
-
-.theme {
-  border: 1rpx solid $m-line;
-  border-radius: 28rpx;
-  background: $m-card;
-  overflow: hidden;
-  animation: sh-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.theme__cover {
+.stack__card {
   position: relative;
-  height: 232rpx;
-  padding: 24rpx;
-  background: linear-gradient(140deg, #1b2b28, #0f1719);
+  width: 570rpx;
+  height: 660rpx;
+  flex: none;
+  overflow: hidden;
+  border-radius: $i-r-sm;
+  border: 1rpx solid rgba(230, 180, 92, 0.24);
+  transform: rotate(-0.8deg);
+
+  &:nth-child(2n) {
+    transform: rotate(0.6deg);
+  }
 }
 
-.theme__cover--1 {
-  background: linear-gradient(140deg, #2a2033, #11131c);
+.stack__card--1 {
+  border-color: rgba(232, 160, 180, 0.28);
 }
 
-.theme__cover--2 {
-  background: linear-gradient(140deg, #222a1b, #101511);
+.stack__card--2 {
+  border-color: rgba(59, 240, 210, 0.22);
 }
 
-.theme__cover-img {
+.stack__cover {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
 }
 
-.theme__cover-veil {
+.stack__veil {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(6, 10, 11, 0.05) 35%, rgba(6, 10, 11, 0.72) 100%);
+  background: linear-gradient(180deg, rgba(12, 21, 18, 0.15) 20%, rgba(10, 14, 12, 0.92) 78%);
 }
 
-.theme__mono {
+.stack__head {
   position: relative;
-  color: $m-faint;
+  display: flex;
+  justify-content: space-between;
+  padding: 24rpx;
+}
+
+.stack__type {
+  font-family: $i-mono;
   font-size: 18rpx;
   letter-spacing: 0.14em;
+  color: $i-gold-pale;
 }
 
-.theme__title {
+.stack__when {
+  font-family: $i-mono;
+  font-size: 18rpx;
+  color: $i-ink-2;
+}
+
+.stack__body {
   position: absolute;
-  left: 24rpx;
-  bottom: 46rpx;
-  color: $m-ink;
-  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 44rpx;
-  letter-spacing: 0.04em;
-  text-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.55);
+  left: 26rpx;
+  right: 26rpx;
+  bottom: 26rpx;
 }
 
-.theme__cover-meta {
-  position: absolute;
-  left: 24rpx;
-  bottom: 22rpx;
-  color: $m-ink2;
-  font-size: 19rpx;
+.stack__title {
+  display: block;
+  font-family: $i-serif;
+  font-weight: 900;
+  font-size: 52rpx;
+  line-height: 1.1;
+  color: $i-ink;
+  white-space: normal;
+  max-height: 2.2em;
+  overflow: hidden;
 }
 
-.theme__badges {
-  margin-top: 12rpx;
-  display: flex;
-  gap: 10rpx;
-}
-
-.theme__badge {
-  padding: 2rpx 12rpx;
-  border: 1rpx solid $m-amberline;
-  border-radius: 999rpx;
-  background: $m-amber-bg;
-  color: $m-amber;
-  font-size: 20rpx;
-}
-
-.theme__body {
-  padding: 22rpx 24rpx 24rpx;
-}
-
-.theme__desc {
-  color: $m-ink2;
+.stack__hook {
+  margin-top: 10rpx;
   font-size: 24rpx;
-  line-height: 1.6;
+  line-height: 1.55;
+  color: $i-ink-2;
+  white-space: normal;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.theme__meta {
-  margin-top: 10rpx;
-  color: $m-muted;
-  font-size: 21rpx;
+.stack__tags {
+  display: flex;
+  gap: 10rpx;
+  margin-top: 14rpx;
+  flex-wrap: wrap;
+}
+
+.stack__tag {
+  font-size: 18rpx;
+  color: $i-ink-2;
+  border: 1rpx solid $i-line;
+  padding: 4rpx 10rpx;
+  border-radius: 2rpx;
+}
+
+.stack__meta {
   display: flex;
   gap: 8rpx;
+  margin-top: 12rpx;
+  font-size: 20rpx;
+  color: $i-muted;
 }
 
-.theme__foot {
+.stack__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   margin-top: 16rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid $i-line;
+}
+
+.stack__price {
+  font-family: $i-mono;
+  font-size: 34rpx;
+  color: $i-gold;
+}
+
+.stack__unit {
+  font-size: 18rpx;
+  color: $i-muted;
+}
+
+.stack__next {
+  font-size: 20rpx;
+  color: $i-ink-2;
+}
+
+.stack__empty {
+  width: 570rpx;
+  padding: 48rpx 36rpx;
+  border: 1rpx dashed $i-line;
+  border-radius: $i-r-sm;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  color: $i-ink-2;
+  font-size: 24rpx;
+}
+
+.stack__empty-sub {
+  color: $i-muted;
+  font-size: 22rpx;
+}
+
+.quick {
   display: flex;
   align-items: center;
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+
+.quick__btn {
+  width: 280rpx;
+  flex: none;
+}
+
+.quick__link {
+  font-size: 22rpx;
+  color: $i-muted;
+}
+
+.section {
+  margin-top: 36rpx;
+}
+
+.section__head {
+  display: flex;
+  align-items: baseline;
   justify-content: space-between;
+  margin-bottom: 16rpx;
 }
 
-.theme__price {
-  color: $m-amber;
-  font-size: 30rpx;
-  font-weight: 600;
+.section__title {
+  font-size: 26rpx;
+  letter-spacing: 0.08em;
+  color: $i-ink-2;
 }
 
-.unit {
+.section__more {
+  font-family: $i-mono;
+  font-size: 18rpx;
+  color: $i-faint;
+}
+
+.tonight {
+  white-space: nowrap;
+}
+
+.tonight__inner {
+  display: inline-flex;
+  gap: 16rpx;
+}
+
+.tonight__card {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  width: 280rpx;
+  flex: none;
+  padding: 20rpx;
+  border: 1rpx solid $i-line;
+  border-radius: 2rpx;
+  background: linear-gradient(150deg, #17241f, #0d1512);
+}
+
+.tonight__time {
+  font-family: $i-mono;
+  font-size: 32rpx;
+  color: $i-gold;
+}
+
+.tonight__name {
+  font-size: 24rpx;
+  color: $i-ink;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tonight__meta {
   font-size: 20rpx;
-  color: $m-muted;
-  margin-left: 4rpx;
+  color: $i-muted;
 }
 
-.theme__next {
-  padding: 4rpx 14rpx;
-  border: 1rpx solid $m-brandline;
-  border-radius: 999rpx;
-  color: $m-brand;
-  font-size: 20rpx;
+.tonight__price {
+  margin-top: 8rpx;
+  font-family: $i-mono;
+  font-size: 26rpx;
+  color: $i-ink-2;
+}
+
+.tonight__unit {
+  font-size: 18rpx;
+  color: $i-muted;
+}
+
+.tonight__empty {
+  padding: 28rpx;
+  color: $i-muted;
+  font-size: 22rpx;
 }
 
 .shop-card {
   margin-top: 40rpx;
-  padding: 26rpx;
-  border: 1rpx solid $m-line;
-  border-radius: 28rpx;
-  background: $m-card;
+  padding: 24rpx;
+  border: 1rpx solid $i-line;
+  border-radius: $i-r-sm;
+  background: rgba(255, 255, 255, 0.02);
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
 .shop-card__name {
-  color: $m-ink;
-  font-size: 28rpx;
-  font-weight: 600;
+  display: block;
+  color: $i-ink;
+  font-size: 26rpx;
 }
 
 .shop-card__addr,
 .shop-card__time {
-  margin-top: 4rpx;
-  color: $m-muted;
+  display: block;
+  margin-top: 6rpx;
+  color: $i-muted;
   font-size: 21rpx;
 }
 
 .shop-card__action {
-  height: 60rpx;
-  padding: 0 22rpx;
-  border-radius: 18rpx;
-  border: 1rpx solid $m-brandline;
-  background: $m-tint;
-  color: $m-brand;
   font-size: 22rpx;
-  display: flex;
-  align-items: center;
+  color: $i-gold;
+  flex: none;
 }
 
-.sk-row {
-  display: flex;
-  gap: 16rpx;
-  margin-top: 32rpx;
-}
-
-.entrance {
+.state {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 14rpx;
-  margin-top: 120rpx;
-  padding: 0 24rpx;
+  margin-top: 140rpx;
   text-align: center;
 }
 
-.entrance__mark {
-  width: 108rpx;
+.state__title {
+  font-family: $i-serif;
+  font-weight: 900;
+  font-size: 44rpx;
+  color: $i-ink;
+}
+
+.state__sub {
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: $i-ink-2;
+}
+
+.state__actions {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 20rpx;
+}
+
+.state__btn {
+  width: 260rpx;
+}
+
+.state__link {
+  margin-top: 18rpx;
+  font-size: 22rpx;
+  color: $i-muted;
+  text-decoration: underline;
+}
+
+.lock {
+  position: relative;
+  width: 150rpx;
+  height: 170rpx;
+  margin-bottom: 12rpx;
+}
+
+.lock__shackle {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 92rpx;
+  height: 92rpx;
+  margin-left: -46rpx;
+  border: 10rpx solid rgba(230, 180, 92, 0.55);
+  border-bottom: none;
+  border-radius: 46rpx 46rpx 0 0;
+}
+
+.lock__body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   height: 108rpx;
-  border-radius: 30rpx;
-  border: 1rpx solid $m-brandline;
-  background: $m-tint;
-  color: $m-brand;
-  font-size: 46rpx;
-  font-weight: 800;
+  border: 3rpx solid rgba(230, 180, 92, 0.55);
+  border-radius: 10rpx;
+  background: linear-gradient(160deg, rgba(230, 180, 92, 0.14), rgba(230, 180, 92, 0.03));
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.entrance__title {
-  margin-top: 10rpx;
-  color: $m-ink;
-  font-size: 28rpx;
-  font-weight: 600;
-  line-height: 1.6;
+.lock__hole {
+  width: 22rpx;
+  height: 22rpx;
+  border-radius: 50%;
+  border: 4rpx solid $i-gold;
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 7rpx;
+    top: 16rpx;
+    width: 4rpx;
+    height: 20rpx;
+    background: $i-gold;
+  }
 }
 
-.entrance__sub {
-  color: $m-muted;
-  font-size: 22rpx;
-  line-height: 1.6;
+.skeleton {
+  background: linear-gradient(90deg, #121d19, #182722, #121d19);
+  border-radius: 12rpx;
+  animation: skeleton 1.2s ease-in-out infinite;
 }
 
-.sk-card {
-  flex: 1;
-  height: 180rpx;
+.sk-hero {
+  height: 90rpx;
+  margin-top: 30rpx;
 }
 
-.sk-line {
+.sk-ticket {
+  height: 560rpx;
+  margin-top: 30rpx;
+}
+
+.sk-row {
   height: 120rpx;
-  margin-top: 20rpx;
+  margin-top: 24rpx;
 }
 
-.error {
-  margin-top: 40rpx;
-  padding: 40rpx;
-  border: 1rpx solid $m-redline;
-  border-radius: 24rpx;
-  background: $m-red-bg;
-  color: $m-red;
-  font-size: 24rpx;
+.sh-mono {
+  font-family: $i-mono;
 }
 
-.retry {
-  margin-top: 20rpx;
-}
+@media (max-width: 340px) {
+  .stack__card {
+    width: 512rpx;
+    height: 600rpx;
+  }
 
-.dot {
-  color: $m-faint;
+  .stack__title {
+    font-size: 46rpx;
+  }
+
+  .tk-title {
+    font-size: 54rpx;
+  }
+
+  .tk-date {
+    font-size: 36rpx;
+  }
+
+  .tk-time__value {
+    font-size: 46rpx;
+  }
+
+  .cta__side {
+    width: 176rpx;
+    height: $i-h-btn-320;
+  }
+
+  .state__btn {
+    width: 240rpx;
+  }
 }
 </style>

@@ -164,7 +164,7 @@ onLoad((options) => {
   <view :class="rootClass">
     <view class="sh-nav">
       <view class="sh-nav__back" @tap="goBack">‹</view>
-      <view class="sh-nav__title">模板试装</view>
+      <view class="sh-nav__title">面具墙 · 试装概念卡</view>
       <view class="nav-space" />
     </view>
 
@@ -194,7 +194,7 @@ onLoad((options) => {
       <template v-else>
         <view class="section">
           <view class="section__head">
-            <text class="section__title">第 1 步 · 选角色</text>
+            <text class="section__title">第 1 步 · 挑一张面具</text>
             <text class="section__hint">{{ characters.length }} 位</text>
           </view>
           <scroll-view scroll-x class="role-strip">
@@ -307,7 +307,7 @@ onLoad((options) => {
             {{ engine === 'ai' ? '概念效果，非实拍、非真人照；生成后可保存分享' : '本地合成，不消耗网络请求与次数' }}
           </view>
         </view>
-        <view class="foot-note">试装与预订互不阻断；角色分配以门店现场安排为准。</view>
+        <view class="foot-note">试装是概念效果，不是本场角色；角色在本场核销后发放。试装与预订互不阻断。</view>
       </template>
     </template>
   </view>

@@ -162,7 +162,7 @@ onLoad(async (options) => {
   <view :class="rootClass">
     <view class="sh-nav">
       <view class="sh-nav__back" @tap="goBack">‹</view>
-      <view class="sh-nav__title">选择场次</view>
+      <view class="sh-nav__title">选场 · 对号入座</view>
       <view class="nav-space" />
     </view>
 
@@ -192,6 +192,7 @@ onLoad(async (options) => {
     <view class="rule-bar">
       拼场：人满开场，未满自动退款 · 包场：锁定整场名额 · 开场前 4 小时可退
     </view>
+    <view class="rule-bar rule-bar--mono">每张票对应一个场次；点一行看确认单。</view>
     <view v-if="addonOnlineHint" class="addon-hint">{{ addonOnlineHint }}</view>
 
     <view v-if="loading" class="list">
@@ -396,6 +397,16 @@ onLoad(async (options) => {
   font-size: 21rpx;
 }
 
+.rule-bar--mono {
+  margin-top: 10rpx;
+  border-color: $i-line-soft;
+  background: transparent;
+  font-family: $i-mono;
+  font-size: 17rpx;
+  letter-spacing: 0.04em;
+  color: $i-faint;
+}
+
 /* B2.7-3：本主题支持在线预订加购的提示 */
 .addon-hint {
   margin-top: 12rpx;
@@ -415,10 +426,11 @@ onLoad(async (options) => {
 }
 
 .slot {
-  padding: 24rpx;
-  border: 1rpx solid $m-line;
-  border-radius: 26rpx;
-  background: $m-card;
+  position: relative;
+  padding: 22rpx 24rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.22);
+  border-radius: 6rpx;
+  background: linear-gradient(150deg, #17241f, #0d1512);
   animation: sh-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -430,10 +442,12 @@ onLoad(async (options) => {
   display: flex;
   align-items: center;
   gap: 14rpx;
+  padding-bottom: 14rpx;
+  border-bottom: 1rpx dashed rgba(230, 180, 92, 0.22);
 }
 
 .slot__time {
-  color: $m-brand;
+  color: $i-gold;
   font-size: 34rpx;
   font-weight: 650;
 }

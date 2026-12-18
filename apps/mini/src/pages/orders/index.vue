@@ -84,8 +84,8 @@ onShow(() => {
 <template>
   <view :class="rootClass">
     <view class="head">
-      <view class="head__title">我的订单</view>
-      <view class="head__sub">成局与退款进度会在这里更新</view>
+      <view class="head__title">票根夹</view>
+      <view class="head__sub">按场次排好，开场前看最新一张</view>
     </view>
 
     <ReadonlyBanner />
@@ -116,25 +116,31 @@ onShow(() => {
           :style="{ animationDelay: `${(groupIndex * 2 + index) * 42}ms` }"
           @tap="openDetail(order)"
         >
-          <view class="order__head">
-            <text class="order__theme">{{ order.themeName ?? '主题场次' }}</text>
-            <view class="order__tags">
-              <text v-if="orderRefundSubStatusText(order)" class="order__refund">{{ orderRefundSubStatusText(order) }}</text>
-              <text class="order__state" :class="`state--${statusClass(order.status)}`">
-                {{ orderStatusText(order) }}
-              </text>
+          <view class="order__stub">
+            <text class="order__no">{{ order.orderNo.slice(-4) }}</text>
+            <text class="order__stub-label">NO.</text>
+          </view>
+          <view class="order__main">
+            <view class="order__head">
+              <text class="order__theme">{{ order.themeName ?? '主题场次' }}</text>
+              <view class="order__tags">
+                <text v-if="orderRefundSubStatusText(order)" class="order__refund">{{ orderRefundSubStatusText(order) }}</text>
+                <text class="order__state" :class="`state--${statusClass(order.status)}`">
+                  {{ orderStatusText(order) }}
+                </text>
+              </view>
             </view>
-          </view>
-          <view class="order__meta">{{ dateLabel(order.slotStartAt) }} · {{ String(order.slotStartAt ?? '').slice(11, 16) }} · {{ order.roomName }}</view>
-          <view v-if="order.shopName" class="order__shop">{{ order.shopName }}</view>
-          <view class="order__row">
-            <text class="order__seats">{{ order.mode === 'PACKAGE' ? '包场' : '拼场' }} · {{ order.seats }} 人</text>
-            <text class="order__amount sh-mono">{{ money(order.totalAmount) }}</text>
-          </view>
-          <view v-if="order.status === 'GROUPING'" class="order__hint">拼场中，成局后自动确认，未成局原路退款</view>
-          <view v-else-if="order.checkinCode" class="order__code">
-            <text class="sh-faint">核销码</text>
-            <text class="order__code-value sh-mono">{{ order.checkinCode }}</text>
+            <view class="order__meta">{{ dateLabel(order.slotStartAt) }} · {{ String(order.slotStartAt ?? '').slice(11, 16) }} · {{ order.roomName }}</view>
+            <view v-if="order.shopName" class="order__shop">{{ order.shopName }}</view>
+            <view class="order__row">
+              <text class="order__seats">{{ order.mode === 'PACKAGE' ? '包场' : '拼场' }} · {{ order.seats }} 人</text>
+              <text class="order__amount sh-mono">{{ money(order.totalAmount) }}</text>
+            </view>
+            <view v-if="order.status === 'GROUPING'" class="order__hint">拼场中，成局后自动确认，未成局原路退款</view>
+            <view v-else-if="order.checkinCode" class="order__code">
+              <text class="sh-faint">核销码</text>
+              <text class="order__code-value sh-mono">{{ order.checkinCode }}</text>
+            </view>
           </view>
         </view>
       </template>
@@ -196,11 +202,45 @@ onShow(() => {
 }
 
 .order {
-  padding: 24rpx;
-  border: 1rpx solid $m-line;
-  border-radius: 26rpx;
-  background: $m-card;
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  border: 1rpx solid rgba(230, 180, 92, 0.2);
+  border-radius: 6rpx;
+  background: linear-gradient(150deg, #17241f, #0d1512);
   animation: sh-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.order__stub {
+  width: 84rpx;
+  flex: none;
+  border-right: 1rpx dashed rgba(230, 180, 92, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  background: rgba(230, 180, 92, 0.05);
+}
+
+.order__no {
+  font-family: $i-mono;
+  font-size: 24rpx;
+  letter-spacing: 0.06em;
+  color: $i-gold;
+}
+
+.order__stub-label {
+  font-family: $i-mono;
+  font-size: 14rpx;
+  letter-spacing: 0.14em;
+  color: $i-faint;
+}
+
+.order__main {
+  flex: 1;
+  min-width: 0;
+  padding: 22rpx 24rpx;
 }
 
 .order__head {

@@ -11,6 +11,7 @@ import type {
   MaterialDraftResult,
   MaterialReviewResult,
   MiniMessageList,
+  MiniOrderBox,
   Order,
   OrderAddonItem,
   OrderCharacterState,
@@ -128,6 +129,9 @@ export function createApiClient(options: ApiClientOptions) {
     /** B2.6 二期：订单角色 5 态（未登记/已登记/已分配/已更换/已释放） */
     orderCharacter: (orderId: string) =>
       call<OrderCharacterState>({ path: `/mini/orders/${orderId}/character` }),
+    /** P1 玩家道具箱：核销后开箱 + 本场角色卡（只读派生，不新增表） */
+    orderBox: (orderId: string) =>
+      call<MiniOrderBox>({ path: `/mini/orders/${orderId}/box` }),
     /** 申请更换：每单 1 次，门店处理前角色仍保留 */
     requestCastChange: (orderId: string, reason?: string) =>
       call<OrderCharacterState>({

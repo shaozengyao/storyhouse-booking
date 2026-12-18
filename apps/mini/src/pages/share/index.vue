@@ -91,6 +91,18 @@ function goBack(): void {
   uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/orders/index' }) });
 }
 
+/** 三个主题各一句邀请语（运营文档 social-mechanics §2.3/§3.3/§4.3），AI 失败时兜底 */
+const THEME_INVITES: Array<{ key: string; copy: string }> = [
+  { key: '雾港', copy: '我不是凶手，因为那晚我根本不在码头。' },
+  { key: '民国', copy: '第七个人还没来。' },
+  { key: '星尘', copy: '房费不收钱，收一段记忆。' },
+];
+
+function inviteOf(themeName: string, fallbackText: string): string {
+  const matched = THEME_INVITES.find((item) => themeName.includes(item.key));
+  return matched ? matched.copy : fallbackText;
+}
+
 /** AI-03 失败时用模板文案兜底，保留场次真实信息 */
 async function loadFallback(): Promise<void> {
   if (!orderId.value) {
@@ -110,9 +122,10 @@ async function loadFallback(): Promise<void> {
       : need > 0
         ? `还差 ${need} 人`
         : '已成局，等你入场';
+    const themeName = detail.order.themeName ?? detail.slot?.themeName ?? '本场主题';
     fallback.value = {
       title: orderCancelled.value ? '本场已取消' : need > 0 ? `还差 ${need} 人成局` : '已成局，等你入场',
-      copy: `${detail.order.themeName ?? detail.slot?.themeName ?? '本场主题'} · ${nickname.value} 邀请你一起开场`,
+      copy: inviteOf(themeName, `${themeName} · ${nickname.value} 邀请你一起开场`),
     };
   } catch {
     fallback.value = { title: '一起来开场', copy: '这场戏还差几个人，一起来？' };
@@ -345,6 +358,7 @@ onLoad((options) => {
 
         <view class="actions">
           <button class="sh-btn" open-type="share" :disabled="!shareable" @tap="trackShare('share_click', { channel: 'friend' })">分享给好友</button>
+          <text class="share-note">分享不设奖励，也不解锁角色卡。</text>
           <view v-if="landing" class="sh-btn sh-btn--ghost" @tap="openLanding">进入这场戏</view>
           <view
             class="sh-btn sh-btn--ghost"
@@ -567,5 +581,14 @@ button.sh-btn::after {
   color: $m-faint;
   font-size: 20rpx;
   text-align: center;
+}
+
+.share-note {
+  display: block;
+  margin-top: 14rpx;
+  text-align: center;
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: $i-ink-2;
 }
 </style>

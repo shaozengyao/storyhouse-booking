@@ -1173,6 +1173,8 @@ export type MiniOrdersByOrderIdAddonsReservePostResponse = { code: 0; message: "
 
 export type MiniOrdersByOrderIdAddonsByAddonIdCancelCancelPostResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
 
+export type MiniOrdersByOrderIdBoxBoxResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
+
 export type MiniOrdersByOrderIdCancelCancelPostBody = CancelOrderDto;
 
 export type MiniOrdersByOrderIdCancelCancelPostResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };

@@ -280,6 +280,60 @@ export interface OrderCharacterState {
   };
 }
 
+/** 道具箱状态：未核销 / 已核销待发卡 / 已发卡 / 已散场 / 未到场 / 已取消 */
+export type PlayerBoxState =
+  | 'LOCKED'
+  | 'PENDING_CARD'
+  | 'READY'
+  | 'FINISHED'
+  | 'MISSED'
+  | 'CLOSED';
+
+/** 本场角色卡（GET /mini/orders/:orderId/box）：台词/任务无内容模型，不下发 */
+export interface MiniBoxRoleCard {
+  characterId: string;
+  name: string;
+  archetype: string;
+  summary: string;
+  portraitUrl: string | null;
+  /** 无立绘时前端走文字卡兜底 */
+  assetMissing: boolean;
+  tags: string[];
+  cardNo: string;
+  costumes: Array<{
+    name: string;
+    imageUrl: string | null;
+    sizes: string;
+    rentable: boolean;
+  }>;
+  issuedAt: string | null;
+}
+
+export interface MiniOrderBox {
+  orderId: string;
+  orderNo: string;
+  shopName: string;
+  themeId: string;
+  themeName: string;
+  slotId: string;
+  slotStartAt: string | null;
+  roomName: string;
+  seats: number;
+  playerStatus: PlayerOrderStatus;
+  playerStatusText: string;
+  checkedInAt: string | null;
+  checkinCode: string | null;
+  box: {
+    state: PlayerBoxState;
+    stateText: string;
+    hint: string;
+    opened: boolean;
+    openedAt: string | null;
+    lockedReason: string;
+  };
+  card: MiniBoxRoleCard | null;
+}
+
 /** 门店选角工作台：本场分配 + 意愿清单 */
 export interface CastingBoardCast {
   castId: string;

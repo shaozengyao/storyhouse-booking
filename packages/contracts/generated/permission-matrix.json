@@ -16,15 +16,15 @@
     "allowedCellNote": "ALLOWED 期望值为控制器成功码；业务层仍可能按数据范围拒绝，抽样只断言可确定的端点"
   },
   "summary": {
-    "endpoints": 358,
-    "cells": 3580,
+    "endpoints": 359,
+    "cells": 3590,
     "modules": 27,
     "byStatus": {
-      "200": 878,
+      "200": 883,
       "201": 370,
       "204": 3,
-      "401": 331,
-      "403": 1998
+      "401": 332,
+      "403": 2002
     },
     "with422": 169
   },
@@ -2205,6 +2205,46 @@
           "regionalOps"
         ]
       }
+    },
+    {
+      "method": "GET",
+      "path": "/api/mini/orders/:orderId/box",
+      "tag": "选角",
+      "controller": "CastingMiniController",
+      "handler": "box",
+      "source": "apps/api/src/modules/casting/casting.mini.controller.ts",
+      "public": false,
+      "roles": [],
+      "permissions": [],
+      "staffFeature": false,
+      "allowPlayerInStaff": false,
+      "signatureProtected": false,
+      "successStatus": 200,
+      "cells": {
+        "anonymous": 401,
+        "player": 200,
+        "staff": 403,
+        "shopManager": 200,
+        "frontDesk": 200,
+        "dm": 200,
+        "regionalOps": 200,
+        "platformAdmin": 403,
+        "platformOps": 403,
+        "platformFinance": 403
+      },
+      "reasons": {
+        "anonymous": "UNAUTHENTICATED",
+        "player": "ALLOWED",
+        "staff": "SCOPE_DENIED",
+        "shopManager": "ALLOWED",
+        "frontDesk": "ALLOWED",
+        "dm": "ALLOWED",
+        "regionalOps": "ALLOWED",
+        "platformAdmin": "SCOPE_DENIED",
+        "platformOps": "SCOPE_DENIED",
+        "platformFinance": "SCOPE_DENIED"
+      },
+      "validation422": null
     },
     {
       "method": "POST",

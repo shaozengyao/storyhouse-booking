@@ -1,0 +1,75 @@
+// 玩家端「数字道具箱 / 推开就入戏」设计令牌
+// 来源：design-system.md（暗绿 + 纸 + 朱红 + 烫金）；仅玩家端使用，不改门店端。
+$i-void: #070b0a;
+$i-bg: #0c1512;
+$i-bg-2: #14211c;
+$i-wine: #1e0b11;
+$i-wine-2: #2b0f16;
+$i-paper: #f2e8d5;
+$i-paper-2: #e4d6bc;
+$i-paper-3: #d6c4a4;
+
+$i-ink: #f4ede0;
+$i-ink-2: #c9c0b1;
+$i-muted: #9a9082;
+$i-faint: #776f63;
+
+$i-line: rgba(244, 237, 224, 0.14);
+$i-line-soft: rgba(244, 237, 224, 0.08);
+
+$i-vermilion: #f0472e;
+$i-vermilion-deep: #b3221a;
+$i-gold: #e6b45c;
+$i-gold-pale: #f3d9a4;
+$i-cyan: #3bf0d2;
+$i-amber: #f0a63c;
+$i-pink: #e8a0b4;
+
+$i-paper-ink: #1b130b;
+$i-paper-ink-2: #4a3b2a;
+$i-paper-muted: #7a6650;
+
+$i-serif: 'Noto Serif CJK SC', 'Songti SC', 'Source Han Serif SC', serif;
+$i-sans: 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', -apple-system, sans-serif;
+$i-mono: 'SF Mono', 'JetBrains Mono', 'DejaVu Sans Mono', 'Roboto Mono', ui-monospace, monospace;
+
+$i-pad: 32rpx;
+$i-pad-320: 24rpx;
+$i-r-sm: 8rpx;
+$i-r-md: 12rpx;
+$i-r-lg: 20rpx;
+$i-h-btn: 96rpx;
+$i-h-btn-320: 92rpx;
+
+$i-paper-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 40%),
+  radial-gradient(120% 90% at 20% 0%, #f7eedc 0%, $i-paper 55%, $i-paper-2 100%);
+$i-wax-bg: radial-gradient(60% 60% at 32% 28%, #e0432c 0%, #b3221a 46%, #7c130f 100%);
+
+@mixin i-title {
+  font-family: $i-serif;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.06;
+}
+
+@mixin i-mono {
+  font-family: $i-mono;
+  font-variant-numeric: tabular-nums;
+}
+
+@mixin i-paper {
+  background: $i-paper-bg;
+  color: $i-paper-ink;
+}
+
+// 动效降级：位移 ≤4px、时长 ≤120ms，只保留透明度
+@mixin i-reduce {
+  .reduce-motion & {
+    animation-duration: 120ms !important;
+    transition-duration: 120ms !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 120ms !important;
+    transition-duration: 120ms !important;
+  }
+}

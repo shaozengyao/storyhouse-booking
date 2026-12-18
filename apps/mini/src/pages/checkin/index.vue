@@ -4,6 +4,7 @@ import { onLoad, onShow } from '@dcloudio/uni-app';
 import type { OrderDetail } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
 import { dateLabel, timeOf, money } from '@/utils/format';
+import IxDoorOverlay from '@/components/immersive/IxDoorOverlay.vue';
 
 const orderId = ref('');
 const detail = ref<OrderDetail | null>(null);
@@ -72,6 +73,33 @@ const state = computed<'loading' | 'error' | 'checkedIn' | 'cancelled' | 'expire
 
 let timer: ReturnType<typeof setInterval> | null = null;
 
+/** P1 推门：核销成功后一次全屏层，同场不重复；始终可跳过 */
+const doorVisible = ref(false);
+const doorVariant = computed<'harbor' | 'republic' | 'stardust'>(() => {
+  const name = order.value?.themeName ?? detail.value?.slot?.themeName ?? '';
+  if (name.includes('民国')) return 'republic';
+  if (name.includes('星尘')) return 'stardust';
+  return 'harbor';
+});
+const doorKey = computed(() => `sh_door_${orderId.value}`);
+
+function openBox(): void {
+  if (!orderId.value) return;
+  uni.navigateTo({ url: `/pages/box/index?orderId=${orderId.value}` });
+}
+
+function enterBoxFromDoor(): void {
+  doorVisible.value = false;
+  openBox();
+}
+
+function maybeShowDoor(): void {
+  if (!orderId.value || !checkedIn.value) return;
+  if (uni.getStorageSync(doorKey.value) === '1') return;
+  uni.setStorageSync(doorKey.value, '1');
+  doorVisible.value = true;
+}
+
 async function load(): Promise<void> {
   if (!orderId.value) return;
   error.value = '';
@@ -82,6 +110,7 @@ async function load(): Promise<void> {
     if (res.data.order.checkinCode) {
       lastCode.value = res.data.order.checkinCode;
     }
+    maybeShowDoor();
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -167,6 +196,7 @@ onBeforeUnmount(() => {
           {{ order.checkedInAt ? `已于 ${timeOf(order.checkedInAt)} 核销` : '工作人员已完成核销' }}
         </view>
         <view v-if="unpaid > 0" class="done-tail">尾款 {{ money(unpaid) }} 待结清</view>
+        <view class="done-box" @tap="openBox">打开本场道具箱</view>
       </view>
 
       <view v-else-if="state === 'cancelled'" class="ticket-white ticket-white--cancel">
@@ -198,6 +228,15 @@ onBeforeUnmount(() => {
         <view class="sh-btn sh-btn--ghost" @tap="contactShop">核销遇到问题</view>
       </view>
     </template>
+
+    <IxDoorOverlay
+      :visible="doorVisible"
+      :theme-name="order?.themeName ?? detail?.slot?.themeName ?? ''"
+      :room-name="order?.roomName ?? detail?.slot?.roomName ?? ''"
+      :variant="doorVariant"
+      @close="doorVisible = false"
+      @enter-box="enterBoxFromDoor"
+    />
   </view>
 </template>
 
@@ -329,6 +368,20 @@ onBeforeUnmount(() => {
   margin-top: 16rpx;
   color: $m-amber;
   font-size: 24rpx;
+}
+
+.done-box {
+  margin: 28rpx auto 0;
+  width: 320rpx;
+  height: 84rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.5);
+  border-radius: 8rpx;
+  color: $i-gold;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(230, 180, 92, 0.08);
 }
 
 .cancel-title {

@@ -3,6 +3,11 @@ import { computed, ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import type { OrderAddonItem, OrderCharacterState, OrderDetail } from '@storyhouse/types';
 import ReadonlyBanner from '@/components/ReadonlyBanner.vue';
+import IxCountdown from '@/components/immersive/IxCountdown.vue';
+import IxGrain from '@/components/immersive/IxGrain.vue';
+import IxStamp from '@/components/immersive/IxStamp.vue';
+import IxTicket from '@/components/immersive/IxTicket.vue';
+import IxWaxSeal from '@/components/immersive/IxWaxSeal.vue';
 import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { dateLabel, money, timeOf } from '@/utils/format';
@@ -48,6 +53,13 @@ const order = computed(() => detail.value?.order ?? null);
 const slot = computed(() => detail.value?.slot ?? null);
 /** B2.6-2b：订单详情的「我的角色」，与「我的角色」页共用同一份 5 态数据 */
 const characterState = ref<OrderCharacterState | null>(null);
+/** P1 本场道具箱：核销后开箱，角色卡从 box 接口派生 */
+const boxState = ref<{
+  state: string;
+  stateText: string;
+  hint: string;
+  opened: boolean;
+} | null>(null);
 const paid = computed(() =>
   (detail.value?.payments ?? []).find((item) => item.status === 'SUCCESS'),
 );
@@ -340,6 +352,26 @@ async function loadCharacterState(): Promise<void> {
   }
 }
 
+async function loadBoxState(): Promise<void> {
+  if (!orderId.value) return;
+  try {
+    const res = await api.orderBox(orderId.value);
+    boxState.value = {
+      state: res.data.box.state,
+      stateText: res.data.box.stateText,
+      hint: res.data.box.hint,
+      opened: res.data.box.opened,
+    };
+  } catch {
+    boxState.value = null;
+  }
+}
+
+function openBox(): void {
+  if (!orderId.value) return;
+  uni.navigateTo({ url: `/pages/box/index?orderId=${orderId.value}` });
+}
+
 function goMyCharacters(): void {
   uni.navigateTo({ url: '/pages/my-characters/index' });
 }
@@ -352,7 +384,7 @@ async function load(): Promise<void> {
     await ensureLogin();
     const res = await api.getOrder(orderId.value);
     detail.value = res.data;
-    await Promise.all([loadReorder(), loadAddons(), loadCharacterState()]);
+    await Promise.all([loadReorder(), loadAddons(), loadCharacterState(), loadBoxState()]);
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -645,25 +677,74 @@ onShow(() => {
       <view class="sh-btn sh-btn--ghost retry" @tap="load">重试</view>
     </view>
     <template v-else-if="order">
+      <view class="head">
+        <view>
+          <text class="head__title">你的票根</text>
+          <text class="head__sub sh-mono">ORDER {{ order.orderNo }}</text>
+        </view>
+        <IxStamp :text="orderStatusText(order)" :tone="statusTone === 'confirmed' ? 'cyan' : 'gold'" />
+      </view>
+
+      <IxTicket class="ticket enter" :rotate="true">
+        <template #main>
+          <view class="tk-top">
+            <view>
+              <text class="tk-brand">戏舍</text>
+              <text class="tk-brand__en">STORYHOUSE · {{ order.shopName || '本店' }}</text>
+            </view>
+            <text class="tk-admit">ADMIT {{ order.mode === 'PACKAGE' ? 'ALL' : 'ONE' }}</text>
+          </view>
+          <text class="tk-title">{{ order.themeName ?? slot?.themeName ?? '主题场次' }}</text>
+          <view class="tk-when">
+            <text class="tk-date">{{ String(order.slotStartAt ?? slot?.startAt ?? '').slice(5, 10).replace('-', '.') }}</text>
+            <view class="tk-time">
+              <text class="tk-time__value">{{ timeOf(order.slotStartAt ?? slot?.startAt) }}</text>
+              <text class="tk-time__hint">开场</text>
+            </view>
+          </view>
+          <view class="tk-grid">
+            <view class="tk-grid__g">
+              <text class="tk-grid__s">厅</text>
+              <text class="tk-grid__b">{{ order.roomName ?? slot?.roomName ?? '本场厅' }}</text>
+            </view>
+            <view class="tk-grid__g">
+              <text class="tk-grid__s">人数</text>
+              <text class="tk-grid__b">{{ order.seats }} 人 · {{ order.mode === 'PACKAGE' ? '包场' : '拼场' }}</text>
+            </view>
+            <view class="tk-grid__g">
+              <text class="tk-grid__s">本场你演</text>
+              <text class="tk-grid__b tk-grid__b--role">
+                {{ characterState?.character?.name ?? '门店还在安排角色' }}
+              </text>
+            </view>
+            <view class="tk-grid__g">
+              <text class="tk-grid__s">合计 / 已支付</text>
+              <text class="tk-grid__b">{{ amountText }}</text>
+            </view>
+          </view>
+          <view
+            v-if="order.checkinCode && ['UPCOMING', 'ONGOING', 'FINISHED'].includes(String(order.status))"
+            class="tk-code"
+          >
+            <text class="tk-code__s">到店核销码 / 6 位</text>
+            <text class="tk-code__b sh-mono">{{ order.checkinCode.slice(0, 3) }} {{ order.checkinCode.slice(3) }}</text>
+            <text class="tk-code__hint">向前台报这 6 位数字，本页不展示二维码</text>
+          </view>
+        </template>
+        <template #stub>
+          <text class="tk-stub__mono">{{ statusHint }}</text>
+          <IxWaxSeal class="tk-wax" text="票" size="sm" />
+        </template>
+      </IxTicket>
+
+      <view v-if="order.status === 'UPCOMING'" class="count-row">
+        <IxCountdown label="DOORS OPEN IN / 距开场" :target="order.slotStartAt ?? slot?.startAt" mode="clock" />
+        <text class="count-row__hint">开场前 15 分钟到店</text>
+      </view>
+
       <view class="status" :class="`status--${statusTone}`">
         <view class="status__label">{{ orderStatusText(order) }}</view>
         <view class="status__hint">{{ statusHint }}</view>
-      </view>
-
-      <view class="card enter">
-        <view class="card__theme">{{ order.themeName ?? slot?.themeName ?? '主题场次' }}</view>
-        <view class="card__meta">
-          {{ dateLabel(order.slotStartAt ?? slot?.startAt) }} ·
-          {{ timeOf(order.slotStartAt ?? slot?.startAt) }}
-          <text v-if="order.roomName || slot?.roomName">
-            · {{ order.roomName ?? slot?.roomName }}</text
-          >
-        </view>
-        <view class="card__tags">
-          <text class="sh-chip sh-chip--on">{{ order.mode === 'PACKAGE' ? '包场' : '拼场' }}</text>
-          <text class="sh-chip">{{ order.seats }} 人</text>
-          <text v-if="slot" class="sh-chip">{{ slot.soldSeats }}/{{ slot.maxPlayers }} 已售</text>
-        </view>
       </view>
 
       <view class="section">
@@ -766,6 +847,17 @@ onShow(() => {
           如需更换角色，请在开场前 4 小时（{{ dateLabel(characterState.change.deadline) }}
           {{ timeOf(characterState.change.deadline) }}）前申请。
         </view>
+      </view>
+
+      <view v-if="boxState" class="boxlink" @tap="openBox">
+        <view class="boxlink__icon">
+          <view class="boxlink__hole" />
+        </view>
+        <view class="boxlink__tx">
+          <text class="boxlink__title">我的道具箱 · {{ boxState.stateText }}</text>
+          <text class="boxlink__sub">{{ boxState.hint }}</text>
+        </view>
+        <text class="boxlink__go">{{ boxState.opened ? '打开 ›' : '查看 ›' }}</text>
       </view>
 
       <view v-if="addons.length || onlineReservable" class="section">
@@ -1001,12 +1093,288 @@ onShow(() => {
         </view>
       </view>
     </template>
+
+    <IxGrain />
   </view>
 </template>
 
 <style lang="scss" scoped>
 .nav-space {
   width: 64rpx;
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: 24rpx;
+}
+
+.head__title {
+  display: block;
+  font-family: $i-serif;
+  font-weight: 900;
+  font-size: 46rpx;
+  color: $i-ink;
+}
+
+.head__sub {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 16rpx;
+  letter-spacing: 0.1em;
+  color: $i-muted;
+}
+
+.ticket {
+  margin-top: 22rpx;
+}
+
+.tk-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.tk-brand {
+  display: block;
+  font-family: $i-serif;
+  font-weight: 900;
+  font-size: 24rpx;
+  letter-spacing: 0.14em;
+  color: $i-paper-ink;
+}
+
+.tk-brand__en {
+  display: block;
+  margin-top: 4rpx;
+  font-family: $i-mono;
+  font-size: 14rpx;
+  letter-spacing: 0.2em;
+  color: $i-paper-muted;
+}
+
+.tk-admit {
+  font-family: $i-mono;
+  font-size: 15rpx;
+  letter-spacing: 0.16em;
+  color: $i-vermilion-deep;
+  border: 1rpx solid rgba(179, 34, 26, 0.55);
+  padding: 4rpx 8rpx;
+  transform: rotate(2deg);
+}
+
+.tk-title {
+  display: block;
+  margin-top: 16rpx;
+  font-family: $i-serif;
+  font-weight: 900;
+  font-size: 54rpx;
+  line-height: 1.05;
+  color: $i-paper-ink;
+}
+
+.tk-when {
+  display: flex;
+  align-items: flex-end;
+  gap: 16rpx;
+  margin-top: 14rpx;
+  padding-bottom: 14rpx;
+  border-bottom: 1rpx solid rgba(33, 26, 18, 0.28);
+}
+
+.tk-date {
+  font-family: $i-mono;
+  font-size: 40rpx;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  color: $i-paper-ink;
+}
+
+.tk-time {
+  margin-left: auto;
+  text-align: right;
+}
+
+.tk-time__value {
+  display: block;
+  font-family: $i-mono;
+  font-size: 48rpx;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  color: $i-vermilion-deep;
+}
+
+.tk-time__hint {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 15rpx;
+  letter-spacing: 0.1em;
+  color: $i-paper-muted;
+}
+
+.tk-grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 12rpx;
+}
+
+.tk-grid__g {
+  width: 50%;
+  padding: 8rpx 0 8rpx 14rpx;
+  border-left: 1rpx solid rgba(33, 26, 18, 0.16);
+
+  &:nth-child(odd) {
+    padding-left: 0;
+    border-left: none;
+  }
+}
+
+.tk-grid__s {
+  display: block;
+  font-size: 15rpx;
+  letter-spacing: 0.08em;
+  color: $i-paper-muted;
+}
+
+.tk-grid__b {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: $i-paper-ink;
+}
+
+.tk-grid__b--role {
+  color: $i-vermilion-deep;
+  font-family: $i-serif;
+  font-size: 24rpx;
+}
+
+.tk-code {
+  margin-top: 12rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx dashed rgba(33, 26, 18, 0.3);
+}
+
+.tk-code__s {
+  display: block;
+  font-size: 15rpx;
+  letter-spacing: 0.14em;
+  color: $i-paper-muted;
+}
+
+.tk-code__b {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 46rpx;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+  color: $i-paper-ink;
+  white-space: nowrap;
+}
+
+.tk-code__hint {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 16rpx;
+  color: $i-paper-muted;
+}
+
+.tk-stub__mono {
+  font-size: 20rpx;
+  line-height: 1.5;
+  color: $i-paper-ink-2;
+  padding-right: 80rpx;
+}
+
+.tk-wax {
+  position: absolute;
+  right: 24rpx;
+  top: -40rpx;
+  z-index: 6;
+}
+
+.count-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: 22rpx;
+  padding: 20rpx 24rpx;
+  border: 1rpx solid rgba(59, 240, 210, 0.28);
+  border-radius: 4rpx;
+  background: linear-gradient(110deg, rgba(59, 240, 210, 0.1), rgba(59, 240, 210, 0.02));
+}
+
+.count-row__hint {
+  font-size: 20rpx;
+  color: $i-muted;
+}
+
+.boxlink {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin-top: 24rpx;
+  padding: 22rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.22);
+  border-radius: 4rpx;
+  background: linear-gradient(110deg, rgba(230, 180, 92, 0.08), rgba(230, 180, 92, 0.02));
+}
+
+.boxlink__icon {
+  width: 56rpx;
+  height: 56rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.45);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.boxlink__hole {
+  width: 12rpx;
+  height: 12rpx;
+  border: 3rpx solid $i-gold;
+  border-radius: 50%;
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 3rpx;
+    top: 9rpx;
+    width: 3rpx;
+    height: 10rpx;
+    background: $i-gold;
+  }
+}
+
+.boxlink__tx {
+  flex: 1;
+  min-width: 0;
+}
+
+.boxlink__title {
+  display: block;
+  font-size: 24rpx;
+  color: $i-gold;
+}
+
+.boxlink__sub {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  line-height: 1.5;
+  color: $i-ink-2;
+}
+
+.boxlink__go {
+  font-family: $i-mono;
+  font-size: 18rpx;
+  color: $i-muted;
+  flex: none;
 }
 
 .status {
