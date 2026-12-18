@@ -321,6 +321,11 @@ const steps = computed<Step[]>(() => {
   return list;
 });
 
+/** 退款申请中/已退款：票根隐藏核销码，与列表口径一致 */
+const refundLocked = computed(() =>
+  ['REQUESTED', 'PENDING', 'DONE', 'FAILED'].includes(String(order.value?.refundSubStatus ?? '')),
+);
+
 const primaryAction = computed<OrderAction>(() =>
   order.value ? primaryActionOf(order.value) : ORDER_ACTIONS.REBOOK,
 );
@@ -773,7 +778,11 @@ onShow(() => {
             </view>
           </view>
           <view
-            v-if="order.checkinCode && ['UPCOMING', 'ONGOING', 'FINISHED'].includes(String(order.status))"
+            v-if="
+              order.checkinCode &&
+              !refundLocked &&
+              ['UPCOMING', 'ONGOING', 'FINISHED'].includes(String(order.status))
+            "
             class="tk-code"
           >
             <text class="tk-code__s">到店核销码 / 6 位</text>
@@ -854,7 +863,11 @@ onShow(() => {
             ><text class="row__value sh-mono">{{ paidText }}</text></view
           >
           <view
-            v-if="order.checkinCode && ['UPCOMING', 'ONGOING', 'FINISHED'].includes(order.status)"
+            v-if="
+              order.checkinCode &&
+              !refundLocked &&
+              ['UPCOMING', 'ONGOING', 'FINISHED'].includes(order.status)
+            "
             class="row"
           >
             <text class="row__label">核销码</text>

@@ -35,3 +35,6 @@ storage/
 
 # 交付产物（源码 zip / bundle）
 release/
+
+# 本地运行环境（MySQL 数据目录/日志），不入库
+.runtime/

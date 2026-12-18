@@ -1331,6 +1331,7 @@ export class OrdersService {
       action: dto.force ? 'ORDER_CHECKIN_FORCE' : 'ORDER_CHECKIN',
       objectType: 'booking_order',
       objectId: order.orderId,
+      reason: dto.reason?.trim() || undefined,
       after: { status: 'CHECKED_IN', forced: Boolean(dto.force) },
     });
 

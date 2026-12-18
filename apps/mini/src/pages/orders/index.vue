@@ -39,6 +39,11 @@ const groups = computed(() => {
   return [...map.entries()].map(([shopName, grouped]) => ({ shopName, orders: grouped }));
 });
 
+/** 退款申请中/已退款：票根列表隐藏核销码，改展示退款状态，避免误核销 */
+function refundLocked(order: Order): boolean {
+  return Boolean(order.refundSubStatus && order.refundSubStatus !== 'NONE');
+}
+
 /** 票根夹与详情同口径：尾款 = 总价 − 定金 */
 function balanceOfOrder(order: Order): number {
   return balanceOf(order.totalAmount ?? 0, order.depositAmount ?? 0);
@@ -150,9 +155,12 @@ onShow(() => {
               <text class="order__rule">开场前 4 小时可退改</text>
             </view>
             <view v-if="order.status === 'GROUPING'" class="order__hint">拼场中，成局后自动确认，未成局原路退款</view>
-            <view v-else-if="order.checkinCode" class="order__code">
+            <view v-else-if="order.checkinCode && !refundLocked(order)" class="order__code">
               <text class="sh-faint">核销码</text>
               <text class="order__code-value sh-mono">{{ order.checkinCode }}</text>
+            </view>
+            <view v-else-if="refundLocked(order)" class="order__refund-line">
+              {{ orderRefundSubStatusText(order) }} · 核销码已隐藏
             </view>
           </view>
         </view>
@@ -385,6 +393,15 @@ onShow(() => {
 
 .order__rule {
   color: $m-faint;
+}
+
+.order__refund-line {
+  margin-top: 10rpx;
+  padding: 8rpx 14rpx;
+  border-radius: 12rpx;
+  background: $m-red-bg;
+  color: $m-red;
+  font-size: 20rpx;
 }
 
 .order__code {

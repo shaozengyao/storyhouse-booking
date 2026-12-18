@@ -172,10 +172,14 @@ function applyError(err: unknown): void {
   window.setTimeout(() => (errorFlash.value = false), 400);
 }
 
-async function confirmCheckin(orderId: string, force = false): Promise<void> {
+async function confirmCheckin(
+  orderId: string,
+  force = false,
+  reason?: string,
+): Promise<void> {
   submitting.value = true;
   try {
-    await ordersApi.checkin(orderId, force, true);
+    await ordersApi.checkin(orderId, force, true, reason);
     const order = result.value?.order;
     const current = result.value;
     result.value = {
@@ -250,24 +254,27 @@ async function submit(): Promise<void> {
   }
 }
 
-async function forceCheckin(): Promise<void> {  const target = result.value;
+async function forceCheckin(): Promise<void> {
+  const target = result.value;
   if (!target?.order || !target.canForce) {
     return;
   }
+  let reason = '';
   try {
     const { value } = await ElMessageBox.prompt('补录核销需填写原因，便于审计', '店长补录', {
       inputValue: '玩家迟到，店长确认补录',
       confirmButtonText: '确认补录',
       cancelButtonText: '返回',
     });
-    if (!String(value ?? '').trim()) {
+    reason = String(value ?? '').trim();
+    if (!reason) {
       ElMessage.warning('请填写补录原因');
       return;
     }
   } catch {
     return;
   }
-  await confirmCheckin(target.order.orderId, true);
+  await confirmCheckin(target.order.orderId, true, reason);
 }
 
 /** 撤销核销：AC-S08 仅店长可见/可操作，前台调用会被 403 */

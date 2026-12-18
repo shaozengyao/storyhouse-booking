@@ -211,3 +211,57 @@ e2e 复现说明：本机 `apps/api/.env`（未跟踪）里 `MINI_MIN_SUPPORTED_
 - `order_role_card` 仅服务玩家箱内角色卡；NPC 工作台的选角/角色分配仍读 `slot_character_cast`，本次未改其读写路径。
 - 新增 `RoleCardService` 可在 NPC 端“本场角色发放状态”中复用，但当前无 NPC 侧接口与展示；若下一步要做 NPC 角色卡查看/补发，需要新增只读接口与权限登记（建议沿用本次 GET + 信封 + `sh_app` 最小权限模式）。
 - 撤销核销会作废角色卡，NPC 端如展示发放状态需同步该状态语义（`ISSUED` / `VOID`）。
+
+---
+
+# 8. 市场复测 P0/P1 修复（2026-12-18 第二批）
+
+## 8.1 范围与结论
+
+本轮针对市场/产品复测的 2 个 P0 与 7 条 P1（含追加 2 条）修复，未合并 `main`、未 push。
+
+| 项 | 问题 | 处理 |
+| --- | --- | --- |
+| P0-1 | 拼场首单后 `slot.status=PUBLISHED→LOCKED`，选场把 LOCKED 判为不可订，文案「拼场已截止」 | 公开选场新增服务端唯一口径 `orderable / orderBlockedReason / stateText / needPlayers`：拼场 LOCKED 在 `groupDeadline` 前且有余位时 `orderable=true`，文案「待成局 · 还差 N 人」；包场被订走仍不可加入；下单校验与 `orderable` 同步 |
+| P0-2 | 1 人待支付票根金额错：尾款显示总价、底部实付 ¥0 | 新增 `depositPreview / balanceOf / amountSummaryOf` 统一总价/定金/尾款/实付；下单页不再用总价当定金；票根、票根夹、成功页同口径；待支付底部显示「待付定金」而非「实付 ¥0」 |
+| P1-1 | 受邀链接落地停在「今天」tab；跨场次分享静默变 NATURAL | 落地以 `slotId` 为权威定位日期并打开对应确认单；跨场次 `shareNo` 下单返回 422「这场邀请只适用于原场次」，不再静默降级 |
+| P1-2 | 同 slot 重复生成 shareNo、邀请人为 NULL | `share-cards` 复用同场次 ACTIVE shareNo，补写 `inviter_wx_user_id`（不覆盖已有邀请人） |
+| P1-3 | 成功页暴露 `EXTERNAL_BLOCKED` | 改为「成局提醒还在开通中：授权会先记录…」，异常码同样做可读映射 |
+| P1-4 | 商家准备度/素材包入口缺失 | 订单详情新增「门店准备度」（道具箱 / 开箱状态 / 角色卡 N 张）与素材包入口；无数据源明确「暂未接入」，不编造 |
+| P1-5 | 主题海报 1/3 留白、邀请语 40 字 | 海报正文与信息卡整体上移收紧留白；邀请语 AI/落地/海报统一 40 字截断 |
+| P1-6 | 补录核销原因没入库 | 核销 DTO 新增 `reason`，门店端补录弹窗把原因随核销提交并落 `audit_log.reason`（`ORDER_CHECKIN_FORCE`） |
+| P1-7 | 已退款订单票根列表仍显示核销码 | 列表与详情统一：退款申请中/已退款隐藏核销码，列表显示退款状态文案 |
+
+## 8.2 关键实现位置
+
+- `apps/api/src/modules/public/public.service.ts`：`mapSlot` 计算 `orderable / stateText / needPlayers / orderBlockedReason`，列表与详情共用。
+- `apps/api/src/modules/orders/orders.service.ts`：包场仅 PUBLISHED 可下单；拼场截止文案统一；`shareNo` 跨场次拒绝；核销审计写 `reason`。
+- `apps/api/src/modules/ai/ai.service.ts` + `ai.controller.ts`：分享卡复用 shareNo、落邀请人。
+- `apps/api/src/modules/payments/payments.service.ts`：支付成功后累加 `share_link.paid_order_count`（分享归因支付口径）。
+- `apps/mini/src/utils/order-pricing.ts`：`depositPreview / balanceOf / amountSummaryOf`（1/4/6 人单同一公式）。
+- `apps/mini/src/pages/slots|order|order-detail|orders|success|share`、`apps/mini/src/utils/poster.ts`：选场口径、金额四件套、落地定位、40 字截断与海报版式。
+- `apps/store/src/components/CheckinDesk.vue`、`apps/store/src/api/orders.ts`：补录原因采集与提交。
+
+## 8.3 验证记录（干净库）
+
+| 项 | 命令 | 结果 |
+| --- | --- | --- |
+| 干净库 | `DROP DATABASE → db-v2/bootstrap.sh --skip-grants`（含 seed） | 97 表 / 9 视图，50 场次 |
+| 全量 e2e | `apps/api` 下 `jest --config test/jest-e2e.json --runInBand` | 见本节末尾输出 |
+| typecheck | `npm run typecheck` | api / store / mini 全通过 |
+| 契约 | `npm run contracts:check` | 359 条路由，33 个契约测试通过 |
+| 权限 | `npm run permissions:verify` | 端点 359 / 身份 10 / 单元格 3590，全覆盖通过 |
+| 构建 | `build:h5`、`build:mp-weixin`、`build`（store/api） | 全部成功 |
+
+新增自动化用例（`apps/api/test/closed-loop-p0.e2e-spec.ts`，14 条）：
+首单锁场后仍可加入、第二人同场加入、包场被订走不可加入、容量边界、截止边界、
+跨场次 shareNo 拒绝、分享号复用与邀请人、1/4/6 人金额、分享落地定位、
+受邀下单归因 + `paid_order_count`、支付达成局、列表与详情口径一致。
+
+单测（`apps/mini/src/utils/order-pricing.spec.ts`）：1/4/6 人定金、尾款与四件套口径。
+
+## 8.4 未完成 / 说明
+
+1. 素材包、真实小程序码仍无数据源，页面统一显示「暂未接入」，不画假码。
+2. 「商家准备度」的角色卡总数取自主题角色配置，发放状态取自订单角色卡接口；未新增接口。
+3. 本轮未改 NPC 工作台逻辑，NPC 合并时需以本 HEAD 为新基线。

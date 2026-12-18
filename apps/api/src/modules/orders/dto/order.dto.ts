@@ -118,6 +118,12 @@ export class CheckinOrderDto {
   @IsOptional()
   @IsBoolean()
   force?: boolean;
+
+  /** 补录/核销原因：随核销一起落审计，便于事后追溯 */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  reason?: string;
 }
 
 export class CheckinRevertDto {

@@ -90,10 +90,15 @@ export const ordersApi = {
     reason?: string,
   ): Promise<OrderSummary> =>
     http.post<OrderSummary>(`/orders/${orderId}/reschedule`, { targetSlotId, reason }),
-  checkin: (orderId: string, force = false, silent = false): Promise<OrderDetailResult> =>
+  checkin: (
+    orderId: string,
+    force = false,
+    silent = false,
+    reason?: string,
+  ): Promise<OrderDetailResult> =>
     silent
-      ? http.postSilent<OrderDetailResult>(`/orders/${orderId}/checkin`, { force })
-      : http.post<OrderDetailResult>(`/orders/${orderId}/checkin`, { force }),
+      ? http.postSilent<OrderDetailResult>(`/orders/${orderId}/checkin`, { force, reason })
+      : http.post<OrderDetailResult>(`/orders/${orderId}/checkin`, { force, reason }),
   revertCheckin: (orderId: string, reason: string): Promise<OrderDetailResult> =>
     http.post<OrderDetailResult>(`/orders/${orderId}/checkin/revert`, { reason }),
   revealPhone: (

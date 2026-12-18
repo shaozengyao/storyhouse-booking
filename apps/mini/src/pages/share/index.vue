@@ -156,6 +156,11 @@ async function loadFromSlot(): Promise<void> {
   }
 }
 
+/** 邀请语统一 40 字上限：AI 文案、落地文案与海报同一口径，避免长短不一 */
+function clampCopy(value: string | null | undefined): string {
+  return String(value ?? '').slice(0, 40);
+}
+
 async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
@@ -164,7 +169,7 @@ async function load(): Promise<void> {
     try {
       const info = await api.getShareLanding(shareNo.value);
       landing.value = info.data as ShareLanding;
-      copyText.value = info.data.needText;
+      copyText.value = clampCopy(info.data.needText);
       // 阅读进度先渲染，AI 文案随后补上：未登录也能看
       loading.value = false;
       void trackVisit(shareNo.value);
@@ -190,17 +195,19 @@ async function load(): Promise<void> {
     });
     share.value = res.data.result;
     shareNo.value = share.value.shareNo || shareNo.value;
-    copyText.value = share.value.copy;
+    copyText.value = clampCopy(share.value.copy);
   } catch {
     aiFailed.value = true;
     await loadFallback();
     if (!copyText.value) {
-      copyText.value =
-        fallback.value?.copy ?? (landing.value ? `${landing.value.needText} · ${nickname.value} 邀请你` : '');
+      copyText.value = clampCopy(
+        fallback.value?.copy ??
+          (landing.value ? `${landing.value.needText} · ${nickname.value} 邀请你` : ''),
+      );
     }
   } finally {
     if (!copyText.value) {
-      copyText.value = landing.value?.needText ?? '这场戏还差几个人，一起来？';
+      copyText.value = clampCopy(landing.value?.needText ?? '这场戏还差几个人，一起来？');
     }
     loading.value = false;
   }
@@ -227,7 +234,7 @@ function savePoster(): void {
     // Q-14：没有真实小程序码，海报不绘制任何二维码图形，改为「小程序搜：戏舍」
     const svg = buildPosterSvg({
       title: title.value,
-      copy: copyText.value,
+      copy: clampCopy(copyText.value),
       shareNo: shareNo.value || slotId.value,
       footer: '小程序搜：戏舍',
       shopName: shopName.value,
@@ -289,7 +296,7 @@ onLoad((options) => {
     return;
   }
   void loadFromSlot().finally(() => {
-    copyText.value = share.value?.copy ?? fallback.value?.copy ?? '';
+    copyText.value = clampCopy(share.value?.copy ?? fallback.value?.copy ?? '');
     loading.value = false;
   });
 });
