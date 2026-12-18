@@ -1,0 +1,82 @@
+{
+  "2026-12-18": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "date": "2026-12-18",
+      "shopCount": 1,
+      "summary": {
+        "orders": 1,
+        "checkedInOrders": 0,
+        "checkedInSeats": 0,
+        "completedOrders": 0,
+        "paidAmount": 20200,
+        "refundOrders": 0,
+        "refundAmount": 0,
+        "netRevenue": 20200
+      },
+      "shops": [
+        {
+          "shopId": "1",
+          "shopName": "星栖剧场·静安店",
+          "orders": 1,
+          "checkedInOrders": 0,
+          "checkedInSeats": 0,
+          "completedOrders": 0,
+          "paidAmount": 20200,
+          "refundOrders": 0,
+          "refundAmount": 0,
+          "netRevenue": 20200
+        }
+      ],
+      "updatedAt": "2026-12-18 18:36:28"
+    },
+    "traceId": "c1d5e30b-49f3-47a5-97d5-a68997223883"
+  },
+  "2026-12-19": {
+    "code": 0,
+    "message": "ok",
+    "data": {
+      "date": "2026-12-19",
+      "shopCount": 1,
+      "summary": {
+        "orders": 3,
+        "checkedInOrders": 0,
+        "checkedInSeats": 0,
+        "completedOrders": 0,
+        "paidAmount": 5000,
+        "refundOrders": 0,
+        "refundAmount": 0,
+        "netRevenue": 5000
+      },
+      "shops": [
+        {
+          "shopId": "1",
+          "shopName": "星栖剧场·静安店",
+          "orders": 3,
+          "checkedInOrders": 0,
+          "checkedInSeats": 0,
+          "completedOrders": 0,
+          "paidAmount": 5000,
+          "refundOrders": 0,
+          "refundAmount": 0,
+          "netRevenue": 5000
+        }
+      ],
+      "updatedAt": "2026-12-18 18:36:28"
+    },
+    "traceId": "02a0d387-38e0-498a-bbd7-6e590a5a5fdf"
+  },
+  "storeOverview": {
+    "todaySlots": 7,
+    "publishedSlots": 7,
+    "todayOrders": 1,
+    "occupancyRate": 0,
+    "groupSuccessRate": 100,
+    "grossRevenue": 20200,
+    "refundAmount": 0,
+    "revenue": 20200,
+    "completedOrders": 0,
+    "avgTicket": 0
+  }
+}

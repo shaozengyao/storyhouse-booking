@@ -46,6 +46,39 @@ export interface PlatformTenant {
   createdAt?: string | null;
 }
 
+/** GET /api/ops/reports/summary：平台经营数据（按店汇总，口径与门店端看板一致） */
+export interface PlatformOpsShopStat {
+  shopId: string;
+  shopName: string;
+  orders: number;
+  checkedInOrders: number;
+  checkedInSeats: number;
+  completedOrders: number;
+  paidAmount: number;
+  refundOrders: number;
+  refundAmount: number;
+  netRevenue: number;
+}
+
+export interface PlatformOpsStatTotals {
+  orders: number;
+  checkedInOrders: number;
+  checkedInSeats: number;
+  completedOrders: number;
+  paidAmount: number;
+  refundOrders: number;
+  refundAmount: number;
+  netRevenue: number;
+}
+
+export interface PlatformOpsSummary {
+  date: string;
+  shopCount: number;
+  summary: PlatformOpsStatTotals;
+  shops: PlatformOpsShopStat[];
+  updatedAt: string;
+}
+
 export interface Paginated<T> {
   list: T[];
   total: number;

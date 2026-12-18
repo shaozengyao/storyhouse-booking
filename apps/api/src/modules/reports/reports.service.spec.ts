@@ -309,6 +309,172 @@ describe('ReportsService', () => {
     expect(db.queryOne).not.toHaveBeenCalled();
   });
 
+  it('按分享卡归因：同一场两个分享用 share_no 分行，非分享才归 NO_SHARE', async () => {
+    const db = {
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes('FROM share_link l LEFT JOIN wx_user')) {
+          return [
+            { shareNo: 'share_9_a', inviterName: '玩家小满' },
+            { shareNo: 'share_9_b', inviterName: null },
+          ];
+        }
+        return [
+          {
+            groupKey: 'share_9_a',
+            orders: 1,
+            paidOrders: 1,
+            confirmedOrders: 1,
+            amount: 10100,
+            netAmount: 10100,
+          },
+          {
+            groupKey: 'share_9_b',
+            orders: 1,
+            paidOrders: 1,
+            confirmedOrders: 0,
+            amount: 10100,
+            netAmount: 10100,
+          },
+          {
+            groupKey: 'NO_SHARE',
+            orders: 1,
+            paidOrders: 0,
+            confirmedOrders: 0,
+            amount: 0,
+            netAmount: 0,
+          },
+        ];
+      }),
+      queryOne: jest.fn(),
+    };
+    const service = serviceWith(db);
+
+    const result = await service.attribution(
+      userWith([Role.SHOP_MANAGER], ['1']),
+      '1',
+      '2026-12-19',
+      '2026-12-19',
+      'card',
+    );
+
+    expect(result.rows.map((row) => row.key)).toEqual(['share_9_a', 'share_9_b', 'NO_SHARE']);
+    // 分组键必须按 share_link 实例，而不是卡版式；非分享单不并入分享行
+    const sql = String((db.query as jest.Mock).mock.calls[0][0]);
+    expect(sql).toContain("COALESCE(NULLIF(a.share_no, ''), 'NO_SHARE')");
+    expect(sql).not.toContain('a.share_type');
+    expect(result.rows[0].label).toBe('分享卡 · 玩家小满（share_9_a）');
+    expect(result.rows[1].label).toBe('分享卡 · share_9_b');
+    expect(result.rows[1].amount).toBe(10100);
+    expect(result.rows[2].label).toBe('非分享');
+    expect(result.sampleSize).toBe(3);
+  });
+
+  it('矩阵的分享卡列按 share_no 拆分，同场两笔分享单各自成列', async () => {
+    const db = {
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes('FROM share_link l LEFT JOIN wx_user')) {
+          return [
+            { shareNo: 'share_9_a', inviterName: '玩家小满' },
+            { shareNo: 'share_9_b', inviterName: '玩家阿岚' },
+          ];
+        }
+        return [
+          {
+            rowKey: 'SHARE',
+            colKey: 'share_9_a',
+            orders: 1,
+            paidOrders: 1,
+            confirmedOrders: 1,
+            amount: 10100,
+            netAmount: 10100,
+          },
+          {
+            rowKey: 'SHARE',
+            colKey: 'share_9_b',
+            orders: 1,
+            paidOrders: 1,
+            confirmedOrders: 0,
+            amount: 10100,
+            netAmount: 10100,
+          },
+        ];
+      }),
+      queryOne: jest.fn().mockResolvedValue({ total: 20200 }),
+    };
+    const service = serviceWith(db);
+
+    const result = await service.attributionMatrix(
+      userWith([Role.SHOP_MANAGER], ['1']),
+      '1',
+      '2026-12-19',
+      '2026-12-19',
+      'card',
+    );
+
+    expect(result.columns.map((column) => column.key)).toEqual(['share_9_a', 'share_9_b']);
+    expect(result.columns[0].label).toBe('分享卡 · 玩家小满（share_9_a）');
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].key).toBe('SHARE');
+    expect(result.rows[0].orders).toBe(2);
+    expect(result.rows[0].cells.map((cell) => cell.orders)).toEqual([1, 1]);
+    expect(result.totals.orders).toBe(2);
+  });
+
+  it('平台经营数据：订单/核销/退款按店汇总，实收 = 支付 − 退款', async () => {
+    const db = {
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes('checkedInOrders')) {
+          return [
+            {
+              shopId: 1,
+              shopName: '雾港剧场',
+              orders: 3,
+              checkedInOrders: 2,
+              checkedInSeats: 5,
+              completedOrders: 2,
+              paidAmount: 30000,
+            },
+            {
+              shopId: 2,
+              shopName: '民国剧场',
+              orders: 1,
+              checkedInOrders: 0,
+              checkedInSeats: 0,
+              completedOrders: 0,
+              paidAmount: 5000,
+            },
+          ];
+        }
+        return [
+          { shopId: 1, refundOrders: 1, refundAmount: 4000 },
+          { shopId: 3, refundOrders: 1, refundAmount: 2000 },
+        ];
+      }),
+      queryOne: jest.fn(),
+    };
+    const service = serviceWith(db);
+
+    const result = await service.platformSummary('2026-12-18');
+
+    expect(result.date).toBe('2026-12-18');
+    expect(result.shopCount).toBe(3);
+    expect(result.summary).toMatchObject({
+      orders: 4,
+      checkedInOrders: 2,
+      checkedInSeats: 5,
+      completedOrders: 2,
+      paidAmount: 35000,
+      refundOrders: 2,
+      refundAmount: 6000,
+      netRevenue: 29000,
+    });
+    const shopOne = result.shops.find((shop) => shop.shopId === '1');
+    expect(shopOne).toMatchObject({ orders: 3, refundOrders: 1, netRevenue: 26000 });
+    // 只有退款、当日无场次的店也要出现，不能漏统计
+    const shopThree = result.shops.find((shop) => shop.shopId === '3');
+    expect(shopThree).toMatchObject({ orders: 0, refundOrders: 1, refundAmount: 2000, netRevenue: 0 });
+  });
+
   it('导出为当前视图聚合 CSV：BOM、文件名与审计', async () => {
     const db = {
       query: jest.fn().mockResolvedValue([

@@ -1,0 +1,262 @@
+{
+  "attributionCard_1218": {
+    "status": 200,
+    "data": {
+      "from": "2026-12-18",
+      "to": "2026-12-18",
+      "groupBy": "card",
+      "amountVisible": true,
+      "sampleSize": 1,
+      "insufficientSample": true,
+      "updatedAt": "2026-12-18 18:31:17",
+      "rows": [
+        {
+          "key": "NO_SHARE",
+          "label": "非分享",
+          "orders": 1,
+          "paidOrders": 1,
+          "confirmedOrders": 1,
+          "paidRate": 100,
+          "confirmRate": 100,
+          "insufficientSample": true,
+          "amount": 20200,
+          "netAmount": 20200
+        }
+      ]
+    }
+  },
+  "attributionMaterial_1218": {
+    "status": 200,
+    "data": {
+      "from": "2026-12-18",
+      "to": "2026-12-18",
+      "groupBy": "material",
+      "amountVisible": true,
+      "sampleSize": 1,
+      "insufficientSample": true,
+      "updatedAt": "2026-12-18 18:31:17",
+      "rows": [
+        {
+          "key": "UNATTRIBUTED",
+          "label": "未归因",
+          "orders": 1,
+          "paidOrders": 1,
+          "confirmedOrders": 1,
+          "paidRate": 100,
+          "confirmRate": 100,
+          "insufficientSample": true,
+          "amount": 20200,
+          "netAmount": 20200
+        }
+      ]
+    }
+  },
+  "attributionCard_1219": {
+    "status": 200,
+    "data": {
+      "from": "2026-12-19",
+      "to": "2026-12-19",
+      "groupBy": "card",
+      "amountVisible": true,
+      "sampleSize": 3,
+      "insufficientSample": true,
+      "updatedAt": "2026-12-18 18:31:17",
+      "rows": [
+        {
+          "key": "FRIEND",
+          "label": "好友分享",
+          "orders": 2,
+          "paidOrders": 2,
+          "confirmedOrders": 2,
+          "paidRate": 100,
+          "confirmRate": 100,
+          "insufficientSample": true,
+          "amount": 20200,
+          "netAmount": 20200
+        },
+        {
+          "key": "NO_SHARE",
+          "label": "非分享",
+          "orders": 1,
+          "paidOrders": 1,
+          "confirmedOrders": 0,
+          "paidRate": 100,
+          "confirmRate": 0,
+          "insufficientSample": true,
+          "amount": 5000,
+          "netAmount": 5000
+        }
+      ]
+    }
+  },
+  "matrixCard_1219": {
+    "status": 200,
+    "data": {
+      "from": "2026-12-19",
+      "to": "2026-12-19",
+      "groupBy": "card",
+      "amountVisible": true,
+      "updatedAt": "2026-12-18 18:31:17",
+      "sampleThreshold": 30,
+      "columns": [
+        {
+          "key": "FRIEND",
+          "label": "好友分享"
+        },
+        {
+          "key": "NO_SHARE",
+          "label": "非分享"
+        }
+      ],
+      "rows": [
+        {
+          "key": "NATURAL",
+          "label": "自然流量",
+          "orders": 1,
+          "paidOrders": 1,
+          "confirmedOrders": 0,
+          "cells": [
+            {
+              "key": "FRIEND",
+              "label": "好友分享",
+              "orders": 0,
+              "paidOrders": 0,
+              "confirmedOrders": 0,
+              "confirmRate": null,
+              "insufficientSample": true
+            },
+            {
+              "key": "NO_SHARE",
+              "label": "非分享",
+              "orders": 1,
+              "paidOrders": 1,
+              "confirmedOrders": 0,
+              "confirmRate": null,
+              "insufficientSample": true,
+              "amount": 5000,
+              "netAmount": 5000
+            }
+          ],
+          "amount": 5000,
+          "netAmount": 5000
+        },
+        {
+          "key": "SHARE",
+          "label": "分享",
+          "orders": 2,
+          "paidOrders": 2,
+          "confirmedOrders": 2,
+          "cells": [
+            {
+              "key": "FRIEND",
+              "label": "好友分享",
+              "orders": 2,
+              "paidOrders": 2,
+              "confirmedOrders": 2,
+              "confirmRate": null,
+              "insufficientSample": true,
+              "amount": 20200,
+              "netAmount": 20200
+            },
+            {
+              "key": "NO_SHARE",
+              "label": "非分享",
+              "orders": 0,
+              "paidOrders": 0,
+              "confirmedOrders": 0,
+              "confirmRate": null,
+              "insufficientSample": true
+            }
+          ],
+          "amount": 20200,
+          "netAmount": 20200
+        }
+      ],
+      "totals": {
+        "orders": 3,
+        "paidOrders": 3,
+        "confirmedOrders": 2,
+        "confirmRate": null,
+        "insufficientSample": true,
+        "netAmount": 25200
+      },
+      "boardRevenue": 25200,
+      "revenueDiff": 0,
+      "consistent": true
+    }
+  },
+  "funnel_1218": {
+    "status": 200,
+    "data": {
+      "from": "2026-12-18",
+      "to": "2026-12-18",
+      "amountVisible": true,
+      "summary": {
+        "shares": 2,
+        "opens": 0,
+        "visits": 0,
+        "visitors": 0,
+        "uniqueVisitors": 0,
+        "orders": 2,
+        "paidOrders": 2,
+        "conversionRate": 0,
+        "insufficientSample": true
+      },
+      "byCard": [
+        {
+          "key": "slot_5x4",
+          "shares": 2,
+          "opens": 0,
+          "visitors": 0,
+          "orders": 2,
+          "paidOrders": 2,
+          "conversionRate": 0
+        }
+      ],
+      "byTheme": [
+        {
+          "key": "1",
+          "shares": 2,
+          "opens": 0,
+          "visitors": 0,
+          "orders": 2,
+          "paidOrders": 2,
+          "conversionRate": 0,
+          "themeName": "雾港谜案"
+        }
+      ],
+      "byDay": [
+        {
+          "day": "2026-12-18",
+          "shares": 2,
+          "opens": 0,
+          "orders": 2,
+          "paidOrders": 2
+        }
+      ],
+      "updatedAt": "2026-12-18 18:31:17"
+    }
+  },
+  "ordersInDb": [
+    {
+      "id": 10,
+      "order_no": "SH202612180010",
+      "slot_id": 9,
+      "seats": 2,
+      "paid_amount": 10100,
+      "source_channel": "SHARE",
+      "share_link_id": 5,
+      "share_no": "share_9_evi1_7517"
+    },
+    {
+      "id": 11,
+      "order_no": "SH202612180011",
+      "slot_id": 9,
+      "seats": 2,
+      "paid_amount": 10100,
+      "source_channel": "SHARE",
+      "share_link_id": 6,
+      "share_no": "share_9_evi2_7520"
+    }
+  ]
+}

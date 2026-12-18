@@ -64,7 +64,7 @@ const attributionGroups = [
 ] as const;
 const matrixColumnLabel = computed(() => {
   if (attributionTab.value === 'channel') return '下单渠道';
-  if (attributionTab.value === 'card') return '分享卡版式';
+  if (attributionTab.value === 'card') return '分享卡';
   return '物料码';
 });
 const matrixEmpty = computed(() => !matrix.value || matrix.value.totals.orders === 0);

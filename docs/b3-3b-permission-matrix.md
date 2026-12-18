@@ -6,9 +6,9 @@
 
 | 项 | 说明 |
 | --- | --- |
-| 端点 | 360 条（方法 + 路径，含多命名空间展开） |
+| 端点 | 361 条（方法 + 路径，含多命名空间展开） |
 | 身份 | 10 类（未登录 + 9 类身份） |
-| 单元格 | 3600 个，覆盖率 100% |
+| 单元格 | 3610 个，覆盖率 100% |
 | 模块 | 27 个 |
 
 身份口径：未登录（anonymous）、玩家（player / PLAYER）、员工（员工令牌）（staff / NPC）、店长（shopManager / SHOP_MANAGER）、前台（frontDesk / FRONT_DESK）、DM（dm / DM）、区域运营（regionalOps / REGIONAL_OPS）、平台超管（platformAdmin / PLATFORM_ADMIN）、平台运营（platformOps / PLATFORM_OPS）、平台财务（platformFinance / PLATFORM_FINANCE）
@@ -32,11 +32,11 @@
 
 | 状态码 | 单元格数 |
 | --- | --- |
-| 200 | 884 |
+| 200 | 887 |
 | 201 | 370 |
 | 204 | 3 |
-| 401 | 333 |
-| 403 | 2010 |
+| 401 | 334 |
+| 403 | 2016 |
 
 ## 报表（28 条）
 
@@ -286,7 +286,7 @@
 | `GET /api/ops/auth/me` | 401 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 200 | — | 登录即可 |
 | `GET /api/ops/me` | 401 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 200 | — | 登录即可 |
 
-## 平台运营（24 条）
+## 平台运营（25 条）
 
 | 端点 | 未登录 | 玩家 | 员工（员工令牌） | 店长 | 前台 | DM | 区域运营 | 平台超管 | 平台运营 | 平台财务 | 422 | @Roles / 权限码 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -301,6 +301,7 @@
 | `GET /api/ops/inspections/template` | 401 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 403 | — | ops.shop.inspect |
 | `GET /api/ops/inspections` | 401 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 403 | — | ops.shop.inspect |
 | `POST /api/ops/inspections` | 401 | 403 | 403 | 403 | 403 | 403 | 403 | 201 | 201 | 403 | ✅ | ops.shop.inspect |
+| `GET /api/ops/reports/summary` | 401 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 200 | — | ops.data.view |
 | `POST /api/ops/shops/:shopId/approve` | 401 | 403 | 403 | 403 | 403 | 403 | 403 | 201 | 201 | 403 | ✅ | ops.tenant.manage |
 | `POST /api/ops/shops/:shopId/submit` | 401 | 403 | 403 | 403 | 403 | 403 | 403 | 201 | 201 | 403 | ✅ | ops.tenant.manage |
 | `GET /api/ops/shops/:shopId` | 401 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 200 | 200 | — | ops.shop.read |

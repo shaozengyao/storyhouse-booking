@@ -1374,6 +1374,12 @@ export type OpsInspectionsTemplateTemplateResponse = { code: 0; message: "ok"; d
 
 export type OpsMeMeResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
 
+export interface OpsReportsSummarySummaryQuery {
+  date?: string;
+}
+
+export type OpsReportsSummarySummaryResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
+
 export interface OpsShopsListShopsQuery {
   keyword?: string;
   opsStatus?: string;
