@@ -1,0 +1,110 @@
+[
+  {
+    "name": "s01-next-375",
+    "route": "/staff/pages/home/index",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 375,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s01-next-375.png"
+  },
+  {
+    "name": "s01-next-320",
+    "route": "/staff/pages/home/index",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 320,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s01-next-320.png"
+  },
+  {
+    "name": "s01-empty-375",
+    "route": "/staff/pages/home/index",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 375,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s01-empty-375.png"
+  },
+  {
+    "name": "s01-empty-320",
+    "route": "/staff/pages/home/index",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 320,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s01-empty-320.png"
+  },
+  {
+    "name": "s02-task-375",
+    "route": "/staff/pages/task/index?id=4",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 375,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s02-task-375.png"
+  },
+  {
+    "name": "s02-task-320",
+    "route": "/staff/pages/task/index?id=4",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 320,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s02-task-320.png"
+  },
+  {
+    "name": "s03-timeline-375",
+    "route": "/staff/pages/timeline/index",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 375,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s03-timeline-375.png"
+  },
+  {
+    "name": "s03-timeline-320",
+    "route": "/staff/pages/timeline/index",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 320,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s03-timeline-320.png"
+  },
+  {
+    "name": "s05-bind-375",
+    "route": "/staff/pages/bind/index",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 375,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s05-bind-375.png"
+  },
+  {
+    "name": "s05-bind-320",
+    "route": "/staff/pages/bind/index",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 320,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s05-bind-320.png"
+  },
+  {
+    "name": "s10-my-375",
+    "route": "/staff/pages/my/index",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 375,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s10-my-375.png"
+  },
+  {
+    "name": "s10-my-320",
+    "route": "/staff/pages/my/index",
+    "overflow": 0,
+    "min": 12,
+    "offenders": [],
+    "width": 320,
+    "file": "/workspace/storyhouse-booking-057l7z6i/deliverables/npc-immersive-20261218/screenshots/s10-my-320.png"
+  }
+]
