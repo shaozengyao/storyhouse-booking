@@ -391,7 +391,7 @@ onPullDownRefresh(async () => {
           <view class="boxlink__tx">
             <text class="boxlink__title">{{ boxOpen ? '本场道具箱 · 已开' : '本场道具箱 · 还锁着' }}</text>
             <text class="boxlink__sub">
-              {{ boxOpen ? '角色卡已经放进来，去箱子里看。' : '核销后，角色卡和第一件道具会一起放进来。' }}
+              {{ boxOpen ? '核销完成，去箱子看看本场角色。' : '核销后，角色卡和第一件道具会一起放进来。' }}
             </text>
           </view>
           <text class="boxlink__go">{{ boxOpen ? '打开 ›' : '核销后开 ›' }}</text>

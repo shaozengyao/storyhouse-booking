@@ -2,6 +2,8 @@
 -- 回滚：P1 玩家角色卡发放记录
 -- 说明：本表为新增表，回滚直接删除；不影响现有订单、场次、选角数据。
 -- 执行前请确认已备份 order_role_card（若线上已产生发放记录）。
+-- 注意：DROP TABLE 会同时移除该表的表级授权；回滚后如再次升级，
+--       必须重新执行 deploy/sql/least-privilege-grants.sql（或 bootstrap.sh）恢复 SELECT/INSERT/UPDATE。
 -- =============================================================================
 
 DROP TABLE IF EXISTS `order_role_card`;

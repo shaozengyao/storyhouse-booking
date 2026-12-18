@@ -1,0 +1,211 @@
+# 玩家端「数字道具箱 / 推开就入戏」P0+P1 交付报告
+
+## 1. 交付概览
+
+| 项 | 内容 |
+| --- | --- |
+| 分支 | `feature/push-open-immersive-20261218-1114` |
+| 基线 | 任务给定 `ccb5576`，但仓库不存在该提交；实际以 `origin/main` = `7e2bcb1`（Merge PR #11）为基线 |
+| 代码提交 | `fdd7dd9` feat(mini): 玩家道具箱与角色卡 P0+P1 及共享视觉系统（另有环境自动提交 `0ef1c0f`） |
+| 范围 | 仅 `apps/mini`（玩家端）+ 必要只读/最小 API + `packages/*` 契约与类型 + `db-v2`/授权脚本；`apps/store` 未改动 |
+| 未做 | 未合并 `main`、未 push、未 force、未改根 README、未操作线上/真实数据 |
+| 交付物 | 分支 commit + git bundle + 本报告 + 375/320 截图（`screenshots/p1/`） |
+
+设计依据：产品包 `page-inventory.md` / `design-brief-for-ui.md` / `copy-deck.md` / `player-journey.md`；设计包 `design-system.md` / `implementation-notes.md` / `player/`；运营包 `social-mechanics.md`。
+
+## 2. 实现范围
+
+### 2.1 共享视觉系统（`apps/mini` 内）
+
+- 令牌：`apps/mini/src/styles/immersive-tokens.scss`
+  - 暗绿底 `#080E0C`、纸面 `#F2E8D5`、朱红 `#C8452F`、烫金 `#D9B26A`，字体层级（正文最小 12px）、圆角、间距，以及 `i-title` / `i-mono` / `i-paper` / `i-reduce` mixin。
+- 全局样式：`apps/mini/src/styles/immersive.scss`
+  - `.sh-page` / `.ix-page` / `.ix-grain`（静态 radial-gradient 噪点，无滚动 blur/backdrop-filter）/ `.ix-nav` / `.ix-eyebrow` / `.ix-paper` / `.ix-ticket` + `.ix-notch`（票根打孔）/ `.ix-wax`（火漆）/ `.ix-stamp`（印章：文字+颜色+边框三重编码）/ `.ix-chip` / `.ix-btn`（朱红主按钮 + 4px 深色底边、金色、ghost、disabled、小号）/ `.ix-sheet`。
+  - 动画 `ix-rise` / `stamp-in` / `lid-open` / `door-open` / `light-open`，统一在 `prefers-reduced-motion: reduce` 下降级；320 宽媒体查询；对既有 `.sh-btn` / `.sh-btn--ghost` / `.sh-chip--on` / `.sh-nav__title` 做全局覆盖以统一风格。
+- 可复用组件：`apps/mini/src/components/immersive/`
+  - `IxGrain.vue`（噪点层）、`IxWaxSeal.vue`（火漆）、`IxStamp.vue`（印章）、`IxCountdown.vue`（真实倒计时，clock + 文案）、`IxTicket.vue`（main/stub 双 slot + 打孔）、`IxDoorOverlay.vue`（推门全屏层）、`IxRoleCard.vue`（角色卡正反面）、`IxCountdown.vue`。
+- `uni.scss` 引入令牌，`App.vue` 引入全局样式。`apps/store` 一行未改。
+
+### 2.2 玩家 P0 页面
+
+| 页面 | 改动 |
+| --- | --- |
+| `pages/home` | 三态：有票（票根 + 真实倒计时 + 盒子入口）/ 无票（主题横滑卡堆 + 今晚余位 + 门店卡）/ 未登录锁定；错误态与加载态；轮播 banner 移除，改主题堆；票根用 `IxTicket`，火漆盖“票”；票根角色位在未分配时显示“门店还在安排角色” |
+| `pages/theme` | “主题档案”导航、“DOSSIER”档案封面、火漆“档”、故事区“封存的故事 / SEALED / 拆封”、“面具墙 · 本场角色”、角色注“试装是概念卡…核销后发放”、底部“试装概念”入口 |
+| `pages/slots` | 标题“选场 · 对号入座”，新增规则条；场次卡改票根样式（金色时间、虚线分隔、渐变），保留原有筛选/分页/售罄/成局逻辑 |
+| `pages/order` | 标题“入场登记”，卡片补 kicker/note，CTA 改“去支付”，保留原下单/加购/优惠/协议逻辑 |
+| `pages/order-detail` | 顶部改票根（主题/日期/时间/厅/人数/角色/金额/6 位核销码文字，**不画二维码**），加印章与倒计时，新增盒子入口（`loadBoxState` 与主数据 `Promise.all`），保留退款/改签/加购/核销码刷新等全部能力 |
+| `pages/orders` | 标题“票根夹”，订单卡改为左 NO. 存根 + 虚线 + 暗绿渐变票面 |
+| `pages/share` | 三主题邀请句按运营文档分开（雾港“我不是凶手，因为那晚我根本不在码头。”；民国“第七个人还没来。”；星尘“房费不收钱，收一段记忆。”）作为兜底，新增“分享不设奖励，也不解锁角色卡。” |
+| `pages/tryon` | 标题“面具墙 · 试装概念卡”，“挑一张面具”，脚注说明试装不是本场角色 |
+| `pages/tryon-result` | 保留模板/AI 双引擎、重试 ≤2、保存与分享；脚注“试装概念卡仅作风格示意，不是本场角色；本场角色在核销后发放。” |
+| `pages/success` | 标题“支付完成”，hero 改系统口吻“支付完成，名额已锁定”，提示“向前台报核销码入场” |
+| `pages/profile` | 员工入口改“后台通行证 · 仅员工可见”；新增“我的道具箱”入口；订单→“票根夹”；我的角色→“试装概念卡 / 不是本场角色” |
+
+业务能力、订单状态机、支付/退款/核销链路均未改动（只在订单详情增加了只读盒子请求）。
+
+### 2.3 玩家 P1：`pages/box` + 角色卡 + 推门
+
+- 新增唯一玩家页面 `apps/mini/src/pages/box/index.vue`（`pages.json` 注册，custom nav）：
+  - 外层票箱（箱盖 + 火漆 + 锁）与内层本场道具箱；角色卡是箱内卡面，**不新增独立路由**。
+  - `load()` 内先 `await ensureLogin()` 再解析 `orderId`，避免无 token 401；支持 scene 参数与订单列表兜底。
+  - 状态：`LOCKED` / `PENDING_CARD` / `READY` / `FINISHED` / `MISSED` / `CLOSED`，文案分别为“箱子还锁着”“角色卡正在准备”“本场卡面已就绪”“已散场”“未到场”“已取消”；未核销、无角色、无立绘都有兜底，不伪造数据。
+  - 无立绘时 `assetMissing` 走文字卡；有立绘可全屏查看并保存（H5 `uni.previewImage` + 长按保存提示；文字卡走后端真实字段复制到剪贴板）。
+- 角色卡数据：由新增 `order_role_card` 发放记录 + 现有 `theme_character` / `theme_costume` 真实字段派生；卡号格式“角色序号/在线角色总数”（如 `01/06`），立绘为发放时快照。
+- 推门：`IxDoorOverlay.vue` 接入现有 `pages/checkin` 成功态，三个主题各一套 variant（雾港 harbor / 民国 republic / 星尘 stardust），可跳过；同场用 `sh_door_<orderId>` 只展示一次；成功态新增“打开本场道具箱”按钮。核销仍由现有前台/玩家核销接口完成，权限模型未改，推门只是展示层。
+
+### 2.4 P1 文案/入口页
+
+- `pages/today`：新增“今天两件事”（取票 / 开箱），读取现有订单，无票跳首页。
+- `pages/my-characters`：标题“试装概念卡”，intro“试装概念 / 不是本场角色”，空态“核销后在道具箱发放角色卡”。
+- `pages/theme-poster`：试装概念海报、“换一张面具”、脚注“不代表本场角色”。
+- `pages/reschedule`：标题“改签 · 换一场”，业务规则未改。
+- `pages/messages`：标题“消息”、分类“角色卡”、空态文案。
+- `pages/help`：核销码路径改“我的 › 票根”；新增“箱子什么时候开？”FAQ，明确分享不解锁。
+- `pages/profile`：新增“我的道具箱”入口（见 2.2）。
+
+### 2.5 文案合规
+
+- 全包角色口吻仅两处：“推开门”（推门层）与“你拿到了这张卡”（角色卡）。
+- 支付、授权、失败、退款、核验全部系统口吻；`success` / `order` / `order-detail` / `help` 已按此改写。
+- “道具箱”仅作容器名；“角色卡”固定发放，无抽卡 / 盲盒 / 重抽 / 稀有度；分享明确“不设奖励，也不解锁角色卡”。
+- 三个主题邀请句按运营文档分开，不混用。
+
+### 2.6 可用性
+
+- 375 为主，320 下首页 / 选场 / 票根 / 箱子均无横向溢出（截图已验证）；正文不小于 12px。
+- 状态不只用颜色：印章为“文字 + 颜色 + 边框”三重编码；锁定/失效同时有文字说明。
+- 动效遵循 `prefers-reduced-motion`；无滚动中 blur/backdrop-filter；同屏 transform 动画 ≤2。
+- 单手可达：主要操作在底部/拇指区（票根 CTA、箱子开箱按钮、推门跳过按钮）。
+
+### 2.7 资产
+
+- 仅使用仓库现有 61 张媒体资产；AI 情绪板未作为上线素材。
+- 订单核销码用现有 6 位文字码，未绘制假二维码。
+
+## 3. 数据 / 契约变更（单列）
+
+### 3.1 新增表 `order_role_card`
+
+迁移：`db-v2/migration-p1-role-card.sql`
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | |
+| `order_id` | BIGINT UNSIGNED，`UNIQUE` | 一单一张，幂等键 |
+| `slot_id` / `shop_id` | BIGINT UNSIGNED | 场次/门店冗余，权限与报表过滤 |
+| `character_id` | BIGINT UNSIGNED | 发放时角色，固定不随机 |
+| `card_no` | VARCHAR(16) | 卡面编号，如 `03/06` |
+| `asset_url` | VARCHAR(512) NULL | 发放时立绘快照；NULL 走文字卡 |
+| `status` | ENUM('ISSUED','VOID') | 作废用 `VOID`，不 DELETE |
+| `issued_at` / `voided_at` | DATETIME | 发放 / 作废时点 |
+| `created_at` / `updated_at` | DATETIME | |
+
+索引：`uk_order_role_card_order(order_id)`、`idx_order_role_card_slot`、`idx_order_role_card_character`、`idx_order_role_card_shop_status`。
+
+回填：对“已核销且仍有生效 `slot_character_cast` + `theme_character`”的历史订单 `INSERT IGNORE` 补卡；无生效角色时不回填，不编造。
+
+### 3.2 写入时机与幂等
+
+- 核销成功：`apps/api/src/modules/orders/orders.service.ts` 在核销事务内调用 `RoleCardService.issueForOrder`，SQL 为 `INSERT ... ON DUPLICATE KEY UPDATE status='ISSUED', voided_at=NULL`；重复核销不会产生第二张卡，也不改角色/卡号/首次发放时点。
+- 撤销核销：同一事务内 `voidForOrder` 将 `status` 置 `VOID`，保留证据；再次核销复用同一行恢复 `ISSUED`（卡号不变）。
+- 读取：`RoleCardService.findIssuedByOrder` 只取 `status='ISSUED'`，资料仍取 `theme_character` / `theme_costume` 真实字段。
+
+### 3.3 迁移 / 回滚 / 幂等实测
+
+- 迁移脚本：`db-v2/migration-p1-role-card.sql`（`CREATE TABLE IF NOT EXISTS` + `INSERT IGNORE`）。
+- 回滚脚本：`db-v2/rollback-p1-role-card.sql`（`DROP TABLE IF EXISTS`，注释说明 DROP 会移除表级授权，再次升级需重跑授权）。
+- 实测（已有库）：
+  1. 执行 rollback → 表不存在；
+  2. 执行 migration → 回填 1 行；
+  3. 重复执行 migration → 仍 1 行（幂等）；
+  4. 再 rollback + migration → 1 行；
+  5. 手工重新 `GRANT SELECT, INSERT, UPDATE` 给 `sh_app` 后校验通过。
+- 新库：`db-v2/bootstrap.sh` 全流程 23 步（原 22 步 + 新增迁移）成功，97 张表。
+
+### 3.4 bootstrap 与校验和
+
+- `db-v2/bootstrap.sh`：`STEPS_TOTAL=23`；`REQUIRED_SQL` 增加 `migration-p1-role-card.sql`；新增步骤 21 执行迁移（授权 22、seed 23 顺延）。
+- `db-v2/SHA256SUMS`：登记 `migration-p1-role-card.sql` 与 `rollback-p1-role-card.sql`，`sha256sum -c` 全部 OK。
+
+### 3.5 授权（最小权限，无 DELETE）
+
+- `deploy/sql/least-privilege-grants.sql`：
+  - 新增 preflight `sp_grant_preflight_p1_card`，缺表即中止；
+  - `GRANT SELECT, INSERT, UPDATE ON storyhouse.order_role_card TO 'sh_app'@'10.20.%';`
+  - 自检：缺权限报错；出现 `DELETE` 视为失败。应用账号没有 DELETE，作废走 `UPDATE status='VOID'`。
+
+### 3.6 seed 演示数据
+
+- `apps/api/src/scripts/seed.ts`：
+  - 新增 D-2 19:00「民国夜行」已散场场次（放在计划末尾，避免影响依赖“首条场次是今日”的既有用例），订单 `COMPLETED` + 全额支付；
+  - 写入 `slot_character_cast`（active）与 `order_role_card`（`01/06`，角色 111 苏曼卿），用于箱子“有卡”演示；
+  - seed 清理时先删 `order_role_card` 与相关 `slot_character_cast`，保证可重复执行。
+
+### 3.7 新增接口（GET，统一信封）
+
+- `GET /api/mini/orders/:orderId/box`（`apps/api/src/modules/casting/casting.mini.controller.ts`）
+  - 鉴权：玩家本人订单（`requirePlayerOrder`），越权返回 404；
+  - 返回 `{ orderId, box: { state, stateText, hint, opened, openedAt, lockedReason }, card: MiniBoxRoleCard | null }`；
+  - `card` 字段：`characterId/name/archetype/summary/portraitUrl/assetMissing/tags/cardNo/costumes/issuedAt`。
+- 只读，无写接口；未新增 POST。
+
+### 3.8 契约与类型登记
+
+- `packages/types/src/index.ts`：`PlayerBoxState`、`MiniBoxRoleCard`、`MiniOrderBox`。
+- `packages/api-client/src/index.ts`：`orderBox(orderId)`。
+- `packages/contracts/src/endpoints/casting.ts`：登记 `GET /api/mini/orders/:orderId/box`（auth = store，200 envelope）。
+- 生成物同步：`packages/contracts/generated/{openapi.json,types.ts,permission-matrix.json}`、`docs/b3-3b-permission-matrix.md`。
+- `packages/contracts/test/contract.test.mjs`：端点数量 358 → 359。
+
+### 3.9 对现有 305 条 e2e 的影响
+
+- 全量 e2e：**311 / 311 通过（37 suites）**，305 基线无回退，新增 6 条全部通过。
+- 影响点与处理：
+  - seed 新增 D-2 场次若放在计划首位会让“首条场次是今日”的既有用例（b1）挂到 D-2，已移到末尾；
+  - 新增表与授权对既有用例无影响；`order_role_card` 只在核销/撤销核销事务内写入。
+- 新增 e2e：`apps/api/test/p1-box.e2e-spec.ts`（6 条）
+  1. 未核销 → 箱子 `LOCKED`；
+  2. 核销成功 → 发卡、重复核销 409、一单一张；
+  3. 已核销无角色 → `PENDING_CARD`；
+  4. 撤销核销 → `VOID`，再次核销复用卡号；
+  5. 无立绘 → `assetMissing=true`；
+  6. 越权访问他单 → 404。
+
+## 4. 测试证据
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 类型检查 | `npm run typecheck`（api/store/mini） | 通过 |
+| 契约校验 | `npm run contracts:check` | 通过（359 端点） |
+| 权限矩阵 | `npm run permissions:verify` | 通过（359 端点 / 10 身份 / 3590 单元格 / 27 模块） |
+| 小程序单测 | `npm run test -w @storyhouse/mini` | 78 / 78 通过（11 文件） |
+| 全量 e2e | `DB_ADMIN_USERNAME=root DB_ADMIN_PASSWORD=rootpass npm run test:e2e -- --forceExit` | 311 / 311 通过（37 suites） |
+| 干净库 | `db-v2/bootstrap.sh` + seed | 23 步成功，97 张表，50 场，7 单 |
+| H5 构建 | `npm run build:h5 -w @storyhouse/mini` | 通过（仅既有 Sass `@import` deprecation 警告） |
+| 微信小程序构建 | `npm run build:mp-weixin -w @storyhouse/mini` | 通过（同上警告） |
+| SQL 校验和 | `cd db-v2 && sha256sum -c SHA256SUMS` | 全部 OK |
+| 迁移回滚 | 见 3.3 | 幂等、可回滚 |
+
+## 5. 截图（`screenshots/p1/`）
+
+375：`home-ticket-375`（有票/待入场）、`home-noticket-375`（无票）、`home-locked-375`（未登录锁定）、`theme-375`、`slots-375`、`ticket-375`（订单详情票根）、`orders-375`（票根夹）、`box-locked-375`、`box-pending-375`、`box-card-375`、`box-ready-375`、`door-375`（推门）、`tryon-375`、`tryon-result-375`。
+
+320：`home-ticket-320`、`slots-320`、`ticket-320`、`box-card-320`、`box-ready-320`（验证不横向溢出）。
+
+## 6. 未实现 / 风险
+
+1. **台词/本场任务/线索/箱内道具未建模**：属 P2，本次未建表、未造数据；箱内只保留“本场道具”占位，不展示假内容。
+2. **角色卡保存方式**：H5 用 `uni.previewImage` + 长按保存、文字卡复制真实字段，未做 canvas 合成卡面；小程序端保存能力受平台限制。
+3. **box 页面依赖核销时序**：核销与发卡在同一事务，若门店端使用旧版本接口（未走本次 orders.service 路径）则不会发卡；已通过迁移回填覆盖历史已核销订单。
+4. **tabBar 仍为 首页/票根/我的**：未把“今日”提为 tab，运营要求的入口在首页与票根夹内。
+5. **少量旧样式残留**：个别既有状态 chip（如选场“已成局”）仍使用旧青色，不在本次改动范围。
+6. **320 装饰文案**：极小宽度下部分装饰性英文（eyebrow）字号接近 12px 下限，未再压缩。
+7. **基线差异**：`ccb5576` 在仓库不存在，实际基线为 `7e2bcb1`，如需严格对齐请确认。
+8. **推门一次性**：同场只展示一次（localStorage 标记），清缓存会重复展示；如需服务端控制需新增字段（本次未做）。
+
+## 7. 对 NPC P0 的影响（供下一步）
+
+- `order_role_card` 仅服务玩家箱内角色卡；NPC 工作台的选角/角色分配仍读 `slot_character_cast`，本次未改其读写路径。
+- 新增 `RoleCardService` 可在 NPC 端“本场角色发放状态”中复用，但当前无 NPC 侧接口与展示；若下一步要做 NPC 角色卡查看/补发，需要新增只读接口与权限登记（建议沿用本次 GET + 信封 + `sh_app` 最小权限模式）。
+- 撤销核销会作废角色卡，NPC 端如展示发放状态需同步该状态语义（`ISSUED` / `VOID`）。
