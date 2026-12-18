@@ -247,7 +247,7 @@ e2e 复现说明：本机 `apps/api/.env`（未跟踪）里 `MINI_MIN_SUPPORTED_
 | 项 | 命令 | 结果 |
 | --- | --- | --- |
 | 干净库 | `DROP DATABASE → db-v2/bootstrap.sh --skip-grants`（含 seed） | 97 表 / 9 视图，50 场次 |
-| 全量 e2e | `apps/api` 下 `jest --config test/jest-e2e.json --runInBand` | 见本节末尾输出 |
+| 全量 e2e | `apps/api` 下 `jest --config test/jest-e2e.json --runInBand` | 干净库 38 套 / 325 条全部通过（≥322） |
 | typecheck | `npm run typecheck` | api / store / mini 全通过 |
 | 契约 | `npm run contracts:check` | 359 条路由，33 个契约测试通过 |
 | 权限 | `npm run permissions:verify` | 端点 359 / 身份 10 / 单元格 3590，全覆盖通过 |
@@ -260,7 +260,16 @@ e2e 复现说明：本机 `apps/api/.env`（未跟踪）里 `MINI_MIN_SUPPORTED_
 
 单测（`apps/mini/src/utils/order-pricing.spec.ts`）：1/4/6 人定金、尾款与四件套口径。
 
-## 8.4 未完成 / 说明
+## 8.4 截图（`docs/screenshots/closed-loop-p0/`）
+
+- `slots-375` / `slots-320`：拼场锁场后仍显示「待成局 · 还差 1 人」，已成局场次置灰；320 无横向溢出、定金按比例（¥51）展示。
+- `order-fee-375`：下单页费用区「拼场费用 ¥336 / 线上定金 ¥101 / 到店尾款 ¥235」，底部口径改为「线上定金 ¥101」并附总价/尾款。
+- `ticket-375` / `ticket-320`：待支付票根显示 总价 ¥168 / 已支付 ¥0 / 线上定金 ¥51 / 到店尾款 ¥117，底部为「待付定金 ¥51」。
+- `order-375` / `order-320`、`orders-375`：下单页与票根夹在 375/320 下的布局与金额展示。
+
+截图使用干净库演示数据（订单 `SH202612180124`，1 人待支付，主题「雾港谜案」¥168/人）。
+
+## 8.5 未完成 / 说明
 
 1. 素材包、真实小程序码仍无数据源，页面统一显示「暂未接入」，不画假码。
 2. 「商家准备度」的角色卡总数取自主题角色配置，发放状态取自订单角色卡接口；未新增接口。

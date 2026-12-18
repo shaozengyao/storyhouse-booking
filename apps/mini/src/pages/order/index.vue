@@ -509,8 +509,9 @@ onLoad(async (options) => {
 
       <view class="sh-bottom-bar">
         <view>
-          <view class="price__label">合计</view>
-          <view class="price__value sh-mono">{{ money(total) }}</view>
+          <view class="price__label">线上定金</view>
+          <view class="price__value sh-mono">{{ money(deposit) }}</view>
+          <view class="price__addon">总价 {{ money(total) }} · 尾款 {{ money(balance) }}</view>
           <view v-if="addonSelectedText" class="price__addon">{{ addonSelectedText }}</view>
         </view>
         <view
