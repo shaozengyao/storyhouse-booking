@@ -54,7 +54,7 @@ export function buildPosterSvg(input: PosterInput): string {
   const copySvg = copyLines
     .map(
       (line, index) =>
-        `<text x="96" y="${700 + index * 52}" fill="#C7D3CE" font-family="sans-serif" font-size="34">${line}</text>`,
+        `<text x="96" y="${540 + index * 52}" fill="#C7D3CE" font-family="sans-serif" font-size="34">${line}</text>`,
     )
     .join('\n  ');
 
@@ -78,13 +78,13 @@ export function buildPosterSvg(input: PosterInput): string {
   <text x="96" y="180" fill="#D9B678" font-family="sans-serif" font-size="30" letter-spacing="10">${brand}</text>
   <text x="96" y="360" fill="#E8F0ED" font-family="serif" font-size="92">${title}</text>
   ${copySvg}
-  <line x1="96" y1="1000" x2="984" y2="1000" stroke="#E8F0ED" stroke-opacity="0.12"/>
-  <rect x="96" y="1056" width="${width - 192}" height="210" rx="20" fill="#111A1C" stroke="#1F2A2C"/>
-  <text x="132" y="1116" fill="#E8F0ED" font-family="sans-serif" font-size="34">${shopName || '戏舍门店'}</text>
-  <text x="132" y="1170" fill="#96A49F" font-family="sans-serif" font-size="26">${whenText}</text>
-  <text x="132" y="1222" fill="#3FD1B4" font-family="sans-serif" font-size="26">${needText}</text>
-  <text x="376" y="1150" fill="#E8F0ED" font-family="sans-serif" font-size="34">${footer}</text>
-  <text x="376" y="1206" fill="#94A29D" font-family="sans-serif" font-size="24">分享编号 ${shareNo}</text>
+  <line x1="96" y1="940" x2="984" y2="940" stroke="#E8F0ED" stroke-opacity="0.12"/>
+  <rect x="96" y="996" width="${width - 192}" height="210" rx="20" fill="#111A1C" stroke="#1F2A2C"/>
+  <text x="132" y="1056" fill="#E8F0ED" font-family="sans-serif" font-size="34">${shopName || '戏舍门店'}</text>
+  <text x="132" y="1110" fill="#96A49F" font-family="sans-serif" font-size="26">${whenText}</text>
+  <text x="132" y="1162" fill="#3FD1B4" font-family="sans-serif" font-size="26">${needText}</text>
+  <text x="376" y="1090" fill="#E8F0ED" font-family="sans-serif" font-size="34">${footer}</text>
+  <text x="376" y="1146" fill="#94A29D" font-family="sans-serif" font-size="24">分享编号 ${shareNo}</text>
   <text x="${width - 96}" y="${height - 96}" text-anchor="end" fill="#D9B678" font-family="sans-serif" font-size="26">体验版海报</text>
 </svg>`;
 }

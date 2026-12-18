@@ -4,6 +4,7 @@ import { onLoad, onUnload } from '@dcloudio/uni-app';
 import type { OrderDetail } from '@storyhouse/types';
 import { api, ensureLogin } from '@/utils/api';
 import { dateLabel, money, timeOf } from '@/utils/format';
+import { amountSummaryOf } from '@/utils/order-pricing';
 
 const orderId = ref('');
 const detail = ref<OrderDetail | null>(null);
@@ -21,6 +22,14 @@ const slot = computed(() => detail.value?.slot ?? null);
 const isGroup = computed(() => order.value?.status === 'GROUPING');
 const need = computed(() =>
   slot.value ? Math.max(0, slot.value.minPlayers - slot.value.soldSeats) : 0,
+);
+/** 票根金额四件套与订单详情同口径 */
+const amounts = computed(() =>
+  amountSummaryOf({
+    totalAmount: order.value?.totalAmount,
+    depositAmount: order.value?.depositAmount,
+    paidAmount: order.value?.paidAmount,
+  }),
 );
 const countdown = computed(() => {
   const total = Math.max(0, remaining.value);
@@ -100,7 +109,10 @@ async function acceptSubscribe(): Promise<void> {
     subscribed.value = true;
     uni.showToast({ title: '已记录成局提醒授权', icon: 'none' });
   } catch (err) {
-    subNotice.value = (err as Error).message;
+    const message = (err as Error).message ?? '';
+    subNotice.value = message.includes('EXTERNAL_BLOCKED')
+      ? '提醒服务还在开通中，请稍后再试'
+      : message;
   } finally {
     subscribing.value = false;
   }
@@ -158,7 +170,7 @@ onUnload(() => {
         <view class="notice__text">
           <view class="notice__title">开启成局提醒</view>
           <view class="notice__sub">
-            订阅消息模板审核中（EXTERNAL_BLOCKED），授权会先记录；成局与开场信息仍可在订单页查看。
+            成局提醒还在开通中：授权会先记录，成局与开场信息可在订单页查看。
           </view>
           <view v-if="subNotice" class="notice__err">{{ subNotice }}</view>
         </view>
@@ -187,8 +199,22 @@ onUnload(() => {
           <text class="info__value">{{ order.seats }} 人 · {{ order.mode === 'PACKAGE' ? '包场' : '拼场' }}</text>
         </view>
         <view class="info__row">
-          <text class="info__label">实付</text>
-          <text class="info__value sh-mono">{{ money(order.paidAmount ?? order.totalAmount) }}</text>
+          <text class="info__label">总价</text>
+          <text class="info__value sh-mono">{{ money(amounts.total) }}</text>
+        </view>
+        <view class="info__row">
+          <text class="info__label">线上定金</text>
+          <text class="info__value sh-mono">{{ money(amounts.deposit) }}</text>
+        </view>
+        <view class="info__row">
+          <text class="info__label">到店尾款</text>
+          <text class="info__value sh-mono">{{ money(amounts.balance) }}</text>
+        </view>
+        <view class="info__row">
+          <text class="info__label">{{ amounts.payable > 0 ? '待付定金' : '实付' }}</text>
+          <text class="info__value sh-mono">{{
+            money(amounts.payable > 0 ? amounts.payable : amounts.paid)
+          }}</text>
         </view>
       </view>
 

@@ -424,6 +424,18 @@ export class PaymentsService {
       after: { amount: payment.amount, orderStatus: result.orderStatus, slotStatus: result.slotStatus },
     });
 
+    // 分享归因支付计数：仅支付成功路径累加，重复回调在上面已提前返回（PL-13）
+    try {
+      await this.db.execute(
+        `UPDATE share_link l JOIN booking_order o ON o.share_link_id = l.id
+            SET l.paid_order_count = l.paid_order_count + 1
+          WHERE o.id = ?`,
+        [payment.orderId],
+      );
+    } catch {
+      // 计数失败由对账任务修正，不阻断支付结果
+    }
+
     // 通知记录落地（V2.0 只落库不真实下发，PRD §7.5 / D-11）
     const contact = await this.db.queryOne<{
       userId: number | null;

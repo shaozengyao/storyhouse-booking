@@ -11,6 +11,7 @@ import IxWaxSeal from '@/components/immersive/IxWaxSeal.vue';
 import { api, ensureLogin } from '@/utils/api';
 import { DEMO_MODE } from '@/utils/features';
 import { dateLabel, money, timeOf } from '@/utils/format';
+import { amountSummaryOf } from '@/utils/order-pricing';
 import {
   ORDER_ACTIONS,
   orderStatusText,
@@ -330,12 +331,24 @@ const secondaryActions = computed<OrderAction[]>(() =>
 
 const primaryDisabled = computed(() => submitting.value || !order.value);
 
-const amountText = computed(() => {
-  const current = order.value;
-  if (!current) return '—';
-  if (!current.amountVisible) return '门店端可见';
-  return money(current.paidAmount ?? current.totalAmount);
-});
+/** 金额四件套：总价 / 定金 / 尾款 / 实付，统一由订单字段推导（1 人单不再出现尾款=总价） */
+const amounts = computed(() =>
+  amountSummaryOf({
+    totalAmount: order.value?.totalAmount,
+    depositAmount: order.value?.depositAmount,
+    paidAmount: order.value?.paidAmount,
+  }),
+);
+const totalText = computed(() => (order.value?.amountVisible === false ? '门店端可见' : money(amounts.value.total)));
+const depositText = computed(() => (order.value?.amountVisible === false ? '—' : money(amounts.value.deposit)));
+const balanceText = computed(() => (order.value?.amountVisible === false ? '—' : money(amounts.value.balance)));
+/** 已付金额：待支付订单显示 ¥0，不再用总价冒充实付 */
+const paidText = computed(() => (order.value?.amountVisible === false ? '—' : money(amounts.value.paid)));
+/** 底部金额：待支付显示「待付定金」，其余显示「实付」 */
+const barLabel = computed(() => (amounts.value.payable > 0 ? '待付定金' : '实付'));
+const barAmount = computed(() =>
+  order.value?.amountVisible === false ? '—' : money(amounts.value.payable > 0 ? amounts.value.payable : amounts.value.paid),
+);
 
 function goBack(): void {
   uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/orders/index' }) });
@@ -376,6 +389,25 @@ function goMyCharacters(): void {
   uni.navigateTo({ url: '/pages/my-characters/index' });
 }
 
+/** P1 商家准备度：角色卡总数取自主题角色配置；无数据源时明确「暂未接入」，不编造 */
+const themeCharacterTotal = ref(0);
+
+async function loadThemeCastSize(): Promise<void> {
+  const slotId = order.value?.slotId;
+  if (!slotId) return;
+  try {
+    const slotRes = await api.getPublicSlot(slotId);
+    const res = await api.getTheme(slotRes.data.themeId);
+    themeCharacterTotal.value = (res.data.characters ?? []).length;
+  } catch {
+    themeCharacterTotal.value = 0;
+  }
+}
+
+function openMaterialPack(): void {
+  uni.showToast({ title: '素材包暂未接入，开场前由门店统一发放', icon: 'none' });
+}
+
 async function load(): Promise<void> {
   if (!orderId.value) return;
   loading.value = true;
@@ -384,7 +416,13 @@ async function load(): Promise<void> {
     await ensureLogin();
     const res = await api.getOrder(orderId.value);
     detail.value = res.data;
-    await Promise.all([loadReorder(), loadAddons(), loadCharacterState(), loadBoxState()]);
+    await Promise.all([
+      loadReorder(),
+      loadAddons(),
+      loadCharacterState(),
+      loadBoxState(),
+      loadThemeCastSize(),
+    ]);
   } catch (err) {
     error.value = (err as Error).message;
   } finally {
@@ -718,8 +756,20 @@ onShow(() => {
               </text>
             </view>
             <view class="tk-grid__g">
-              <text class="tk-grid__s">合计 / 已支付</text>
-              <text class="tk-grid__b">{{ amountText }}</text>
+              <text class="tk-grid__s">总价</text>
+              <text class="tk-grid__b sh-mono">{{ totalText }}</text>
+            </view>
+            <view class="tk-grid__g">
+              <text class="tk-grid__s">已支付</text>
+              <text class="tk-grid__b sh-mono">{{ paidText }}</text>
+            </view>
+            <view class="tk-grid__g">
+              <text class="tk-grid__s">线上定金</text>
+              <text class="tk-grid__b sh-mono">{{ depositText }}</text>
+            </view>
+            <view class="tk-grid__g">
+              <text class="tk-grid__s">到店尾款</text>
+              <text class="tk-grid__b sh-mono">{{ balanceText }}</text>
             </view>
           </view>
           <view
@@ -788,8 +838,20 @@ onShow(() => {
             ><text class="row__value sh-mono">{{ order.contactPhone }}</text></view
           >
           <view class="row"
+            ><text class="row__label">总价</text
+            ><text class="row__value sh-mono">{{ totalText }}</text></view
+          >
+          <view class="row"
+            ><text class="row__label">线上定金</text
+            ><text class="row__value sh-mono">{{ depositText }}</text></view
+          >
+          <view class="row"
+            ><text class="row__label">到店尾款</text
+            ><text class="row__value sh-mono">{{ balanceText }}</text></view
+          >
+          <view class="row"
             ><text class="row__label">实付金额</text
-            ><text class="row__value sh-mono">{{ amountText }}</text></view
+            ><text class="row__value sh-mono">{{ paidText }}</text></view
           >
           <view
             v-if="order.checkinCode && ['UPCOMING', 'ONGOING', 'FINISHED'].includes(order.status)"
@@ -858,6 +920,36 @@ onShow(() => {
           <text class="boxlink__sub">{{ boxState.hint }}</text>
         </view>
         <text class="boxlink__go">{{ boxState.opened ? '打开 ›' : '查看 ›' }}</text>
+      </view>
+
+      <view class="section prep">
+        <view class="section__title">门店准备度</view>
+        <view class="rows">
+          <view class="row">
+            <text class="row__label">道具箱</text>
+            <text class="row__value">{{ boxState ? boxState.stateText : '暂未接入' }}</text>
+          </view>
+          <view class="row">
+            <text class="row__label">开箱状态</text>
+            <text class="row__value">{{ boxState ? (boxState.opened ? '已开箱' : '未开箱') : '暂未接入' }}</text>
+          </view>
+          <view class="row">
+            <text class="row__label">角色卡</text>
+            <text class="row__value">
+              {{
+                themeCharacterTotal
+                  ? characterState?.character
+                    ? `已发放 1 / ${themeCharacterTotal} 张`
+                    : `待发放 / 共 ${themeCharacterTotal} 张`
+                  : '暂未接入'
+              }}
+            </text>
+          </view>
+        </view>
+        <view class="prep__material" @tap="openMaterialPack">
+          <text>素材包（剧照 / 角色卡）</text>
+          <text class="prep__go">暂未接入 ›</text>
+        </view>
       </view>
 
       <view v-if="addons.length || onlineReservable" class="section">
@@ -1081,8 +1173,8 @@ onShow(() => {
 
       <view class="sh-bottom-bar">
         <view class="bar__amount">
-          <view class="sh-faint">实付</view>
-          <view class="bar__value sh-mono">{{ amountText }}</view>
+          <view class="sh-faint">{{ barLabel }}</view>
+          <view class="bar__value sh-mono">{{ barAmount }}</view>
         </view>
         <view
           class="sh-btn flex1"
@@ -1376,6 +1468,23 @@ onShow(() => {
   font-size: 18rpx;
   color: $i-muted;
   flex: none;
+}
+
+.prep__material {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12rpx;
+  padding: 18rpx 26rpx;
+  border: 1rpx dashed $m-line;
+  border-radius: 22rpx;
+  color: $m-muted;
+  font-size: 22rpx;
+}
+
+.prep__go {
+  color: $m-faint;
+  font-size: 21rpx;
 }
 
 .status {

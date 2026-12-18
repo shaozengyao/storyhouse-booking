@@ -286,6 +286,44 @@ export class PublicService {
     const soldSeats = Number(row.soldSeats);
     const maxPlayers = Number(row.maxPlayers);
     const minPlayers = Number(row.minPlayers);
+    const remainingSeats = Math.max(0, maxPlayers - soldSeats);
+    const status = String(row.status ?? '');
+    const saleMode = String(row.saleMode ?? 'GROUP');
+    const startAt = String(row.startAt ?? '');
+    const groupDeadline = row.groupDeadline ? String(row.groupDeadline) : null;
+    const now = nowLocal();
+    const finished = ['CONFIRMED', 'IN_PROGRESS', 'DONE', 'CANCELLED', 'RESETTING'].includes(status);
+    const started = Boolean(startAt) && startAt <= now;
+    const deadlinePassed = Boolean(groupDeadline && groupDeadline <= now);
+    const needPlayers = Math.max(0, minPlayers - soldSeats);
+    const isPackage = saleMode === 'PACKAGE';
+
+    // 可订口径与下单校验保持一致：
+    // - 拼场首单会把场次置为 LOCKED，但截止前且有余位时仍可加入（文案「待成局」而非「已截止」）；
+    // - 包场一旦被订走或非 PUBLISHED 不可加入。
+    let orderable = false;
+    let orderBlockedReason: string | null = null;
+    let stateText = '';
+    if (finished || started) {
+      stateText = status === 'CANCELLED' ? '已取消' : '已成局';
+      orderBlockedReason =
+        status === 'CANCELLED' ? '该场次已取消，看看其他场次' : '该场次已成局，看看其他场次';
+    } else if (isPackage) {
+      orderable = status === 'PUBLISHED' && soldSeats === 0;
+      stateText = soldSeats > 0 ? '已被订走' : '整场可包';
+      orderBlockedReason = soldSeats > 0 ? '这场包场已被订走' : null;
+    } else if (deadlinePassed) {
+      stateText = '拼场已截止';
+      orderBlockedReason = '拼场已截止，可选择包场或邻近场次';
+    } else if (remainingSeats <= 0) {
+      stateText = '已满员，待成局';
+      orderBlockedReason = '本场已满员，看看其他场次';
+    } else {
+      orderable = ['PUBLISHED', 'LOCKED'].includes(status);
+      stateText = needPlayers > 0 ? `待成局 · 还差 ${needPlayers} 人` : '人数已达标，待成局';
+      orderBlockedReason = orderable ? null : '该场次当前不可预订，请选择其他场次';
+    }
+
     return {
       id: String(row.id),
       themeId: String(row.themeId),
@@ -298,7 +336,7 @@ export class PublicService {
       minPlayers,
       maxPlayers,
       soldSeats,
-      remainingSeats: Math.max(0, maxPlayers - soldSeats),
+      remainingSeats,
       packagePrice: Number(row.packagePrice),
       seatPrice: Number(row.seatPrice),
       depositType: row.depositType,
@@ -306,6 +344,10 @@ export class PublicService {
       groupDeadline: toIso(row.groupDeadline as string),
       status: row.status,
       groupState: soldSeats >= minPlayers ? 'READY' : soldSeats === 0 ? 'EMPTY' : 'WAITING',
+      orderable,
+      orderBlockedReason,
+      stateText,
+      needPlayers,
     };
   }
 

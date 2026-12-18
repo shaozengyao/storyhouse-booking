@@ -7,8 +7,8 @@ import { DEMO_MODE } from '@/utils/features';
 import { money, timeOf, dateLabel } from '@/utils/format';
 import { resolveShopContext } from '@/utils/shop-context';
 import {
+  depositPreview,
   orderModeOf,
-  packageDepositPreview,
   packageSeats,
   type OrderMode,
 } from '@/utils/order-pricing';
@@ -49,11 +49,13 @@ const total = computed(() => {
     ? (slot.value.packagePrice ?? 0)
     : (slot.value.seatPrice ?? 0) * seats.value;
 });
-/** 包场定金按包场价与定金比例展示；拼场沿用现有全额定金口径 */
+/** 定金与后端 calcDeposit 同口径：拼场不再拿总价当定金，尾款 = 总价 − 定金 */
 const deposit = computed(() => {
   if (!slot.value) return 0;
-  return isPackage.value ? packageDepositPreview(slot.value) : total.value;
+  return depositPreview(total.value, slot.value.depositType, slot.value.depositValue);
 });
+/** 到店尾款：1 人单与多人单统一口径 */
+const balance = computed(() => Math.max(0, total.value - deposit.value));
 /** 内容提示与适龄提示合并进现有唯一勾选，不新增勾选框（P0-4） */
 const contentFlags = computed(() => resolveContentFlags(theme.value?.ageNotice));
 const noticeSummary = computed(() => contentSummary(contentFlags.value));
@@ -466,6 +468,10 @@ onLoad(async (options) => {
         <view class="fee__row">
           <text>{{ isPackage ? '线上定金（预计）' : '线上定金' }}</text>
           <text class="sh-mono">{{ money(deposit) }}</text>
+        </view>
+        <view class="fee__row">
+          <text>到店尾款</text>
+          <text class="sh-mono">{{ money(balance) }}</text>
         </view>
         <view v-if="addonItems.length" class="fee__row fee__row--addon">
           <text>加购（{{ addonItems.length }} 项 · 到店付款）</text>

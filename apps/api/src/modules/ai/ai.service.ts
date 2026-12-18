@@ -995,7 +995,12 @@ export class AiService {
     );
   }
 
-  async shareCard(input: { slotId: string; seatsNeeded?: number; nickname?: string }) {
+  async shareCard(input: {
+    slotId: string;
+    seatsNeeded?: number;
+    nickname?: string;
+    wxUserId?: number | string | null;
+  }) {
     const slot = await this.db.queryOne<{
       id: number;
       shopId: number;
@@ -1029,7 +1034,16 @@ export class AiService {
       need > 0
         ? `${slot.themeName} · ${dateText} · ${slot.roomName}，还差 ${need} 人成局，一起来？`
         : `${slot.themeName} · ${dateText} · ${slot.roomName}，已成局，等你入场。`;
-    const shareId = `share_${slot.id}_${Date.now().toString(36)}`.slice(0, 24);
+    // 同一场次复用已有分享号：避免重复生成 shareNo 导致分享数据碎片化（PL-13）
+    const existingShare = await this.db.queryOne<{ shareNo: string }>(
+      `SELECT share_no AS shareNo FROM share_link
+        WHERE slot_id = ? AND status = 'ACTIVE' AND (expire_at IS NULL OR expire_at > NOW())
+        ORDER BY id DESC LIMIT 1`,
+      [Number(slot.id)],
+    );
+    const shareId =
+      existingShare?.shareNo ?? `share_${slot.id}_${Date.now().toString(36)}`.slice(0, 24);
+    const inviterWxUserId = input.wxUserId ? Number(input.wxUserId) : null;
 
     const result = await this.run(
       'AI-03',
@@ -1059,14 +1073,26 @@ export class AiService {
     const qrScene = `sh${slot.shopId}s${slot.id}q`.slice(0, 32);
     let qrCodeId: number | null = null;
     try {
-      await this.db.execute(
-        `INSERT INTO share_link
-           (share_no, slot_id, shop_id, theme_id, share_type, card_template, card_title, card_copy,
-            ai_generated, image_url, status, expire_at)
-         VALUES (?, ?, ?, ?, 'FRIEND', 'slot_5x4', ?, ?, 1, NULL, 'ACTIVE',
-                 DATE_ADD(NOW(), INTERVAL 7 DAY))`,
-        [shareId, slot.id, slot.shopId, slot.themeId, title, copy],
-      );
+      if (existingShare) {
+        // 复用分享号：补写邀请人（不覆盖已有邀请人），文案为空时才回填
+        await this.db.execute(
+          `UPDATE share_link
+              SET inviter_wx_user_id = COALESCE(inviter_wx_user_id, ?),
+                  card_title = COALESCE(NULLIF(card_title, ''), ?),
+                  card_copy = COALESCE(NULLIF(card_copy, ''), ?)
+            WHERE share_no = ?`,
+          [inviterWxUserId, title, copy, shareId],
+        );
+      } else {
+        await this.db.execute(
+          `INSERT INTO share_link
+             (share_no, slot_id, shop_id, theme_id, share_type, card_template, card_title, card_copy,
+              ai_generated, image_url, status, expire_at, inviter_wx_user_id)
+           VALUES (?, ?, ?, ?, 'FRIEND', 'slot_5x4', ?, ?, 1, NULL, 'ACTIVE',
+                   DATE_ADD(NOW(), INTERVAL 7 DAY), ?)`,
+          [shareId, slot.id, slot.shopId, slot.themeId, title, copy, inviterWxUserId],
+        );
+      }
       await this.db.execute(
         `INSERT INTO qr_code (scene, shop_id, theme_id, material, channel, status)
          VALUES (?, ?, ?, 'POSTER', 'SHARE', 'ACTIVE')

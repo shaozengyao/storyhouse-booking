@@ -518,6 +518,14 @@ export interface PublicSlot {
   remainingSeats: number;
   groupDeadline: string;
   groupState: GroupState;
+  /** 服务端可订口径：拼场首单锁场（LOCKED）在截止前、有余位时仍可加入；包场被订走则不可加入 */
+  orderable?: boolean;
+  /** 不可订时的玩家可读原因；可订时为 null */
+  orderBlockedReason?: string | null;
+  /** 场次状态文案（服务端下发，避免各页口径不一） */
+  stateText?: string;
+  /** 拼场还差人数（已达最小人数或包场为 0） */
+  needPlayers?: number;
 }
 
 export type OrderMode = 'GROUP' | 'PACKAGE';

@@ -5,6 +5,7 @@ import type { Order } from '@storyhouse/types';
 import ReadonlyBanner from '@/components/ReadonlyBanner.vue';
 import { api, ensureLogin } from '@/utils/api';
 import { money, dateLabel } from '@/utils/format';
+import { balanceOf } from '@/utils/order-pricing';
 import {
   ORDER_TABS,
   matchesTab,
@@ -37,6 +38,11 @@ const groups = computed(() => {
   }
   return [...map.entries()].map(([shopName, grouped]) => ({ shopName, orders: grouped }));
 });
+
+/** 票根夹与详情同口径：尾款 = 总价 − 定金 */
+function balanceOfOrder(order: Order): number {
+  return balanceOf(order.totalAmount ?? 0, order.depositAmount ?? 0);
+}
 
 const statusClass = (status: string): string => {
   if (['UPCOMING', 'ONGOING'].includes(status)) return 'confirmed';
@@ -135,6 +141,13 @@ onShow(() => {
             <view class="order__row">
               <text class="order__seats">{{ order.mode === 'PACKAGE' ? '包场' : '拼场' }} · {{ order.seats }} 人</text>
               <text class="order__amount sh-mono">{{ money(order.totalAmount) }}</text>
+            </view>
+            <view
+              v-if="['TO_PAY', 'GROUPING', 'UPCOMING'].includes(String(order.status))"
+              class="order__tail"
+            >
+              <text>尾款 {{ money(balanceOfOrder(order)) }}</text>
+              <text class="order__rule">开场前 4 小时可退改</text>
             </view>
             <view v-if="order.status === 'GROUPING'" class="order__hint">拼场中，成局后自动确认，未成局原路退款</view>
             <view v-else-if="order.checkinCode" class="order__code">
@@ -360,6 +373,18 @@ onShow(() => {
   background: $m-amber-bg;
   color: $m-amber;
   font-size: 20rpx;
+}
+
+.order__tail {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8rpx;
+  color: $m-muted;
+  font-size: 20rpx;
+}
+
+.order__rule {
+  color: $m-faint;
 }
 
 .order__code {

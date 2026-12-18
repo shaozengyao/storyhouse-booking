@@ -912,6 +912,10 @@ export interface PublicSlot {
   remainingSeats: number;
   groupDeadline?: string;
   groupState?: "EMPTY" | "WAITING" | "READY";
+  orderable?: boolean;
+  orderBlockedReason?: string | null;
+  stateText?: string;
+  needPlayers?: number;
   [key: string]: unknown;
 }
 

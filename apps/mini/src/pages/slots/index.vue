@@ -5,14 +5,14 @@ import type { Theme } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { dayChip, GROUP_STATE_LABELS, money, timeOf } from '@/utils/format';
 import { resolveShopContext } from '@/utils/shop-context';
-import { orderModeOf, packageDepositPreview } from '@/utils/order-pricing';
+import { orderModeOf, packageDepositPreview, depositPreview } from '@/utils/order-pricing';
 import type { PublicSlot } from '@storyhouse/types';
 
 const themeId = ref('1');
 const shopId = ref('');
 const theme = ref<Theme | null>(null);
 const activeDate = ref(dayChip(0).date);
-const dates = Array.from({ length: 7 }, (_, index) => dayChip(index));
+const dates = ref(Array.from({ length: 7 }, (_, index) => dayChip(index)));
 const slots = ref<PublicSlot[]>([]);
 const loading = ref(true);
 const error = ref('');
@@ -67,26 +67,68 @@ function chooseDate(date: string): void {
   void loadSlots();
 }
 
+/** 受邀链接可能落在今天之外的日期：补一个日期 chip，保证落地即定位（PL-13） */
+function ensureDateChip(startAt: string): string {
+  const date = String(startAt).slice(0, 10);
+  if (dates.value.some((item) => item.date === date)) {
+    return date;
+  }
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const target = new Date(String(startAt).replace(' ', 'T'));
+  const offset = Math.round(
+    (new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime() - today) /
+      86400000,
+  );
+  dates.value = [dayChip(offset), ...dates.value];
+  return date;
+}
+
+/** 场次状态文案：优先服务端下发，避免各页对 LOCKED 口径不一 */
+function slotStateText(slot: PublicSlot): string {
+  return slot.stateText || GROUP_STATE_LABELS[slot.groupState] || '可预订';
+}
+
+/** 不可订：使用服务端原因；拼场 LOCKED 在截止前仍可加入，不显示「已截止」 */
+function slotBlockedReason(slot: PublicSlot): string | null {
+  if (slot.orderable === false) {
+    return slot.orderBlockedReason || '该场次当前不可预订，请选择其他场次';
+  }
+  return null;
+}
+
 /** PL-04 唯一差额口径：diff ≤ 0 时不再显示「还差 0 人」 */
 function diffOf(slot: PublicSlot): number {
   if (slot.saleMode === 'PACKAGE') return 0;
   return Math.max(0, Number(slot.minPlayers ?? 0) - Number(slot.soldSeats ?? 0));
 }
 
+/** 拼场单座定金预览：与后端同口径，不再把票价当定金 */
+function seatDepositOf(slot: PublicSlot): number {
+  return depositPreview(Number(slot.seatPrice) || 0, slot.depositType, slot.depositValue);
+}
+
 function openSheet(slot: PublicSlot): void {
-  // C-07/S1 P2：包场先判「已被订走」，避免售罄时误报拼场成局文案
-  if (slot.saleMode === 'PACKAGE') {
-    if (slot.soldSeats > 0) {
-      uni.showToast({ title: '这场包场已被订走', icon: 'none' });
-      return;
-    }
-    if (slot.status === 'CONFIRMED') {
+  const blocked = slotBlockedReason(slot);
+  if (blocked) {
+    uni.showToast({ title: blocked, icon: 'none' });
+    return;
+  }
+  // 兼容未下发 orderable 的旧响应：包场已被订走 / 已成局仍拦截
+  if (slot.orderable === undefined) {
+    if (slot.saleMode === 'PACKAGE') {
+      if (slot.soldSeats > 0) {
+        uni.showToast({ title: '这场包场已被订走', icon: 'none' });
+        return;
+      }
+      if (slot.status === 'CONFIRMED') {
+        uni.showToast({ title: '该场次已成局', icon: 'none' });
+        return;
+      }
+    } else if (slot.status === 'CONFIRMED' || slot.remainingSeats <= 0) {
       uni.showToast({ title: '该场次已成局', icon: 'none' });
       return;
     }
-  } else if (slot.status === 'CONFIRMED' || slot.remainingSeats <= 0) {
-    uni.showToast({ title: '该场次已成局', icon: 'none' });
-    return;
   }
   selected.value = slot;
   sheetOpen.value = true;
@@ -120,6 +162,21 @@ onLoad(async (options) => {
     void api
       .trackShareVisit({ shareNo: shareNo.value, entryScene: 'slots' })
       .catch(() => undefined);
+  }
+  // 受邀链接定位：以 slotId 为权威，落到对应日期并打开该场确认单，不停在今天 tab
+  if (targetSlotId.value) {
+    try {
+      const targetRes = await api.getPublicSlot(targetSlotId.value);
+      const target = targetRes.data;
+      if (options?.themeId && String(options.themeId) !== target.themeId) {
+        // 跨场次/跨主题分享：切到链接指向的主题，避免静默变成自然流量
+        uni.showToast({ title: '已切换到邀请对应的场次', icon: 'none' });
+      }
+      themeId.value = target.themeId;
+      activeDate.value = ensureDateChip(target.startAt);
+    } catch {
+      // 场次失效/下架：保留 themeId，由下方列表兜底
+    }
   }
   try {
     const res = await api.getTheme(themeId.value);
@@ -204,7 +261,7 @@ onLoad(async (options) => {
         v-for="(slot, index) in slots"
         :key="slot.id"
         class="slot"
-        :class="{ 'slot--off': slot.status === 'CONFIRMED' || slot.remainingSeats <= 0 }"
+        :class="{ 'slot--off': slot.orderable === false }"
         :style="{ animationDelay: `${index * 42}ms` }"
         @tap="openSheet(slot)"
       >
@@ -214,7 +271,7 @@ onLoad(async (options) => {
             >{{ slot.roomName }} · {{ slot.saleMode === 'PACKAGE' ? '包场' : '拼场' }}</view
           >
           <view class="slot__state" :class="`state--${slot.groupState.toLowerCase()}`">
-            {{ slot.status === 'CONFIRMED' ? '已成局' : GROUP_STATE_LABELS[slot.groupState] }}
+            {{ slotStateText(slot) }}
           </view>
         </view>
         <view class="slot__meta-row">
@@ -247,7 +304,7 @@ onLoad(async (options) => {
             >{{ money(slot.seatPrice) }}<text class="unit">/人</text></view
           >
           <view class="slot__left"
-            >余 {{ slot.remainingSeats }} 位 · 定金 {{ money(slot.seatPrice) }}</view
+            >余 {{ slot.remainingSeats }} 位 · 定金 {{ money(seatDepositOf(slot)) }}</view
           >
         </view>
       </view>

@@ -57,6 +57,10 @@ export const PublicSlotSchema = z.looseObject({
   remainingSeats: z.number(),
   groupDeadline: time().optional(),
   groupState: z.enum(['EMPTY', 'WAITING', 'READY']).optional(),
+  orderable: z.boolean().optional(),
+  orderBlockedReason: z.string().nullable().optional(),
+  stateText: z.string().optional(),
+  needPlayers: z.number().optional(),
 });
 
 export const OrderSchema = z.looseObject({

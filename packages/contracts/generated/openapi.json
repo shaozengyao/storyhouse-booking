@@ -2211,6 +2211,19 @@
               "WAITING",
               "READY"
             ]
+          },
+          "orderable": {
+            "type": "boolean"
+          },
+          "orderBlockedReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "stateText": {
+            "type": "string"
+          },
+          "needPlayers": {
+            "type": "number"
           }
         },
         "required": [

@@ -170,8 +170,12 @@ export class AiController {
   @RateLimit({ limit: 20, windowMs: 60_000 })
   @HttpCode(HttpStatus.CREATED)
   shareCard(@Body() dto: ShareCardDto, @CurrentUser() user: AuthUser) {
-    // 昵称以登录态为准，不接受客户端伪造（AC-B25-3-08）
-    return this.aiService.shareCard({ ...dto, nickname: user?.name ?? dto.nickname });
+    // 昵称以登录态为准，不接受客户端伪造（AC-B25-3-08）；邀请人同样只认登录态
+    return this.aiService.shareCard({
+      ...dto,
+      nickname: user?.name ?? dto.nickname,
+      wxUserId: user?.wxUserId ?? null,
+    });
   }
 
   @Post('materials')

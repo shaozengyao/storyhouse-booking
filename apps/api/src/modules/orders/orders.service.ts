@@ -407,6 +407,14 @@ export class OrdersService {
         message: '该场次当前不可预订，请选择其他场次',
       });
     }
+    // 包场与公开选场的 orderable 同步：只有 PUBLISHED 且无人下单才可包场，
+    // LOCKED 的拼场场次仍可继续加入（由下方 groupDeadline/余位校验兜底）。
+    if (slot.saleMode === 'PACKAGE' && slot.status !== 'PUBLISHED') {
+      throw new ConflictException({
+        code: 40900,
+        message: '这场包场已被订走，请选择其他场次',
+      });
+    }
     if (slot.startAt <= nowLocal()) {
       throw new UnprocessableEntityException({ code: 42200, message: '该场次已开场，无法下单' });
     }
@@ -419,7 +427,7 @@ export class OrdersService {
     if (dto.mode === 'GROUP' && slot.groupDeadline && slot.groupDeadline <= nowLocal()) {
       throw new UnprocessableEntityException({
         code: 42200,
-        message: '该场次拼场已截止，可选择包场或邻近场次',
+        message: '拼场已截止，可选择包场或邻近场次',
       });
     }
 
@@ -456,6 +464,13 @@ export class OrdersService {
           [dto.shareNo, slot.slotId],
         )
       : null;
+    // 跨场次分享不静默降级为自然流量：明确拒绝并提示回原场次下单（PL-13 / D-16）
+    if (dto.shareNo && !shareLink) {
+      throw new UnprocessableEntityException({
+        code: 42200,
+        message: '这场邀请只适用于原场次，请从邀请链接重新选择场次',
+      });
+    }
     const qrCode = dto.qrCodeId
       ? await this.db.queryOne<{ id: number; shopId: number; campaignCode: string | null }>(
           `SELECT id, shop_id AS shopId, campaign_code AS campaignCode
