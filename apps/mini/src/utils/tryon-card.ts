@@ -37,14 +37,15 @@ export function characterMonogram(name: string): string {
 }
 
 /**
- * 无脸模板试装卡（1080×1440）。
+ * 无脸模板试装卡（1080×1500）。
  * 只用角色立绘/服装实拍与文字排版本地合成：
  * - 不调用任何生成接口，不采集人脸照片；
+ * - 卡面固定盖「不是本场角色」章，并附合规声明，导出图与页面口径一致；
  * - 不绘制二维码（无真实小程序码），改为「小程序搜：戏舍」。
  */
 export function buildTryonCardSvg(input: TryonCardInput): string {
   const width = 1080;
-  const height = 1440;
+  const height = 1500;
   const themeName = escapeXml(input.themeName);
   const characterName = escapeXml(input.characterName);
   const archetype = escapeXml(input.archetype ?? '');
@@ -85,6 +86,10 @@ export function buildTryonCardSvg(input: TryonCardInput): string {
     : `<circle cx="296" cy="560" r="120" fill="#14201F" stroke="#2C4A44"/>
        <text x="296" y="610" text-anchor="middle" fill="#3FD1B4" font-family="serif" font-size="140">${monogram}</text>`}
   <text x="96" y="960" fill="#7B8984" font-family="sans-serif" font-size="24">角色</text>
+  <g transform="rotate(-8 296 640)">
+    <rect x="126" y="600" width="340" height="80" fill="none" stroke="#F0472E" stroke-width="6" opacity="0.92"/>
+    <text x="296" y="656" text-anchor="middle" fill="#F0472E" font-family="sans-serif" font-size="40" font-weight="700" letter-spacing="4">不是本场角色</text>
+  </g>
 
   <rect x="556" y="300" width="428" height="600" rx="24" fill="#0D1517" stroke="#1F2A2C"/>
   ${costumeUrl
@@ -95,11 +100,12 @@ export function buildTryonCardSvg(input: TryonCardInput): string {
   <text x="96" y="1040" fill="#E8F0ED" font-family="serif" font-size="76">${characterName}</text>
   <text x="98" y="1092" fill="#3FD1B4" font-family="sans-serif" font-size="28">${archetype}</text>
   ${costumeLines.join('\n  ')}
-  <line x1="96" y1="1180" x2="984" y2="1180" stroke="#E8F0ED" stroke-opacity="0.12"/>
-  <text x="96" y="1232" fill="#96A49F" font-family="sans-serif" font-size="26">${sizes ? `尺码 ${sizes} · ` : ''}${rentable}</text>
-  <text x="96" y="1290" fill="#7B8984" font-family="sans-serif" font-size="22">模板试穿：不采集人脸、不使用生成模型，仅作风格示意</text>
-  <text x="96" y="1330" fill="#7B8984" font-family="sans-serif" font-size="22">现场以门店实际服装为准</text>
-  <text x="96" y="1382" fill="#D9B678" font-family="sans-serif" font-size="24">${shopName} · 小程序搜：戏舍</text>
+  <line x1="96" y1="1176" x2="984" y2="1176" stroke="#E8F0ED" stroke-opacity="0.12"/>
+  <text x="96" y="1216" fill="#96A49F" font-family="sans-serif" font-size="26">${sizes ? `尺码 ${sizes} · ` : ''}${rentable}</text>
+  <line x1="96" y1="1246" x2="984" y2="1246" stroke="#E8F0ED" stroke-opacity="0.12"/>
+  <text x="96" y="1302" fill="#F2E8D5" font-family="sans-serif" font-size="40" font-weight="700">这是试装示意，不是本场角色。</text>
+  <text x="96" y="1346" fill="#C9C0B1" font-family="sans-serif" font-size="26">不采集人脸 · 不使用生成模型 · 现场以门店实际服装为准</text>
+  <text x="96" y="1420" fill="#D9B678" font-family="sans-serif" font-size="24">${shopName} · 小程序搜：戏舍</text>
 </svg>`;
 }
 

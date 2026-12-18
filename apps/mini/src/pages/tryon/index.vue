@@ -177,7 +177,7 @@ onLoad((options) => {
       <view class="intro">
         <view class="intro__title">无脸概念试装</view>
         <view class="intro__desc">
-          选角色 + 服装，生成一张概念卡。模板合成本地完成；AI 概念图仅在门店开启时可用，均为概念效果，非实拍、非真人照。
+          选角色 + 服装，生成一张概念卡。角色 + 服装参考卡本地完成；AI 概念图仅在门店开启时可用，均为概念效果，非实拍、非真人照。
         </view>
         <view class="intro__chips">
           <text class="sh-chip">不上传照片</text>
@@ -266,7 +266,7 @@ onLoad((options) => {
               :class="{ 'engine--on': engine === 'template' }"
               @tap="selectEngine('template')"
             >
-              <view class="engine__name">模板合成</view>
+              <view class="engine__name">角色 + 服装参考</view>
               <view class="engine__desc">本地排版 · 不消耗次数</view>
             </view>
             <view

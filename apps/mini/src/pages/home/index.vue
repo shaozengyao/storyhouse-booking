@@ -34,7 +34,8 @@ const invite = ref<{
 
 /** 外层票箱：当前最需要处理的一张票（进行中 > 待到场 > 待成局 > 待支付） */
 const myTicket = ref<Order | null>(null);
-const ticketRole = ref('');
+const ticketRoleName = ref('');
+const ticketRoleHint = ref('角色核销后揭晓');
 const loadedOnce = ref(false);
 
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
@@ -93,23 +94,25 @@ async function loadTicket(): Promise<void> {
         return String(a.slotStartAt ?? '').localeCompare(String(b.slotStartAt ?? ''));
       });
     myTicket.value = active[0] ?? null;
-    ticketRole.value = '';
+    ticketRoleName.value = '';
+    ticketRoleHint.value = '角色核销后揭晓';
     if (myTicket.value) {
       try {
         const cast = await api.orderCharacter(myTicket.value.id);
         if ((cast.data.state === 'ASSIGNED' || cast.data.state === 'CHANGED') && cast.data.character) {
-          ticketRole.value = `本场你演 ${cast.data.character.name} · 核销后发放角色卡`;
-        } else {
-          ticketRole.value = '门店还在安排角色';
+          ticketRoleName.value = cast.data.character.name;
+          ticketRoleHint.value = '角色已锁定 · 核销后揭晓';
         }
       } catch {
-        ticketRole.value = '门店还在安排角色';
+        ticketRoleName.value = '';
+        ticketRoleHint.value = '角色核销后揭晓';
       }
     }
   } catch {
     // 未登录 / 登录失败：按无票处理，不阻断主题浏览
     myTicket.value = null;
-    ticketRole.value = '';
+    ticketRoleName.value = '';
+    ticketRoleHint.value = '角色核销后揭晓';
   }
 }
 
@@ -292,7 +295,7 @@ onPullDownRefresh(async () => {
       <view class="brand" @tap="openShop">
         <text class="brand__zh">戏舍</text>
         <view class="brand__vr" />
-        <text class="brand__en">STORYHOUSE</text>
+        <text class="brand__en" data-micro-label>STORYHOUSE</text>
       </view>
       <view class="avatar">{{ (shop?.name || 'S').slice(0, 1) }}</view>
     </view>
@@ -303,7 +306,7 @@ onPullDownRefresh(async () => {
         <text class="store__name">{{ shop.name }}</text>
         <text v-if="shop.city" class="store__city">· {{ shop.city }}</text>
       </view>
-      <text class="store__mono">MY STUB / 01</text>
+      <text class="store__mono" data-micro-label>MY STUB / 01</text>
     </view>
 
     <ReadonlyBanner />
@@ -317,7 +320,7 @@ onPullDownRefresh(async () => {
     <view v-else-if="error" class="state">
       <text class="state__title">没加载出来。</text>
       <text class="state__sub">网络中断，点这里重试。</text>
-      <view class="ix-btn ix-btn--ghost state__btn" @tap="load">重新加载</view>
+      <view class="ix-btn ix-btn--ghost state__btn" hover-class="ix-btn--pressed" @tap="load">重新加载</view>
     </view>
 
     <view v-else-if="locked" class="state state--lock">
@@ -330,8 +333,8 @@ onPullDownRefresh(async () => {
       <text class="state__title">箱子还锁着。</text>
       <text class="state__sub">扫门店码，或从朋友发你的邀请进入。</text>
       <view class="state__actions">
-        <view class="ix-btn state__btn" @tap="scanEntrance">扫门店码</view>
-        <view class="ix-btn ix-btn--ghost state__btn" @tap="explainInvite">从邀请进入</view>
+        <view class="ix-btn state__btn" hover-class="ix-btn--pressed" @tap="scanEntrance">扫门店码</view>
+        <view class="ix-btn ix-btn--ghost state__btn" hover-class="ix-btn--pressed" @tap="explainInvite">从邀请进入</view>
       </view>
       <text class="state__link" @tap="contactShop">门店码失效？联系门店</text>
     </view>
@@ -355,7 +358,7 @@ onPullDownRefresh(async () => {
             <IxCountdown label="DOORS OPEN IN" :target="myTicket.slotStartAt" />
           </view>
           <view v-else class="hero__cd">
-            <text class="hero__cd-label">THIS TICKET</text>
+            <text class="hero__cd-label" data-micro-label>THIS TICKET</text>
             <text class="hero__cd-value">{{ orderStatusText(myTicket) }}</text>
           </view>
         </view>
@@ -365,9 +368,9 @@ onPullDownRefresh(async () => {
             <view class="tk-top">
               <view>
                 <text class="tk-brand">戏舍</text>
-                <text class="tk-brand__en">STORYHOUSE · {{ shop?.name || '本店' }}</text>
+                <text class="tk-brand__en" data-micro-label>STORYHOUSE · {{ shop?.name || '本店' }}</text>
               </view>
-              <text class="tk-admit">ADMIT ONE</text>
+              <text class="tk-admit" data-micro-label>ADMIT ONE</text>
             </view>
 
             <text class="tk-title">{{ myTicket.themeName || '主题场次' }}</text>
@@ -394,7 +397,7 @@ onPullDownRefresh(async () => {
                 <text class="tk-meta__b">{{ money(myTicket.totalAmount) }}</text>
                 <text class="tk-meta__s">合计</text>
               </view>
-              <view class="tk-meta__item">
+              <view class="tk-meta__item tk-meta__item--extra">
                 <text class="tk-meta__b sh-mono">{{ myTicket.orderNo.slice(-4) }}</text>
                 <text class="tk-meta__s">票号</text>
               </view>
@@ -402,8 +405,11 @@ onPullDownRefresh(async () => {
 
             <view class="tk-role">
               <view class="tk-role__left">
-                <text class="tk-role__label">本场你演 / YOUR ROLE</text>
-                <text class="tk-role__name">{{ ticketRole || '门店还在安排角色' }}</text>
+                <text class="tk-role__label">本场你演</text>
+                <text class="tk-role__name" :class="{ 'tk-role__name--pending': !ticketRoleName }">
+                  {{ ticketRoleName || ticketRoleHint }}
+                </text>
+                <text v-if="ticketRoleName" class="tk-role__tip">{{ ticketRoleHint }}</text>
               </view>
               <IxStamp :text="orderStatusText(myTicket)" :tone="ticketStampTone" animate />
             </view>
@@ -411,17 +417,17 @@ onPullDownRefresh(async () => {
           <template #stub>
             <text class="tk-stub__mono">NO. {{ myTicket.orderNo }}</text>
             <text class="tk-stub__hint">
-              {{ myTicket.status === 'GROUPING' ? `待成局 · 截止 ${timeOf(myTicket.groupDeadline)}` : '开场前 15 分钟到店' }}
+              {{ myTicket.status === 'GROUPING' ? `待成局 · 截止 ${timeOf(myTicket.groupDeadline)}` : '提前 15 分钟到店' }}
             </text>
             <IxWaxSeal class="tk-wax" text="票" size="sm" />
           </template>
         </IxTicket>
 
         <view class="cta">
-          <view class="ix-btn cta__main" @tap="openTicket">看票根</view>
-          <view class="cta__side" @tap="openCheckin">
-            <text class="cta__side-title">到店验券</text>
-            <text class="cta__side-code">{{ myTicket.checkinCode || '见票根' }}</text>
+          <view class="ix-btn cta__main" hover-class="ix-btn--pressed" @tap="openTicket">看票根</view>
+          <view class="cta__side" hover-class="cta__side--pressed" @tap="openCheckin">
+            <text class="cta__side-title">到店核销码</text>
+            <text class="cta__side-code sh-mono">{{ myTicket.checkinCode || '见票根' }}</text>
           </view>
         </view>
 
@@ -437,6 +443,29 @@ onPullDownRefresh(async () => {
           </view>
           <text class="boxlink__go">{{ boxOpen ? '打开 ›' : '核销后开 ›' }}</text>
         </view>
+
+        <!-- 首屏下半屏补位：同店今晚还有位（最多 2 张迷你票） -->
+        <view v-if="tonight.length" class="also">
+          <view class="also__head">
+            <text class="also__title">桌上还有</text>
+            <text class="also__more" @tap="openToday">全部场次 ›</text>
+          </view>
+          <view class="also__row">
+            <view
+              v-for="item in tonight.slice(0, 2)"
+              :key="item.id"
+              class="also__card"
+              @tap="openTheme(item.themeId)"
+            >
+              <text class="also__time sh-mono">{{ timeOf(item.startAt) }}</text>
+              <text class="also__name">{{ item.themeName }}</text>
+              <text class="also__meta">{{ item.roomName }} · 余 {{ item.remainingSeats }}</text>
+              <text class="also__price sh-mono">
+                {{ money(item.seatPrice) }}<text class="also__unit">/人</text>
+              </text>
+            </view>
+          </view>
+        </view>
       </template>
 
       <!-- 无票：主题票堆 -->
@@ -444,7 +473,7 @@ onPullDownRefresh(async () => {
         <view class="hero">
           <text class="ix-display">今晚想看哪一场？</text>
           <view class="hero__cd">
-            <text class="hero__cd-label">{{ themes.length }} 部在演</text>
+            <text class="hero__cd-label hero__cd-meta">{{ themes.length }} 部在演</text>
             <text class="hero__cd-value">{{ tonight[0] ? `最近 ${timeOf(tonight[0].startAt)}` : '待排期' }}</text>
           </view>
         </view>
@@ -497,7 +526,7 @@ onPullDownRefresh(async () => {
         </scroll-view>
 
         <view class="quick">
-          <view class="ix-btn ix-btn--ghost quick__btn" @tap="openToday">今日可约</view>
+          <view class="ix-btn ix-btn--ghost quick__btn" hover-class="ix-btn--pressed" @tap="openToday">今日可约</view>
           <view v-if="dailyOfferEnabled" class="quick__link" @tap="openToday">看全部场次 ›</view>
         </view>
 
@@ -569,7 +598,7 @@ onPullDownRefresh(async () => {
 
 .brand__en {
   font-family: $i-mono;
-  font-size: 18rpx;
+  font-size: 9px;
   letter-spacing: 0.2em;
   color: $i-muted;
 }
@@ -583,7 +612,7 @@ onPullDownRefresh(async () => {
   align-items: center;
   justify-content: center;
   font-family: $i-serif;
-  font-size: 26rpx;
+  font-size: 13px;
   color: $i-gold;
   background: rgba(230, 180, 92, 0.06);
 }
@@ -611,7 +640,7 @@ onPullDownRefresh(async () => {
 }
 
 .store__name {
-  font-size: 22rpx;
+  font-size: 12px;
   color: $i-ink-2;
   overflow: hidden;
   white-space: nowrap;
@@ -619,13 +648,13 @@ onPullDownRefresh(async () => {
 }
 
 .store__city {
-  font-size: 20rpx;
+  font-size: 12px;
   color: $i-muted;
 }
 
 .store__mono {
   font-family: $i-mono;
-  font-size: 16rpx;
+  font-size: 9px;
   letter-spacing: 0.14em;
   color: $i-faint;
   flex: none;
@@ -651,16 +680,24 @@ onPullDownRefresh(async () => {
 .hero__cd-label {
   display: block;
   font-family: $i-mono;
-  font-size: 16rpx;
+  font-size: 9px;
   letter-spacing: 0.16em;
   color: $i-muted;
+}
+
+// “N 部在演”是信息不是装饰，单独抬到 12px
+.hero__cd-meta {
+  font-family: $i-sans;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: $i-ink-2;
 }
 
 .hero__cd-value {
   display: block;
   margin-top: 6rpx;
   font-family: $i-mono;
-  font-size: 30rpx;
+  font-size: 13px;
   color: $i-gold;
 }
 
@@ -678,7 +715,7 @@ onPullDownRefresh(async () => {
   display: block;
   font-family: $i-serif;
   font-weight: 900;
-  font-size: 24rpx;
+  font-size: 12px;
   letter-spacing: 0.16em;
   color: $i-paper-ink;
 }
@@ -687,14 +724,14 @@ onPullDownRefresh(async () => {
   display: block;
   margin-top: 4rpx;
   font-family: $i-mono;
-  font-size: 15rpx;
+  font-size: 9px;
   letter-spacing: 0.2em;
   color: $i-paper-muted;
 }
 
 .tk-admit {
   font-family: $i-mono;
-  font-size: 16rpx;
+  font-size: 9px;
   letter-spacing: 0.18em;
   color: $i-vermilion-deep;
   border: 1rpx solid rgba(179, 34, 26, 0.55);
@@ -707,8 +744,8 @@ onPullDownRefresh(async () => {
   margin-top: 20rpx;
   font-family: $i-serif;
   font-weight: 900;
-  font-size: 62rpx;
-  line-height: 1;
+  font-size: 36px;
+  line-height: 1.05;
   letter-spacing: -0.02em;
   color: $i-paper-ink;
 }
@@ -717,14 +754,14 @@ onPullDownRefresh(async () => {
   display: flex;
   align-items: flex-end;
   gap: 16rpx;
-  margin-top: 22rpx;
-  padding-bottom: 16rpx;
+  margin-top: 18rpx;
+  padding-bottom: 14rpx;
   border-bottom: 1rpx solid rgba(33, 26, 18, 0.28);
 }
 
 .tk-date {
   font-family: $i-mono;
-  font-size: 42rpx;
+  font-size: 22px;
   letter-spacing: -0.04em;
   line-height: 0.9;
   color: $i-paper-ink;
@@ -732,8 +769,8 @@ onPullDownRefresh(async () => {
 
 .tk-week {
   font-family: $i-mono;
-  font-size: 16rpx;
-  color: $i-paper-muted;
+  font-size: 12px;
+  color: $i-paper-ink-2;
   padding-bottom: 4rpx;
 }
 
@@ -745,7 +782,7 @@ onPullDownRefresh(async () => {
 .tk-time__value {
   display: block;
   font-family: $i-mono;
-  font-size: 52rpx;
+  font-size: 32px;
   letter-spacing: -0.04em;
   line-height: 0.9;
   color: $i-vermilion-deep;
@@ -754,9 +791,9 @@ onPullDownRefresh(async () => {
 .tk-time__hint {
   display: block;
   margin-top: 6rpx;
-  font-size: 16rpx;
+  font-size: 12px;
   letter-spacing: 0.1em;
-  color: $i-paper-muted;
+  color: $i-paper-ink-2;
 }
 
 .tk-meta {
@@ -777,7 +814,7 @@ onPullDownRefresh(async () => {
 
 .tk-meta__b {
   display: block;
-  font-size: 22rpx;
+  font-size: 13px;
   font-weight: 700;
   color: $i-paper-ink;
 }
@@ -785,9 +822,9 @@ onPullDownRefresh(async () => {
 .tk-meta__s {
   display: block;
   margin-top: 4rpx;
-  font-size: 15rpx;
-  letter-spacing: 0.08em;
-  color: $i-paper-muted;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: $i-paper-ink-2;
 }
 
 .tk-role {
@@ -795,7 +832,7 @@ onPullDownRefresh(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 16rpx;
-  margin-top: 18rpx;
+  margin-top: 16rpx;
 }
 
 .tk-role__left {
@@ -806,34 +843,50 @@ onPullDownRefresh(async () => {
 .tk-role__label {
   display: block;
   font-family: $i-mono;
-  font-size: 15rpx;
-  letter-spacing: 0.16em;
-  color: $i-paper-muted;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: $i-paper-ink-2;
 }
 
 .tk-role__name {
   display: block;
-  margin-top: 6rpx;
+  margin-top: 4rpx;
   font-family: $i-serif;
   font-weight: 700;
-  font-size: 26rpx;
-  color: $i-paper-ink;
+  font-size: 13px;
+  color: $i-vermilion-deep;
   line-height: 1.4;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
+.tk-role__name--pending {
+  color: $i-paper-ink;
+}
+
+.tk-role__tip {
+  display: block;
+  margin-top: 2rpx;
+  font-size: 12px;
+  color: $i-paper-ink-2;
+}
+
+/* 印章承载状态信息，不跟随 18rpx 缩到 9px */
+.tk-role .ix-stamp {
+  font-size: 12px;
+}
+
 .tk-stub__mono {
   font-family: $i-mono;
-  font-size: 18rpx;
-  letter-spacing: 0.1em;
+  font-size: 12px;
+  letter-spacing: 0.04em;
   color: $i-paper-ink;
 }
 
 .tk-stub__hint {
-  font-size: 18rpx;
-  color: $i-paper-muted;
+  font-size: 12px;
+  color: $i-paper-ink-2;
   margin-right: 84rpx;
 }
 
@@ -869,18 +922,23 @@ onPullDownRefresh(async () => {
   align-items: center;
   justify-content: center;
   gap: 4rpx;
+  transition: background 90ms ease-out;
+}
+
+.cta__side--pressed {
+  background: rgba(244, 237, 224, 0.08);
 }
 
 .cta__side-title {
-  font-size: 22rpx;
+  font-size: 13px;
   color: $i-ink-2;
 }
 
 .cta__side-code {
   font-family: $i-mono;
-  font-size: 18rpx;
-  letter-spacing: 0.12em;
-  color: $i-faint;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: $i-ink;
 }
 
 .boxlink {
@@ -931,24 +989,96 @@ onPullDownRefresh(async () => {
 
 .boxlink__title {
   display: block;
-  font-size: 24rpx;
+  font-size: 13px;
   color: $i-gold;
 }
 
 .boxlink__sub {
   display: block;
   margin-top: 6rpx;
-  font-size: 22rpx;
+  font-size: 12px;
   line-height: 1.5;
   color: $i-ink-2;
 }
 
 .boxlink__go {
   font-family: $i-mono;
-  font-size: 18rpx;
-  letter-spacing: 0.1em;
+  font-size: 12px;
+  letter-spacing: 0.04em;
   color: $i-muted;
   flex: none;
+}
+
+/* 首屏下半屏补位：两张迷你票（无 tonight 数据时整块不渲染） */
+.also {
+  margin-top: 26rpx;
+}
+
+.also__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+
+.also__title {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: $i-ink-2;
+}
+
+.also__more {
+  font-size: 12px;
+  color: $i-muted;
+}
+
+.also__row {
+  display: flex;
+  gap: 16rpx;
+}
+
+.also__card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  padding: 18rpx 20rpx;
+  border: 1rpx solid $i-line;
+  border-radius: $i-r-sm;
+  background: linear-gradient(150deg, #17241f, #0d1512);
+}
+
+.also__time {
+  font-size: 15px;
+  color: $i-gold;
+}
+
+.also__name {
+  font-size: 13px;
+  color: $i-ink;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.also__meta {
+  font-size: 12px;
+  color: $i-muted;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.also__price {
+  margin-top: 4rpx;
+  font-size: 13px;
+  color: $i-ink-2;
+}
+
+.also__unit {
+  font-size: 12px;
+  color: $i-muted;
 }
 
 .stack {
@@ -1007,14 +1137,14 @@ onPullDownRefresh(async () => {
 
 .stack__type {
   font-family: $i-mono;
-  font-size: 18rpx;
-  letter-spacing: 0.14em;
+  font-size: 12px;
+  letter-spacing: 0.08em;
   color: $i-gold-pale;
 }
 
 .stack__when {
   font-family: $i-mono;
-  font-size: 18rpx;
+  font-size: 12px;
   color: $i-ink-2;
 }
 
@@ -1039,7 +1169,7 @@ onPullDownRefresh(async () => {
 
 .stack__hook {
   margin-top: 10rpx;
-  font-size: 24rpx;
+  font-size: 12px;
   line-height: 1.55;
   color: $i-ink-2;
   white-space: normal;
@@ -1057,7 +1187,7 @@ onPullDownRefresh(async () => {
 }
 
 .stack__tag {
-  font-size: 18rpx;
+  font-size: 12px;
   color: $i-ink-2;
   border: 1rpx solid $i-line;
   padding: 4rpx 10rpx;
@@ -1068,7 +1198,7 @@ onPullDownRefresh(async () => {
   display: flex;
   gap: 8rpx;
   margin-top: 12rpx;
-  font-size: 20rpx;
+  font-size: 12px;
   color: $i-muted;
 }
 
@@ -1088,12 +1218,12 @@ onPullDownRefresh(async () => {
 }
 
 .stack__unit {
-  font-size: 18rpx;
+  font-size: 12px;
   color: $i-muted;
 }
 
 .stack__next {
-  font-size: 20rpx;
+  font-size: 12px;
   color: $i-ink-2;
 }
 
@@ -1106,12 +1236,12 @@ onPullDownRefresh(async () => {
   flex-direction: column;
   gap: 12rpx;
   color: $i-ink-2;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .stack__empty-sub {
   color: $i-muted;
-  font-size: 22rpx;
+  font-size: 12px;
 }
 
 .quick {
@@ -1127,7 +1257,7 @@ onPullDownRefresh(async () => {
 }
 
 .quick__link {
-  font-size: 22rpx;
+  font-size: 12px;
   color: $i-muted;
 }
 
@@ -1143,15 +1273,15 @@ onPullDownRefresh(async () => {
 }
 
 .section__title {
-  font-size: 26rpx;
-  letter-spacing: 0.08em;
+  font-size: 13px;
+  letter-spacing: 0.06em;
   color: $i-ink-2;
 }
 
 .section__more {
   font-family: $i-mono;
-  font-size: 18rpx;
-  color: $i-faint;
+  font-size: 12px;
+  color: $i-muted;
 }
 
 .tonight {
@@ -1182,7 +1312,7 @@ onPullDownRefresh(async () => {
 }
 
 .tonight__name {
-  font-size: 24rpx;
+  font-size: 13px;
   color: $i-ink;
   overflow: hidden;
   white-space: nowrap;
@@ -1190,26 +1320,26 @@ onPullDownRefresh(async () => {
 }
 
 .tonight__meta {
-  font-size: 20rpx;
+  font-size: 12px;
   color: $i-muted;
 }
 
 .tonight__price {
   margin-top: 8rpx;
   font-family: $i-mono;
-  font-size: 26rpx;
+  font-size: 13px;
   color: $i-ink-2;
 }
 
 .tonight__unit {
-  font-size: 18rpx;
+  font-size: 12px;
   color: $i-muted;
 }
 
 .tonight__empty {
   padding: 28rpx;
   color: $i-muted;
-  font-size: 22rpx;
+  font-size: 12px;
 }
 
 .shop-card {
@@ -1226,7 +1356,7 @@ onPullDownRefresh(async () => {
 .shop-card__name {
   display: block;
   color: $i-ink;
-  font-size: 26rpx;
+  font-size: 13px;
 }
 
 .shop-card__addr,
@@ -1234,11 +1364,11 @@ onPullDownRefresh(async () => {
   display: block;
   margin-top: 6rpx;
   color: $i-muted;
-  font-size: 21rpx;
+  font-size: 12px;
 }
 
 .shop-card__action {
-  font-size: 22rpx;
+  font-size: 12px;
   color: $i-gold;
   flex: none;
 }
@@ -1260,7 +1390,7 @@ onPullDownRefresh(async () => {
 }
 
 .state__sub {
-  font-size: 24rpx;
+  font-size: 13px;
   line-height: 1.6;
   color: $i-ink-2;
 }
@@ -1277,7 +1407,7 @@ onPullDownRefresh(async () => {
 
 .state__link {
   margin-top: 18rpx;
-  font-size: 22rpx;
+  font-size: 12px;
   color: $i-muted;
   text-decoration: underline;
 }
@@ -1303,20 +1433,20 @@ onPullDownRefresh(async () => {
 .invite__line {
   display: block;
   color: $i-ink;
-  font-size: 26rpx;
+  font-size: 13px;
 }
 
 .invite__meta {
   display: block;
   margin-top: 4rpx;
   color: $i-ink-2;
-  font-size: 24rpx;
+  font-size: 12px;
 }
 
 .invite__go {
   flex-shrink: 0;
   color: $i-gold;
-  font-size: 24rpx;
+  font-size: 12px;
 }
 
 .lock {
@@ -1405,16 +1535,45 @@ onPullDownRefresh(async () => {
     font-size: 46rpx;
   }
 
+  /* 320：票根只留 4 项主信息（厅/人数、合计、核销码、倒计时），字号不缩 */
+  .ticket {
+    margin-top: 20rpx;
+  }
+
+  /* 320 存根窄，火漆会压住到店提示，直接隐藏装饰 */
+  .tk-wax {
+    display: none;
+  }
+
   .tk-title {
-    font-size: 54rpx;
+    margin-top: 12rpx;
+    font-size: 32px;
+  }
+
+  .tk-when {
+    margin-top: 12rpx;
+    padding-bottom: 10rpx;
   }
 
   .tk-date {
-    font-size: 36rpx;
+    font-size: 20px;
   }
 
   .tk-time__value {
-    font-size: 46rpx;
+    font-size: 28px;
+  }
+
+  .tk-meta {
+    margin-top: 10rpx;
+  }
+
+  .tk-meta__item--extra,
+  .tk-role {
+    display: none;
+  }
+
+  .cta {
+    margin-top: 20rpx;
   }
 
   .cta__side {

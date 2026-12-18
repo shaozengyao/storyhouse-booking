@@ -24,6 +24,26 @@
   background: $i-vermilion;
   color: #140503;
   box-shadow: 0 8rpx 0 #6e1009;
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+}
+
+// 旧按钮同样接按下态：H5 :active / 小程序 hover-class="sh-btn--pressed"
+.sh-btn:active,
+.sh-btn--pressed {
+  transform: translateY(4rpx);
+  box-shadow: 0 4rpx 0 #6e1009;
+}
+
+.sh-btn--ghost:active,
+.sh-btn--ghost.sh-btn--pressed {
+  background: rgba(244, 237, 224, 0.06);
+  box-shadow: none;
+}
+
+.sh-btn--disabled:active,
+.sh-btn--disabled.sh-btn--pressed {
+  transform: none;
+  box-shadow: none;
 }
 
 .sh-btn--ghost {
@@ -85,7 +105,7 @@
 }
 
 .ix-nav__title {
-  font-size: 28rpx;
+  font-size: 14px;
   letter-spacing: 0.14em;
   color: $i-ink-2;
 }
@@ -93,7 +113,7 @@
 .ix-nav__side {
   min-width: 64rpx;
   text-align: right;
-  font-size: 24rpx;
+  font-size: 13px;
   color: $i-muted;
 }
 
@@ -102,7 +122,7 @@
   display: flex;
   align-items: center;
   gap: 12rpx;
-  font-size: 18rpx;
+  font-size: 12px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: $i-gold;
@@ -246,7 +266,7 @@
   text {
     font-family: $i-serif;
     font-weight: 900;
-    font-size: 34rpx;
+    font-size: 16px;
     color: #f6cfa9;
     text-shadow: 0 2rpx 0 rgba(0, 0, 0, 0.55);
   }
@@ -257,7 +277,59 @@
   height: 68rpx;
 
   text {
-    font-size: 24rpx;
+    font-size: 12px;
+  }
+}
+
+// 揭蜡：裂缝生长 160ms，碎屑 2 粒 400ms；降级时直接显示裂缝
+.ix-wax__crack {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  width: 0;
+  height: 2px;
+  margin-left: -7px;
+  background: #2a0d0c;
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.55);
+  transform: rotate(18deg);
+  animation: ix-wax-crack 160ms ease-out both;
+}
+
+.ix-wax__bit {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #b3221a;
+  animation: ix-wax-debris-a 400ms ease-out both;
+}
+
+.ix-wax__bit--b {
+  background: #7c130f;
+  animation-name: ix-wax-debris-b;
+}
+
+.reduce-motion .ix-wax__crack,
+.ix-wax.reduce-motion .ix-wax__crack {
+  animation: none;
+  width: 14px;
+}
+
+.reduce-motion .ix-wax__bit,
+.ix-wax.reduce-motion .ix-wax__bit {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ix-wax__crack {
+    animation: none;
+    width: 14px;
+  }
+
+  .ix-wax__bit {
+    display: none;
   }
 }
 
@@ -270,7 +342,7 @@
   border: 3rpx solid currentColor;
   border-radius: 4rpx;
   padding: 6rpx 14rpx;
-  font-size: 18rpx;
+  font-size: 12px;
   letter-spacing: 0.16em;
   transform: rotate(-6deg);
   text-transform: uppercase;
@@ -329,6 +401,21 @@
   background: rgba(59, 240, 210, 0.06);
 }
 
+// 字号工具类：正文/数据/说明用 px，320 不缩到 12px 以下（P0-1）
+.ix-fs-body {
+  font-size: $i-fs-body;
+}
+
+.ix-fs-note {
+  font-size: $i-fs-note;
+  line-height: 1.6;
+}
+
+.ix-fs-label {
+  font-size: $i-fs-label;
+  letter-spacing: 0.12em;
+}
+
 // 按钮：盖质感，高 96rpx；一屏只有一个主行动
 .ix-btn {
   display: flex;
@@ -340,16 +427,29 @@
   border-radius: $i-r-sm;
   background: $i-vermilion;
   color: #140503;
-  font-size: 30rpx;
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.04em;
   box-shadow: 0 8rpx 0 #6e1009, 0 20rpx 40rpx rgba(0, 0, 0, 0.4);
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+}
+
+// 四态-按下：H5 用 :active，小程序用 hover-class="ix-btn--pressed"
+.ix-btn:active,
+.ix-btn--pressed {
+  transform: translateY(4rpx);
+  box-shadow: 0 4rpx 0 #6e1009;
 }
 
 .ix-btn--gold {
   background: $i-gold;
   color: #211505;
   box-shadow: 0 8rpx 0 #7a5417, 0 20rpx 40rpx rgba(0, 0, 0, 0.35);
+}
+
+.ix-btn--gold:active,
+.ix-btn--gold.ix-btn--pressed {
+  box-shadow: 0 4rpx 0 #7a5417;
 }
 
 .ix-btn--ghost {
@@ -359,9 +459,22 @@
   box-shadow: none;
 }
 
+.ix-btn--ghost:active,
+.ix-btn--ghost.ix-btn--pressed {
+  transform: translateY(4rpx);
+  background: rgba(244, 237, 224, 0.06);
+  box-shadow: none;
+}
+
 .ix-btn--disabled {
   background: #22302b;
   color: $i-faint;
+  box-shadow: none;
+}
+
+.ix-btn--disabled:active,
+.ix-btn--disabled.ix-btn--pressed {
+  transform: none;
   box-shadow: none;
 }
 
@@ -370,6 +483,18 @@
   font-size: 26rpx;
   box-shadow: 0 6rpx 0 #6e1009;
 }
+
+// 四态-加载：文案旁 16px 旋转，宽度不跳
+.ix-btn__spin {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: currentColor;
+  animation: ix-btn-spin 720ms linear infinite;
+}
+
 
 .ix-dash {
   border-top: 1rpx dashed rgba(33, 26, 18, 0.35);
@@ -441,12 +566,31 @@
   }
 }
 
+// 推门 600ms：向内开的透视，不是平移；门框阴影用独立静态层只动 opacity
 @keyframes ix-door-open {
   0% {
-    transform: translateX(0);
+    transform: translateX(0) rotateY(0deg);
   }
   100% {
-    transform: translateX(4%);
+    transform: translateX(16px) rotateY(-6deg);
+  }
+}
+
+@keyframes ix-wheel-turn {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(30deg);
+  }
+}
+
+@keyframes ix-frame-shadow {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -461,6 +605,88 @@
   }
 }
 
+// 开箱 520ms：盖 -12°，卡片从箱内上移 8px，箱缝光 0→1
+@keyframes ix-card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ix-seam-glow {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+// 角色卡层入场 480ms；火漆先裂缝 160ms，翻面由 3D rotateY 完成
+@keyframes ix-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ix-wax-crack {
+  from {
+    width: 0;
+  }
+  to {
+    width: 14px;
+  }
+}
+
+@keyframes ix-wax-debris-a {
+  from {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(6px, -4px);
+  }
+}
+
+@keyframes ix-wax-debris-b {
+  from {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-4px, 6px);
+  }
+}
+
+// H5 页面入场 200ms：只首次进入播，返回不播（页面不卸载则不会重播）
+@keyframes ix-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ix-btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .ix-rise {
   animation: ix-rise 240ms ease-out both;
 }
@@ -469,20 +695,35 @@
   animation: ix-stamp-in 240ms ease-out both;
 }
 
+/* #ifdef H5 */
+// 小程序保留原生 slide，不叠加 CSS 转场
+.sh-page,
+.ix-page {
+  animation: ix-page-enter 200ms ease-out backwards;
+}
+/* #endif */
+
 .reduce-motion .ix-rise,
-.reduce-motion .ix-stamp-in {
-  animation: none;
+.reduce-motion .ix-stamp-in,
+.reduce-motion .sh-page,
+.sh-page.reduce-motion,
+.reduce-motion .ix-page,
+.ix-page.reduce-motion {
+  animation: none !important;
 }
 
 .reduce-motion .ix-lid,
 .reduce-motion .ix-door,
-.reduce-motion .ix-door__light {
+.reduce-motion .ix-door__light,
+.reduce-motion .role-card {
   animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ix-rise,
-  .ix-stamp-in {
+  .ix-stamp-in,
+  .sh-page,
+  .ix-page {
     animation: none;
   }
 
@@ -490,6 +731,12 @@
   .ix-door,
   .ix-door__light {
     animation: none !important;
+  }
+}
+
+@media (max-width: 340px) {
+  .ix-fs-body {
+    font-size: $i-fs-body-320;
   }
 }
 
@@ -508,7 +755,7 @@
 
   .ix-btn {
     min-height: $i-h-btn-320;
-    font-size: 28rpx;
+    font-size: 14px;
   }
 
   .ix-ticket__main {

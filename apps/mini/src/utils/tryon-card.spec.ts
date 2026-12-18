@@ -17,7 +17,9 @@ describe('B2.6 无脸模板试装卡', () => {
     expect(svg).toContain('雾港谜案');
     expect(svg).toContain('沈砚');
     expect(svg).toContain('墨绿暗纹长衫');
-    expect(svg).toContain('模板试穿：不采集人脸');
+    expect(svg).toContain('不是本场角色');
+    expect(svg).toContain('这是试装示意，不是本场角色。');
+    expect(svg).toContain('不采集人脸');
     expect(svg).toContain('小程序搜：戏舍');
     // 没有小程序码时不绘制任何二维码矩阵（rect 网格）
     expect(svg).not.toContain('qrcode');

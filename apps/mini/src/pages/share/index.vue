@@ -64,6 +64,22 @@ const shareUrl = computed(
       ? `/pages/share/index?shareNo=${shareNo.value}`
       : `/pages/slots/index?slotId=${slotId.value}`),
 );
+/** 三个主题各一句可填空主张：切换只改本地状态，海报与复制文案跟随 */
+const CLAIM_TABS = [
+  { key: 'fog', label: '雾港·立场', claim: '我不是凶手，因为' },
+  { key: 'republic', label: '民国·画面', claim: '那天晚上，我看见' },
+  { key: 'stardust', label: '星尘·故事', claim: '如果能留下一段记忆，我会选' },
+];
+const activeClaim = ref(0);
+const claimText = computed(() => `${CLAIM_TABS[activeClaim.value].claim}____`);
+const roomName = computed(() => landing.value?.slot.roomName ?? '');
+/** 人数：已拼 / 满员（落地数据只有 soldSeats + remainingSeats） */
+const seatText = computed(() => {
+  const slot = landing.value?.slot;
+  if (!slot) return '';
+  const total = Number(slot.soldSeats ?? 0) + Number(slot.remainingSeats ?? 0);
+  return total > 0 ? `${slot.soldSeats}/${total} 人` : '';
+});
 let visitTracked = false;
 
 /** 分享埋点：失败静默，不影响分享主链路 */
@@ -306,7 +322,7 @@ function openThemeOnly(): void {
 
 function copyInvite(): void {
   uni.setClipboardData({
-    data: `${title.value}\n${copyText.value}${whenText.value ? `\n${whenText.value}` : ''}${needText.value ? `\n${needText.value}` : ''}`,
+    data: `${claimText.value}\n${title.value}\n${copyText.value}${whenText.value ? `\n${whenText.value}` : ''}${needText.value ? `\n${needText.value}` : ''}`,
     success: () => uni.showToast({ title: '邀请文案已复制', icon: 'success' }),
     fail: () => uni.showToast({ title: '复制失败，请手动选择', icon: 'none' }),
   });
@@ -356,34 +372,57 @@ onLoad((options) => {
       </view>
 
       <template v-else>
-        <view class="poster">
-          <image
-            v-if="coverUrl && !coverFailed"
-            class="poster__cover"
-            :src="coverUrl"
-            mode="aspectFill"
-            @error="coverFailed = true"
-          />
-          <view class="poster__shade" />
-          <view class="poster__content">
-            <view>
-              <view class="poster__brand">戏舍 · STORYHOUSE</view>
-              <view class="poster__inviter">{{ isReceiver ? inviterName : nickname }} 邀请你</view>
-              <view class="poster__title">{{ title }}</view>
-              <view class="poster__copy">{{ copyText }}</view>
-            </view>
-            <view class="info-block">
-              <view class="info-block__shop">{{ shopName || '戏舍门店' }}</view>
-              <view v-if="whenText" class="info-block__when">{{ whenText }}</view>
-              <view v-if="needText" class="info-block__need">{{ needText }}</view>
-              <view class="info-block__note">微信搜「戏舍」小程序进店；到店出示票根核销码</view>
+        <view class="claims">
+          <view class="claims__tabs">
+            <view
+              v-for="(tab, index) in CLAIM_TABS"
+              :key="tab.key"
+              class="claims__tab"
+              :class="{ 'claims__tab--on': index === activeClaim }"
+              @tap="activeClaim = index"
+            >
+              {{ tab.label }}
             </view>
           </view>
         </view>
 
+        <view class="poster">
+          <view class="poster__head">
+            <text class="poster__brand">戏舍 · STORYHOUSE</text>
+            <text class="poster__inviter">{{ isReceiver ? inviterName : nickname }} 邀请你</text>
+            <text v-if="needText" class="poster__need">{{ needText }}</text>
+          </view>
+          <view class="poster__claim">{{ claimText }}</view>
+          <view class="poster__blank" />
+          <image
+            v-if="coverUrl && !coverFailed"
+            class="poster__still"
+            :src="coverUrl"
+            mode="aspectFill"
+            @error="coverFailed = true"
+          />
+          <view class="poster__meta">
+            <view v-if="whenText" class="poster__row">
+              <text class="poster__k">时间</text>
+              <text class="poster__v sh-mono">{{ whenText }}</text>
+            </view>
+            <view v-if="roomName" class="poster__row">
+              <text class="poster__k">厅</text>
+              <text class="poster__v">{{ roomName }}</text>
+            </view>
+            <view v-if="seatText" class="poster__row">
+              <text class="poster__k">人数</text>
+              <text class="poster__v">{{ seatText }}</text>
+            </view>
+          </view>
+          <view class="poster__admit">
+            <text class="poster__admit-text">ADMIT ONE</text>
+            <text v-if="shopName" class="poster__shop">{{ shopName }}</text>
+          </view>
+        </view>
+
         <view v-if="!shareable" class="tip tip--danger">本场已取消，邀请已结束</view>
-        <view v-else-if="aiFailed" class="tip">AI 文案生成失败，已使用模板文案，可编辑后分享</view>
-        <view v-else-if="error" class="tip">{{ error }}</view>
+        <view v-else-if="aiFailed" class="tip">已换成推荐文案，可直接编辑后分享</view>
 
         <view v-if="!isReceiver" class="edit-card">
           <view class="edit-card__head">
@@ -403,27 +442,42 @@ onLoad((options) => {
 
         <!-- 接收者态：只给「加入这场」与「先看主题」，不要求转发 -->
         <view v-if="isReceiver" class="actions">
-          <view v-if="landing" class="sh-btn" :class="{ 'sh-btn--disabled': !shareable }" @tap="openLanding">
+          <view
+            v-if="landing"
+            class="sh-btn"
+            :class="{ 'sh-btn--disabled': !shareable }"
+            hover-class="ix-btn--pressed"
+            @tap="openLanding"
+          >
             加入这场{{ whenText ? ` ${timeOf(landing.slot.startAt)}` : '' }}{{ needText ? ` · ${needText}` : '' }}
           </view>
-          <view class="sh-btn sh-btn--ghost" @tap="openThemeOnly">先看主题</view>
+          <view class="sh-btn sh-btn--ghost" hover-class="ix-btn--pressed" @tap="openThemeOnly">先看主题</view>
           <text class="share-note">邀请来自 {{ inviterName }}；角色卡在核销后发放，与分享无关。</text>
         </view>
 
         <view v-else class="actions">
-          <button class="sh-btn" open-type="share" :disabled="!shareable" @tap="trackShare('share_click', { channel: 'friend' })">分享给好友</button>
-          <text class="share-note">分享不设奖励，也不解锁角色卡。</text>
-          <view v-if="landing" class="sh-btn sh-btn--ghost" @tap="openLanding">进入这场戏</view>
           <view
-            class="sh-btn sh-btn--ghost"
-            :class="{ 'sh-btn--disabled': saving || !shareable }"
+            class="ix-btn ix-btn--ghost"
+            :class="{ 'ix-btn--disabled': saving || !shareable }"
+            hover-class="ix-btn--pressed"
             @tap="savePoster"
           >
             {{ saving ? '生成中…' : '保存海报' }}
           </view>
-          <view class="sh-btn sh-btn--ghost" :class="{ 'sh-btn--disabled': !shareable }" @tap="copyInvite">
-            复制邀请文案
+          <button
+            class="ix-btn ix-btn--gold"
+            hover-class="ix-btn--pressed"
+            open-type="share"
+            :disabled="!shareable"
+            @tap="trackShare('share_click', { channel: 'friend' })"
+          >
+            分享给好友
+          </button>
+          <view class="actions__links">
+            <text class="actions__link" @tap="copyInvite">复制邀请文案</text>
+            <text v-if="landing" class="actions__link" @tap="openLanding">进入这场戏 ›</text>
           </view>
+          <text class="share-note">分享不设奖励，也不解锁角色卡。</text>
         </view>
         <view class="foot-note">场次进度实时同步，同场玩家一起看到成局状态</view>
       </template>
@@ -437,114 +491,163 @@ onLoad((options) => {
 }
 
 .poster-skeleton {
-  height: 550rpx;
-  margin-top: 24rpx;
+  height: 800rpx;
+  margin-top: 20rpx;
 }
 
+/* 主题主张 tab：切换只改本地状态，海报与文案跟随 */
+.claims {
+  margin-top: 20rpx;
+}
+
+.claims__tabs {
+  display: flex;
+  gap: 8rpx;
+}
+
+.claims__tab {
+  flex: 1;
+  min-width: 0;
+  height: 68rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid $i-line-soft;
+  border-radius: 4rpx;
+  color: $i-muted;
+  font-size: $i-fs-note;
+  white-space: nowrap;
+}
+
+.claims__tab--on {
+  border-color: rgba(230, 180, 92, 0.45);
+  background: rgba(230, 180, 92, 0.1);
+  color: $i-gold;
+}
+
+/* 海报：主张句 32px + 留白 + 剧照（有图才显示）+ 日期/厅/人数 + ADMIT ONE */
 .poster {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 5 / 4;
-  margin-top: 24rpx;
-  border: 1rpx solid $m-line;
-  border-radius: 28rpx;
-  overflow: hidden;
-  background:
-    radial-gradient(120% 90% at 80% 0%, rgba(63, 209, 180, 0.3), transparent 60%),
-    linear-gradient(140deg, #0a0e10 0%, #111a1c 55%, #1b2622 100%);
-  animation: sh-rise 800ms $e-out both;
-}
-
-.poster__cover {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.poster__shade {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(6, 10, 11, 0.15) 0%, rgba(6, 10, 11, 0.82) 100%);
-}
-
-.poster__content {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  height: 100%;
-  padding: 30rpx;
-  box-sizing: border-box;
+  margin-top: 20rpx;
+  padding: 28rpx;
+  min-height: 800rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.24);
+  border-radius: 6rpx;
+  background:
+    radial-gradient(120% 80% at 82% 0%, rgba(230, 180, 92, 0.12), transparent 58%),
+    linear-gradient(155deg, #101c18, #080e0c 60%, #14100b);
+  overflow: hidden;
+  animation: sh-rise 600ms $e-out both;
 }
 
+.poster__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+/* 纯装饰英文微标签 */
 .poster__brand {
-  color: $m-gold;
-  font-size: 20rpx;
-  letter-spacing: 0.28em;
+  color: $i-gold;
+  font-size: $i-fs-label;
+  letter-spacing: 0.24em;
 }
 
 .poster__inviter {
-  margin-top: 16rpx;
-  color: $m-muted;
-  font-size: 21rpx;
+  color: $i-ink-2;
+  font-size: $i-fs-note;
 }
 
-.poster__title {
-  margin-top: 8rpx;
-  color: $m-ink;
-  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 46rpx;
-  line-height: 1.3;
+.poster__need {
+  color: $i-gold;
+  font-size: $i-fs-note;
 }
 
-.poster__copy {
-  margin-top: 10rpx;
-  color: $m-ink2;
-  font-size: 23rpx;
-  line-height: 1.6;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+.poster__claim {
+  margin-top: 26rpx;
+  color: $i-ink;
+  font-family: $i-serif;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.34;
+  letter-spacing: 0.02em;
+}
+
+.poster__blank {
+  flex: 1 1 auto;
+  min-height: 40rpx;
+}
+
+.poster__still {
+  width: 100%;
+  height: 300rpx;
+  border-radius: 4rpx;
+  border: 1rpx solid rgba(244, 237, 224, 0.12);
+}
+
+.poster__meta {
+  margin-top: 18rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.poster__row {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+
+.poster__k {
+  flex: none;
+  width: 56rpx;
+  color: $i-faint;
+  font-size: $i-fs-note;
+  letter-spacing: 0.08em;
+}
+
+.poster__v {
+  flex: 1;
+  min-width: 0;
+  color: $i-ink-2;
+  font-size: $i-fs-body;
+}
+
+.poster__admit {
+  margin-top: 20rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx dashed rgba(244, 237, 224, 0.18);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.poster__admit-text {
+  flex: none;
+  color: $i-gold;
+  font-family: $i-mono;
+  font-size: $i-fs-note;
+  letter-spacing: 0.3em;
+}
+
+.poster__shop {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  color: $i-muted;
+  font-size: $i-fs-note;
   overflow: hidden;
-}
-
-.info-block {
-  padding: 18rpx 20rpx;
-  border: 1rpx solid $m-line;
-  border-radius: 18rpx;
-  background: rgba(10, 14, 16, 0.62);
-}
-
-.info-block__shop {
-  color: $m-ink;
-  font-size: 24rpx;
-  font-weight: 650;
-}
-
-.info-block__when {
-  margin-top: 4rpx;
-  color: $m-muted;
-  font-size: 20rpx;
-}
-
-.info-block__need {
-  margin-top: 6rpx;
-  color: $m-brand;
-  font-size: 21rpx;
-}
-
-.info-block__note {
-  margin-top: 8rpx;
-  color: $m-faint;
-  font-size: 17rpx;
-  line-height: 1.5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .tip {
   margin-top: 18rpx;
   color: $m-amber;
-  font-size: 22rpx;
+  font-size: $i-fs-note;
   text-align: center;
 }
 
@@ -556,7 +659,7 @@ onLoad((options) => {
   margin-top: 22rpx;
   padding: 20rpx 22rpx;
   border: 1rpx solid $m-line;
-  border-radius: 22rpx;
+  border-radius: 6rpx;
   background: $m-card;
 }
 
@@ -568,12 +671,12 @@ onLoad((options) => {
 
 .edit-card__title {
   color: $m-ink2;
-  font-size: 23rpx;
+  font-size: $i-fs-note;
 }
 
 .edit-card__count {
   color: $m-faint;
-  font-size: 19rpx;
+  font-size: $i-fs-note;
 }
 
 .edit-card__input {
@@ -581,34 +684,62 @@ onLoad((options) => {
   height: 76rpx;
   padding: 0 18rpx;
   border: 1rpx solid $m-line;
-  border-radius: 16rpx;
+  border-radius: 4rpx;
   color: $m-ink;
-  font-size: 24rpx;
+  font-size: $i-fs-body;
 }
 
 .edit-card__hint {
   margin-top: 8rpx;
   color: $m-faint;
-  font-size: 19rpx;
+  font-size: $i-fs-note;
 }
 
 .actions {
   display: flex;
   flex-direction: column;
-  gap: 18rpx;
+  gap: 16rpx;
   margin-top: 28rpx;
 }
 
-button.sh-btn {
+.actions .ix-btn {
+  font-size: 15px;
+}
+
+@media (max-width: 340px) {
+  .actions .ix-btn {
+    font-size: 13px;
+  }
+}
+
+.actions__links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 2rpx 4rpx;
+}
+
+.actions__link {
+  color: $i-ink-2;
+  font-size: $i-fs-body;
+  padding: 10rpx 0;
+}
+
+button.ix-btn {
   width: 100%;
   margin: 0;
-  padding: 0;
-  border: 0;
   line-height: normal;
 }
 
-button.sh-btn::after {
+button.ix-btn::after {
   border: 0;
+}
+
+button.ix-btn--gold[disabled] {
+  background: #22302b;
+  color: $i-faint;
+  box-shadow: none;
 }
 
 .error-state {
@@ -621,7 +752,7 @@ button.sh-btn::after {
 
 .error-state__title {
   color: $m-ink;
-  font-size: 28rpx;
+  font-size: 14px;
   text-align: center;
   line-height: 1.6;
 }
@@ -633,7 +764,7 @@ button.sh-btn::after {
 .foot-note {
   margin-top: 20rpx;
   color: $m-faint;
-  font-size: 20rpx;
+  font-size: $i-fs-note;
   text-align: center;
 }
 
@@ -641,7 +772,7 @@ button.sh-btn::after {
   display: block;
   margin-top: 14rpx;
   text-align: center;
-  font-size: 24rpx;
+  font-size: $i-fs-note;
   line-height: 1.5;
   color: $i-ink-2;
 }

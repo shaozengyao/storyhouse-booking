@@ -84,7 +84,7 @@ onBeforeUnmount(() => {
 
 .count__label {
   font-family: $i-mono;
-  font-size: 18rpx;
+  font-size: 12px;
   letter-spacing: 0.18em;
   color: $i-muted;
 }
@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
 .count__value {
   font-family: $i-mono;
   font-variant-numeric: tabular-nums;
-  font-size: 36rpx;
+  font-size: 20px;
   font-weight: 600;
   color: $i-gold;
   letter-spacing: 0.02em;

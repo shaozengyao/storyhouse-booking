@@ -23,6 +23,12 @@ const qrScene = ref('');
 const targetSlotId = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
+/** 当天不足 2 场时横向预览明天场次，避免纯空屏（复用现有 listSlots，不新增接口） */
+const tomorrowSlots = ref<PublicSlot[]>([]);
+const tomorrowDate = computed(() => dates.value[1]?.date ?? '');
+const nextDate = computed(
+  () => dates.value.find((item) => item.date !== activeDate.value)?.date ?? '',
+);
 /** B2.7-3：本主题是否支持在线预订加购（到店付款），只做提示，不在此页选 SKU */
 const addonOnlineHint = ref('');
 
@@ -46,6 +52,11 @@ async function loadSlots(): Promise<void> {
   try {
     const res = await api.listSlots(shopId.value, themeId.value, activeDate.value);
     slots.value = res.data;
+    if (res.data.length < 2) {
+      void loadTomorrow();
+    } else {
+      tomorrowSlots.value = [];
+    }
     if (targetSlotId.value) {
       const target = slots.value.find((item) => item.id === targetSlotId.value);
       targetSlotId.value = '';
@@ -59,6 +70,21 @@ async function loadSlots(): Promise<void> {
     setTimeout(() => {
       loading.value = false;
     }, 420);
+  }
+}
+
+/** 明天的场次预览：只读展示，点击等价于切到明天的日期 tab */
+async function loadTomorrow(): Promise<void> {
+  const target = tomorrowDate.value;
+  if (!shopId.value || !target || target === activeDate.value) {
+    tomorrowSlots.value = [];
+    return;
+  }
+  try {
+    const res = await api.listSlots(shopId.value, themeId.value, target);
+    tomorrowSlots.value = res.data.slice(0, 6);
+  } catch {
+    tomorrowSlots.value = [];
   }
 }
 
@@ -233,18 +259,20 @@ onLoad(async (options) => {
       >
     </view>
 
-    <scroll-view scroll-x class="dates" :show-scrollbar="false">
-      <view
-        v-for="item in dates"
-        :key="item.date"
-        class="date"
-        :class="{ 'date--on': item.date === activeDate }"
-        @tap="chooseDate(item.date)"
-      >
-        <text class="date__week">{{ item.week }}</text>
-        <text class="date__day sh-mono">{{ item.label }}</text>
-      </view>
-    </scroll-view>
+    <view class="dates-wrap">
+      <scroll-view scroll-x class="dates" :show-scrollbar="false">
+        <view
+          v-for="item in dates"
+          :key="item.date"
+          class="date"
+          :class="{ 'date--on': item.date === activeDate }"
+          @tap="chooseDate(item.date)"
+        >
+          <text class="date__week">{{ item.week }}</text>
+          <text class="date__day sh-mono">{{ item.label }}</text>
+        </view>
+      </scroll-view>
+    </view>
 
     <view class="rule-bar">
       拼场：人满开场，未满自动退款 · 包场：锁定整场名额 · 开场前 4 小时可退
@@ -265,50 +293,83 @@ onLoad(async (options) => {
         :style="{ animationDelay: `${index * 42}ms` }"
         @tap="openSheet(slot)"
       >
-        <view class="slot__head">
-          <view class="slot__time sh-mono">{{ timeOf(slot.startAt) }}</view>
-          <view class="slot__room"
-            >{{ slot.roomName }} · {{ slot.saleMode === 'PACKAGE' ? '包场' : '拼场' }}</view
-          >
-          <view class="slot__state" :class="`state--${slot.groupState.toLowerCase()}`">
-            {{ slotStateText(slot) }}
+        <view class="slot__stub">
+          <text class="slot__time sh-mono">{{ timeOf(slot.startAt) }}</text>
+          <text class="slot__mode">{{ slot.saleMode === 'PACKAGE' ? '包场' : '拼场' }}</text>
+        </view>
+        <view class="slot__perf" />
+        <view class="slot__main">
+          <view class="slot__head">
+            <text class="slot__room">{{ slot.roomName }}</text>
+            <view class="slot__state" :class="`state--${slot.groupState.toLowerCase()}`">
+              {{ slotStateText(slot) }}
+            </view>
+          </view>
+          <view class="slot__meta-row">
+            <template v-if="slot.saleMode === 'PACKAGE'">
+              <text class="slot__full">{{ slot.soldSeats > 0 ? '已被订走' : '整场可包' }}</text>
+              <text class="slot__count sh-mono">满员 {{ slot.maxPlayers }} 人</text>
+            </template>
+            <template v-else>
+              <text v-if="slot.groupDeadline" class="slot__deadline"
+                >{{ timeOf(slot.groupDeadline) }} 截止 · 已拼 {{ slot.soldSeats }}/{{
+                  slot.maxPlayers
+                }}</text
+              >
+              <text v-else class="slot__deadline"
+                >已拼 {{ slot.soldSeats }}/{{ slot.maxPlayers }}</text
+              >
+            </template>
+          </view>
+          <view class="slot__foot">
+            <view v-if="slot.saleMode === 'PACKAGE'" class="slot__price sh-mono"
+              >{{ money(slot.packagePrice) }}<text class="unit">/场</text></view
+            >
+            <view v-else class="slot__price sh-mono"
+              >{{ money(slot.seatPrice) }}<text class="unit">/人</text></view
+            >
+            <view class="slot__left">
+              {{
+                slot.saleMode === 'PACKAGE'
+                  ? `包场 · 共 ${slot.maxPlayers} 人`
+                  : `余 ${slot.remainingSeats} 位 · 定金 ${money(seatDepositOf(slot))}`
+              }}
+            </view>
           </view>
         </view>
-        <view class="slot__meta-row">
-          <template v-if="slot.saleMode === 'PACKAGE'">
-            <text class="slot__full">{{ slot.soldSeats > 0 ? '已被订走' : '整场可包' }}</text>
-            <text class="slot__count sh-mono">满员 {{ slot.maxPlayers }} 人</text>
-          </template>
-          <template v-else>
-            <text v-if="diffOf(slot) > 0" class="slot__diff">还差 {{ diffOf(slot) }} 人</text>
-            <text
-              v-else-if="slot.groupState === 'READY' || slot.status === 'CONFIRMED'"
-              class="slot__full"
-              >已成局</text
-            >
-            <text v-else class="slot__full">已满员，待成局</text>
-            <text v-if="slot.groupDeadline" class="slot__deadline">
-              {{ timeOf(slot.groupDeadline) }} 截止
-            </text>
-            <text class="slot__count sh-mono">已拼 {{ slot.soldSeats }}/{{ slot.maxPlayers }}</text>
-          </template>
-        </view>
-        <view v-if="slot.saleMode === 'PACKAGE'" class="slot__foot">
-          <view class="slot__price sh-mono"
-            >{{ money(slot.packagePrice) }}<text class="unit">/场</text></view
-          >
-          <view class="slot__left">包场 · 共 {{ slot.maxPlayers }} 人</view>
-        </view>
-        <view v-else class="slot__foot">
-          <view class="slot__price sh-mono"
-            >{{ money(slot.seatPrice) }}<text class="unit">/人</text></view
-          >
-          <view class="slot__left"
-            >余 {{ slot.remainingSeats }} 位 · 定金 {{ money(seatDepositOf(slot)) }}</view
-          >
-        </view>
       </view>
-      <view v-if="!slots.length" class="empty">当天暂无可约场次，换个日期看看</view>
+
+      <view v-if="!slots.length" class="empty">
+        <text class="empty__title">当天暂无可约场次</text>
+        <text
+          v-if="tomorrowSlots.length"
+          class="empty__link"
+          @tap="chooseDate(tomorrowDate)"
+          >明天还有 {{ tomorrowSlots.length }} 场 · 去看明天 ›</text
+        >
+        <text v-else-if="nextDate" class="empty__link" @tap="chooseDate(nextDate)"
+          >看看本周其他日期 ›</text
+        >
+      </view>
+
+      <view v-if="slots.length < 2 && tomorrowSlots.length" class="next-day">
+        <view class="next-day__head">
+          <text class="next-day__title">明天还有 {{ tomorrowSlots.length }} 场</text>
+          <text class="next-day__more" @tap="chooseDate(tomorrowDate)">看明天 ›</text>
+        </view>
+        <scroll-view scroll-x class="next-day__strip" :show-scrollbar="false">
+          <view
+            v-for="item in tomorrowSlots"
+            :key="item.id"
+            class="next-day__card"
+            @tap="chooseDate(tomorrowDate)"
+          >
+            <text class="next-day__time sh-mono">{{ timeOf(item.startAt) }}</text>
+            <text class="next-day__room">{{ item.roomName }}</text>
+            <text class="next-day__state">{{ slotStateText(item) }}</text>
+          </view>
+        </scroll-view>
+      </view>
     </view>
 
     <view v-if="sheetOpen && selected" class="sheet-mask fade-in" @tap="closeSheet">
@@ -395,18 +456,21 @@ onLoad(async (options) => {
 
 .theme-line__name {
   color: $m-ink;
-  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 38rpx;
+  font-family: $i-serif;
+  font-size: 19px;
   letter-spacing: 0.04em;
 }
 
 .theme-line__meta {
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: $i-fs-note;
+}
+
+.dates-wrap {
+  margin-top: 24rpx;
 }
 
 .dates {
-  margin-top: 24rpx;
   white-space: nowrap;
 }
 
@@ -419,28 +483,28 @@ onLoad(async (options) => {
   height: 124rpx;
   margin-right: 14rpx;
   border: 1rpx solid $m-line;
-  border-radius: 22rpx;
+  border-radius: 6rpx;
   background: $m-card;
 }
 
 .date--on {
-  border-color: $m-brandline;
-  background: $m-tint;
+  border-color: rgba(230, 180, 92, 0.45);
+  background: rgba(230, 180, 92, 0.1);
 }
 
 .date__week {
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: $i-fs-note;
 }
 
 .date--on .date__week {
-  color: $m-brand;
+  color: $i-gold;
 }
 
 .date__day {
   margin-top: 4rpx;
   color: $m-ink;
-  font-size: 26rpx;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -448,10 +512,10 @@ onLoad(async (options) => {
   margin-top: 20rpx;
   padding: 14rpx 18rpx;
   border: 1rpx solid $m-line;
-  border-radius: 16rpx;
+  border-radius: 6rpx;
   background: $m-card-2;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: $i-fs-note;
 }
 
 .rule-bar--mono {
@@ -459,7 +523,7 @@ onLoad(async (options) => {
   border-color: $i-line-soft;
   background: transparent;
   font-family: $i-mono;
-  font-size: 17rpx;
+  font-size: $i-fs-note;
   letter-spacing: 0.04em;
   color: $i-faint;
 }
@@ -469,10 +533,10 @@ onLoad(async (options) => {
   margin-top: 12rpx;
   padding: 12rpx 18rpx;
   border: 1rpx solid $m-brandline;
-  border-radius: 16rpx;
+  border-radius: 6rpx;
   background: $m-tint;
   color: $m-brand;
-  font-size: 20rpx;
+  font-size: $i-fs-note;
 }
 
 .list {
@@ -482,12 +546,15 @@ onLoad(async (options) => {
   gap: 18rpx;
 }
 
+/* 场次卡 = 票根 stub：左侧时间 + 竖向虚线 + 右侧价格/余位 */
 .slot {
   position: relative;
-  padding: 22rpx 24rpx;
+  display: flex;
+  align-items: stretch;
   border: 1rpx solid rgba(230, 180, 92, 0.22);
   border-radius: 6rpx;
   background: linear-gradient(150deg, #17241f, #0d1512);
+  overflow: hidden;
   animation: sh-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -495,30 +562,66 @@ onLoad(async (options) => {
   opacity: 0.6;
 }
 
-.slot__head {
+.slot__stub {
+  flex: none;
+  width: 216rpx;
+  padding: 18rpx 6rpx;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14rpx;
-  padding-bottom: 14rpx;
-  border-bottom: 1rpx dashed rgba(230, 180, 92, 0.22);
+  justify-content: center;
+  gap: 4rpx;
 }
 
 .slot__time {
   color: $i-gold;
-  font-size: 34rpx;
+  font-family: $i-mono;
+  font-size: 32px;
   font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.slot__mode {
+  color: $i-muted;
+  font-size: $i-fs-note;
+  letter-spacing: 0.12em;
+}
+
+.slot__perf {
+  flex: none;
+  width: 0;
+  margin: 16rpx 0;
+  border-left: 1rpx dashed rgba(230, 180, 92, 0.32);
+}
+
+.slot__main {
+  flex: 1;
+  min-width: 0;
+  padding: 18rpx 20rpx;
+}
+
+.slot__head {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
 }
 
 .slot__room {
   flex: 1;
-  color: $m-muted;
-  font-size: 22rpx;
+  min-width: 0;
+  color: $m-ink2;
+  font-size: $i-fs-body;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .slot__state {
-  padding: 4rpx 14rpx;
-  border-radius: 999rpx;
-  font-size: 19rpx;
+  flex: none;
+  padding: 2rpx 12rpx;
+  border-radius: 4rpx;
+  font-size: $i-fs-note;
   border: 1rpx solid $m-line;
   color: $m-muted;
 }
@@ -536,26 +639,22 @@ onLoad(async (options) => {
 }
 
 .slot__meta-row {
-  margin-top: 18rpx;
+  margin-top: 10rpx;
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 14rpx;
-}
-
-.slot__diff {
-  color: $m-amber;
-  font-size: 23rpx;
-  font-weight: 600;
+  gap: 6rpx 12rpx;
 }
 
 .slot__full {
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: $i-fs-note;
 }
 
 .slot__deadline {
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $i-muted;
+  font-size: $i-fs-note;
+  font-variant-numeric: tabular-nums;
 }
 
 /* PL-04 禁止渐变进度：卡片内不再渲染进度条，仅保留文本口径 */
@@ -576,37 +675,117 @@ onLoad(async (options) => {
 
 .slot__count {
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: $i-fs-note;
+  font-variant-numeric: tabular-nums;
 }
 
 .slot__foot {
-  margin-top: 16rpx;
+  margin-top: 12rpx;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: 12rpx;
 }
 
 .slot__price {
-  color: $m-amber;
-  font-size: 30rpx;
+  color: $i-gold;
+  font-size: 16px;
   font-weight: 650;
 }
 
 .unit {
-  font-size: 20rpx;
+  font-size: $i-fs-note;
   color: $m-muted;
 }
 
 .slot__left {
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: $i-fs-note;
+  text-align: right;
 }
 
 .empty {
-  padding: 60rpx 0;
-  text-align: center;
-  color: $m-faint;
-  font-size: 24rpx;
+  padding: 48rpx 24rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 6rpx;
+  background: $m-card-2;
+}
+
+.empty__title {
+  color: $m-ink2;
+  font-size: $i-fs-body;
+}
+
+.empty__link {
+  color: $i-gold;
+  font-size: $i-fs-note;
+  padding: 8rpx 12rpx;
+}
+
+/* 当天不足 2 场：明天场次横向预览，不留空屏 */
+.next-day {
+  margin-top: 8rpx;
+  padding: 18rpx 20rpx 20rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.18);
+  border-radius: 6rpx;
+  background: rgba(230, 180, 92, 0.04);
+}
+
+.next-day__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.next-day__title {
+  color: $m-ink;
+  font-size: $i-fs-body;
+  font-weight: 600;
+}
+
+.next-day__more {
+  color: $i-gold;
+  font-size: $i-fs-note;
+}
+
+.next-day__strip {
+  margin-top: 14rpx;
+  white-space: nowrap;
+}
+
+.next-day__card {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4rpx;
+  width: 150rpx;
+  margin-right: 12rpx;
+  padding: 14rpx 12rpx;
+  border: 1rpx solid $i-line-soft;
+  border-radius: 4rpx;
+  background: rgba(8, 14, 12, 0.5);
+}
+
+.next-day__time {
+  color: $i-gold;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.next-day__room {
+  color: $m-ink2;
+  font-size: $i-fs-note;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.next-day__state {
+  color: $m-muted;
+  font-size: $i-fs-note;
 }
 
 .sheet-mask {
@@ -643,14 +822,14 @@ onLoad(async (options) => {
 
 .sheet__title {
   color: $m-ink;
-  font-size: 32rpx;
+  font-size: 16px;
   font-weight: 650;
 }
 
 .sheet__meta {
   margin-top: 4rpx;
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: $i-fs-note;
 }
 
 .sheet__close {
@@ -676,22 +855,48 @@ onLoad(async (options) => {
   margin-top: 18rpx;
   display: flex;
   justify-content: space-between;
+  gap: 16rpx;
   color: $m-ink2;
-  font-size: 24rpx;
+  font-size: $i-fs-body;
 }
 
 .sheet__rule {
   margin: 18rpx 0 24rpx;
   padding: 14rpx 18rpx;
-  border-radius: 16rpx;
+  border-radius: 6rpx;
   background: $m-card-2;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: $i-fs-note;
   line-height: 1.6;
 }
 
 .error {
   margin-top: 30rpx;
   color: $m-red;
+}
+
+/* 320：日期条只露 5 格 + 右侧渐隐遮罩（不改数据） */
+@media (max-width: 340px) {
+  .dates-wrap {
+    -webkit-mask-image: linear-gradient(90deg, #000 0 84%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0 84%, transparent 100%);
+  }
+
+  .slot__stub {
+    width: 184rpx;
+    padding: 16rpx 4rpx;
+  }
+
+  .slot__time {
+    font-size: 24px;
+  }
+
+  .slot__main {
+    padding: 16rpx 16rpx;
+  }
+
+  .theme-line__name {
+    font-size: 18px;
+  }
 }
 </style>

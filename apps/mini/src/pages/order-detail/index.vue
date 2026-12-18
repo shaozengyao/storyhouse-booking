@@ -35,6 +35,8 @@ const detail = ref<OrderDetail | null>(null);
 const loading = ref(true);
 const error = ref('');
 const submitting = ref(false);
+/** 支付失败：底部主按钮上方 inline 红条，不再用 toast 盖住票根 */
+const payError = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
 const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
 
@@ -52,6 +54,10 @@ const favorited = ref(false);
 
 const order = computed(() => detail.value?.order ?? null);
 const slot = computed(() => detail.value?.slot ?? null);
+/** 拼场还差人数：票根存根与状态卡共用同一口径 */
+const groupNeed = computed(() =>
+  slot.value ? Math.max(0, slot.value.minPlayers - slot.value.soldSeats) : 0,
+);
 /** B2.6-2b：订单详情的「我的角色」，与「我的角色」页共用同一份 5 态数据 */
 const characterState = ref<OrderCharacterState | null>(null);
 /** P1 本场道具箱：核销后开箱，角色卡从 box 接口派生 */
@@ -212,8 +218,7 @@ const statusHint = computed(() => {
   if (status === 'TO_PAY')
     return `请在 ${timeOf(order.value?.payExpireAt)} 前完成支付，超时自动释放名额`;
   if (status === 'GROUPING') {
-    const need = slot.value ? Math.max(0, slot.value.minPlayers - slot.value.soldSeats) : 0;
-    return need > 0 ? `还差 ${need} 人成局，未成局将原路全额退款` : '人数已达标，等待门店确认成局';
+    return groupNeed.value > 0 ? '名额已锁定，未成局将原路全额退款' : '人数已达标，等待门店确认成局';
   }
   if (status === 'ONGOING') return '已到店，演出进行中，祝你玩得尽兴';
   if (status === 'FINISHED') return '本场已结束，期待下一场';
@@ -271,11 +276,10 @@ const steps = computed<Step[]>(() => {
   }
 
   if (current.status === 'GROUPING') {
-    const need = slot.value ? Math.max(0, slot.value.minPlayers - slot.value.soldSeats) : 0;
     list.push({
       key: 'group',
       label: '拼场中',
-      note: need > 0 ? `还差 ${need} 人 · 截止 ${timeOf(current.groupDeadline)}` : '人数已达标',
+      note: groupNeed.value > 0 ? `截止 ${timeOf(current.groupDeadline)}` : '人数已达标',
       state: 'active',
     });
     list.push({ key: 'arrive', label: '成局后到店核销', state: 'todo' });
@@ -325,6 +329,61 @@ const steps = computed<Step[]>(() => {
 const refundLocked = computed(() =>
   ['REQUESTED', 'PENDING', 'DONE', 'FAILED'].includes(String(order.value?.refundSubStatus ?? '')),
 );
+
+/** 票根能否展示核销码（与模板口径一致） */
+const codeVisible = computed(
+  () =>
+    Boolean(order.value?.checkinCode) &&
+    !refundLocked.value &&
+    ['UPCOMING', 'ONGOING', 'FINISHED'].includes(String(order.value?.status)),
+);
+
+/** 存根一句话：拼场「还差 N 人」只在这里出现一次 */
+const stubHint = computed(() => {
+  const current = order.value;
+  if (!current) return '';
+  switch (current.status) {
+    case 'GROUPING':
+      return groupNeed.value > 0
+        ? `待成局 · 还差 ${groupNeed.value} 人 · 截止 ${timeOf(current.groupDeadline)}`
+        : '人数已达标 · 待门店确认成局';
+    case 'TO_PAY':
+      return `待支付 · 截止 ${timeOf(current.payExpireAt)}`;
+    case 'UPCOMING':
+      return '开场前 15 分钟到店 · 出示核销码';
+    case 'ONGOING':
+      return '已核销 · 祝你玩得尽兴';
+    case 'FINISHED':
+      return '本场已结束 · 票根留作纪念';
+    case 'MISSED':
+      return '本场未到场';
+    case 'CLOSED':
+      return refund.value ? '订单已取消 · 退款进度见下方' : '订单已取消';
+    default:
+      return '';
+  }
+});
+
+/** 开场前还要做：角色 / 路线 / 核销码，全部由现有字段推导 */
+const showPrep = computed(() => ['UPCOMING', 'ONGOING'].includes(String(order.value?.status)));
+
+const prepRole = computed(() => {
+  const name = characterState.value?.character?.name;
+  return name ? `${name} · 核销后发放` : '核销后发放';
+});
+
+const prepRoute = computed(() => {
+  const shop = String(order.value?.shopName ?? '').trim();
+  const room = String(order.value?.roomName ?? slot.value?.roomName ?? '').trim();
+  if (shop) return room ? `${shop} · ${room}` : shop;
+  return '到店出示核销码';
+});
+
+const prepCode = computed(() => {
+  const code = String(order.value?.checkinCode ?? '');
+  if (!codeVisible.value || !code) return '核销码在票根';
+  return `${code.slice(0, 3)} ${code.slice(3)}`;
+});
 
 const primaryAction = computed<OrderAction>(() =>
   order.value ? primaryActionOf(order.value) : ORDER_ACTIONS.REBOOK,
@@ -435,20 +494,45 @@ async function load(): Promise<void> {
   }
 }
 
+/** 小程序轻震动；H5 不做假震动 */
+function vibrateOnError(): void {
+  // #ifdef MP
+  const vibrate = uni.vibrateShort as unknown as (options?: {
+    type?: 'heavy' | 'medium' | 'light';
+  }) => void;
+  try {
+    vibrate({ type: 'light' });
+  } catch {
+    // 设备不支持震动时静默
+  }
+  // #endif
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function payNow(): Promise<void> {
   if (!order.value) return;
+  payError.value = '';
   submitting.value = true;
+  const startedAt = Date.now();
   try {
     if (!DEMO_MODE) {
       // 真实支付通道接入后在此调用 uni.requestPayment，并以服务端回调结果为准
-      uni.showToast({ title: '支付暂不可用，请联系门店', icon: 'none' });
-      return;
+      throw new Error('支付通道暂未开通，请联系门店到店付款');
     }
     await api.prepay(order.value.id);
     await api.settleDemoOrder(order.value.id);
+    // 加载圈最短 400ms，避免一闪而过看起来像没反应
+    const rest = 400 - (Date.now() - startedAt);
+    if (rest > 0) await wait(rest);
     uni.redirectTo({ url: `/pages/success/index?orderId=${order.value.id}` });
   } catch (err) {
-    uni.showToast({ title: (err as Error).message, icon: 'none' });
+    const rest = 400 - (Date.now() - startedAt);
+    if (rest > 0) await wait(rest);
+    payError.value = (err as Error).message || '支付未完成，请重试';
+    vibrateOnError();
   } finally {
     submitting.value = false;
   }
@@ -595,6 +679,20 @@ function onSecondary(action: OrderAction): void {
   }
 }
 
+/** 次要行动收进「···」菜单，主 CTA 只留底部一个 */
+function openMoreActions(): void {
+  const list = secondaryActions.value;
+  if (!list.length) return;
+  uni.showActionSheet({
+    itemList: list.map((item) => item.label),
+    success: (sheet) => {
+      const action = list[sheet.tapIndex];
+      if (action) onSecondary(action);
+    },
+    fail: () => undefined,
+  });
+}
+
 /** 退款进度只展示中文状态与金额，不透出内部枚举（C-06） */
 function showRefundProgress(): void {
   const current = refund.value;
@@ -709,7 +807,8 @@ onShow(() => {
     <view class="sh-nav">
       <view class="sh-nav__back" @tap="goBack">‹</view>
       <view class="sh-nav__title">订单详情</view>
-      <view class="nav-space" />
+      <view v-if="secondaryActions.length" class="sh-nav__more" @tap="openMoreActions">···</view>
+      <view v-else class="nav-space" />
     </view>
 
     <ReadonlyBanner />
@@ -733,9 +832,9 @@ onShow(() => {
           <view class="tk-top">
             <view>
               <text class="tk-brand">戏舍</text>
-              <text class="tk-brand__en">STORYHOUSE · {{ order.shopName || '本店' }}</text>
+              <text class="tk-brand__en" data-micro-label>STORYHOUSE · {{ order.shopName || '本店' }}</text>
             </view>
-            <text class="tk-admit">ADMIT {{ order.mode === 'PACKAGE' ? 'ALL' : 'ONE' }}</text>
+            <text class="tk-admit" data-micro-label>ADMIT {{ order.mode === 'PACKAGE' ? 'ALL' : 'ONE' }}</text>
           </view>
           <text class="tk-title">{{ order.themeName ?? slot?.themeName ?? '主题场次' }}</text>
           <view class="tk-when">
@@ -755,12 +854,6 @@ onShow(() => {
               <text class="tk-grid__b">{{ order.seats }} 人 · {{ order.mode === 'PACKAGE' ? '包场' : '拼场' }}</text>
             </view>
             <view class="tk-grid__g">
-              <text class="tk-grid__s">本场你演</text>
-              <text class="tk-grid__b tk-grid__b--role">
-                {{ characterState?.character?.name ?? '门店还在安排角色' }}
-              </text>
-            </view>
-            <view class="tk-grid__g">
               <text class="tk-grid__s">总价</text>
               <text class="tk-grid__b sh-mono">{{ totalText }}</text>
             </view>
@@ -768,30 +861,29 @@ onShow(() => {
               <text class="tk-grid__s">已支付</text>
               <text class="tk-grid__b sh-mono">{{ paidText }}</text>
             </view>
-            <view class="tk-grid__g">
+            <view class="tk-grid__g tk-grid__g--extra">
+              <text class="tk-grid__s">本场你演</text>
+              <text class="tk-grid__b tk-grid__b--role">
+                {{ characterState?.character?.name ?? '角色核销后揭晓' }}
+              </text>
+            </view>
+            <view class="tk-grid__g tk-grid__g--extra">
               <text class="tk-grid__s">线上定金</text>
               <text class="tk-grid__b sh-mono">{{ depositText }}</text>
             </view>
-            <view class="tk-grid__g">
+            <view class="tk-grid__g tk-grid__g--extra">
               <text class="tk-grid__s">到店尾款</text>
               <text class="tk-grid__b sh-mono">{{ balanceText }}</text>
             </view>
           </view>
-          <view
-            v-if="
-              order.checkinCode &&
-              !refundLocked &&
-              ['UPCOMING', 'ONGOING', 'FINISHED'].includes(String(order.status))
-            "
-            class="tk-code"
-          >
+          <view v-if="codeVisible" class="tk-code">
             <text class="tk-code__s">到店核销码 / 6 位</text>
-            <text class="tk-code__b sh-mono">{{ order.checkinCode.slice(0, 3) }} {{ order.checkinCode.slice(3) }}</text>
+            <text class="tk-code__b sh-mono">{{ order.checkinCode?.slice(0, 3) }} {{ order.checkinCode?.slice(3) }}</text>
             <text class="tk-code__hint">向前台报这 6 位数字，本页不展示二维码</text>
           </view>
         </template>
         <template #stub>
-          <text class="tk-stub__mono">{{ statusHint }}</text>
+          <text class="tk-stub__mono">{{ stubHint }}</text>
           <IxWaxSeal class="tk-wax" text="票" size="sm" />
         </template>
       </IxTicket>
@@ -799,6 +891,31 @@ onShow(() => {
       <view v-if="order.status === 'UPCOMING'" class="count-row">
         <IxCountdown label="DOORS OPEN IN / 距开场" :target="order.slotStartAt ?? slot?.startAt" mode="clock" />
         <text class="count-row__hint">开场前 15 分钟到店</text>
+      </view>
+
+      <view v-if="showPrep" class="prep-steps">
+        <text class="prep-steps__title">开场前还要做</text>
+        <view class="prep-step">
+          <text class="prep-step__idx sh-mono" data-micro-label>01</text>
+          <view class="prep-step__body">
+            <text class="prep-step__label">角色</text>
+            <text class="prep-step__value">{{ prepRole }}</text>
+          </view>
+        </view>
+        <view class="prep-step">
+          <text class="prep-step__idx sh-mono" data-micro-label>02</text>
+          <view class="prep-step__body">
+            <text class="prep-step__label">路线</text>
+            <text class="prep-step__value">{{ prepRoute }}</text>
+          </view>
+        </view>
+        <view class="prep-step">
+          <text class="prep-step__idx sh-mono" data-micro-label>03</text>
+          <view class="prep-step__body">
+            <text class="prep-step__label">核销码</text>
+            <text class="prep-step__value sh-mono">{{ prepCode }}</text>
+          </view>
+        </view>
       </view>
 
       <view class="status" :class="`status--${statusTone}`">
@@ -1173,28 +1290,20 @@ onShow(() => {
         </view>
       </view>
 
-      <view v-if="secondaryActions.length" class="links">
-        <text
-          v-for="action in secondaryActions"
-          :key="action.key"
-          class="link"
-          @tap="onSecondary(action)"
-        >
-          {{ action.label }}
-        </text>
-      </view>
+      <view v-if="payError" class="pay-error">{{ payError }}</view>
 
       <view class="sh-bottom-bar">
         <view class="bar__amount">
-          <view class="sh-faint">{{ barLabel }}</view>
+          <view class="bar__label">{{ barLabel }}</view>
           <view class="bar__value sh-mono">{{ barAmount }}</view>
         </view>
         <view
-          class="sh-btn flex1"
+          class="sh-btn flex1 pay-btn"
           :class="{ 'sh-btn--disabled': primaryDisabled }"
           @tap="onPrimary"
         >
-          {{ submitting ? '处理中…' : primaryLabel }}
+          <view v-if="submitting" class="ix-btn__spin" />
+          <text>{{ submitting ? '处理中…' : primaryLabel }}</text>
         </view>
       </view>
     </template>
@@ -1226,9 +1335,14 @@ onShow(() => {
 .head__sub {
   display: block;
   margin-top: 6rpx;
-  font-size: 16rpx;
-  letter-spacing: 0.1em;
+  font-size: 12px;
+  letter-spacing: 0.04em;
   color: $i-muted;
+}
+
+/* 印章承载状态信息，不跟随 18rpx 缩到 9px */
+.head .ix-stamp {
+  font-size: 12px;
 }
 
 .ticket {
@@ -1245,7 +1359,7 @@ onShow(() => {
   display: block;
   font-family: $i-serif;
   font-weight: 900;
-  font-size: 24rpx;
+  font-size: 12px;
   letter-spacing: 0.14em;
   color: $i-paper-ink;
 }
@@ -1254,14 +1368,14 @@ onShow(() => {
   display: block;
   margin-top: 4rpx;
   font-family: $i-mono;
-  font-size: 14rpx;
+  font-size: 9px;
   letter-spacing: 0.2em;
   color: $i-paper-muted;
 }
 
 .tk-admit {
   font-family: $i-mono;
-  font-size: 15rpx;
+  font-size: 9px;
   letter-spacing: 0.16em;
   color: $i-vermilion-deep;
   border: 1rpx solid rgba(179, 34, 26, 0.55);
@@ -1271,11 +1385,11 @@ onShow(() => {
 
 .tk-title {
   display: block;
-  margin-top: 16rpx;
+  margin-top: 14rpx;
   font-family: $i-serif;
   font-weight: 900;
-  font-size: 54rpx;
-  line-height: 1.05;
+  font-size: 26px;
+  line-height: 1.1;
   color: $i-paper-ink;
 }
 
@@ -1283,14 +1397,14 @@ onShow(() => {
   display: flex;
   align-items: flex-end;
   gap: 16rpx;
-  margin-top: 14rpx;
-  padding-bottom: 14rpx;
+  margin-top: 12rpx;
+  padding-bottom: 12rpx;
   border-bottom: 1rpx solid rgba(33, 26, 18, 0.28);
 }
 
 .tk-date {
   font-family: $i-mono;
-  font-size: 40rpx;
+  font-size: 20px;
   letter-spacing: -0.04em;
   line-height: 0.9;
   color: $i-paper-ink;
@@ -1304,7 +1418,7 @@ onShow(() => {
 .tk-time__value {
   display: block;
   font-family: $i-mono;
-  font-size: 48rpx;
+  font-size: 24px;
   letter-spacing: -0.04em;
   line-height: 0.9;
   color: $i-vermilion-deep;
@@ -1313,9 +1427,9 @@ onShow(() => {
 .tk-time__hint {
   display: block;
   margin-top: 4rpx;
-  font-size: 15rpx;
-  letter-spacing: 0.1em;
-  color: $i-paper-muted;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: $i-paper-ink-2;
 }
 
 .tk-grid {
@@ -1338,23 +1452,24 @@ onShow(() => {
 
 .tk-grid__s {
   display: block;
-  font-size: 15rpx;
-  letter-spacing: 0.08em;
-  color: $i-paper-muted;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: $i-paper-ink-2;
 }
 
 .tk-grid__b {
   display: block;
   margin-top: 4rpx;
-  font-size: 22rpx;
+  font-size: 13px;
   font-weight: 700;
   color: $i-paper-ink;
+  word-break: break-word;
 }
 
 .tk-grid__b--role {
   color: $i-vermilion-deep;
   font-family: $i-serif;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .tk-code {
@@ -1365,17 +1480,17 @@ onShow(() => {
 
 .tk-code__s {
   display: block;
-  font-size: 15rpx;
-  letter-spacing: 0.14em;
-  color: $i-paper-muted;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: $i-paper-ink-2;
 }
 
 .tk-code__b {
   display: block;
   margin-top: 4rpx;
-  font-size: 46rpx;
-  letter-spacing: 0.12em;
-  line-height: 1.1;
+  font-size: 40px;
+  letter-spacing: 0.1em;
+  line-height: 1.15;
   color: $i-paper-ink;
   white-space: nowrap;
 }
@@ -1383,12 +1498,13 @@ onShow(() => {
 .tk-code__hint {
   display: block;
   margin-top: 4rpx;
-  font-size: 16rpx;
-  color: $i-paper-muted;
+  font-size: 12px;
+  line-height: 1.5;
+  color: $i-paper-ink-2;
 }
 
 .tk-stub__mono {
-  font-size: 20rpx;
+  font-size: 12px;
   line-height: 1.5;
   color: $i-paper-ink-2;
   padding-right: 80rpx;
@@ -1401,10 +1517,64 @@ onShow(() => {
   z-index: 6;
 }
 
+/* 开场前还要做：角色 / 路线 / 核销码 三项清单 */
+.prep-steps {
+  margin-top: 22rpx;
+  padding: 20rpx 24rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.22);
+  border-radius: 4rpx;
+  background: rgba(230, 180, 92, 0.04);
+}
+
+.prep-steps__title {
+  display: block;
+  margin-bottom: 12rpx;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: $i-gold;
+}
+
+.prep-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+  padding: 6rpx 0;
+}
+
+.prep-step__idx {
+  flex: none;
+  width: 40rpx;
+  font-size: 9px;
+  line-height: 20px;
+  letter-spacing: 0.12em;
+  color: $i-muted;
+}
+
+.prep-step__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+
+.prep-step__label {
+  font-size: 12px;
+  color: $i-muted;
+}
+
+.prep-step__value {
+  font-size: 13px;
+  line-height: 1.5;
+  color: $i-ink;
+  word-break: break-word;
+}
+
 .count-row {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
+  gap: 16rpx;
   margin-top: 22rpx;
   padding: 20rpx 24rpx;
   border: 1rpx solid rgba(59, 240, 210, 0.28);
@@ -1412,9 +1582,15 @@ onShow(() => {
   background: linear-gradient(110deg, rgba(59, 240, 210, 0.1), rgba(59, 240, 210, 0.02));
 }
 
+/* 青=时间：倒计时沿用设计包语义，金额仍是金色 */
+.count-row :deep(.count__value) {
+  color: $i-cyan;
+}
+
 .count-row__hint {
-  font-size: 20rpx;
+  font-size: 12px;
   color: $i-muted;
+  flex: none;
 }
 
 .boxlink {
@@ -1464,21 +1640,21 @@ onShow(() => {
 
 .boxlink__title {
   display: block;
-  font-size: 24rpx;
+  font-size: 13px;
   color: $i-gold;
 }
 
 .boxlink__sub {
   display: block;
   margin-top: 4rpx;
-  font-size: 21rpx;
+  font-size: 12px;
   line-height: 1.5;
   color: $i-ink-2;
 }
 
 .boxlink__go {
   font-family: $i-mono;
-  font-size: 18rpx;
+  font-size: 12px;
   color: $i-muted;
   flex: none;
 }
@@ -1492,12 +1668,12 @@ onShow(() => {
   border: 1rpx dashed $m-line;
   border-radius: 22rpx;
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 12px;
 }
 
 .prep__go {
-  color: $m-faint;
-  font-size: 21rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .status {
@@ -1518,7 +1694,7 @@ onShow(() => {
 .status__hint {
   margin-top: 8rpx;
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -1574,7 +1750,7 @@ onShow(() => {
 .card__meta {
   margin-top: 6rpx;
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: 12px;
 }
 
 .card__tags {
@@ -1600,13 +1776,13 @@ onShow(() => {
   border-radius: 999rpx;
   background: $m-gold-bg;
   color: $m-gold;
-  font-size: 20rpx;
+  font-size: 12px;
 }
 
 .cast-state__hint {
   flex: 1;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -1650,20 +1826,20 @@ onShow(() => {
 
 .cast-card__name {
   color: $m-ink;
-  font-size: 28rpx;
+  font-size: 13px;
   font-weight: 650;
 }
 
 .cast-card__meta {
   margin-top: 4rpx;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 12px;
 }
 
 .cast-card__note {
   margin-top: 8rpx;
   color: $m-gold;
-  font-size: 20rpx;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -1674,21 +1850,21 @@ onShow(() => {
   border-radius: 16rpx;
   background: $m-amber-bg;
   color: $m-amber;
-  font-size: 21rpx;
+  font-size: 12px;
   line-height: 1.6;
 }
 
 .cast-note {
   margin-top: 10rpx;
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
   line-height: 1.6;
 }
 
 .section__title {
   margin-bottom: 18rpx;
   color: $m-ink;
-  font-size: 28rpx;
+  font-size: 13px;
   font-weight: 650;
 }
 
@@ -1705,7 +1881,7 @@ onShow(() => {
 
 .section__more {
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 12px;
 }
 
 .reorder__list {
@@ -1723,14 +1899,14 @@ onShow(() => {
 
 .reorder__name {
   color: $m-ink;
-  font-size: 28rpx;
+  font-size: 13px;
   font-weight: 650;
 }
 
 .reorder__meta {
   margin-top: 6rpx;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 12px;
 }
 
 .reorder__foot {
@@ -1742,7 +1918,7 @@ onShow(() => {
 
 .reorder__price {
   color: $m-amber;
-  font-size: 26rpx;
+  font-size: 13px;
 }
 
 .reorder__cta {
@@ -1750,7 +1926,7 @@ onShow(() => {
   border: 1rpx solid $m-brandline;
   border-radius: 999rpx;
   color: $m-brand;
-  font-size: 20rpx;
+  font-size: 12px;
 }
 
 .reorder__empty {
@@ -1763,14 +1939,14 @@ onShow(() => {
 
 .reorder__empty-text {
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: 12px;
 }
 
 .reorder__follow {
   width: 260rpx;
   height: 76rpx;
   margin: 18rpx auto 0;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .reorder__loading {
@@ -1819,13 +1995,13 @@ onShow(() => {
 
 .step__label {
   color: $m-muted;
-  font-size: 26rpx;
+  font-size: 13px;
 }
 
 .step__note {
   margin-top: 4rpx;
-  color: $m-faint;
-  font-size: 21rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .step--done .step__dot {
@@ -1876,7 +2052,7 @@ onShow(() => {
 
 .refund-items__title {
   color: $m-ink;
-  font-size: 24rpx;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -1898,24 +2074,24 @@ onShow(() => {
 
 .refund-item__name {
   color: $m-ink;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .refund-item__amount {
   color: $m-brand;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .refund-item__meta {
   margin-top: 4rpx;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 12px;
 }
 
 .refund-item__reason {
   margin-top: 4rpx;
   color: #b26a00;
-  font-size: 21rpx;
+  font-size: 12px;
 }
 
 /* B2.7-1 加购服务（只读） */
@@ -1941,7 +2117,7 @@ onShow(() => {
 
 .addon-row__name {
   color: $m-ink;
-  font-size: 26rpx;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -1951,7 +2127,7 @@ onShow(() => {
   border: 1rpx solid $m-line;
   border-radius: 99rpx;
   color: $m-muted;
-  font-size: 19rpx;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -1960,14 +2136,14 @@ onShow(() => {
   flex-wrap: wrap;
   gap: 12rpx;
   margin-top: 6rpx;
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .addon-row__rule {
   margin-top: 6rpx;
-  color: $m-faint;
-  font-size: 19rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .addon-row__side {
@@ -1980,19 +2156,19 @@ onShow(() => {
 
 .addon-row__amount {
   color: $m-ink;
-  font-size: 26rpx;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .addon-row__paid {
   color: $m-muted;
-  font-size: 19rpx;
+  font-size: 12px;
 }
 
 .addon-note {
   margin-top: 10rpx;
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 /* B2.7-3 线上预订加购 */
@@ -2004,14 +2180,14 @@ onShow(() => {
   padding: 16rpx 26rpx;
   border: 1rpx dashed $m-line;
   border-radius: 18rpx;
-  color: $m-faint;
-  font-size: 21rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .addon-row__action {
   margin-top: 8rpx;
   color: $m-brand;
-  font-size: 21rpx;
+  font-size: 12px;
 }
 
 .reserve-panel {
@@ -2024,14 +2200,14 @@ onShow(() => {
 
 .reserve-panel__title {
   color: $m-ink;
-  font-size: 23rpx;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .reserve-empty {
   margin-top: 10rpx;
-  color: $m-faint;
-  font-size: 21rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .reserve-item {
@@ -2057,7 +2233,7 @@ onShow(() => {
 
 .reserve-item__name {
   color: $m-ink;
-  font-size: 24rpx;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -2067,7 +2243,7 @@ onShow(() => {
   border: 1rpx solid $m-line;
   border-radius: 6rpx;
   color: $m-muted;
-  font-size: 18rpx;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -2076,14 +2252,14 @@ onShow(() => {
   flex-wrap: wrap;
   gap: 10rpx;
   margin-top: 4rpx;
-  color: $m-faint;
-  font-size: 19rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .reserve-item__rule {
   margin-top: 4rpx;
-  color: $m-faint;
-  font-size: 18rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .reserve-item__side {
@@ -2096,17 +2272,17 @@ onShow(() => {
 
 .reserve-item__price {
   color: $m-ink;
-  font-size: 25rpx;
+  font-size: 13px;
   font-weight: 650;
 }
 
 .reserve-item__state {
   color: $m-muted;
-  font-size: 18rpx;
+  font-size: 12px;
 }
 
 .reserve-item__state--off {
-  color: $m-faint;
+  color: $m-muted;
   white-space: normal;
   max-width: 220rpx;
   text-align: right;
@@ -2125,7 +2301,7 @@ onShow(() => {
   border: 1rpx solid $m-line;
   border-radius: 10rpx;
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -2144,7 +2320,7 @@ onShow(() => {
   border-radius: 12rpx;
   background-color: #0d1416;
   color: $m-ink;
-  font-size: 21rpx;
+  font-size: 12px;
   line-height: 60rpx;
   box-sizing: border-box;
 }
@@ -2162,7 +2338,7 @@ onShow(() => {
   border: 1rpx solid $m-line;
   background: $m-card;
   color: $m-ink;
-  font-size: 26rpx;
+  font-size: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2172,7 +2348,7 @@ onShow(() => {
   min-width: 34rpx;
   text-align: center;
   color: $m-ink;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .reserve-footer {
@@ -2185,13 +2361,13 @@ onShow(() => {
 
 .reserve-footer__label {
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: 12px;
 }
 
 .reserve-footer__amount {
   margin-left: 10rpx;
   color: $m-amber;
-  font-size: 28rpx;
+  font-size: 13px;
   font-weight: 650;
 }
 
@@ -2199,7 +2375,7 @@ onShow(() => {
   min-width: 220rpx;
   height: 76rpx;
   line-height: 76rpx;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .row {
@@ -2217,42 +2393,72 @@ onShow(() => {
 
 .row__label {
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: 12px;
 }
 
 .row__value {
   flex: 1;
   text-align: right;
   color: $m-ink2;
-  font-size: 24rpx;
+  font-size: 13px;
   word-break: break-all;
-}
-
-.links {
-  display: flex;
-  gap: 36rpx;
-  justify-content: center;
-  margin-top: 32rpx;
-}
-
-.link {
-  color: $m-muted;
-  font-size: 23rpx;
-  text-decoration: underline;
 }
 
 .bar__amount {
   width: 180rpx;
+  flex: none;
+}
+
+.bar__label {
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .bar__value {
   color: $m-ink;
-  font-size: 30rpx;
+  font-size: 15px;
   font-weight: 650;
 }
 
 .flex1 {
   flex: 1;
+}
+
+/* 支付失败：inline 红条贴在底部主按钮上方，不遮挡票根 */
+.pay-error {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(150rpx + env(safe-area-inset-bottom));
+  z-index: 21;
+  margin: 0 $m-page-x;
+  padding: 12rpx 20rpx;
+  border: 1rpx solid $m-redline;
+  border-radius: 8rpx;
+  background: rgba(38, 20, 20, 0.96);
+  color: $m-red;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* 三态（默认 / 加载 / 禁用）宽度不跳 */
+.pay-btn {
+  gap: 12rpx;
+}
+
+.sh-nav__more {
+  width: 64rpx;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid $i-line;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.03);
+  color: $i-ink-2;
+  font-family: $i-mono;
+  font-size: 13px;
+  letter-spacing: 0.06em;
 }
 
 .head-skeleton {
@@ -2263,7 +2469,7 @@ onShow(() => {
 .error {
   padding: 80rpx 24rpx;
   color: $m-red;
-  font-size: 24rpx;
+  font-size: 13px;
   text-align: center;
 }
 
@@ -2271,6 +2477,55 @@ onShow(() => {
   width: 220rpx;
   height: 76rpx;
   margin: 24rpx auto 0;
-  font-size: 24rpx;
+  font-size: 13px;
+}
+
+@media (max-width: 340px) {
+  /* 320：票根只留 厅/人数、总价/已支付 + 核销码；其余进下方「订单信息」 */
+  .tk-grid__g--extra {
+    display: none;
+  }
+
+  .tk-title {
+    font-size: 22px;
+  }
+
+  .tk-date {
+    font-size: 18px;
+  }
+
+  .tk-time__value {
+    font-size: 22px;
+  }
+
+  .tk-grid {
+    margin-top: 8rpx;
+  }
+
+  .tk-grid__g {
+    padding: 6rpx 0 6rpx 14rpx;
+  }
+
+  .tk-code {
+    margin-top: 10rpx;
+    padding-top: 10rpx;
+  }
+
+  .tk-code__b {
+    font-size: 36px;
+  }
+
+  .prep-steps {
+    margin-top: 18rpx;
+    padding: 16rpx 20rpx;
+  }
+
+  .count-row {
+    margin-top: 18rpx;
+  }
+
+  .pay-error {
+    bottom: calc(146rpx + env(safe-area-inset-bottom));
+  }
 }
 </style>

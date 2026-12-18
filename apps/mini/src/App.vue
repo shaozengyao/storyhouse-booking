@@ -34,4 +34,12 @@ page {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
+
+/* #ifdef H5 */
+// H5 tabBar 标签不随 rpx 缩小；小程序 tabBar 由原生渲染，不受影响
+.uni-tabbar__label {
+  font-size: 12px !important;
+  line-height: 1.2;
+}
+/* #endif */
 </style>

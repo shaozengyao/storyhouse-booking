@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = withDefaults(
   defineProps<{
@@ -8,8 +8,10 @@ const props = withDefaults(
     roomName?: string;
     variant?: 'harbor' | 'republic' | 'stardust';
     busy?: boolean;
+    startAt?: string | null;
+    attendees?: number;
   }>(),
-  { themeName: '', roomName: '', variant: 'harbor', busy: false },
+  { themeName: '', roomName: '', variant: 'harbor', busy: false, startAt: null, attendees: 0 },
 );
 const emit = defineEmits<{
   (e: 'close'): void;
@@ -29,6 +31,45 @@ const afterLine = computed(() => {
   return '灯亮之前，先别说话。';
 });
 const plateText = computed(() => props.roomName || props.themeName || '本场入口');
+
+/** 门上方倒计时：距开演 mm:ss；没有场次时间就整行隐藏 */
+const now = ref(Date.now());
+let clock: ReturnType<typeof setInterval> | null = null;
+const remainMs = computed(() => {
+  if (!props.startAt) return null;
+  const time = new Date(props.startAt).getTime();
+  if (Number.isNaN(time)) return null;
+  return Math.max(0, time - now.value);
+});
+const remainText = computed(() => {
+  const ms = remainMs.value;
+  if (ms === null) return '';
+  if (ms <= 0) return '已开场';
+  const total = Math.floor(ms / 1000);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return hours > 0 ? `${pad(hours)}:${pad(minutes)}` : `${pad(minutes)}:${pad(seconds)}`;
+});
+const countHint = computed(() => {
+  const ms = remainMs.value;
+  const parts: string[] = [];
+  if (ms !== null) {
+    if (ms <= 0) {
+      parts.push('本场已开场');
+    } else {
+      const total = Math.floor(ms / 1000);
+      const minutes = Math.floor(total / 60);
+      const seconds = total % 60;
+      parts.push(minutes > 0 ? `距开演 ${minutes} 分 ${seconds} 秒` : `距开演 ${seconds} 秒`);
+    }
+  }
+  if (props.attendees > 0) {
+    parts.push(`同场 ${props.attendees} 人`);
+  }
+  return parts.join(' · ');
+});
 
 function pushDoor(): void {
   if (phase.value !== 'idle' || props.busy) return;
@@ -58,8 +99,15 @@ watch(
   },
 );
 
+onMounted(() => {
+  clock = setInterval(() => {
+    now.value = Date.now();
+  }, 1000);
+});
+
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer);
+  if (clock) clearInterval(clock);
 });
 </script>
 
@@ -70,9 +118,14 @@ onBeforeUnmount(() => {
       <view class="door-layer__close" @tap="emit('close')">×</view>
     </view>
 
-    <view class="door-layer__timer">
+    <!-- 门上方：距开演倒计时 + 同场人数；没有数据整行不渲染 -->
+    <view v-if="remainText" class="door-layer__countdown">
       <text class="door-layer__eyebrow">DOORS OPEN / 已可入场</text>
-      <text class="door-layer__line">{{ doorLine }}</text>
+      <text class="door-layer__num">{{ remainText }}</text>
+      <text v-if="countHint" class="door-layer__hint">{{ countHint }}</text>
+    </view>
+    <view v-else class="door-layer__timer">
+      <text class="door-layer__eyebrow">DOORS OPEN / 已可入场</text>
     </view>
 
     <view class="door-layer__wrap" @tap="pushDoor">
@@ -80,8 +133,9 @@ onBeforeUnmount(() => {
         <view class="door" :class="{ 'ix-door': phase === 'opening' }">
           <view class="rivets" />
           <view class="plate">
-            <text class="plate__en">AUTHORIZED ONLY</text>
+            <text class="plate__en" data-micro-label>AUTHORIZED ONLY</text>
             <text class="plate__zh">{{ plateText }}</text>
+            <text class="plate__line">{{ doorLine }}</text>
           </view>
           <view v-if="variant === 'harbor'" class="wheel">
             <view class="spoke" />
@@ -89,23 +143,27 @@ onBeforeUnmount(() => {
             <view class="spoke s3" />
           </view>
           <view v-else class="handle" />
-          <view class="engrave">{{ variant === 'harbor' ? 'STORYHOUSE · MIST HARBOR' : 'STORYHOUSE · ADMIT ONE' }}</view>
+          <view class="engrave" data-micro-label>{{ variant === 'harbor' ? 'STORYHOUSE · MIST HARBOR' : 'STORYHOUSE · ADMIT ONE' }}</view>
           <view class="ix-door__light light" />
           <view class="light bottom" />
-        </view>
-        <view class="door-hint">
-          <text class="door-hint__t">{{ phase === 'after' ? afterLine : '轻推，或点击下方按钮' }}</text>
-          <text class="door-hint__s">{{ phase === 'after' ? '本场道具箱已就绪' : '轻推即可入场' }}</text>
-          <view v-if="phase === 'idle'" class="door-hint__ar" />
         </view>
       </view>
     </view>
 
     <view class="door-layer__cta">
-      <view v-if="phase !== 'after'" class="ix-btn" :class="{ 'ix-btn--disabled': busy }" @tap="pushDoor">
+      <text class="door-layer__tip">{{ phase === 'after' ? afterLine : '轻推，或点击下方按钮' }}</text>
+      <view
+        v-if="phase !== 'after'"
+        class="ix-btn"
+        :class="{ 'ix-btn--disabled': busy }"
+        hover-class="ix-btn--pressed"
+        @tap="pushDoor"
+      >
         {{ busy ? '门有点重，再推一次' : '推开门' }}
       </view>
-      <view v-else class="ix-btn ix-btn--gold" @tap="emit('enter-box')">进入本场道具箱</view>
+      <view v-else class="ix-btn ix-btn--gold" hover-class="ix-btn--pressed" @tap="emit('enter-box')">
+        进入本场道具箱
+      </view>
       <text class="door-layer__skip" @tap="skip">跳过，直接进入本场</text>
     </view>
   </view>
@@ -123,6 +181,7 @@ onBeforeUnmount(() => {
     radial-gradient(70% 55% at 50% 46%, rgba(230, 180, 92, 0.16) 0%, rgba(230, 180, 92, 0.03) 40%, transparent 62%),
     radial-gradient(90% 60% at 20% 0%, rgba(59, 240, 210, 0.06) 0%, transparent 55%),
     linear-gradient(180deg, #0b120f 0%, #060a08 55%, #030504 100%);
+  overflow: hidden;
 }
 
 .door-layer__top {
@@ -133,7 +192,7 @@ onBeforeUnmount(() => {
 
 .door-layer__status {
   font-family: $i-mono;
-  font-size: 18rpx;
+  font-size: 12px;
   letter-spacing: 0.16em;
   color: $i-muted;
 }
@@ -152,47 +211,78 @@ onBeforeUnmount(() => {
 }
 
 .door-layer__timer {
-  margin-top: 20rpx;
+  margin-top: 18rpx;
   text-align: center;
+}
+
+.door-layer__countdown {
+  margin-top: 14rpx;
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  align-items: center;
+  gap: 4rpx;
+  text-align: center;
 }
 
 .door-layer__eyebrow {
   font-family: $i-mono;
-  font-size: 18rpx;
+  font-size: 12px;
   letter-spacing: 0.22em;
   color: $i-muted;
 }
 
-.door-layer__line {
-  font-family: $i-serif;
-  font-weight: 900;
-  font-size: 40rpx;
-  letter-spacing: -0.02em;
-  color: $i-ink;
+// 门上方倒计时：40px mono 金色，是“开场前最后一眼”的主信息
+.door-layer__num {
+  font-family: $i-mono;
+  font-variant-numeric: tabular-nums;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: $i-gold;
+  letter-spacing: 0.02em;
+}
+
+.door-layer__hint {
+  font-size: 14px;
+  color: $i-muted;
 }
 
 .door-layer__wrap {
   flex: 1;
-  margin-top: 28rpx;
+  margin-top: 18rpx;
   display: flex;
   justify-content: center;
   align-items: center;
   min-height: 0;
+  perspective: 1200px;
 }
 
 .frame {
   position: relative;
   width: 100%;
   max-width: 600rpx;
-  height: 74vh;
-  max-height: 812rpx;
+  height: 70vh;
+  max-height: 780rpx;
   padding: 18rpx;
   background: linear-gradient(90deg, #0d1310, #1a221d 10%, #141a16 90%, #0c110e);
   border: 1rpx solid rgba(230, 180, 92, 0.22);
   box-shadow: 0 40rpx 80rpx rgba(0, 0, 0, 0.8), inset 0 0 40rpx rgba(0, 0, 0, 0.6);
+  transform-style: preserve-3d;
+}
+
+// 门框阴影：独立静态层，推门时只改 opacity，不 animate box-shadow
+.frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 90rpx rgba(0, 0, 0, 0.92);
+  opacity: 0;
+  z-index: 8;
+}
+
+.door-layer.is-open .frame::after {
+  animation: ix-frame-shadow 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .door {
@@ -204,6 +294,7 @@ onBeforeUnmount(() => {
     radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.05), transparent 60%),
     repeating-linear-gradient(90deg, #232b26 0 1rpx, #1d2420 1rpx 48rpx, #212a24 48rpx 49rpx, #171d19 49rpx 96rpx);
   box-shadow: inset 0 0 50rpx rgba(0, 0, 0, 0.75);
+  transform-origin: 20% center;
 
   &.ix-door {
     animation: ix-door-open 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -234,42 +325,59 @@ onBeforeUnmount(() => {
 .plate {
   position: absolute;
   left: 50%;
-  top: 52rpx;
+  top: 44rpx;
   transform: translateX(-50%);
-  width: 70%;
-  padding: 18rpx 24rpx;
+  width: 78%;
+  padding: 16rpx 20rpx;
   text-align: center;
   border: 1rpx solid rgba(230, 180, 92, 0.28);
-  background: rgba(0, 0, 0, 0.3);
+  background: rgba(0, 0, 0, 0.34);
+  z-index: 6;
 }
 
 .plate__en {
   display: block;
   font-family: $i-mono;
-  font-size: 16rpx;
+  font-size: 11px;
   letter-spacing: 0.2em;
   color: rgba(243, 217, 164, 0.65);
 }
 
 .plate__zh {
   display: block;
-  margin-top: 10rpx;
+  margin-top: 8rpx;
   font-family: $i-serif;
   font-size: 32rpx;
   letter-spacing: 0.06em;
   color: $i-gold-pale;
 }
 
+// 标题回到门内，门下方只保留一处提示
+.plate__line {
+  display: block;
+  margin-top: 10rpx;
+  font-family: $i-serif;
+  font-weight: 900;
+  font-size: 30rpx;
+  line-height: 1.3;
+  color: #f7eedd;
+}
+
 .wheel {
   position: absolute;
   left: 50%;
-  top: 54%;
+  top: 60%;
   transform: translate(-50%, -50%);
   width: 240rpx;
   height: 240rpx;
   border-radius: 50%;
-  border: 14rpx solid #2e3731;
+  border: 14rpx solid #4a3d2a;
   box-shadow: 0 0 0 4rpx rgba(0, 0, 0, 0.6), inset 0 0 0 4rpx rgba(0, 0, 0, 0.5), 0 20rpx 48rpx rgba(0, 0, 0, 0.6);
+}
+
+// 轮盘 30° 与门体同 600ms
+.door-layer.is-open .wheel {
+  animation: ix-wheel-turn 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .wheel::before {
@@ -277,7 +385,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 28rpx;
   border-radius: 50%;
-  border: 4rpx solid #3a443d;
+  border: 4rpx solid #5a4a33;
 }
 
 .wheel::after {
@@ -289,7 +397,7 @@ onBeforeUnmount(() => {
   height: 48rpx;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #6e7a70, #242b26 70%);
+  background: radial-gradient(circle at 35% 30%, #b99a63, #4a3823 70%);
 }
 
 .spoke {
@@ -301,7 +409,7 @@ onBeforeUnmount(() => {
   margin-left: -95rpx;
   margin-top: -7rpx;
   border-radius: 6rpx;
-  background: linear-gradient(180deg, #39433c, #1c221e);
+  background: linear-gradient(180deg, #9a8054, #5a4629);
 }
 
 .spoke.s2 {
@@ -315,7 +423,7 @@ onBeforeUnmount(() => {
 .handle {
   position: absolute;
   left: 50%;
-  top: 56%;
+  top: 60%;
   transform: translate(-50%, -50%);
   width: 68rpx;
   height: 68rpx;
@@ -328,10 +436,10 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 64rpx;
+  bottom: 40rpx;
   text-align: center;
   font-family: $i-mono;
-  font-size: 16rpx;
+  font-size: 11px;
   letter-spacing: 0.22em;
   color: rgba(200, 193, 177, 0.3);
 }
@@ -360,55 +468,42 @@ onBeforeUnmount(() => {
   height: 8rpx;
 }
 
-.door-hint {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, 120rpx);
-  z-index: 6;
-  text-align: center;
-  width: 70%;
-}
-
-.door-hint__t {
-  display: block;
-  font-family: $i-serif;
-  font-size: 32rpx;
-  color: #f7eedd;
-  text-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.8);
-}
-
-.door-hint__s {
-  display: block;
-  margin-top: 10rpx;
-  font-family: $i-mono;
-  font-size: 16rpx;
-  letter-spacing: 0.16em;
-  color: rgba(243, 217, 164, 0.7);
-}
-
-.door-hint__ar {
-  width: 18rpx;
-  height: 18rpx;
-  border-top: 3rpx solid $i-gold;
-  border-right: 3rpx solid $i-gold;
-  transform: rotate(45deg);
-  margin: 24rpx auto 0;
-  opacity: 0.8;
-}
-
 .door-layer__cta {
-  margin-top: 28rpx;
+  margin-top: 18rpx;
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
+  gap: 14rpx;
+}
+
+.door-layer__tip {
+  text-align: center;
+  font-family: $i-serif;
+  font-size: 14px;
+  color: $i-ink-2;
 }
 
 .door-layer__skip {
   text-align: center;
-  font-size: 22rpx;
-  color: $i-faint;
+  font-size: 12px;
+  color: $i-muted;
   letter-spacing: 0.04em;
+}
+
+// 关闭动效：门直接出现，不旋转不位移
+.reduce-motion .door-layer.is-open .frame::after,
+.reduce-motion .door-layer.is-open .wheel,
+.reduce-motion .door.ix-door,
+.reduce-motion .light.ix-door__light {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .door-layer.is-open .frame::after,
+  .door-layer.is-open .wheel,
+  .door.ix-door,
+  .light.ix-door__light {
+    animation: none !important;
+  }
 }
 
 @media (max-width: 340px) {
@@ -416,16 +511,20 @@ onBeforeUnmount(() => {
     padding: 36rpx 24rpx calc(24rpx + env(safe-area-inset-bottom));
   }
 
-  .door-layer__line {
-    font-size: 36rpx;
+  .door-layer__num {
+    font-size: 36px;
+  }
+
+  .plate {
+    width: 84%;
+  }
+
+  .plate__line {
+    font-size: 14px;
   }
 
   .frame {
-    height: 66vh;
-  }
-
-  .door-hint__t {
-    font-size: 28rpx;
+    height: 62vh;
   }
 }
 </style>

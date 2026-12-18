@@ -95,6 +95,15 @@ function pickOf(addon: ThemeSlotAddon): AddonPick {
   return addonPicks.value[addon.id];
 }
 
+/** 名称已含类型时不重复渲染类型标签（“精妆 精妆”“开场跟拍 跟拍”） */
+function addonTypeOf(addon: ThemeSlotAddon): string {
+  const name = String(addon.name ?? '').trim();
+  const label = String(addon.skuTypeLabel ?? '').trim();
+  if (!label) return '';
+  if (name.includes(label) || label.includes(name)) return '';
+  return label;
+}
+
 function addonSelectable(addon: ThemeSlotAddon): boolean {
   return (
     addonOnlineEnabled.value &&
@@ -305,7 +314,7 @@ onLoad(async (options) => {
     <view v-else-if="error" class="error">{{ error }}</view>
     <template v-else-if="theme && slot">
       <view class="card enter">
-        <view class="card__kicker">本场信息 / ENTRY</view>
+        <view class="card__kicker" data-micro-label>本场信息 / ENTRY</view>
         <view class="card__title">{{ theme.name }}</view>
         <view class="card__meta"
           >{{ dateLabel(slot.startAt) }} · {{ timeOf(slot.startAt) }} · {{ slot.roomName }}</view
@@ -318,7 +327,9 @@ onLoad(async (options) => {
           </template>
           <template v-else>
             <text class="sh-chip">{{ slot.minPlayers }} 人成局</text>
-            <text class="sh-chip">还差 {{ Math.max(0, slot.minPlayers - slot.soldSeats) }} 人</text>
+            <text v-if="Math.max(0, slot.minPlayers - slot.soldSeats) > 0" class="sh-chip">
+              还差 {{ Math.max(0, slot.minPlayers - slot.soldSeats) }} 人
+            </text>
           </template>
         </view>
         <view class="card__note">登记后进入支付；角色在本场核销后发放。</view>
@@ -400,7 +411,7 @@ onLoad(async (options) => {
           <view class="addon__body">
             <view class="addon__name">
               {{ addon.name }}
-              <text class="addon__type">{{ addon.skuTypeLabel }}</text>
+              <text v-if="addonTypeOf(addon)" class="addon__type">{{ addonTypeOf(addon) }}</text>
             </view>
             <view class="addon__meta">
               <text v-if="addon.durationMin > 0">{{ addon.durationMin }} 分钟</text>
@@ -548,7 +559,7 @@ onLoad(async (options) => {
 
 .card__kicker {
   font-family: $i-mono;
-  font-size: 16rpx;
+  font-size: 9px;
   letter-spacing: 0.18em;
   color: $i-gold;
 }
@@ -557,22 +568,22 @@ onLoad(async (options) => {
   margin-top: 10rpx;
   color: $i-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 40rpx;
+  font-size: 21px;
   letter-spacing: 0.04em;
 }
 
 .card__meta {
   margin-top: 6rpx;
   color: $i-muted;
-  font-size: 22rpx;
+  font-size: 13px;
 }
 
 .card__note {
   margin-top: 16rpx;
   padding-top: 14rpx;
   border-top: 1rpx dashed rgba(230, 180, 92, 0.22);
-  font-size: 21rpx;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.6;
   color: $i-ink-2;
 }
 
@@ -580,6 +591,12 @@ onLoad(async (options) => {
   margin-top: 16rpx;
   display: flex;
   gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+/* 全局 chip 22rpx 在 320 会掉到 9px，这里按信息文本抬到 12px */
+.card__tags .sh-chip {
+  font-size: 12px;
 }
 
 .section {
@@ -588,7 +605,7 @@ onLoad(async (options) => {
 
 .section__title {
   color: $m-ink;
-  font-size: 28rpx;
+  font-size: 13px;
   font-weight: 650;
   margin-bottom: 14rpx;
 }
@@ -607,7 +624,7 @@ onLoad(async (options) => {
 
 .section__more {
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 12px;
 }
 
 .stepper {
@@ -623,7 +640,7 @@ onLoad(async (options) => {
   border: 1rpx solid $m-line;
   background: $m-card;
   color: $m-ink;
-  font-size: 34rpx;
+  font-size: 17px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -633,13 +650,13 @@ onLoad(async (options) => {
   width: 84rpx;
   text-align: center;
   color: $m-ink;
-  font-size: 36rpx;
+  font-size: 18px;
   font-weight: 650;
 }
 
 .stepper__hint {
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .field {
@@ -653,7 +670,7 @@ onLoad(async (options) => {
   width: 128rpx;
   padding-top: 32rpx;
   color: $m-ink2;
-  font-size: 26rpx;
+  font-size: 13px;
   line-height: 40rpx;
 }
 
@@ -670,13 +687,13 @@ onLoad(async (options) => {
   border-radius: 20rpx;
   background-color: #0d1416;
   color: $m-ink;
-  font-size: 28rpx;
+  font-size: 14px;
   line-height: 96rpx;
   box-sizing: border-box;
 }
 
 .field__input::placeholder {
-  color: $m-faint;
+  color: $m-muted;
 }
 
 .field__input--focus {
@@ -691,7 +708,7 @@ onLoad(async (options) => {
 .field__error {
   margin-top: 6rpx;
   color: $m-red;
-  font-size: 24rpx;
+  font-size: 12px;
   line-height: 36rpx;
 }
 
@@ -729,7 +746,7 @@ onLoad(async (options) => {
 
 .addon__name {
   color: $m-ink;
-  font-size: 26rpx;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -739,7 +756,7 @@ onLoad(async (options) => {
   border: 1rpx solid $m-line;
   border-radius: 6rpx;
   color: $m-muted;
-  font-size: 18rpx;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -748,14 +765,14 @@ onLoad(async (options) => {
   flex-wrap: wrap;
   gap: 12rpx;
   margin-top: 6rpx;
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .addon__rule {
   margin-top: 6rpx;
-  color: $m-faint;
-  font-size: 19rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .addon__side {
@@ -768,23 +785,23 @@ onLoad(async (options) => {
 
 .addon__price {
   color: $m-ink;
-  font-size: 27rpx;
+  font-size: 14px;
   font-weight: 650;
 }
 
 .addon__state {
   color: $m-muted;
-  font-size: 19rpx;
+  font-size: 12px;
 }
 
 .addon__state--off {
-  color: $m-faint;
+  color: $m-muted;
 }
 
 .addon__note {
   margin-top: 10rpx;
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 /* B2.7-3 线上预订：尺码、备注与数量步进 */
@@ -801,7 +818,7 @@ onLoad(async (options) => {
   border: 1rpx solid $m-line;
   border-radius: 10rpx;
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -820,7 +837,7 @@ onLoad(async (options) => {
   border-radius: 12rpx;
   background-color: #0d1416;
   color: $m-ink;
-  font-size: 22rpx;
+  font-size: 12px;
   line-height: 64rpx;
   box-sizing: border-box;
 }
@@ -839,7 +856,7 @@ onLoad(async (options) => {
   border: 1rpx solid $m-line;
   background: $m-card;
   color: $m-ink;
-  font-size: 26rpx;
+  font-size: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -849,7 +866,7 @@ onLoad(async (options) => {
   min-width: 36rpx;
   text-align: center;
   color: $m-ink;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .fee__row--addon {
@@ -859,21 +876,22 @@ onLoad(async (options) => {
 .price__addon {
   margin-top: 2rpx;
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: 12px;
 }
 
 .fee__row {
   display: flex;
   justify-content: space-between;
   color: $m-ink2;
-  font-size: 24rpx;
+  font-size: 13px;
   padding: 6rpx 0;
 }
 
 .fee__tip {
   margin-top: 10rpx;
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .notice-line {
@@ -882,7 +900,7 @@ onLoad(async (options) => {
   align-items: center;
   gap: 10rpx;
   color: $m-amber;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .notice-line__text {
@@ -892,7 +910,7 @@ onLoad(async (options) => {
 
 .notice-line__more {
   color: $m-amber;
-  font-size: 22rpx;
+  font-size: 12px;
 }
 
 .rules {
@@ -917,7 +935,7 @@ onLoad(async (options) => {
   border: 1rpx solid $m-line;
   color: $m-on-brand;
   background: $m-card;
-  font-size: 24rpx;
+  font-size: 13px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -931,8 +949,8 @@ onLoad(async (options) => {
 .rules__text {
   flex: 1;
   color: $m-muted;
-  font-size: 21rpx;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.7;
 }
 
 .sh-bottom-bar {
@@ -941,12 +959,12 @@ onLoad(async (options) => {
 
 .price__label {
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: 12px;
 }
 
 .price__value {
   color: $m-amber;
-  font-size: 34rpx;
+  font-size: 17px;
   font-weight: 650;
 }
 
@@ -957,5 +975,6 @@ onLoad(async (options) => {
 .error {
   margin-top: 30rpx;
   color: $m-red;
+  font-size: 13px;
 }
 </style>

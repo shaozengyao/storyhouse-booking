@@ -13,7 +13,15 @@ import {
   type StaffProfile,
   type StaffTask,
 } from '@/utils/staff-api';
-import { dutySummary, todayStats } from '@/utils/staff-npc';
+import { dutySummary, npcStatusLabel, todayStats } from '@/utils/staff-npc';
+import { clockOf } from '@/utils/staff-p0';
+
+const ROLE_LABEL: Record<string, string> = {
+  DM: 'DM',
+  NPC: 'NPC',
+  CONTROL: '场控',
+  MAKEUP: '妆造',
+};
 
 const profile = ref<StaffProfile | null>(null);
 const tasks = ref<StaffTask[]>([]);
@@ -36,6 +44,43 @@ const todayRoles = computed(() => {
     .map((task) => task.characterName as string);
   return Array.from(new Set(names));
 });
+/** 今日场次预览：只用已有任务数据，最多 4 条，其余提示去场次页 */
+const previewTasks = computed(() =>
+  [...tasks.value]
+    .filter((task) => task.status !== 'CANCELLED')
+    .sort((a, b) => Date.parse(a.callTime || a.startAt) - Date.parse(b.callTime || b.startAt))
+    .slice(0, 4),
+);
+const previewRest = computed(() =>
+  Math.max(0, tasks.value.filter((task) => task.status !== 'CANCELLED').length - previewTasks.value.length),
+);
+
+function roleOf(task: StaffTask): string {
+  return ROLE_LABEL[task.roleType] ?? task.roleType;
+}
+
+function stampTone(task: StaffTask): string {
+  if (task.conflictHold === 'PENDING') {
+    return 'hold';
+  }
+  switch (task.status) {
+    case 'OPEN':
+      return 'open';
+    case 'ACCEPTED':
+      return 'accepted';
+    case 'CHECKED_IN':
+      return 'checked';
+    case 'PENDING_REASSIGN':
+    case 'ABSENT':
+      return 'hold';
+    default:
+      return 'done';
+  }
+}
+
+function openTask(task: StaffTask): void {
+  uni.navigateTo({ url: `/staff/pages/task/index?id=${task.id}` });
+}
 
 async function load(): Promise<void> {
   if (!ensureStaffSession()) {
@@ -156,6 +201,33 @@ onShow(() => {
               <text class="np-stat__label">已完成</text>
             </view>
           </view>
+        </view>
+
+        <!-- 今日场次预览：用已有任务数据填充下半屏，没有就明确空态 -->
+        <view class="np-card my-block">
+          <view class="my-block__head">
+            <text class="my-block__title">今日场次预览</text>
+            <text class="np-micro">{{ stats.total ? '按到场时间排序' : '暂无排班' }}</text>
+          </view>
+          <view v-if="!previewTasks.length" class="preview-empty">
+            <view>今天还没有派给你的场次。</view>
+            <view class="np-micro">有补位或改派时，工作台会第一时间提示。</view>
+          </view>
+          <template v-else>
+            <view v-for="item in previewTasks" :key="item.id" class="preview-row" @tap="openTask(item)">
+              <text class="preview-row__time">{{ clockOf(item.callTime || item.startAt) }}</text>
+              <view class="preview-row__main">
+                <view class="preview-row__title">
+                  {{ item.themeName }} · {{ item.characterName || '按标准流程' }}
+                </view>
+                <view class="preview-row__meta">{{ item.roomName }} · {{ roleOf(item) }} · 到场</view>
+              </view>
+              <text class="np-stamp" :class="`np-stamp--${stampTone(item)}`">{{ npcStatusLabel(item) }}</text>
+            </view>
+            <view v-if="previewRest > 0" class="np-micro preview-rest">
+              还有 {{ previewRest }} 场，在「我的场次」里查看
+            </view>
+          </template>
         </view>
 
         <!-- 设置与入口 -->
@@ -329,6 +401,61 @@ onShow(() => {
 
 .menu-block {
   padding-bottom: 4rpx;
+}
+
+.preview-empty {
+  padding: 26rpx 0 8rpx;
+  font-size: 13px;
+  line-height: 1.7;
+  color: $i-muted;
+}
+
+.preview-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid $n-line-soft;
+}
+
+.preview-row:last-of-type {
+  border-bottom: none;
+}
+
+.preview-row__time {
+  @include i-mono;
+  flex: none;
+  width: 84rpx;
+  font-size: 17px;
+  color: $i-ink;
+}
+
+.preview-row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.preview-row__title {
+  font-size: 14px;
+  line-height: 1.4;
+  color: $i-ink;
+  word-break: break-word;
+}
+
+.preview-row__meta {
+  margin-top: 4rpx;
+  font-size: 12px;
+  line-height: 1.5;
+  color: $i-muted;
+}
+
+.preview-row .np-stamp {
+  transform: rotate(-3deg);
+}
+
+.preview-rest {
+  padding: 12rpx 0 8rpx;
+  color: $i-gold;
 }
 
 .my-note {

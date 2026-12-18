@@ -85,6 +85,12 @@ const IMMERSION_GUIDES = [
   { id: 'immersion-task', label: '本场任务' },
 ];
 const tryonableCharacters = computed(() => characters.value.filter((item) => item.tryonable));
+/** 未公开角色数 = 演员表总数 - 已公开角色卡；≤0 不显示 */
+const hiddenCast = computed(() => Math.max(0, castCount.value - characters.value.length));
+/** 纸色数据条格数：时长/人数固定，恐怖度与难度有值才占格 */
+const factColumns = computed(
+  () => 2 + (horrorLevel.value ? 1 : 0) + (difficultyLevel.value ? 1 : 0),
+);
 /** 试装照：按角色服装展开，优先展示带图服装（演示内容包 §2.7/§3.7/§4.7） */
 const tryonShots = computed(() =>
   characters.value
@@ -117,12 +123,12 @@ const businessHours = computed(() => {
   return open && close ? `${open} – ${close}` : open || close;
 });
 /**
- * 角色横滑卡宽度：320 窄屏按 UI 稿收窄到 220rpx，375 保持 260rpx。
- * 用 upx2px 落成 px 绑定，避免预览容器里 `@media screen` 不生效时回落到 260rpx。
+ * 角色卡宽度：首屏横向需露出 3 张卡（375 → 3×212rpx + 间距 ≈ 686rpx）。
+ * 用 upx2px 落成 px 绑定，避免预览容器里 `@media screen` 不生效时回落到默认宽度。
  */
 const castCardWidth = (() => {
   const narrow = uni.getSystemInfoSync().windowWidth <= 350;
-  return `${uni.upx2px(narrow ? 220 : 260)}px`;
+  return `${uni.upx2px(narrow ? 196 : 212)}px`;
 })();
 
 function track(event: string, props?: Record<string, unknown>): void {
@@ -310,7 +316,7 @@ onLoad((options) => {
     <view v-if="loading" class="cover skeleton" />
     <view v-else-if="error" class="error">{{ error }}</view>
     <template v-else-if="theme">
-      <view class="cover enter">
+      <view class="cover">
         <image
           v-if="coverUrl && !coverFailed"
           class="cover__img"
@@ -320,25 +326,17 @@ onLoad((options) => {
         />
         <view class="cover__glow" />
         <view class="cover__veil" />
-        <view class="cover__mono sh-mono">DOSSIER · {{ typeLabel }}</view>
-        <view class="cover__title">{{ theme.name }}</view>
-        <view class="cover__tags">
-          <text v-for="tag in theme.tags" :key="tag" class="sh-chip sh-chip--on">{{ tag }}</text>
-        </view>
+        <view class="cover__mono sh-mono" data-micro-label>DOSSIER · {{ typeLabel }}</view>
         <view class="cover__seal"><IxWaxSeal text="档" size="sm" /></view>
+        <view class="cover__body">
+          <view v-if="theme.tags.length" class="cover__tags">
+            <text v-for="tag in theme.tags" :key="tag" class="cover__tag">{{ tag }}</text>
+          </view>
+          <view class="cover__title">{{ theme.name }}</view>
+        </view>
       </view>
 
-      <view
-        v-if="theme.shopName"
-        class="shop-line enter"
-        style="animation-delay: 24ms"
-        @tap="openShop"
-      >
-        <text class="shop-line__name">{{ theme.shopName }}</text>
-        <text class="shop-line__more">门店信息 ›</text>
-      </view>
-
-      <view class="facts enter" style="animation-delay: 32ms">
+      <view class="facts" :class="`facts--${factColumns}`">
         <view class="fact">
           <view class="fact__value sh-mono">{{ theme.durationMin }}</view>
           <view class="fact__label">分钟</view>
@@ -377,59 +375,27 @@ onLoad((options) => {
         </view>
       </view>
 
+      <view
+        v-if="theme.shopName"
+        class="shop-line enter"
+        style="animation-delay: 24ms"
+        @tap="openShop"
+      >
+        <text class="shop-line__name">{{ theme.shopName }}</text>
+        <text class="shop-line__more">门店信息 ›</text>
+      </view>
+
       <view v-if="sellingPoints.length" class="selling enter" style="animation-delay: 38ms">
         <text v-for="point in sellingPoints" :key="point" class="selling__item">{{ point }}</text>
       </view>
 
-      <view
-        v-if="hasContentNotice"
-        class="notice-line enter"
-        style="animation-delay: 44ms"
-        @tap="openContentNotice"
-      >
-        <view v-if="hasStrongFlag" class="notice-line__alert" />
-        <text class="notice-line__text">含 {{ noticeSummary || '适龄与内容提示' }}</text>
-        <text class="notice-line__more">查看全部 ›</text>
-      </view>
-
-      <view class="guide enter" style="animation-delay: 52ms">
-        <view
-          v-for="guide in IMMERSION_GUIDES"
-          :key="guide.id"
-          class="guide__item"
-          @tap="scrollToAnchor(guide.id)"
-        >
-          {{ guide.label }}
-        </view>
-      </view>
-
-      <view id="immersion-story" class="story enter" style="animation-delay: 84ms">
-        <view class="story__head">
-          <text class="story__title">封存的故事</text>
-          <text class="story__kicker sh-mono">SEALED</text>
-        </view>
-        <view class="story__text" :class="{ 'story__text--clamp': !storyExpanded }">
-          {{ story.synopsis }}
-        </view>
-        <view class="story__toggle" @tap="storyExpanded = !storyExpanded">
-          {{ storyExpanded ? '收起' : '拆封' }}
-        </view>
-        <view v-if="castCount > 0" class="story__meta">
-          本场约 {{ castCount }} 位演职人员参与
-        </view>
-      </view>
-
-      <view v-if="gallery.length" class="section enter" style="animation-delay: 108ms">
-        <view class="section__title">剧照</view>
-        <GalleryStrip :images="gallery" :theme-name="theme.name" @view="onGalleryView" />
-      </view>
-
-      <view v-if="characters.length" class="section enter" style="animation-delay: 126ms">
+      <!-- 面具墙前移到钩子句之后：首屏露出 3 张角色卡 + 未公开人数 -->
+      <view v-if="characters.length" class="section enter" style="animation-delay: 46ms">
         <view class="section__head">
           <text class="section__title">面具墙 · 本场角色</text>
           <text class="section__more" @tap="openMyCharacters">角色意愿 ›</text>
         </view>
-        <scroll-view scroll-x class="cast-strip">
+        <scroll-view scroll-x class="cast-strip" :show-scrollbar="false">
           <view
             v-for="character in characters"
             :key="character.id"
@@ -469,9 +435,60 @@ onLoad((options) => {
             </view>
           </view>
         </scroll-view>
+        <view v-if="hiddenCast > 0" class="cast-more">+{{ hiddenCast }} 位未公开</view>
         <view class="cast-note">
           <text v-if="costumeIncluded">本场含基础换装 · </text>试装是概念卡，不是本场角色；本场角色核销后发放
         </view>
+      </view>
+
+      <view
+        v-if="hasContentNotice"
+        class="notice-line enter"
+        style="animation-delay: 44ms"
+        @tap="openContentNotice"
+      >
+        <view v-if="hasStrongFlag" class="notice-line__alert" />
+        <text class="notice-line__text">含 {{ noticeSummary || '适龄与内容提示' }}</text>
+        <text class="notice-line__more">查看全部 ›</text>
+      </view>
+
+      <view class="guide enter" style="animation-delay: 52ms">
+        <view
+          v-for="guide in IMMERSION_GUIDES"
+          :key="guide.id"
+          class="guide__item"
+          @tap="scrollToAnchor(guide.id)"
+        >
+          {{ guide.label }}
+        </view>
+      </view>
+
+      <!-- 封存的故事：未拆封只渲染封条，正文 DOM 不渲染（不用 clamp 假装折叠） -->
+      <view id="immersion-story" class="story enter" style="animation-delay: 84ms">
+        <view class="story__head">
+          <text class="story__title">封存的故事</text>
+          <text class="story__kicker sh-mono" data-micro-label>SEALED</text>
+        </view>
+        <view v-if="!storyExpanded" class="story__sealed" @tap="storyExpanded = true">
+          <IxWaxSeal text="封" size="sm" />
+          <view class="story__sealed-body">
+            <text class="story__sealed-title">拆开封条</text>
+            <text class="story__sealed-hint">正文封存中 · 点开才显示</text>
+          </view>
+          <text class="story__sealed-arrow">›</text>
+        </view>
+        <view v-else class="story__body">
+          <view class="story__text">{{ story.synopsis }}</view>
+          <view v-if="castCount > 0" class="story__meta">
+            本场约 {{ castCount }} 位演职人员参与
+          </view>
+          <view class="story__toggle" @tap="storyExpanded = false">收起</view>
+        </view>
+      </view>
+
+      <view v-if="gallery.length" class="section enter" style="animation-delay: 108ms">
+        <view class="section__title">剧照</view>
+        <GalleryStrip :images="gallery" :theme-name="theme.name" @view="onGalleryView" />
       </view>
 
       <view v-if="tryonShots.length" class="section enter" style="animation-delay: 148ms">
@@ -510,7 +527,7 @@ onLoad((options) => {
 
       <view class="immerse enter" style="animation-delay: 160ms">
         <view class="immerse__head">
-          <text class="immerse__kicker sh-mono">IMMERSIVE</text>
+          <text class="immerse__kicker sh-mono" data-micro-label>IMMERSIVE</text>
           <text class="immerse__title">沉浸正文</text>
         </view>
 
@@ -746,14 +763,18 @@ onLoad((options) => {
 
       <view class="sh-bottom-bar detail-bar">
         <view class="price">
-          <view class="price__label">拼场起</view>
-          <view class="price__value sh-mono"
-            >{{ money(theme.priceSeat) }}<text class="unit">/人</text></view
-          >
-          <view class="price__note">{{ costumeIncluded ? '含基础换装' : '服装到店可选' }}</view>
+          <view class="price__head">
+            <text class="price__label">拼场起</text>
+            <text class="price__value sh-mono"
+              >{{ money(theme.priceSeat) }}<text class="unit">/人</text></text
+            >
+          </view>
+          <text class="price__note">{{ costumeIncluded ? '含基础换装' : '服装到店可选' }}</text>
         </view>
-        <view v-if="tryonableCharacters.length" class="bar-tryon" @tap="openTryon()">试装概念</view>
-        <view class="sh-btn bar-cta" @tap="openSlots('bottom')">选择场次</view>
+        <view v-if="tryonableCharacters.length" class="bar-tryon" @tap="openTryon()">试装概念 ›</view>
+        <view class="sh-btn bar-cta" hover-class="ix-btn--pressed" @tap="openSlots('bottom')"
+          >选择场次</view
+        >
       </view>
 
       <CharacterSheet
@@ -779,18 +800,20 @@ onLoad((options) => {
 .sh-nav__share {
   width: 64rpx;
   text-align: right;
-  color: $m-brand;
-  font-size: 26rpx;
+  color: $i-gold;
+  font-size: $i-fs-note;
 }
 
+/* 全出血 hero：用负 margin 抵消 .sh-page 的 32rpx 左右留白，不产生横向滚动 */
 .cover {
   position: relative;
-  margin-top: 16rpx;
-  height: 480rpx;
-  border-radius: 36rpx;
-  border: 1rpx solid $m-brandline;
+  margin: 0 -32rpx;
+  height: 520rpx;
   background: linear-gradient(150deg, #1b2b28, #0d1416 60%, #1a1712);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 
 .cover__img {
@@ -814,7 +837,15 @@ onLoad((options) => {
 .cover__veil {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(6, 10, 11, 0.08) 30%, rgba(6, 10, 11, 0.78) 100%);
+  background: linear-gradient(180deg, rgba(6, 10, 11, 0.08) 30%, rgba(6, 10, 11, 0.82) 100%);
+}
+
+.cover__body {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 0 32rpx 26rpx;
+  box-sizing: border-box;
 }
 
 .shop-line {
@@ -827,66 +858,85 @@ onLoad((options) => {
 
 .shop-line__name {
   color: $m-ink2;
-  font-size: 24rpx;
+  font-size: $i-fs-body;
 }
 
 .shop-line__more {
-  color: $m-brand;
-  font-size: 21rpx;
+  color: $i-gold;
+  font-size: $i-fs-note;
 }
 
+/* 纯装饰英文微标签，按 9px 下限处理 */
 .cover__mono {
   position: absolute;
   top: 32rpx;
   left: 32rpx;
-  color: $m-gold;
-  font-size: 18rpx;
-  letter-spacing: 0.14em;
+  z-index: 3;
+  color: $i-gold;
+  font-size: $i-fs-label;
+  letter-spacing: 0.18em;
 }
 
 .cover__title {
-  position: absolute;
-  left: 32rpx;
-  bottom: 100rpx;
+  margin-top: 12rpx;
   color: $m-ink;
-  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 68rpx;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-shadow: 0 12rpx 32rpx rgba(0, 0, 0, 0.55);
+  font-family: $i-serif;
+  font-size: 92rpx;
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: 0.04em;
+  text-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
 }
 
 .cover__tags {
-  position: absolute;
-  left: 32rpx;
-  bottom: 32rpx;
   display: flex;
-  gap: 12rpx;
-  max-width: 70%;
   flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.cover__tag {
+  padding: 1rpx 12rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.42);
+  border-radius: 4rpx;
+  background: rgba(8, 12, 11, 0.32);
+  color: $i-gold;
+  font-size: $i-fs-note;
+  line-height: 1.7;
 }
 
 .cover__seal {
   position: absolute;
+  top: 26rpx;
   right: 26rpx;
-  bottom: 26rpx;
   z-index: 4;
   transform: rotate(8deg);
 }
 
+/* 纸色数据条：接在 hero 下沿，4 格（缺恐怖度/难度时自动减格） */
 .facts {
-  margin-top: 22rpx;
+  margin: 0 -32rpx;
   display: grid;
+  padding: 20rpx 0 16rpx;
+  background: $i-paper-bg;
+  color: $i-paper-ink;
+  border-bottom: 1rpx solid rgba(27, 19, 11, 0.24);
+}
+
+.facts--2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.facts--3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.facts--4 {
   grid-template-columns: repeat(4, 1fr);
-  border: 1rpx solid $m-line;
-  border-radius: 26rpx;
-  background: $m-card;
-  padding: 20rpx 0;
 }
 
 .fact {
   text-align: center;
-  border-right: 1rpx solid $m-line2;
+  border-right: 1rpx solid rgba(27, 19, 11, 0.18);
   padding: 0 6rpx;
 }
 
@@ -895,9 +945,9 @@ onLoad((options) => {
 }
 
 .fact__value {
-  color: $m-ink;
-  font-size: 32rpx;
-  font-weight: 600;
+  color: $i-paper-ink;
+  font-size: 16px;
+  font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -905,9 +955,9 @@ onLoad((options) => {
 }
 
 .fact__label {
-  margin-top: 4rpx;
-  color: $m-muted;
-  font-size: 24rpx;
+  margin-top: 2px;
+  color: $i-paper-muted;
+  font-size: $i-fs-note;
 }
 
 .meter {
@@ -920,15 +970,15 @@ onLoad((options) => {
   width: 8rpx;
   height: 8rpx;
   border-radius: 50%;
-  background: $m-line2;
+  background: rgba(27, 19, 11, 0.22);
 }
 
 .meter__dot--on {
-  background: $m-brand;
+  background: $i-vermilion-deep;
 }
 
 .selling {
-  margin-top: 14rpx;
+  margin-top: 22rpx;
   display: flex;
   flex-wrap: wrap;
   gap: 10rpx;
@@ -939,7 +989,7 @@ onLoad((options) => {
   border: 1rpx solid $m-line;
   border-radius: 999rpx;
   color: $m-ink2;
-  font-size: 22rpx;
+  font-size: $i-fs-note;
 }
 
 .cast-strip {
@@ -950,11 +1000,11 @@ onLoad((options) => {
 .cast-card {
   position: relative;
   display: inline-block;
-  width: 260rpx;
-  margin-right: 18rpx;
+  width: 212rpx;
+  margin-right: 16rpx;
   vertical-align: top;
   border: 1rpx solid $m-line;
-  border-radius: 24rpx;
+  border-radius: 6rpx;
   background: $m-card;
   overflow: hidden;
 }
@@ -973,7 +1023,7 @@ onLoad((options) => {
 
 .cast-card__fallback {
   height: 100%;
-  padding: 18rpx;
+  padding: 14rpx;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -987,50 +1037,57 @@ onLoad((options) => {
 
 .cast-card__fallback-name {
   color: $m-ink;
-  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 32rpx;
+  font-family: $i-serif;
+  font-size: 16px;
   letter-spacing: 0.06em;
 }
 
 .cast-card__fallback-hint {
   color: $m-faint;
-  font-size: 18rpx;
+  font-size: $i-fs-note;
 }
 
 .cast-card__badge {
   position: absolute;
-  top: 12rpx;
-  left: 12rpx;
-  padding: 2rpx 12rpx;
-  border-radius: 999rpx;
-  border: 1rpx solid $m-goldline;
-  background: $m-gold-bg;
-  color: $m-gold;
-  font-size: 18rpx;
+  top: 10rpx;
+  left: 10rpx;
+  padding: 1rpx 10rpx;
+  border-radius: 4rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.4);
+  background: rgba(8, 12, 11, 0.62);
+  color: $i-gold;
+  font-size: $i-fs-note;
 }
 
 .cast-card__body {
-  padding: 12rpx 16rpx 4rpx;
+  padding: 12rpx 14rpx 2rpx;
 }
 
 .cast-card__name {
   color: $m-ink;
-  font-size: 26rpx;
+  font-size: $i-fs-body;
   font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .cast-card__role {
   margin-top: 2rpx;
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: $i-fs-note;
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .cast-card__meta {
   margin-top: 2rpx;
   color: $m-faint;
-  font-size: 19rpx;
+  font-size: $i-fs-note;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* 热区固定 44px（视觉仍是 32px 胶囊），避免 320 下按钮被压到 24px 点不中 */
@@ -1038,17 +1095,17 @@ onLoad((options) => {
   display: flex;
   align-items: center;
   height: 44px;
-  margin: 0 16rpx 8rpx;
+  margin: 0 14rpx 8rpx;
 }
 
 .cast-card__tryon {
   flex: 1;
   height: 64rpx;
-  border-radius: 999rpx;
-  border: 1rpx solid $m-goldline;
-  background: $m-gold-bg;
-  color: $m-gold;
-  font-size: 22rpx;
+  border-radius: 4rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.4);
+  background: rgba(230, 180, 92, 0.08);
+  color: $i-gold;
+  font-size: $i-fs-note;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1060,10 +1117,18 @@ onLoad((options) => {
   color: $m-faint;
 }
 
+.cast-more {
+  margin-top: 14rpx;
+  color: $i-gold;
+  font-size: $i-fs-note;
+  letter-spacing: 0.04em;
+}
+
 .cast-note {
-  margin-top: 10rpx;
+  margin-top: 8rpx;
   color: $m-faint;
-  font-size: 20rpx;
+  font-size: $i-fs-note;
+  line-height: 1.55;
 }
 
 .shot-strip {
@@ -1231,35 +1296,6 @@ onLoad((options) => {
   font-size: 19rpx;
 }
 
-.detail-bar {
-  justify-content: space-between;
-  gap: 14rpx;
-}
-
-.price__note {
-  margin-top: 2rpx;
-  color: $m-muted;
-  font-size: 18rpx;
-}
-
-.bar-tryon {
-  width: 104rpx;
-  height: 96rpx;
-  border-radius: 22rpx;
-  border: 1rpx solid $m-goldline;
-  background: $m-gold-bg;
-  color: $m-gold;
-  font-size: 26rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.bar-cta {
-  flex: 1;
-}
-
 .notice-line {
   margin-top: 16rpx;
   display: flex;
@@ -1385,7 +1421,7 @@ onLoad((options) => {
 
 .immerse__dot {
   color: $m-brand;
-  font-size: 26rpx;
+  font-size: 13px;
   line-height: 1.6;
   flex-shrink: 0;
 }
@@ -1431,7 +1467,7 @@ onLoad((options) => {
   justify-content: center;
 }
 
-/* 故事背景：默认 5 行截断，展开全文 */
+/* 封存的故事：默认只有封条（正文不进 DOM），点开 400ms 淡入上移 */
 .story {
   margin-top: 18rpx;
   padding: 22rpx 22rpx 18rpx;
@@ -1448,41 +1484,96 @@ onLoad((options) => {
 
 .story__title {
   color: $m-ink;
-  font-size: 28rpx;
+  font-size: $i-fs-body;
   font-weight: 650;
 }
 
 .story__kicker {
   color: $m-gold;
-  font-size: 17rpx;
+  font-size: $i-fs-label;
   letter-spacing: 0.18em;
+}
+
+.story__sealed {
+  margin-top: 14rpx;
+  min-height: 88rpx;
+  padding: 12rpx 4rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.story__sealed-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+
+.story__sealed-title {
+  color: $i-gold;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.story__sealed-hint {
+  color: $m-faint;
+  font-size: $i-fs-note;
+}
+
+.story__sealed-arrow {
+  color: $m-faint;
+  font-size: 15px;
+}
+
+.story__body {
+  animation: ix-story-open 400ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes ix-story-open {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.reduce-motion .story__body {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story__body {
+    animation: none;
+  }
 }
 
 .story__text {
   margin-top: 12rpx;
   color: $m-ink2;
-  font-size: 26rpx;
+  font-size: 13px;
   line-height: 1.72;
   white-space: pre-line;
 }
 
-.story__text--clamp {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
-  overflow: hidden;
-}
-
 .story__toggle {
-  margin-top: 8rpx;
-  color: $m-brand;
-  font-size: 22rpx;
+  margin-top: 12rpx;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: $i-gold;
+  font-size: $i-fs-body;
 }
 
 .story__meta {
-  margin-top: 8rpx;
+  margin-top: 4rpx;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: $i-fs-note;
 }
 
 /* 世界观引用 */
@@ -1775,24 +1866,63 @@ onLoad((options) => {
   text-align: center;
 }
 
-.sh-bottom-bar {
+/* 底部条：375 单行三块（价格块两行），320 拆两行 */
+.sh-bottom-bar.detail-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10rpx 16rpx;
   justify-content: space-between;
+}
+
+.price {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+  min-width: 0;
+}
+
+.price__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
 }
 
 .price__label {
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: $i-fs-note;
 }
 
 .price__value {
-  color: $m-amber;
-  font-size: 34rpx;
+  color: $i-gold;
+  font-size: 17px;
   font-weight: 650;
 }
 
 .unit {
-  font-size: 20rpx;
+  font-size: $i-fs-note;
   color: $m-muted;
+}
+
+.price__note {
+  color: $m-muted;
+  font-size: $i-fs-note;
+}
+
+.bar-tryon {
+  flex: none;
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 2px;
+  display: flex;
+  align-items: center;
+  color: $i-gold;
+  font-size: $i-fs-body;
+}
+
+.bar-cta {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .flex1 {
@@ -1814,20 +1944,7 @@ onLoad((options) => {
   }
 
   .cover__title {
-    font-size: 54rpx;
-  }
-
-  .facts {
-    grid-template-columns: repeat(2, 1fr);
-    row-gap: 18rpx;
-  }
-
-  .fact {
-    border-right: none;
-  }
-
-  .fact:nth-child(odd) {
-    border-right: 1rpx solid $m-line2;
+    font-size: 76rpx;
   }
 
   .immerse {
@@ -1835,11 +1952,7 @@ onLoad((options) => {
   }
 
   .immerse__bullet-text {
-    font-size: 23rpx;
-  }
-
-  .story__text {
-    font-size: 25rpx;
+    font-size: 13px;
   }
 
   .guide {
@@ -1848,7 +1961,7 @@ onLoad((options) => {
 
   .guide__item {
     height: 56rpx;
-    font-size: 20rpx;
+    font-size: $i-fs-note;
   }
 
   .timeline {
@@ -1873,21 +1986,45 @@ onLoad((options) => {
     order: 3;
   }
 
-  .cast-card {
-    width: 220rpx;
-  }
-
   .cast-card__visual {
     height: 200rpx;
   }
 }
 
-/* P0 档案化：封面/故事/面具墙统一到玩家端设计令牌（不改业务结构） */
-.cover {
-  border: 1rpx solid rgba(230, 180, 92, 0.32);
-  border-radius: 8rpx;
+/* 320：CTA 拆两行——第一行价格与试装文字链，第二行全宽「选择场次」 */
+@media (max-width: 340px) {
+  .sh-bottom-bar.detail-bar {
+    gap: 8rpx 12rpx;
+  }
+
+  .price {
+    flex: 1 1 auto;
+    flex-direction: row;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4rpx;
+  }
+
+  .price__head {
+    gap: 6rpx;
+  }
+
+  .price__note::before {
+    content: '· ';
+  }
+
+  .bar-tryon {
+    min-height: 40px;
+    font-size: $i-fs-note;
+  }
+
+  .bar-cta {
+    flex: 1 1 100%;
+    order: 3;
+  }
 }
 
+/* P0 档案化：封面/故事/面具墙统一到玩家端设计令牌（不改业务结构） */
 .cover__mono {
   color: $i-gold;
   letter-spacing: 0.18em;
@@ -1914,13 +2051,6 @@ onLoad((options) => {
   font-family: $i-serif;
 }
 
-.bar-tryon {
-  border: 1rpx solid rgba(230, 180, 92, 0.4);
-  border-radius: 8rpx;
-  background: rgba(230, 180, 92, 0.08);
-  color: $i-gold;
-}
-
 .cast-card {
   border: 1rpx solid rgba(230, 180, 92, 0.2);
   border-radius: 6rpx;
@@ -1928,7 +2058,77 @@ onLoad((options) => {
 
 .cast-note {
   color: $i-ink-2;
-  font-size: 24rpx;
+  font-size: $i-fs-note;
   line-height: 1.55;
 }
+
+/* 字号统一：正文/数据/说明用 px，320 不再被 rpx 等比缩到 12px 以下 */
+.section__title {
+  font-size: 14px;
+}
+
+.section__more,
+.notice-line,
+.notice-line__more,
+.guide__item,
+.immerse__toggle,
+.immerse__meta,
+.task__tag,
+.timeline__label,
+.rel__dash,
+.rel__line,
+.rel__group-tag,
+.rel__group-names,
+.audience__chip,
+.rating__badge,
+.rating__meta,
+.rating__flag,
+.rating__more,
+.rating__link,
+.pre-tip,
+.slot__name,
+.slot__meta,
+.empty,
+.addon-item__type,
+.addon-item__sub,
+.addon-item__meta,
+.addon-item__rule,
+.addon-item__tag,
+.shot-card__name,
+.shot-card__meta,
+.shot-card__fallback-hint,
+.shot-card__badge {
+  font-size: $i-fs-note;
+}
+
+.immerse__label,
+.rel__name,
+.quote,
+.task__text,
+.timeline__min,
+.pre-row__label,
+.pre-row__value,
+.immerse__bullet-text,
+.shot-card__fallback-name {
+  font-size: $i-fs-body;
+}
+
+.immerse__title {
+  font-size: 17px;
+}
+
+.immerse__kicker {
+  font-size: $i-fs-label;
+}
+
+.slot__time,
+.slot__price {
+  font-size: 14px;
+}
+
+.addon-item__name,
+.addon-item__price {
+  font-size: 14px;
+}
+
 </style>

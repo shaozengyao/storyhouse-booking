@@ -531,9 +531,7 @@ onShow(() => {
                 <text class="np-stamp" :class="`np-stamp--${stampTone(task)}`">
                   {{ npcStatusLabel(task) }}
                 </text>
-                <view class="np-btn np-btn--sm np-btn--ghost" @tap="onPrimary(task)">
-                  {{ primaryLabel(task) }}
-                </view>
+                <view class="np-btn np-btn--sm np-btn--ghost" @tap="openTask(task)">查看</view>
               </view>
             </view>
 
@@ -576,6 +574,27 @@ onShow(() => {
   color: $i-gold;
   font-size: 13px;
   padding: 6rpx 0;
+}
+
+/* 320：文字链最小 12px，放不下就 2×2 网格，不做横向滚动 */
+@media screen and (max-width: 340px) {
+  .quick-nav {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10rpx;
+    padding: 2rpx 0 10rpx;
+  }
+
+  .quick-nav__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+    padding: 0 16rpx;
+    border: 1rpx solid $n-line;
+    border-radius: 4rpx;
+    font-size: 12px;
+  }
 }
 
 .np-chips {
@@ -703,6 +722,12 @@ onShow(() => {
 
 .next-actions__ghost {
   flex: 1;
+}
+
+/* 只给主按钮补按下态：只动 transform，宽度不跳 */
+.next-actions__primary:active {
+  transform: translateY(2px);
+  box-shadow: 0 4rpx 0 #7a4d10;
 }
 
 .next-tip {

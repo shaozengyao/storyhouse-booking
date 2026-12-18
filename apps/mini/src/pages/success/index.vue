@@ -31,6 +31,10 @@ const amounts = computed(() =>
     paidAmount: order.value?.paidAmount,
   }),
 );
+/** 定金=实付时合并成一行「本次支付（定金）」，不再重复两次 */
+const depositEqualsPaid = computed(
+  () => amounts.value.deposit > 0 && amounts.value.deposit === amounts.value.paid,
+);
 const countdown = computed(() => {
   const total = Math.max(0, remaining.value);
   const h = String(Math.floor(total / 3600)).padStart(2, '0');
@@ -146,7 +150,7 @@ onUnload(() => {
           <view class="ring__halo ring__halo--late" />
           <view class="ring__core">✓</view>
         </view>
-        <view class="seal">已支付</view>
+        <view class="seal ix-stamp-in">已支付</view>
         <view class="hero__title">{{ isGroup ? '支付完成，名额已锁定' : '支付完成' }}</view>
         <view class="hero__sub">
           {{ isGroup ? `还差 ${need} 人成局，未成局将原路全额退款` : '请提前 15 分钟到店，向前台报核销码入场' }}
@@ -161,7 +165,7 @@ onUnload(() => {
         <view class="countdown__track">
           <view class="countdown__bar" :style="{ transform: `scaleX(${countdownScale})` }" />
         </view>
-        <view class="sh-faint">截止后未成局将自动退款，无需手动申请</view>
+        <view class="countdown__note">截止后未成局将自动退款，无需手动申请</view>
       </view>
 
       <view v-if="error" class="error">{{ error }}</view>
@@ -202,7 +206,7 @@ onUnload(() => {
           <text class="info__label">总价</text>
           <text class="info__value sh-mono">{{ money(amounts.total) }}</text>
         </view>
-        <view class="info__row">
+        <view v-if="!depositEqualsPaid" class="info__row">
           <text class="info__label">线上定金</text>
           <text class="info__value sh-mono">{{ money(amounts.deposit) }}</text>
         </view>
@@ -211,7 +215,9 @@ onUnload(() => {
           <text class="info__value sh-mono">{{ money(amounts.balance) }}</text>
         </view>
         <view class="info__row">
-          <text class="info__label">{{ amounts.payable > 0 ? '待付定金' : '实付' }}</text>
+          <text class="info__label">{{
+            amounts.payable > 0 ? '待付定金' : depositEqualsPaid ? '本次支付（定金）' : '实付'
+          }}</text>
           <text class="info__value sh-mono">{{
             money(amounts.payable > 0 ? amounts.payable : amounts.paid)
           }}</text>
@@ -294,22 +300,27 @@ onUnload(() => {
   border-radius: 8rpx;
   background: $m-gold-bg;
   color: $m-gold;
-  font-size: 22rpx;
+  font-size: 12px;
   letter-spacing: 0.18em;
-  animation: sh-seal 600ms $e-spring both;
+}
+
+/* 复用全局 ix-stamp-in，延迟 240ms 等圆圈先落位 */
+.seal.ix-stamp-in {
+  animation-delay: 240ms;
 }
 
 .hero__title {
   margin-top: 22rpx;
   color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 42rpx;
+  font-size: 21px;
 }
 
 .hero__sub {
   margin-top: 8rpx;
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .countdown {
@@ -324,12 +335,17 @@ onUnload(() => {
   display: flex;
   justify-content: space-between;
   color: $m-amber;
-  font-size: 24rpx;
+  font-size: 12px;
 }
 
 .countdown__time {
-  font-size: 30rpx;
+  font-size: 15px;
   font-weight: 650;
+}
+
+.countdown__note {
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .countdown__track {
@@ -369,12 +385,14 @@ onUnload(() => {
 
 .info__label {
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: 12px;
 }
 
 .info__value {
+  flex: 1;
+  text-align: right;
   color: $m-ink2;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .invite {
@@ -407,27 +425,27 @@ onUnload(() => {
 
 .notice__title {
   color: $m-ink;
-  font-size: 26rpx;
+  font-size: 13px;
   font-weight: 650;
 }
 
 .notice__sub {
   margin-top: 6rpx;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 12px;
   line-height: 1.5;
 }
 
 .notice__err {
   margin-top: 6rpx;
   color: $m-red;
-  font-size: 21rpx;
+  font-size: 12px;
 }
 
 .notice__btn {
   width: 180rpx;
   height: 72rpx;
-  font-size: 23rpx;
+  font-size: 12px;
 }
 
 .notice__btn--done {
@@ -441,20 +459,20 @@ onUnload(() => {
 
 .invite__title {
   color: $m-ink;
-  font-size: 27rpx;
+  font-size: 13px;
   font-weight: 650;
 }
 
 .invite__sub {
   margin-top: 4rpx;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 12px;
 }
 
 .invite__btn {
   width: 190rpx;
   height: 76rpx;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .actions {
@@ -471,13 +489,13 @@ onUnload(() => {
 
 .link {
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: 12px;
 }
 
 .error {
   margin-top: 24rpx;
   color: $m-red;
-  font-size: 23rpx;
+  font-size: 12px;
   text-align: center;
 }
 

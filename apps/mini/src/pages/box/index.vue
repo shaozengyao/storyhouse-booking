@@ -67,7 +67,7 @@ async function load(): Promise<void> {
       opening.value = true;
       setTimeout(() => {
         opening.value = false;
-      }, motionOn.value ? 520 : 120);
+      }, motionOn.value ? 620 : 120);
     }
   } catch (err) {
     error.value = (err as Error).message;
@@ -173,12 +173,14 @@ onShow(() => {
       <!-- 外层票箱 / 内层道具箱 -->
       <view class="stage" :class="{ 'stage--opened': opened, 'stage--opening': opening }">
         <view class="lid">
-          <text class="lid__label">戏舍 · 本场道具箱</text>
-          <text class="lid__no">NO. {{ box.orderNo.slice(-4) }} / {{ box.seats }} PAX</text>
+          <text class="lid__label" data-micro-label>戏舍 · 本场道具箱</text>
+          <text class="lid__no" data-micro-label>NO. {{ box.orderNo.slice(-4) }} / {{ box.seats }} PAX</text>
           <view class="latch" />
         </view>
+        <!-- 箱缝光：盖与箱体之间一条 6px 渐变，只动 opacity，不做 blur -->
+        <view class="seam" />
         <view class="inside" />
-        <text class="stage__tag">内层 / INNER TRAY</text>
+        <text class="stage__tag" data-micro-label>内层 / INNER TRAY</text>
 
         <template v-if="hasCard && box.card">
           <view class="ccard" @tap="openCard">
@@ -194,21 +196,21 @@ onShow(() => {
             </view>
             <view class="ccard__veil" />
             <view class="ccard__frame" />
-            <text class="ccard__no">ROLE CARD · {{ box.card.cardNo }}</text>
+            <text class="ccard__no" data-micro-label>ROLE CARD · {{ box.card.cardNo }}</text>
             <view class="ccard__name">
               <text class="ccard__zh">{{ box.card.name }}</text>
               <text class="ccard__archetype">{{ box.card.archetype }} · 你的角色</text>
             </view>
-            <text class="ccard__issued">已发放 / 固定发放</text>
+            <text class="ccard__issued" data-micro-label>已发放 / 固定发放</text>
             <IxWaxSeal class="ccard__wax" text="封" size="sm" />
           </view>
 
           <view class="props">
             <view class="prop">
-              <text class="prop__label">道具 / PROP</text>
-              <text class="prop__state prop__state--off">P2</text>
+              <text class="prop__label" data-micro-label>02 / 道具</text>
+              <text class="prop__state">已到手</text>
               <view class="prop__ticket" />
-              <text class="prop__name">本场道具以门店现场发放为准</text>
+              <text class="prop__name">道具现场发放</text>
             </view>
           </view>
         </template>
@@ -220,12 +222,8 @@ onShow(() => {
           </view>
           <text class="locked__title">{{ state === 'PENDING_CARD' ? '角色卡还没放进来。' : '箱子还锁着。' }}</text>
           <text class="locked__sub">{{ box.box.hint }}</text>
-          <view v-if="state === 'PENDING_CARD'" class="locked__actions">
-            <view class="ix-btn ix-btn--ghost ix-btn--sm" @tap="load">刷新</view>
-          </view>
-          <view v-else class="locked__actions">
-            <view class="ix-btn ix-btn--sm" @tap="openCheckin">到店验券</view>
-          </view>
+          <!-- 锁定态只保留页面底部一个主 CTA，箱内不再放第二个红色按钮 -->
+          <text class="locked__tip">核销后开箱</text>
         </view>
       </view>
 
@@ -236,7 +234,7 @@ onShow(() => {
 
       <view class="list">
         <view class="row">
-          <text class="row__i">01</text>
+          <text class="row__i" data-micro-label>01</text>
           <view class="row__tx">
             <text class="row__b">本场信息</text>
             <text class="row__s">{{ box.roomName }} · {{ timeOf(box.slotStartAt) }} · {{ box.seats }} 人</text>
@@ -244,15 +242,15 @@ onShow(() => {
           <text class="row__st">已就绪</text>
         </view>
         <view class="row">
-          <text class="row__i">02</text>
+          <text class="row__i" data-micro-label>02</text>
           <view class="row__tx">
             <text class="row__b">开场提示</text>
             <text class="row__s">开场前 15 分钟到店 · 迟到请联系门店</text>
           </view>
-          <text class="row__st">已就绪</text>
+          <text class="row__st">{{ opened ? '已就绪' : '核销后可用' }}</text>
         </view>
         <view class="row">
-          <text class="row__i">03</text>
+          <text class="row__i" data-micro-label>03</text>
           <view class="row__tx">
             <text class="row__b">门店</text>
             <text class="row__s">{{ box.shopName }}</text>
@@ -262,12 +260,37 @@ onShow(() => {
       </view>
 
       <view class="acts">
-        <view v-if="hasCard" class="ix-btn acts__main" @tap="openCard">打开角色卡</view>
-        <view v-else-if="state === 'PENDING_CARD'" class="ix-btn acts__main" @tap="load">刷新角色卡</view>
-        <view v-else-if="state === 'LOCKED'" class="ix-btn acts__main" @tap="openCheckin">到店验券</view>
-        <view v-else class="ix-btn acts__main" @tap="openTicket">看票根</view>
-        <view v-if="hasCard" class="ix-btn ix-btn--ghost acts__side" @tap="saveCard">保存这张卡</view>
-        <view v-else class="ix-btn ix-btn--ghost acts__side" @tap="openTicket">看票根</view>
+        <view v-if="hasCard" class="ix-btn acts__main" hover-class="ix-btn--pressed" @tap="openCard">
+          打开角色卡
+        </view>
+        <view
+          v-else-if="state === 'PENDING_CARD'"
+          class="ix-btn acts__main"
+          hover-class="ix-btn--pressed"
+          @tap="load"
+        >
+          刷新角色卡
+        </view>
+        <view
+          v-else-if="state === 'LOCKED'"
+          class="ix-btn acts__main"
+          hover-class="ix-btn--pressed"
+          @tap="openCheckin"
+        >
+          到店验券
+        </view>
+        <view v-else class="ix-btn acts__main" hover-class="ix-btn--pressed" @tap="openTicket">看票根</view>
+        <view
+          v-if="hasCard"
+          class="ix-btn ix-btn--ghost acts__side"
+          hover-class="ix-btn--pressed"
+          @tap="saveCard"
+        >
+          保存这张卡
+        </view>
+        <view v-else class="ix-btn ix-btn--ghost acts__side" hover-class="ix-btn--pressed" @tap="openTicket">
+          看票根
+        </view>
       </view>
       <text class="fixednote">角色卡到场即领，<text class="fixednote__b">与分享、点赞无关</text>。</text>
     </template>
@@ -290,6 +313,7 @@ onShow(() => {
         :shop-name="box.shopName"
         :room-name="box.roomName"
         :slot-start-at="box.slotStartAt"
+        :checked-in="Boolean(box.checkedInAt)"
         @save="saveCard"
       />
     </view>
@@ -313,7 +337,7 @@ onShow(() => {
 .head__sub {
   display: block;
   margin-top: 12rpx;
-  font-size: 24rpx;
+  font-size: 13px;
   line-height: 1.6;
   color: $i-ink-2;
 }
@@ -349,16 +373,69 @@ onShow(() => {
   animation: ix-lid-open 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+// 箱缝光：盖抬起时从缝里透出的一条光，只动 opacity
+.seam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 70rpx;
+  height: 6px;
+  z-index: 5;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 224, 160, 0) 0%,
+    rgba(255, 215, 140, 0.9) 50%,
+    rgba(255, 224, 160, 0) 100%
+  );
+}
+
+.stage--opening .seam {
+  animation: ix-seam-glow 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes ix-box-card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) rotate(-4deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotate(-4deg);
+  }
+}
+
+@keyframes ix-box-prop-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// 卡片/道具从箱内上移 8px，比盖子晚 80ms 起，形成因果
+.stage--opening .ccard {
+  animation: ix-box-card-rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both;
+}
+
+.stage--opening .prop {
+  animation: ix-box-prop-rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both;
+}
+
 .lid__label {
   font-family: $i-mono;
-  font-size: 16rpx;
+  font-size: 9px;
   letter-spacing: 0.16em;
   color: rgba(243, 217, 164, 0.75);
 }
 
 .lid__no {
   font-family: $i-mono;
-  font-size: 16rpx;
+  font-size: 9px;
   letter-spacing: 0.1em;
   color: rgba(243, 217, 164, 0.55);
 }
@@ -404,7 +481,7 @@ onShow(() => {
   top: 112rpx;
   right: 30rpx;
   font-family: $i-mono;
-  font-size: 15rpx;
+  font-size: 9px;
   letter-spacing: 0.14em;
   color: rgba(243, 217, 164, 0.55);
 }
@@ -447,7 +524,7 @@ onShow(() => {
 }
 
 .ccard__fallback {
-  font-size: 20rpx;
+  font-size: 12px;
   color: $i-muted;
 }
 
@@ -470,7 +547,7 @@ onShow(() => {
   left: 20rpx;
   top: 18rpx;
   font-family: $i-mono;
-  font-size: 14rpx;
+  font-size: 9px;
   letter-spacing: 0.16em;
   color: rgba(243, 217, 164, 0.8);
   border: 1rpx solid rgba(230, 180, 92, 0.35);
@@ -499,7 +576,7 @@ onShow(() => {
 .ccard__archetype {
   display: block;
   margin-top: 8rpx;
-  font-size: 18rpx;
+  font-size: 12px;
   letter-spacing: 0.1em;
   color: $i-gold-pale;
 }
@@ -509,7 +586,7 @@ onShow(() => {
   left: 20rpx;
   bottom: 18rpx;
   font-family: $i-mono;
-  font-size: 14rpx;
+  font-size: 9px;
   letter-spacing: 0.14em;
   color: $i-gold;
   z-index: 3;
@@ -547,7 +624,7 @@ onShow(() => {
 .prop__label {
   display: block;
   font-family: $i-mono;
-  font-size: 14rpx;
+  font-size: 9px;
   letter-spacing: 0.14em;
   color: $i-faint;
 }
@@ -555,9 +632,9 @@ onShow(() => {
 .prop__state {
   position: absolute;
   right: 12rpx;
-  top: 12rpx;
+  top: 10rpx;
   font-family: $i-mono;
-  font-size: 13rpx;
+  font-size: 12px;
   letter-spacing: 0.1em;
   color: $i-cyan;
   border: 1rpx solid rgba(59, 240, 210, 0.35);
@@ -597,10 +674,10 @@ onShow(() => {
 
 .prop__ticket {
   position: absolute;
-  left: 18rpx;
-  top: 50rpx;
-  width: 72rpx;
-  height: 52rpx;
+  left: 16rpx;
+  top: 54rpx;
+  width: 56rpx;
+  height: 40rpx;
   border: 1rpx solid rgba(230, 180, 92, 0.4);
   background: linear-gradient(160deg, #f2e8d5, #dcc9a9);
   transform: rotate(-6deg);
@@ -618,10 +695,11 @@ onShow(() => {
 
 .prop__name {
   position: absolute;
-  left: 16rpx;
-  right: 16rpx;
-  bottom: 12rpx;
-  font-size: 18rpx;
+  left: 88rpx;
+  right: 12rpx;
+  bottom: 16rpx;
+  font-size: 12px;
+  line-height: 1.4;
   line-height: 1.4;
   color: $i-ink-2;
 }
@@ -697,13 +775,25 @@ onShow(() => {
 }
 
 .locked__sub {
-  font-size: 24rpx;
+  font-size: 13px;
   line-height: 1.6;
   color: $i-ink-2;
 }
 
 .locked__actions {
   margin-top: 8rpx;
+}
+
+// 锁定态箱内只留一句文字提示，主 CTA 只在页面底部
+.locked__tip {
+  margin-top: 10rpx;
+  padding: 6rpx 20rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.35);
+  border-radius: 4rpx;
+  font-family: $i-mono;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: $i-gold;
 }
 
 .clue {
@@ -785,7 +875,7 @@ onShow(() => {
 
 .head-actions__hint {
   font-family: $i-mono;
-  font-size: 18rpx;
+  font-size: 12px;
   color: $i-muted;
 }
 
@@ -810,7 +900,7 @@ onShow(() => {
   align-items: center;
   justify-content: center;
   font-family: $i-mono;
-  font-size: 16rpx;
+  font-size: 9px;
   color: $i-gold;
   flex: none;
 }
@@ -822,20 +912,20 @@ onShow(() => {
 
 .row__b {
   display: block;
-  font-size: 24rpx;
+  font-size: 13px;
   color: $i-ink;
 }
 
 .row__s {
   display: block;
   margin-top: 4rpx;
-  font-size: 20rpx;
+  font-size: 12px;
   color: $i-muted;
 }
 
 .row__st {
   font-family: $i-mono;
-  font-size: 16rpx;
+  font-size: 12px;
   letter-spacing: 0.06em;
   color: $i-cyan;
   flex: none;
@@ -854,14 +944,14 @@ onShow(() => {
 .acts__side {
   width: 236rpx;
   flex: none;
-  font-size: 26rpx;
+  font-size: 13px;
 }
 
 .fixednote {
   display: block;
   margin-top: 20rpx;
   text-align: center;
-  font-size: 24rpx;
+  font-size: 13px;
   line-height: 1.55;
   color: $i-ink-2;
 }
@@ -876,6 +966,7 @@ onShow(() => {
   z-index: 120;
   padding: 44rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
   overflow-y: auto;
+  animation: ix-page-enter 200ms ease-out backwards;
   background:
     radial-gradient(85% 55% at 50% 38%, rgba(230, 180, 92, 0.14) 0%, rgba(230, 180, 92, 0.03) 42%, transparent 62%),
     radial-gradient(120% 80% at 50% 110%, rgba(179, 34, 26, 0.35) 0%, transparent 55%),
@@ -890,13 +981,13 @@ onShow(() => {
 
 .card-layer__title {
   font-family: $i-mono;
-  font-size: 18rpx;
+  font-size: 12px;
   letter-spacing: 0.18em;
   color: $i-muted;
 }
 
 .card-layer__close {
-  font-size: 22rpx;
+  font-size: 13px;
   color: $i-ink-2;
 }
 
@@ -917,7 +1008,7 @@ onShow(() => {
 .card-layer__sub {
   display: block;
   margin-top: 12rpx;
-  font-size: 22rpx;
+  font-size: 13px;
   line-height: 1.55;
   color: $i-ink-2;
 }
@@ -939,7 +1030,7 @@ onShow(() => {
 }
 
 .state__sub {
-  font-size: 24rpx;
+  font-size: 13px;
   line-height: 1.6;
   color: $i-ink-2;
 }
@@ -988,12 +1079,32 @@ onShow(() => {
   margin-top: 28rpx;
 }
 
+// 关闭动效：不位移，直接显示（盖子停在抬起后的位置）
+.reduce-motion .stage--opening .lid,
+.reduce-motion .stage--opening .ccard,
+.reduce-motion .stage--opening .prop {
+  animation: none;
+}
+
+.reduce-motion .seam {
+  opacity: 1;
+  animation: none;
+}
+
 @media (max-width: 340px) {
   .stage {
     height: 600rpx;
   }
 
-  .ccard {
+  /* 320：箱内预览只留姓名与编号，避免文字挤压 */
+  .ccard__archetype,
+  .ccard__issued {
+    display: none;
+  }
+
+  .ccard__zh {
+    font-size: 40rpx;
+  }  .ccard {
     width: 250rpx;
     height: 348rpx;
     left: 30rpx;

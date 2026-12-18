@@ -38,6 +38,12 @@ const REASONS = [
   { key: 'OTHER', label: '其他' },
 ];
 
+/** 无接口字段可依的现场通用提醒，只写可执行动作 */
+const REMINDERS = [
+  '手机静音，场内不接打电话；对讲只在场控频道确认节点。',
+  '走员工通道，不穿过观众席；道具用完放回原位。',
+];
+
 const ROLE_LABEL: Record<string, string> = {
   DM: 'DM',
   NPC: 'NPC',
@@ -266,7 +272,7 @@ onLoad((options) => {
           已提交店长确认，确认前任务不会被派给他人；开场前 60 分钟未处理将自动释放。
         </view>
 
-        <!-- ① 角色：系统口吻 + 角色位 + 角色名 -->
+        <!-- ① 角色卡条：角色位 + 角色名 + 到场，卡面只放本场事实 -->
         <view class="np-ticket role-ticket">
           <view class="np-ticket__main">
             <view class="np-paper-kicker">本场角色 · ROLE</view>
@@ -274,10 +280,14 @@ onLoad((options) => {
               <text class="role-name__type">{{ roleLabel }}</text>
               <text class="np-role np-role--paper">{{ task.characterName || '按标准流程' }}</text>
             </view>
-            <view class="role-tip">角色名以本场派单为准；玩家信息不在本页展示。</view>
           </view>
           <view class="np-notch np-notch--l" />
           <view class="np-notch np-notch--r" />
+          <view class="np-ticket__stub role-strip">
+            <text class="role-strip__cell">角色位 {{ roleLabel }}</text>
+            <text class="role-strip__cell">{{ scene.roomName }}</text>
+            <text class="role-strip__cell">{{ clockOf(scene.callTime) }} 到场</text>
+          </view>
         </view>
 
         <!-- ② 时间 ③ 场地 -->
@@ -315,7 +325,7 @@ onLoad((options) => {
           <view class="np-row">
             <text class="np-row__label">妆造</text>
             <text class="np-row__value">
-              {{ scene.makeupMin }} 分钟 · {{ scene.defaultCallTime ? '未配置到场时间，按开场前 30 分钟' : '按门店配置' }}
+              {{ scene.makeupMin }} 分钟 · {{ scene.defaultCallTime ? `按默认提前 30 分钟（${clockOf(scene.callTime)}）` : '按门店配置' }}
             </text>
           </view>
           <view class="np-row">
@@ -324,19 +334,29 @@ onLoad((options) => {
           </view>
         </view>
 
-        <!-- ④ 注意事项 -->
+        <!-- ④ 服装提示卡：只用已有 costumeNote，不编造剧照或台词 -->
         <view class="np-card block">
           <view class="block__head">
-            <text class="block__title">注意事项</text>
+            <text class="block__title">服装 · COSTUME</text>
+            <text class="np-micro">以门店实际发放为准</text>
+          </view>
+          <view class="costume-line">{{ task.costumeNote || '按店内标准服装' }}</view>
+          <view class="np-micro costume-tip">换装在开演前完成，离场前交回服装间。</view>
+        </view>
+
+        <!-- ⑤ 提醒列表：可执行的现场提醒 + 接口里已有的本场备注 -->
+        <view class="np-card block">
+          <view class="block__head">
+            <text class="block__title">本场提醒</text>
             <text class="np-micro">系统口吻 · 不是角色台词</text>
           </view>
-          <view class="np-row">
-            <text class="np-row__label">服装提示</text>
-            <text class="np-row__value">{{ task.costumeNote || '按店内标准服装' }}</text>
+          <view v-for="(item, index) in REMINDERS" :key="item" class="warn-row">
+            <text class="warn-row__no">{{ index + 1 }}</text>
+            <text class="warn-row__text">{{ item }}</text>
           </view>
-          <view class="np-row">
-            <text class="np-row__label">本场提醒</text>
-            <text class="np-row__value">{{ task.note || '按标准流程' }}</text>
+          <view v-if="task.note" class="np-row">
+            <text class="np-row__label">本场备注</text>
+            <text class="np-row__value">{{ task.note }}</text>
           </view>
           <view v-if="task.status === 'PENDING_REASSIGN'" class="np-row">
             <text class="np-row__label">状态</text>
@@ -510,10 +530,59 @@ onLoad((options) => {
   font-size: 22px;
 }
 
-.role-tip {
-  margin-top: 10rpx;
+.role-strip {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.role-strip__cell {
+  @include i-mono;
   font-size: 12px;
   color: $i-paper-muted;
+}
+
+.costume-line {
+  margin-top: 14rpx;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.5;
+  color: $i-ink;
+  word-break: break-word;
+}
+
+.costume-tip {
+  padding: 8rpx 0 16rpx;
+}
+
+.warn-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid $n-line-soft;
+}
+
+.warn-row:last-of-type {
+  border-bottom: none;
+}
+
+.warn-row__no {
+  @include i-mono;
+  flex: none;
+  width: 28rpx;
+  font-size: 12px;
+  line-height: 1.6;
+  color: $i-amber;
+}
+
+.warn-row__text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: $i-ink-2;
+  word-break: break-word;
 }
 
 .block {
@@ -641,6 +710,11 @@ onLoad((options) => {
 
 .task-actions__ghost {
   flex: 0 0 34% !important;
+}
+
+/* 按下态：只动 transform，不改变宽度 */
+.task-actions .np-btn:active {
+  transform: translateY(2px);
 }
 
 .sheet-title {

@@ -176,7 +176,7 @@ onBeforeUnmount(() => {
         <view class="error__title">网络中断，码可能已过期</view>
         <view class="error__sub">请让前台手输上方 6 位码，或重试刷新</view>
       </view>
-      <view class="sh-btn sh-btn--ghost retry" @tap="load">重试</view>
+      <view class="sh-btn sh-btn--ghost retry" hover-class="sh-btn--pressed" @tap="load">重试</view>
     </view>
 
     <template v-else-if="order">
@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
           {{ order.checkedInAt ? `已于 ${timeOf(order.checkedInAt)} 核销` : '工作人员已完成核销' }}
         </view>
         <view v-if="unpaid > 0" class="done-tail">尾款 {{ money(unpaid) }} 待结清</view>
-        <view class="done-box" @tap="openBox">打开本场道具箱</view>
+        <view class="done-box" hover-class="sh-btn--pressed" @tap="openBox">打开本场道具箱</view>
       </view>
 
       <view v-else-if="state === 'cancelled'" class="ticket-white ticket-white--cancel">
@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
       </template>
 
       <view class="actions">
-        <view class="sh-btn sh-btn--ghost" @tap="contactShop">核销遇到问题</view>
+        <view class="sh-btn sh-btn--ghost" hover-class="sh-btn--pressed" @tap="contactShop">核销遇到问题</view>
       </view>
     </template>
 
@@ -234,6 +234,8 @@ onBeforeUnmount(() => {
       :theme-name="order?.themeName ?? detail?.slot?.themeName ?? ''"
       :room-name="order?.roomName ?? detail?.slot?.roomName ?? ''"
       :variant="doorVariant"
+      :start-at="order?.slotStartAt ?? detail?.slot?.startAt ?? null"
+      :attendees="detail?.slot?.soldSeats ?? 0"
       @close="doorVisible = false"
       @enter-box="enterBoxFromDoor"
     />
@@ -248,7 +250,7 @@ onBeforeUnmount(() => {
 .nav-refresh {
   padding: 0 8rpx;
   color: $m-muted;
-  font-size: 24rpx;
+  font-size: 12px;
 }
 
 .ticket-skeleton {
@@ -270,7 +272,7 @@ onBeforeUnmount(() => {
 .ticket-meta {
   margin-top: 6rpx;
   color: $m-muted;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .code-value {
@@ -285,7 +287,7 @@ onBeforeUnmount(() => {
 .code-countdown {
   margin-top: 6rpx;
   color: $m-muted;
-  font-size: 24rpx;
+  font-size: 13px;
   text-align: center;
 }
 
@@ -311,15 +313,15 @@ onBeforeUnmount(() => {
 
 .tip {
   margin-top: 20rpx;
-  color: $m-faint;
-  font-size: 23rpx;
+  color: $m-muted;
+  font-size: 13px;
   text-align: center;
 }
 
 .refresh-link {
   margin-top: 10rpx;
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: 13px;
   text-align: center;
   text-decoration: underline;
 }
@@ -361,13 +363,13 @@ onBeforeUnmount(() => {
 .done-sub {
   margin-top: 8rpx;
   color: $m-ink2;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .done-tail {
   margin-top: 16rpx;
   color: $m-amber;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .done-box {
@@ -393,14 +395,14 @@ onBeforeUnmount(() => {
 .cancel-sub {
   margin-top: 10rpx;
   color: $m-ink2;
-  font-size: 24rpx;
+  font-size: 13px;
   line-height: 1.6;
 }
 
 .cancel-action {
   margin-top: 24rpx;
   color: $m-brand;
-  font-size: 24rpx;
+  font-size: 13px;
   text-decoration: underline;
 }
 
@@ -443,13 +445,13 @@ onBeforeUnmount(() => {
 .error__sub {
   margin-top: 6rpx;
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 12px;
 }
 
 .retry {
   width: 220rpx;
   height: 76rpx;
   margin: 24rpx auto 0;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 </style>

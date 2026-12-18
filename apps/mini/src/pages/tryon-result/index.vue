@@ -62,7 +62,9 @@ const shareCopy = computed(() =>
 );
 const canRetry = computed(() => canRetryTryon(retries.value));
 const retryLeft = computed(() => Math.max(0, MAX_TRYON_RETRIES - retries.value));
-const engineLabel = computed(() => (engine.value === 'ai' ? 'AI 生成 · 概念效果' : '模板合成 · 概念卡'));
+const engineLabel = computed(() =>
+  engine.value === 'ai' ? 'AI 生成 · 概念效果' : '角色 + 服装参考',
+);
 const steps = computed(() =>
   engine.value === 'ai'
     ? ['读取角色设定', '匹配服装与配色', '合成概念图']
@@ -419,6 +421,7 @@ onLoad((options) => {
               <view class="ai-frame">
                 <image class="ai-img" :src="image.url" mode="widthFix" />
                 <text class="ai-badge">AI 生成 · 概念效果</text>
+                <view class="tryon-stamp tryon-stamp--ai">不是本场角色</view>
               </view>
               <view
                 class="ai-dot"
@@ -430,13 +433,21 @@ onLoad((options) => {
             </view>
           </scroll-view>
           <view class="ai-visual-note">概念效果，非实拍、非真人照；现场以门店实际服装为准。</view>
+          <view class="compliance">
+            <text class="compliance__title">这是试装示意，不是本场角色。</text>
+            <text class="compliance__legal">
+              概念效果不采集人脸、不使用真人换脸；现场以门店实际服装为准。
+            </text>
+          </view>
         </view>
 
         <view v-else class="card enter">
           <view class="card__head">
             <text class="card__brand">戏舍 · 角色概念卡</text>
-            <text class="card__tagline">模板合成</text>
+            <text class="card__tagline">角色 + 服装参考</text>
           </view>
+          <!-- 合规：卡面固定盖「不是本场角色」，保存图同款 -->
+          <view class="tryon-stamp">不是本场角色</view>
           <view class="card__visuals">
             <view class="card__panel">
               <image
@@ -468,10 +479,15 @@ onLoad((options) => {
           <view class="card__meta">
             {{ costume?.sizes ? `尺码 ${costume.sizes} · ` : '' }}{{ costume?.rentable ? '可租' : '到店可选' }}
           </view>
-          <view class="card__note">
-            模板试穿：不采集人脸、不使用生成模型，仅作风格示意；现场以门店实际服装为准。
-          </view>
           <view class="card__footer">{{ theme?.shopName || '戏舍门店' }} · 小程序搜：戏舍</view>
+        </view>
+
+        <!-- 卡下声明：20px 粗体 + 14px 合规块，暗光下可读 -->
+        <view class="compliance">
+          <text class="compliance__title">这是试装示意，不是本场角色。</text>
+          <text class="compliance__legal">
+            角色与服装参考卡：不采集人脸、不使用生成模型，仅作风格示意；现场以门店实际服装为准。
+          </text>
         </view>
 
         <view class="info">
@@ -518,7 +534,7 @@ onLoad((options) => {
             :class="{ 'sh-btn--ghost': canRetry && failure?.retryable }"
             @tap="useTemplate"
           >
-            改用模板合成
+            改用角色 + 服装参考
           </view>
           <view class="sh-btn sh-btn--ghost" @tap="goTheme">返回重选</view>
         </view>
@@ -539,7 +555,7 @@ onLoad((options) => {
   border-radius: 999rpx;
   background: rgba(17, 26, 28, 0.86);
   color: $m-ink2;
-  font-size: 22rpx;
+  font-size: 12px;
   line-height: 54rpx;
   text-align: center;
 }
@@ -579,14 +595,14 @@ onLoad((options) => {
 
 .state-error__text {
   color: $m-red;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .state-error__btn {
   width: 220rpx;
   height: 76rpx;
   margin: 24rpx auto 0;
-  font-size: 24rpx;
+  font-size: 13px;
 }
 
 .head {
@@ -608,7 +624,7 @@ onLoad((options) => {
   border-radius: 999rpx;
   background: $m-card-2;
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: 12px;
 }
 
 .tag--on {
@@ -628,7 +644,7 @@ onLoad((options) => {
 .head__desc {
   margin-top: 6rpx;
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 13px;
 }
 
 .generating {
@@ -659,24 +675,25 @@ onLoad((options) => {
   background: $m-tint;
   border: 1rpx solid $m-brandline;
   color: $m-brand;
-  font-size: 20rpx;
+  font-size: 12px;
   line-height: 34rpx;
   text-align: center;
 }
 
 .gen-step__text {
   color: $m-ink2;
-  font-size: 23rpx;
+  font-size: 13px;
 }
 
 .gen-note {
   margin-top: 14rpx;
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
   text-align: center;
 }
 
 .card {
+  position: relative;
   margin-top: 20rpx;
   padding: 24rpx;
   border: 1rpx solid $m-goldline;
@@ -684,6 +701,53 @@ onLoad((options) => {
   background:
     radial-gradient(120% 90% at 82% 0%, rgba(63, 209, 180, 0.2), transparent 62%),
     linear-gradient(150deg, #0a0e10 0%, #111a1c 58%, #1b2622 100%);
+}
+
+// 合规章：卡面固定「不是本场角色」，导出图同款
+.tryon-stamp {
+  position: absolute;
+  left: 20rpx;
+  top: 33%;
+  z-index: 4;
+  padding: 8rpx 16rpx;
+  border: 3rpx solid #f0472e;
+  color: #f0472e;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.3;
+  opacity: 0.9;
+  pointer-events: none;
+  transform: rotate(-8deg);
+  background: rgba(8, 12, 14, 0.18);
+}
+
+.tryon-stamp--ai {
+  left: 16rpx;
+  top: 38%;
+}
+
+.compliance {
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  border-left: 4rpx solid rgba(240, 71, 46, 0.7);
+  background: rgba(240, 71, 46, 0.06);
+}
+
+.compliance__title {
+  display: block;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: $m-ink;
+}
+
+.compliance__legal {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 14px;
+  line-height: 1.6;
+  color: $m-ink2;
 }
 
 .card__head {
@@ -694,13 +758,13 @@ onLoad((options) => {
 
 .card__brand {
   color: $m-gold;
-  font-size: 19rpx;
+  font-size: 12px;
   letter-spacing: 0.14em;
 }
 
 .card__tagline {
   color: $m-brand;
-  font-size: 20rpx;
+  font-size: 12px;
 }
 
 .card__visuals {
@@ -748,8 +812,8 @@ onLoad((options) => {
   padding: 2rpx 12rpx;
   border-radius: 999rpx;
   background: rgba(8, 12, 14, 0.66);
-  color: $m-muted;
-  font-size: 18rpx;
+  color: $m-ink2;
+  font-size: 12px;
 }
 
 .card__name {
@@ -763,28 +827,28 @@ onLoad((options) => {
 .card__role {
   margin-top: 4rpx;
   color: $m-brand;
-  font-size: 23rpx;
+  font-size: 13px;
 }
 
 .card__meta {
   margin-top: 4rpx;
   color: $m-muted;
-  font-size: 21rpx;
+  font-size: 12px;
 }
 
 .card__note {
   margin-top: 14rpx;
   padding-top: 12rpx;
   border-top: 1rpx solid $m-line2;
-  color: $m-faint;
-  font-size: 19rpx;
+  color: $m-muted;
+  font-size: 14px;
   line-height: 1.7;
 }
 
 .card__footer {
   margin-top: 8rpx;
   color: $m-gold;
-  font-size: 20rpx;
+  font-size: 12px;
 }
 
 .ai-result {
@@ -797,7 +861,7 @@ onLoad((options) => {
   border: 1rpx dashed $m-line;
   border-radius: 14rpx;
   color: $m-amber;
-  font-size: 20rpx;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -833,14 +897,14 @@ onLoad((options) => {
   border-radius: 999rpx;
   background: rgba(8, 12, 14, 0.72);
   color: $m-brand;
-  font-size: 19rpx;
+  font-size: 12px;
   line-height: 1.4;
 }
 
 .ai-dot {
   margin-top: 10rpx;
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -851,7 +915,7 @@ onLoad((options) => {
 .ai-visual-note {
   margin-top: 10rpx;
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -872,14 +936,14 @@ onLoad((options) => {
 
 .info__label {
   width: 72rpx;
-  color: $m-faint;
-  font-size: 21rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .info__value {
   flex: 1;
   color: $m-ink2;
-  font-size: 22rpx;
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -933,22 +997,22 @@ button.sh-btn::after {
 .failed__detail {
   margin-top: 8rpx;
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 13px;
   line-height: 1.7;
   text-align: center;
 }
 
 .failed__retry {
   margin-top: 10rpx;
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
   text-align: center;
 }
 
 .foot-note {
   margin-top: 20rpx;
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
   text-align: center;
   line-height: 1.6;
 }

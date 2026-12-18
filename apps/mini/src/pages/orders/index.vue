@@ -129,7 +129,7 @@ onShow(() => {
         >
           <view class="order__stub">
             <text class="order__no">{{ order.orderNo.slice(-4) }}</text>
-            <text class="order__stub-label">NO.</text>
+            <text class="order__stub-label" data-micro-label>NO.</text>
           </view>
           <view class="order__main">
             <view class="order__head">
@@ -156,7 +156,7 @@ onShow(() => {
             </view>
             <view v-if="order.status === 'GROUPING'" class="order__hint">拼场中，成局后自动确认，未成局原路退款</view>
             <view v-else-if="order.checkinCode && !refundLocked(order)" class="order__code">
-              <text class="sh-faint">核销码</text>
+              <text class="order__code-label">核销码</text>
               <text class="order__code-value sh-mono">{{ order.checkinCode }}</text>
             </view>
             <view v-else-if="refundLocked(order)" class="order__refund-line">
@@ -191,7 +191,7 @@ onShow(() => {
 .head__sub {
   margin-top: 4rpx;
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 12px;
 }
 
 .tabs {
@@ -207,7 +207,7 @@ onShow(() => {
   border-radius: 999rpx;
   background: $m-card;
   color: $m-muted;
-  font-size: 23rpx;
+  font-size: 12px;
 }
 
 .tab--on {
@@ -246,16 +246,16 @@ onShow(() => {
 
 .order__no {
   font-family: $i-mono;
-  font-size: 24rpx;
-  letter-spacing: 0.06em;
+  font-size: 12px;
+  letter-spacing: 0.04em;
   color: $i-gold;
 }
 
 .order__stub-label {
   font-family: $i-mono;
-  font-size: 14rpx;
-  letter-spacing: 0.14em;
-  color: $i-faint;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: $i-muted;
 }
 
 .order__main {
@@ -284,12 +284,12 @@ onShow(() => {
   border-radius: 999rpx;
   background: $m-amber-bg;
   color: $m-amber;
-  font-size: 18rpx;
+  font-size: 12px;
 }
 
 .order__theme {
   color: $m-ink;
-  font-size: 30rpx;
+  font-size: 15px;
   font-weight: 650;
 }
 
@@ -297,7 +297,7 @@ onShow(() => {
   padding: 4rpx 14rpx;
   border-radius: 999rpx;
   border: 1rpx solid $m-line;
-  font-size: 19rpx;
+  font-size: 12px;
   color: $m-muted;
 }
 
@@ -328,7 +328,7 @@ onShow(() => {
 .order__meta {
   margin-top: 8rpx;
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 12px;
 }
 
 .group-head {
@@ -341,19 +341,19 @@ onShow(() => {
 
 .group-head__name {
   color: $m-ink;
-  font-size: 25rpx;
+  font-size: 13px;
   font-weight: 650;
 }
 
 .group-head__count {
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .order__shop {
   margin-top: 4rpx;
-  color: $m-faint;
-  font-size: 20rpx;
+  color: $m-muted;
+  font-size: 12px;
 }
 
 .order__row {
@@ -365,12 +365,12 @@ onShow(() => {
 
 .order__seats {
   color: $m-ink2;
-  font-size: 23rpx;
+  font-size: 12px;
 }
 
 .order__amount {
   color: $m-amber;
-  font-size: 30rpx;
+  font-size: 15px;
   font-weight: 650;
 }
 
@@ -380,19 +380,21 @@ onShow(() => {
   border-radius: 14rpx;
   background: $m-amber-bg;
   color: $m-amber;
-  font-size: 20rpx;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .order__tail {
   display: flex;
   justify-content: space-between;
+  gap: 16rpx;
   margin-top: 8rpx;
   color: $m-muted;
-  font-size: 20rpx;
+  font-size: 12px;
 }
 
 .order__rule {
-  color: $m-faint;
+  color: $m-muted;
 }
 
 .order__refund-line {
@@ -401,7 +403,7 @@ onShow(() => {
   border-radius: 12rpx;
   background: $m-red-bg;
   color: $m-red;
-  font-size: 20rpx;
+  font-size: 12px;
 }
 
 .order__code {
@@ -413,10 +415,15 @@ onShow(() => {
   border-top: 1rpx dashed $m-line;
 }
 
+.order__code-label {
+  color: $m-muted;
+  font-size: 12px;
+}
+
 .order__code-value {
   color: $m-ink;
-  font-size: 28rpx;
-  letter-spacing: 0.08em;
+  font-size: 14px;
+  letter-spacing: 0.06em;
 }
 
 .empty {
@@ -426,14 +433,14 @@ onShow(() => {
 
 .empty__title {
   color: $m-ink;
-  font-size: 30rpx;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .empty__sub {
   margin-top: 8rpx;
   color: $m-muted;
-  font-size: 22rpx;
+  font-size: 12px;
 }
 
 .empty__btn {
@@ -444,7 +451,7 @@ onShow(() => {
 .error {
   margin-top: 30rpx;
   color: $m-red;
-  font-size: 24rpx;
+  font-size: 12px;
 }
 
 .retry {

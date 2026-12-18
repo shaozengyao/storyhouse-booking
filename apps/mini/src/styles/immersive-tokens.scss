@@ -33,6 +33,12 @@ $i-serif: 'Noto Serif CJK SC', 'Songti SC', 'Source Han Serif SC', serif;
 $i-sans: 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', -apple-system, sans-serif;
 $i-mono: 'SF Mono', 'JetBrains Mono', 'DejaVu Sans Mono', 'Roboto Mono', ui-monospace, monospace;
 
+// 字号：正文/数据/说明用 px 固定，320 不再随 rpx 等比缩小（320 下限 12px）
+$i-fs-body: 13px;
+$i-fs-body-320: 12px;
+$i-fs-note: 12px;
+$i-fs-label: 9px;
+
 $i-pad: 32rpx;
 $i-pad-320: 24rpx;
 $i-r-sm: 8rpx;

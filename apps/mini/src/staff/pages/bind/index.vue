@@ -235,6 +235,26 @@ onShow(() => {
           <view class="np-btn" @tap="enter">进入员工工作台</view>
           <view class="np-btn np-btn--ghost" @tap="unbindLocal">退出员工端</view>
         </view>
+
+        <!-- 下半屏填充：只写已有能力，不放任何假数据 -->
+        <view class="np-card bind-more">
+          <view class="bind-more__head">绑定后可以做什么</view>
+          <view class="bind-more__row">
+            <text class="bind-more__no">01</text>
+            <text class="bind-more__text">接单、到场打卡、完成本场，都在微信里完成。</text>
+          </view>
+          <view class="bind-more__row">
+            <text class="bind-more__no">02</text>
+            <text class="bind-more__text">请假与换班提前发起，由店长在门店端处理并留痕。</text>
+          </view>
+          <view class="bind-more__row">
+            <text class="bind-more__no">03</text>
+            <text class="bind-more__text">完成本场后进入结算单，金额以门店确认为准。</text>
+          </view>
+          <view class="np-micro bind-more__note">
+            绑定只用于匹配员工档案，手机号始终以掩码展示，不显示玩家信息。
+          </view>
+        </view>
       </template>
 
       <template v-else-if="entry?.bound && step !== 'success'">
@@ -398,6 +418,53 @@ onShow(() => {
 
 .bind-actions {
   margin-bottom: 18rpx;
+}
+
+.bind-more {
+  padding: 8rpx 24rpx 18rpx;
+}
+
+.bind-more__head {
+  padding: 18rpx 0 12rpx;
+  border-bottom: 1rpx solid $n-line-soft;
+  font-size: 14px;
+  font-weight: 650;
+  color: $i-ink;
+}
+
+.bind-more__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid $n-line-soft;
+}
+
+.bind-more__row:last-of-type {
+  border-bottom: none;
+}
+
+.bind-more__no {
+  @include i-mono;
+  flex: none;
+  width: 28rpx;
+  font-size: 12px;
+  line-height: 1.6;
+  color: $i-amber;
+}
+
+.bind-more__text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: $i-ink-2;
+  word-break: break-word;
+}
+
+.bind-more__note {
+  padding: 6rpx 0 4rpx;
+  line-height: 1.6;
 }
 
 .step {
