@@ -1,0 +1,1162 @@
+[
+ {
+  "name": "home-ticket",
+  "width": 375,
+  "file": "/tmp/acc-shots/home-ticket-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 40,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "home-noticket",
+  "width": 375,
+  "file": "/tmp/acc-shots/home-noticket-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 77,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 44,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 311,
+    "right": 600
+   },
+   {
+    "cls": "",
+    "left": 311,
+    "right": 600
+   },
+   {
+    "cls": "stack__veil",
+    "left": 311,
+    "right": 600
+   },
+   {
+    "cls": "",
+    "left": 326,
+    "right": 381
+   },
+   {
+    "cls": "",
+    "left": 563,
+    "right": 588
+   }
+  ]
+ },
+ {
+  "name": "theme",
+  "width": 375,
+  "file": "/tmp/acc-shots/theme-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 225,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 62,
+  "wideSample": [
+   {
+    "cls": "cover__glow",
+    "left": 138,
+    "right": 448
+   },
+   {
+    "cls": "",
+    "left": 357,
+    "right": 517
+   },
+   {
+    "cls": "",
+    "left": 357,
+    "right": 517
+   },
+   {
+    "cls": "",
+    "left": 527,
+    "right": 687
+   },
+   {
+    "cls": "",
+    "left": 527,
+    "right": 687
+   }
+  ]
+ },
+ {
+  "name": "slots",
+  "width": 375,
+  "file": "/tmp/acc-shots/slots-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 43,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 6,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 410,
+    "right": 434
+   },
+   {
+    "cls": "",
+    "left": 406,
+    "right": 438
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "ticket",
+  "width": 375,
+  "file": "/tmp/acc-shots/ticket-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 78,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "orders",
+  "width": 375,
+  "file": "/tmp/acc-shots/orders-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 141,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "share",
+  "width": 375,
+  "file": "/tmp/acc-shots/share-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 19,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "box-card",
+  "width": 375,
+  "file": "/tmp/acc-shots/box-card-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 30,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "box-locked",
+  "width": 375,
+  "file": "/tmp/acc-shots/box-locked-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 24,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "box-finished",
+  "width": 375,
+  "file": "/tmp/acc-shots/box-finished-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 30,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "door",
+  "width": 375,
+  "file": "/tmp/acc-shots/door-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 21,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "tryon",
+  "width": 375,
+  "file": "/tmp/acc-shots/tryon-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 39,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 24,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 398,
+    "right": 442
+   },
+   {
+    "cls": "",
+    "left": 398,
+    "right": 442
+   },
+   {
+    "cls": "role-chip__name",
+    "left": 450,
+    "right": 498
+   },
+   {
+    "cls": "role-chip__role",
+    "left": 450,
+    "right": 498
+   },
+   {
+    "cls": "role-chip__meta",
+    "left": 450,
+    "right": 498
+   }
+  ]
+ },
+ {
+  "name": "tryon-result",
+  "width": 375,
+  "file": "/tmp/acc-shots/tryon-result-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 27,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "my-characters",
+  "width": 375,
+  "file": "/tmp/acc-shots/my-characters-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 75,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "today",
+  "width": 375,
+  "file": "/tmp/acc-shots/today-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 23,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "profile",
+  "width": 375,
+  "file": "/tmp/acc-shots/profile-375.png",
+  "vw": 375,
+  "scrollWidth": 375,
+  "overflowX": false,
+  "totalText": 26,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "home-ticket",
+  "width": 320,
+  "file": "/tmp/acc-shots/home-ticket-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 40,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "home-noticket",
+  "width": 320,
+  "file": "/tmp/acc-shots/home-noticket-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 77,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 41,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 241,
+    "right": 463
+   },
+   {
+    "cls": "",
+    "left": 241,
+    "right": 463
+   },
+   {
+    "cls": "stack__veil",
+    "left": 241,
+    "right": 463
+   },
+   {
+    "cls": "",
+    "left": 428,
+    "right": 452
+   },
+   {
+    "cls": "",
+    "left": 254,
+    "right": 346
+   }
+  ]
+ },
+ {
+  "name": "theme",
+  "width": 320,
+  "file": "/tmp/acc-shots/theme-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 225,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 56,
+  "wideSample": [
+   {
+    "cls": "cover__glow",
+    "left": 118,
+    "right": 382
+   },
+   {
+    "cls": "",
+    "left": 271,
+    "right": 391
+   },
+   {
+    "cls": "",
+    "left": 271,
+    "right": 391
+   },
+   {
+    "cls": "",
+    "left": 399,
+    "right": 519
+   },
+   {
+    "cls": "",
+    "left": 399,
+    "right": 519
+   }
+  ]
+ },
+ {
+  "name": "slots",
+  "width": 320,
+  "file": "/tmp/acc-shots/slots-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 43,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 7,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 292,
+    "right": 324
+   },
+   {
+    "cls": "",
+    "left": 350,
+    "right": 374
+   },
+   {
+    "cls": "",
+    "left": 346,
+    "right": 378
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "ticket",
+  "width": 320,
+  "file": "/tmp/acc-shots/ticket-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 78,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "orders",
+  "width": 320,
+  "file": "/tmp/acc-shots/orders-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 141,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "share",
+  "width": 320,
+  "file": "/tmp/acc-shots/share-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 19,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "box-card",
+  "width": 320,
+  "file": "/tmp/acc-shots/box-card-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 30,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "box-locked",
+  "width": 320,
+  "file": "/tmp/acc-shots/box-locked-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 24,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "box-finished",
+  "width": 320,
+  "file": "/tmp/acc-shots/box-finished-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 30,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "door",
+  "width": 320,
+  "file": "/tmp/acc-shots/door-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 21,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "tryon",
+  "width": 320,
+  "file": "/tmp/acc-shots/tryon-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 39,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 24,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 340,
+    "right": 378
+   },
+   {
+    "cls": "",
+    "left": 340,
+    "right": 378
+   },
+   {
+    "cls": "role-chip__name",
+    "left": 385,
+    "right": 433
+   },
+   {
+    "cls": "role-chip__role",
+    "left": 385,
+    "right": 433
+   },
+   {
+    "cls": "role-chip__meta",
+    "left": 385,
+    "right": 433
+   }
+  ]
+ },
+ {
+  "name": "tryon-result",
+  "width": 320,
+  "file": "/tmp/acc-shots/tryon-result-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 27,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "my-characters",
+  "width": 320,
+  "file": "/tmp/acc-shots/my-characters-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 75,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "today",
+  "width": 320,
+  "file": "/tmp/acc-shots/today-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 23,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ },
+ {
+  "name": "profile",
+  "width": 320,
+  "file": "/tmp/acc-shots/profile-320.png",
+  "vw": 320,
+  "scrollWidth": 320,
+  "overflowX": false,
+  "totalText": 26,
+  "violations": 0,
+  "minFont": 12,
+  "smallSample": [],
+  "wideCount": 4,
+  "wideSample": [
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   },
+   {
+    "cls": "",
+    "left": 0,
+    "right": 400
+   }
+  ]
+ }
+]
