@@ -1881,4 +1881,54 @@ onLoad((options) => {
     height: 200rpx;
   }
 }
+
+/* P0 档案化：封面/故事/面具墙统一到玩家端设计令牌（不改业务结构） */
+.cover {
+  border: 1rpx solid rgba(230, 180, 92, 0.32);
+  border-radius: 8rpx;
+}
+
+.cover__mono {
+  color: $i-gold;
+  letter-spacing: 0.18em;
+}
+
+.cover__title {
+  font-family: $i-serif;
+}
+
+.story__title,
+.section__title {
+  font-family: $i-serif;
+  letter-spacing: 0.02em;
+}
+
+.story,
+.pre-show,
+.timeline,
+.addon-list {
+  border-color: rgba(230, 180, 92, 0.18);
+}
+
+.quote {
+  font-family: $i-serif;
+}
+
+.bar-tryon {
+  border: 1rpx solid rgba(230, 180, 92, 0.4);
+  border-radius: 8rpx;
+  background: rgba(230, 180, 92, 0.08);
+  color: $i-gold;
+}
+
+.cast-card {
+  border: 1rpx solid rgba(230, 180, 92, 0.2);
+  border-radius: 6rpx;
+}
+
+.cast-note {
+  color: $i-ink-2;
+  font-size: 24rpx;
+  line-height: 1.55;
+}
 </style>

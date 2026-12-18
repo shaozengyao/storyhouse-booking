@@ -706,6 +706,15 @@ async function main(): Promise<void> {
     [SEED_MARK],
   );
   await connection.query(
+    `DELETE r FROM order_role_card r JOIN booking_order o ON o.id = r.order_id
+      JOIN slot s ON s.id = o.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
+    `DELETE c FROM slot_character_cast c JOIN slot s ON s.id = c.slot_id WHERE s.note = ?`,
+    [SEED_MARK],
+  );
+  await connection.query(
     `DELETE o FROM booking_order o JOIN slot s ON s.id = o.slot_id WHERE s.note = ?`,
     [SEED_MARK],
   );
@@ -737,15 +746,16 @@ async function main(): Promise<void> {
   );
   await connection.query(`DELETE FROM slot WHERE note = ?`, [SEED_MARK]);
 
-  console.log('→ 生成演示场次（D0–D6，共 49 场）');
+  console.log('→ 生成演示场次（D-2 已散场 + D0–D6，共 50 场）');
   // 每周骨架（规格 §7）：主题 1/2 各 14 场，主题 3 21 场；每主题每周 1 场包场
+  // D-2 19:00 民国夜行：已散场的演示场，用于道具箱「已发放角色卡」截图与联调
   interface PlannedSlot {
     offset: number;
     theme: 1 | 2 | 3;
     hour: number;
     minute: number;
     saleMode: 'MIXED' | 'PACKAGE';
-    status: 'PUBLISHED' | 'LOCKED' | 'CONFIRMED';
+    status: 'PUBLISHED' | 'LOCKED' | 'CONFIRMED' | 'DONE';
     seats: number;
   }
 
@@ -818,6 +828,9 @@ async function main(): Promise<void> {
       seats: 0,
     });
   }
+
+  // D-2 19:00 民国夜行：已散场的演示场，放在计划末尾，避免影响依赖「首条场次是今日」的既有用例
+  plan.push({ offset: -2, theme: 2, hour: 19, minute: 0, saleMode: 'MIXED', status: 'DONE', seats: 2 });
 
   const themes = {
     1: { duration: 120, buffer: 30, min: 4, max: 8, packagePrice: 128800, seatPrice: 16800, room: 1, roles: [['DM', 1, 'A'], ['NPC', 2, 'B']] },
@@ -896,7 +909,9 @@ async function main(): Promise<void> {
     const deposit = calcDeposit(total, slot.seats, 0.3, 5000);
     const startAt = at(slot.offset, slot.hour, slot.minute);
     const paidAt = addMinutes(startAt, -180);
-    const orderStatus = slot.status === 'CONFIRMED' ? 'CONFIRMED' : 'PENDING_GROUP';
+    const orderStatus =
+      slot.status === 'CONFIRMED' ? 'CONFIRMED' : slot.status === 'DONE' ? 'COMPLETED' : 'PENDING_GROUP';
+    const orderPaid = slot.status === 'DONE' ? total : deposit;
 
     const [order] = await connection.query<mysql.ResultSetHeader>(
       `INSERT INTO booking_order
@@ -912,7 +927,7 @@ async function main(): Promise<void> {
         participantNames[0],
         total,
         deposit,
-        deposit,
+        orderPaid,
         orderStatus,
         addMinutes(startAt, -120),
         paidAt,
@@ -928,9 +943,76 @@ async function main(): Promise<void> {
     }
     await connection.query(
       `INSERT INTO payment_record (order_id, out_trade_no, pay_type, provider, amount, status, paid_at)
-       VALUES (?, ?, 'DEPOSIT', 'WECHAT', ?, 'SUCCESS', ?)`,
-      [order.insertId, `SEEDPAY${order.insertId}`, deposit, paidAt],
+       VALUES (?, ?, ?, 'WECHAT', ?, 'SUCCESS', ?)`,
+      [
+        order.insertId,
+        `SEEDPAY${order.insertId}`,
+        orderStatus === 'COMPLETED' ? 'FULL' : 'DEPOSIT',
+        orderPaid,
+        paidAt,
+      ],
     );
+  }
+
+  // D-2 19:00 民国夜行（已散场）：补核销、选角与角色卡，供道具箱「有卡」演示
+  const finishedSlot = createdSlots.find(
+    (slot) => slot.theme === 2 && slot.offset === -2 && slot.hour === 19,
+  );
+  if (finishedSlot) {
+    const [finishedOrders] = await connection.query<mysql.RowDataPacket[]>(
+      `SELECT id, user_id AS userId, total_amount AS totalAmount
+         FROM booking_order WHERE slot_id = ? ORDER BY id LIMIT 1`,
+      [finishedSlot.id],
+    );
+    const finishedOrder = finishedOrders[0];
+    const [characters] = await connection.query<mysql.RowDataPacket[]>(
+      `SELECT id, sort_no AS sortNo, portrait_url AS portraitUrl
+         FROM theme_character
+        WHERE theme_id = 2 AND status = 'ONLINE'
+        ORDER BY sort_no, id
+        LIMIT 1`,
+    );
+    const [characterCounts] = await connection.query<mysql.RowDataPacket[]>(
+      `SELECT COUNT(*) AS cnt FROM theme_character WHERE theme_id = 2 AND status = 'ONLINE'`,
+    );
+    const character = characters[0];
+    if (finishedOrder && character) {
+      const checkedInAt = at(-2, 18, 52);
+      await connection.query(
+        `UPDATE booking_order
+            SET status = 'COMPLETED', checked_in_at = ?, checked_in_by = 1,
+                paid_amount = total_amount
+          WHERE id = ?`,
+        [checkedInAt, finishedOrder.id],
+      );
+      await connection.query(
+        'UPDATE order_participant SET checked_in_at = ? WHERE order_id = ? AND is_lead = 1',
+        [checkedInAt, finishedOrder.id],
+      );
+      await connection.query(
+        `INSERT INTO slot_character_cast
+           (shop_id, slot_id, theme_id, character_id, order_id, wx_user_id, status, active_flag,
+            source, assigned_by, assigned_at)
+         VALUES (1, ?, 2, ?, ?, ?, 'ASSIGNED', 1, 'ONSITE', 1, ?)`,
+        [finishedSlot.id, character.id, finishedOrder.id, finishedOrder.userId, at(-2, 18, 40)],
+      );
+      const total = Math.max(1, Number(characterCounts[0]?.cnt ?? 1));
+      const index = Math.min(total, Math.max(1, Number(character.sortNo ?? 0) + 1));
+      const pad = (value: number) => String(value).padStart(2, '0');
+      await connection.query(
+        `INSERT IGNORE INTO order_role_card
+           (order_id, slot_id, shop_id, character_id, card_no, asset_url, status, issued_at)
+         VALUES (?, ?, 1, ?, ?, ?, 'ISSUED', ?)`,
+        [
+          finishedOrder.id,
+          finishedSlot.id,
+          character.id,
+          `${pad(index)}/${pad(total)}`,
+          character.portraitUrl,
+          checkedInAt,
+        ],
+      );
+    }
   }
 
   // D0 19:00 已成局的雾港场次：配 DM/NPC 任务与开场检查表，供员工端/工作台演示

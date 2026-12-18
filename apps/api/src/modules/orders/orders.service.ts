@@ -19,6 +19,7 @@ import { Role } from '../../common/enums/role.enum';
 import { toPlayerOrderStatus, toPlayerRefundStatus } from '../../common/utils/order-status';
 import { AddonReleaseService } from '../addons/addon-release.service';
 import { AddonMigrationService } from '../addons/addon-migration.service';
+import { RoleCardService } from '../role-card/role-card.service';
 import {
   insertDiffRefundItem,
   insertFullOrderRefundItems,
@@ -113,6 +114,7 @@ export class OrdersService {
     private readonly configService: ConfigService<AppConfiguration, true>,
     private readonly addonRelease: AddonReleaseService,
     private readonly addonMigration: AddonMigrationService,
+    private readonly roleCard: RoleCardService,
   ) {}
 
   // ---------------------------------------------------------------- 查询
@@ -1268,6 +1270,8 @@ export class OrdersService {
           user.roles.join(',').slice(0, 32),
         ],
       );
+      // P1：核销成功即固定发卡；无生效角色时不发卡（玩家端显示准备中），不编造
+      await this.roleCard.issueForOrder(runner, order, now);
       return { type: 'SUCCESS' as const };
     });
 
@@ -1367,6 +1371,8 @@ export class OrdersService {
         'UPDATE order_participant SET checked_in_at = NULL WHERE order_id = ?',
         [order.orderId],
       );
+      // P1：撤销核销即作废角色卡；不删除记录，保留发放证据
+      await this.roleCard.voidForOrder(runner, order.orderId);
 
       // 只追加：保留原 SUCCESS 作为证据，新增一条 REVERTED 记录
       const lastSuccess = (await runner.query(

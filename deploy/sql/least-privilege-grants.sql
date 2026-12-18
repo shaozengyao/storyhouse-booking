@@ -6,7 +6,7 @@
 --       migration-b2-1-staff.sql、migration-b2-1-fix.sql、migration-b25-block1.sql、
 --       migration-npc-p0.sql、migration-npc-gap.sql、migration-b26-role.sql、
 --       migration-b26-cast.sql、migration-b27-addon.sql、migration-b27-refund.sql
---       、migration-b3-2-finance.sql
+--       、migration-b3-2-finance.sql、migration-p1-role-card.sql
 --       全部执行完之后运行（v_finance_daily 由 migration-b25-block1.sql 创建，
 --       并在 migration-b27-addon.sql 中被视图替换为「票款 + 加购应收」口径）。
 --       MySQL 对不存在的表执行 GRANT 会报 1146 并中断，导致后面的授权整段丢失
@@ -129,6 +129,30 @@ DELIMITER ;
 
 CALL sp_grant_preflight_b26_cast();
 DROP PROCEDURE IF EXISTS `sp_grant_preflight_b26_cast`;
+
+
+-- -----------------------------------------------------------------------------
+-- 0.2b 前置守卫：P1 角色卡发放表必须已由 migration-p1-role-card.sql 创建，
+--      否则在任何 GRANT 之前中止（避免道具箱 1142）
+-- -----------------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_p1_card`;
+
+DELIMITER $$
+CREATE PROCEDURE `sp_grant_preflight_p1_card`()
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.tables
+     WHERE table_schema = 'storyhouse' AND table_name = 'order_role_card'
+  ) THEN
+    SELECT 'order_role_card' AS missing_p1_card_tables;
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'P1 授权中止（未授权）：缺 order_role_card，请先执行 migration-p1-role-card.sql';
+  END IF;
+END$$
+DELIMITER ;
+
+CALL sp_grant_preflight_p1_card();
+DROP PROCEDURE IF EXISTS `sp_grant_preflight_p1_card`;
 
 
 -- -----------------------------------------------------------------------------
@@ -319,6 +343,8 @@ GRANT SELECT, INSERT, UPDATE ON storyhouse.slot_role_requirement TO 'sh_app'@'10
 GRANT SELECT, INSERT, UPDATE ON storyhouse.slot_daily_offer TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.booking_order TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.order_participant TO 'sh_app'@'10.20.%';
+-- P1 角色卡：只允许查询/发放/作废（UPDATE status），不授予 DELETE
+GRANT SELECT, INSERT, UPDATE ON storyhouse.order_role_card TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.payment_record TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.refund_record TO 'sh_app'@'10.20.%';
 GRANT SELECT, INSERT, UPDATE ON storyhouse.checkin_code TO 'sh_app'@'10.20.%';
@@ -622,5 +648,28 @@ SELECT p.table_name AS b32_unexpected_delete, p.privilege_type
   FROM information_schema.table_privileges p
  WHERE p.table_schema = 'storyhouse'
    AND p.table_name IN ('export_task','payment_reconcile','payment_reconcile_diff')
+   AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+   AND p.privilege_type = 'DELETE';
+
+-- P1 自检：order_role_card 必须具备 SELECT / INSERT / UPDATE，且不得出现 DELETE，返回 0 行才算通过
+SELECT t.table_name AS p1_table, p.privilege_type AS missing_privilege
+  FROM information_schema.tables t
+  JOIN (SELECT 'order_role_card' AS table_name, 'SELECT' AS privilege_type
+        UNION ALL SELECT 'order_role_card', 'INSERT'
+        UNION ALL SELECT 'order_role_card', 'UPDATE') p
+ WHERE t.table_schema = 'storyhouse'
+   AND t.table_name = p.table_name
+   AND NOT EXISTS (
+     SELECT 1 FROM information_schema.table_privileges tp
+      WHERE tp.table_schema = t.table_schema
+        AND tp.table_name = t.table_name
+        AND tp.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
+        AND tp.privilege_type = p.privilege_type
+   );
+
+SELECT p.table_name AS p1_unexpected_delete, p.privilege_type
+  FROM information_schema.table_privileges p
+ WHERE p.table_schema = 'storyhouse'
+   AND p.table_name = 'order_role_card'
    AND p.grantee = CONCAT(QUOTE('sh_app'), '@', QUOTE('10.20.%'))
    AND p.privilege_type = 'DELETE';

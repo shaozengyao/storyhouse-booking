@@ -18,6 +18,39 @@
   color: $i-ink-2;
 }
 
+// 玩家端统一行动色：朱红主按钮 + 金色状态，覆盖旧青色 brand（不改门店端）
+.sh-btn {
+  border-radius: $i-r-sm;
+  background: $i-vermilion;
+  color: #140503;
+  box-shadow: 0 8rpx 0 #6e1009;
+}
+
+.sh-btn--ghost {
+  background: transparent;
+  border: 1rpx solid rgba(244, 237, 224, 0.28);
+  color: $i-ink;
+  box-shadow: none;
+}
+
+.sh-btn--disabled {
+  background: #22302b;
+  color: $i-faint;
+  box-shadow: none;
+}
+
+.sh-chip--on {
+  border-color: rgba(230, 180, 92, 0.45);
+  background: rgba(230, 180, 92, 0.1);
+  color: $i-gold;
+}
+
+.sh-nav__title {
+  font-family: $i-mono;
+  letter-spacing: 0.12em;
+  color: $i-ink-2;
+}
+
 // 噪点：一张静态点阵，整层叠加；不在滚动中做 filter/backdrop-filter
 .ix-grain {
   position: fixed;
@@ -140,8 +173,15 @@
   inset: 0;
   pointer-events: none;
   opacity: 0.18;
+  z-index: 0;
   background-image: radial-gradient(#6b5a44 0.5px, transparent 0.6px);
   background-size: 4rpx 4rpx;
+}
+
+.ix-ticket__main,
+.ix-ticket__stub {
+  position: relative;
+  z-index: 1;
 }
 
 .ix-ticket {

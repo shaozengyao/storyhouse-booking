@@ -30,8 +30,9 @@
 #   18. migration-b27-refund.sql        B2.7-2 分项退款
 #   19. migration-b27-online.sql        B2.7-3 线上预订到店付
 #   20. migration-b3-2-finance.sql      B3-2 账实一致（导出任务 / 日终对账 / 对账索引）
-#   21. deploy/sql/least-privilege-grants.sql  应用账号最小权限（占位符渲染后执行）
-#   22. npm run seed                    演示数据（ALLOW_DEMO_SEED=1；--skip-demo-seed 可跳过）
+#   21. migration-p1-role-card.sql      P1 玩家角色卡发放记录（道具箱）
+#   22. deploy/sql/least-privilege-grants.sql  应用账号最小权限（占位符渲染后执行）
+#   23. npm run seed                    演示数据（ALLOW_DEMO_SEED=1；--skip-demo-seed 可跳过）
 #
 # 说明：
 #   - schema.sql 是首次建库脚本（CREATE TABLE 无 IF NOT EXISTS），只在空库执行；
@@ -130,7 +131,7 @@ view_count() {
     "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_DATABASE}' AND table_type='VIEW'"
 }
 
-STEPS_TOTAL=22
+STEPS_TOTAL=23
 STEP_NO=0
 LAST_SECONDS=0
 run_sql_step() { # $1=步骤名 $2=文件 $3=是否统计对象（1/0）
@@ -179,6 +180,7 @@ REQUIRED_SQL=(
   migration-b27-refund.sql
   migration-b27-online.sql
   migration-b3-2-finance.sql
+  migration-p1-role-card.sql
 )
 for f in "${REQUIRED_SQL[@]}"; do
   [ -f "${SCRIPT_DIR}/${f}" ] || die "缺少基线/增量脚本：db-v2/${f}"
@@ -230,36 +232,37 @@ run_sql_step "B2.7-1 加购 migration-b27-addon.sql"            "${SCRIPT_DIR}/m
 run_sql_step "B2.7-2 分项退款 migration-b27-refund.sql"       "${SCRIPT_DIR}/migration-b27-refund.sql"
 run_sql_step "B2.7-3 线上预订 migration-b27-online.sql"       "${SCRIPT_DIR}/migration-b27-online.sql"
 run_sql_step "B3-2 账实一致 migration-b3-2-finance.sql"        "${SCRIPT_DIR}/migration-b3-2-finance.sql"
+run_sql_step "P1 角色卡发放 migration-p1-role-card.sql"        "${SCRIPT_DIR}/migration-p1-role-card.sql"
 
 # ---------- 21. 应用账号最小权限 ----------
 STEP_NO=$((STEP_NO + 1))
 if [ "$SKIP_GRANTS" -eq 1 ]; then
-  warn "21/${STEPS_TOTAL} 按 --skip-grants 跳过应用账号授权"
+  warn "22/${STEPS_TOTAL} 按 --skip-grants 跳过应用账号授权"
 else
-  log "21/${STEPS_TOTAL} 应用账号最小权限 least-privilege-grants.sql（${APP_DB_HOST}）"
+  log "22/${STEPS_TOTAL} 应用账号最小权限 least-privilege-grants.sql（${APP_DB_HOST}）"
   GRANTS_RENDERED="$(mktemp)"
   trap 'rm -f "${GRANTS_RENDERED:-}"' EXIT
   render_grants "$GRANTS_RENDERED"
   started=$SECONDS
-  db "$DB_DATABASE" < "$GRANTS_RENDERED" || die "第 21/${STEPS_TOTAL} 步失败：least-privilege-grants.sql"
+  db "$DB_DATABASE" < "$GRANTS_RENDERED" || die "第 22/${STEPS_TOTAL} 步失败：least-privilege-grants.sql"
   ok "rc=0 least-privilege-grants.sql 表=$(table_count) 视图=$(view_count) 耗时=$((SECONDS - started))s"
 fi
 
 # ---------- 22. 演示数据 ----------
 STEP_NO=$((STEP_NO + 1))
 if [ "$WITH_DEMO_SEED" -eq 1 ]; then
-  log "22/${STEPS_TOTAL} 演示数据（npm run seed）"
+  log "23/${STEPS_TOTAL} 演示数据（npm run seed）"
   [ -f "${REPO_ROOT}/package.json" ] || die "REPO_ROOT 不是仓库根目录：${REPO_ROOT}"
-  [ -d "${REPO_ROOT}/node_modules" ] || die "缺少 node_modules：请先在仓库根目录执行 npm install（第 22/${STEPS_TOTAL} 步 npm run seed 需要）"
+  [ -d "${REPO_ROOT}/node_modules" ] || die "缺少 node_modules：请先在仓库根目录执行 npm install（第 23/${STEPS_TOTAL} 步 npm run seed 需要）"
   started=$SECONDS
   ( cd "$REPO_ROOT" && \
     ALLOW_DEMO_SEED=1 NODE_ENV=development \
     DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_DATABASE="$DB_DATABASE" \
     DB_USERNAME="$DB_ADMIN_USERNAME" DB_PASSWORD="$DB_ADMIN_PASSWORD" \
-    npm run seed ) || die "第 22/${STEPS_TOTAL} 步失败：npm run seed（需要 owner 账号：seed 会 DELETE 旧演示行）"
+    npm run seed ) || die "第 23/${STEPS_TOTAL} 步失败：npm run seed（需要 owner 账号：seed 会 DELETE 旧演示行）"
   ok "rc=0 npm run seed 表=$(table_count) 视图=$(view_count) 耗时=$((SECONDS - started))s"
 else
-  warn "22/${STEPS_TOTAL} 按 --skip-demo-seed 跳过演示数据"
+  warn "23/${STEPS_TOTAL} 按 --skip-demo-seed 跳过演示数据"
 fi
 
 # ---------- 汇总 ----------

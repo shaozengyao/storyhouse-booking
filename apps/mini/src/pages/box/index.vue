@@ -22,6 +22,14 @@ const empty = ref(false);
 const state = computed(() => box.value?.box.state ?? 'LOCKED');
 const hasCard = computed(() => Boolean(box.value?.card));
 const opened = computed(() => Boolean(box.value?.box.opened));
+const headSub = computed(() => {
+  if (!box.value) return '';
+  if (state.value === 'PENDING_CARD') return '本场已核销，角色卡等待门店发放。';
+  if (state.value === 'READY' || state.value === 'FINISHED') return '角色卡已经放进来。';
+  if (state.value === 'MISSED') return '本场未到场，名额已释放。';
+  if (state.value === 'CLOSED') return '本场已取消，箱子不再开启。';
+  return '到店核销后，角色卡和第一件道具会一起放进来。';
+});
 
 const stateTone = computed<'red' | 'gold' | 'cyan'>(() => {
   if (state.value === 'READY' || state.value === 'FINISHED') return 'cyan';
@@ -46,6 +54,7 @@ async function load(): Promise<void> {
   error.value = '';
   empty.value = false;
   try {
+    await ensureLogin();
     const target = await resolveOrderId();
     if (!target) {
       empty.value = true;
@@ -156,9 +165,9 @@ onShow(() => {
 
     <template v-else-if="box">
       <view class="head">
-        <view class="ix-eyebrow"><view class="ix-eyebrow__line" />{{ box.box.stateText }} · 核销后开箱</view>
+        <view class="ix-eyebrow"><view class="ix-eyebrow__line" />{{ box.box.stateText }} · {{ opened ? '已开箱' : '核销后开箱' }}</view>
         <text class="ix-title head__title">{{ opened ? '箱子开了。' : '箱子还锁着。' }}</text>
-        <text class="head__sub">{{ box.box.hint }}</text>
+        <text class="head__sub">{{ headSub }}</text>
       </view>
 
       <!-- 外层票箱 / 内层道具箱 -->
@@ -201,15 +210,6 @@ onShow(() => {
               <view class="prop__ticket" />
               <text class="prop__name">本场道具以门店现场发放为准</text>
             </view>
-            <view class="prop">
-              <text class="prop__label">线索 / CLUE</text>
-              <text class="prop__state prop__state--off">P2</text>
-              <view class="prop__key">
-                <view class="prop__ring" />
-                <view class="prop__shaft" />
-              </view>
-              <text class="prop__name">分幕线索未接入内容模型</text>
-            </view>
           </view>
         </template>
 
@@ -218,7 +218,7 @@ onShow(() => {
             <view class="locked__shackle" />
             <view class="locked__body"><view class="locked__hole" /></view>
           </view>
-          <text class="locked__title">{{ state === 'PENDING_CARD' ? '角色卡正在准备，请稍候。' : '箱子还锁着。' }}</text>
+          <text class="locked__title">{{ state === 'PENDING_CARD' ? '角色卡还没放进来。' : '箱子还锁着。' }}</text>
           <text class="locked__sub">{{ box.box.hint }}</text>
           <view v-if="state === 'PENDING_CARD'" class="locked__actions">
             <view class="ix-btn ix-btn--ghost ix-btn--sm" @tap="load">刷新</view>
@@ -226,15 +226,6 @@ onShow(() => {
           <view v-else class="locked__actions">
             <view class="ix-btn ix-btn--sm" @tap="openCheckin">到店验券</view>
           </view>
-        </view>
-
-        <view class="clue">
-          <view class="clue__lock" />
-          <view class="clue__tx">
-            <text class="clue__title">线索 · 还没到时间</text>
-            <text class="clue__sub">分幕线索为 P2 能力，本场暂不开放。</text>
-          </view>
-          <text class="clue__time">P2</text>
         </view>
       </view>
 
@@ -272,6 +263,8 @@ onShow(() => {
 
       <view class="acts">
         <view v-if="hasCard" class="ix-btn acts__main" @tap="openCard">打开角色卡</view>
+        <view v-else-if="state === 'PENDING_CARD'" class="ix-btn acts__main" @tap="load">刷新角色卡</view>
+        <view v-else-if="state === 'LOCKED'" class="ix-btn acts__main" @tap="openCheckin">到店验券</view>
         <view v-else class="ix-btn acts__main" @tap="openTicket">看票根</view>
         <view v-if="hasCard" class="ix-btn ix-btn--ghost acts__side" @tap="saveCard">保存这张卡</view>
         <view v-else class="ix-btn ix-btn--ghost acts__side" @tap="openTicket">看票根</view>
@@ -328,7 +321,7 @@ onShow(() => {
 .stage {
   position: relative;
   margin-top: 28rpx;
-  height: 620rpx;
+  height: 640rpx;
   border-radius: 10rpx;
   border: 1rpx solid rgba(230, 180, 92, 0.26);
   background: radial-gradient(80% 60% at 50% 40%, #18251f 0%, #0d1512 70%, #0a100d 100%);
@@ -997,7 +990,7 @@ onShow(() => {
 
 @media (max-width: 340px) {
   .stage {
-    height: 560rpx;
+    height: 600rpx;
   }
 
   .ccard {

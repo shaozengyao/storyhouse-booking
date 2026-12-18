@@ -15,6 +15,7 @@ import { DatabaseService } from '../../database/database.service';
 import { INTENT_ALLOWED_ORDER_STATUS, intentEditState } from '../characters/character-intent.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrdersService } from '../orders/orders.service';
+import { RoleCardService } from '../role-card/role-card.service';
 import {
   CAST_CHANGE_WINDOW_MINUTES,
   castChangeState,
@@ -107,6 +108,7 @@ export class CastingService {
     private readonly audit: AuditService,
     private readonly orders: OrdersService,
     private readonly notifications: NotificationsService,
+    private readonly roleCards: RoleCardService,
   ) {}
 
   // ---------------------------------------------------------------- 门店工作台
@@ -974,9 +976,10 @@ export class CastingService {
   }
 
   /**
-   * 玩家道具箱（P1）：只读派生，不新增表/列、不改状态机。
-   * 开箱条件为到店核销；角色卡取 slot_character_cast 当前占用行 + theme_character/theme_costume。
-   * 台词与本场任务暂无内容模型，接口不下发，前端只显示系统提示，不编造。
+   * 玩家道具箱（P1）：只读返回箱子状态 + 已发放角色卡。
+   * 开箱条件为到店核销；角色卡取 order_role_card（核销时固定发放，一单一张）。
+   * 未核销 / 未分配角色 / 无卡时只返回锁定或准备中，不伪造数据。
+   * 台词与本场任务暂无内容模型，接口不下发，前端只显示系统提示。
    */
   async getPlayerBox(user: AuthUser, orderId: string) {
     const { order } = await this.requirePlayerOrder(user, orderId);
@@ -986,67 +989,51 @@ export class CastingService {
       order.latestRefundStatus,
       order.latestRefundRejectReason,
     );
-    const casts = (await this.loadCasts([Number(orderId)])).get(Number(orderId)) ?? [];
-    const active = casts.find((row) => row.activeFlag === 1) ?? null;
     const checkedIn =
       Boolean(order.checkedInAt) ||
       ['CHECKED_IN', 'IN_PROGRESS', 'COMPLETED'].includes(String(order.status));
+    const issued = await this.roleCards.findIssuedByOrder(Number(orderId));
 
     const box = resolveBoxState({
       playerStatus: player.status,
       checkedIn,
       checkedInAt: toIso(order.checkedInAt),
-      hasCharacter: Boolean(active),
+      hasCharacter: Boolean(issued),
     });
 
     let card: PlayerBoxRoleCard | null = null;
-    if (active && box.opened) {
-      const rows = await this.db.query<Record<string, unknown>>(
-        `SELECT c.id, c.name, c.archetype, c.summary, c.fit_tags AS fitTags,
-                c.portrait_url AS portraitUrl, c.sort_no AS sortNo,
-                (SELECT COUNT(*) FROM theme_character tc
-                  WHERE tc.theme_id = c.theme_id AND tc.status = 'ONLINE') AS characterCount
-           FROM theme_character c
-          WHERE c.id = ?
-          LIMIT 1`,
-        [active.characterId],
+    if (issued) {
+      const costumeRows = await this.db.query<Record<string, unknown>>(
+        `SELECT name, image_url AS imageUrl, sizes, rentable
+           FROM theme_costume
+          WHERE character_id = ? AND status = 'ONLINE'
+          ORDER BY sort_no, id
+          LIMIT 2`,
+        [issued.characterId],
       );
-      const row = rows[0];
-      if (row) {
-        const costumeRows = await this.db.query<Record<string, unknown>>(
-          `SELECT name, image_url AS imageUrl, sizes, rentable
-             FROM theme_costume
-            WHERE character_id = ? AND status = 'ONLINE'
-            ORDER BY sort_no, id
-            LIMIT 2`,
-          [active.characterId],
-        );
-        const portraitUrl = (row.portraitUrl as string | null) ?? null;
-        const total = Math.max(1, Number(row.characterCount ?? 1));
-        const index = Math.min(total, Math.max(1, Number(row.sortNo ?? 0) + 1));
-        card = {
-          characterId: String(row.id),
-          name: String(row.name ?? ''),
-          archetype: String(row.archetype ?? ''),
-          summary: String(row.summary ?? ''),
-          portraitUrl,
-          // 无立绘时前端走文字卡兜底，不伪装成有图卡面
-          assetMissing: !portraitUrl,
-          tags: String(row.fitTags ?? '')
-            .split('|')
-            .map((item) => item.trim())
-            .filter(Boolean)
-            .slice(0, 3),
-          cardNo: `${String(index).padStart(2, '0')}/${String(total).padStart(2, '0')}`,
-          costumes: costumeRows.map((item) => ({
-            name: String(item.name ?? ''),
-            imageUrl: (item.imageUrl as string | null) ?? null,
-            sizes: String(item.sizes ?? ''),
-            rentable: Number(item.rentable ?? 0) === 1,
-          })),
-          issuedAt: toIso(active.assignedAt),
-        };
-      }
+      const portraitUrl = issued.assetUrl ?? issued.portraitUrl ?? null;
+      card = {
+        characterId: String(issued.characterId),
+        name: String(issued.name ?? ''),
+        archetype: String(issued.archetype ?? ''),
+        summary: String(issued.summary ?? ''),
+        portraitUrl,
+        // 无立绘时前端走文字卡兜底，不伪装成有图卡面
+        assetMissing: !portraitUrl,
+        tags: String(issued.fitTags ?? '')
+          .split('|')
+          .map((item) => item.trim())
+          .filter(Boolean)
+          .slice(0, 3),
+        cardNo: issued.cardNo,
+        costumes: costumeRows.map((item) => ({
+          name: String(item.name ?? ''),
+          imageUrl: (item.imageUrl as string | null) ?? null,
+          sizes: String(item.sizes ?? ''),
+          rentable: Number(item.rentable ?? 0) === 1,
+        })),
+        issuedAt: toIso(issued.issuedAt),
+      };
     }
 
     return {

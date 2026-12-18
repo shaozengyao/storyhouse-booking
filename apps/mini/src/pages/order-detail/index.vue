@@ -1221,6 +1221,7 @@ onShow(() => {
 
 .tk-grid__g {
   width: 50%;
+  box-sizing: border-box;
   padding: 8rpx 0 8rpx 14rpx;
   border-left: 1rpx solid rgba(33, 26, 18, 0.16);
 

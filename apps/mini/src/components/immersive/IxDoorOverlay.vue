@@ -94,8 +94,8 @@ onBeforeUnmount(() => {
           <view class="light bottom" />
         </view>
         <view class="door-hint">
-          <text class="door-hint__t">{{ phase === 'after' ? afterLine : doorLine }}</text>
-          <text class="door-hint__s">{{ phase === 'after' ? '本场道具箱已就绪' : '轻推，或点击下方按钮' }}</text>
+          <text class="door-hint__t">{{ phase === 'after' ? afterLine : '轻推，或点击下方按钮' }}</text>
+          <text class="door-hint__s">{{ phase === 'after' ? '本场道具箱已就绪' : '轻推即可入场' }}</text>
           <view v-if="phase === 'idle'" class="door-hint__ar" />
         </view>
       </view>

@@ -52,6 +52,14 @@ function themeTypeLabel(type: string): string {
   return THEME_TYPE_LABELS[type] ?? '主题';
 }
 
+const WEEK_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
+function weekOf(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return `周${WEEK_LABELS[date.getDay()]}`;
+}
+
 function hookOf(theme: Theme): string {
   const points = (Array.isArray(theme.sellingPoints) ? theme.sellingPoints : [])
     .map((item) => String(item ?? '').trim())
@@ -325,7 +333,7 @@ onPullDownRefresh(async () => {
 
             <view class="tk-when">
               <text class="tk-date">{{ String(myTicket.slotStartAt ?? '').slice(5, 10).replace('-', '.') }}</text>
-              <text class="tk-week">{{ String(myTicket.slotStartAt ?? '').slice(0, 10) }}</text>
+              <text class="tk-week">{{ weekOf(myTicket.slotStartAt) }}</text>
               <view class="tk-time">
                 <text class="tk-time__value">{{ timeOf(myTicket.slotStartAt) }}</text>
                 <text class="tk-time__hint">开场</text>
@@ -590,6 +598,10 @@ onPullDownRefresh(async () => {
   gap: 20rpx;
 }
 
+.hero .ix-display {
+  font-size: 56rpx;
+}
+
 .hero__cd {
   text-align: right;
   flex: none;
@@ -747,6 +759,7 @@ onPullDownRefresh(async () => {
 
 .tk-role__left {
   min-width: 0;
+  max-width: 72%;
 }
 
 .tk-role__label {
@@ -765,6 +778,9 @@ onPullDownRefresh(async () => {
   font-size: 26rpx;
   color: $i-paper-ink;
   line-height: 1.4;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .tk-stub__mono {
@@ -782,8 +798,9 @@ onPullDownRefresh(async () => {
 
 .tk-wax {
   position: absolute;
-  right: 24rpx;
-  top: -42rpx;
+  left: 50%;
+  top: -36rpx;
+  margin-left: -34rpx;
   z-index: 6;
 }
 
