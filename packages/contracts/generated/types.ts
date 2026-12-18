@@ -1894,6 +1894,8 @@ export type StaffAuthBindBindPostBody = StaffBindDto;
 
 export type StaffAuthBindBindPostResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
 
+export type StaffAuthSessionSessionPostResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
+
 export type StaffGapInvitesListResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
 
 export type StaffGapInvitesByIdRespondRespondPostBody = GapRespondDto;

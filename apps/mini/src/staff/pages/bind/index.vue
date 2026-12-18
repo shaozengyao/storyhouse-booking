@@ -7,6 +7,7 @@ import {
   fetchStaffEntry,
   fetchStaffMe,
   getStaffToken,
+  restoreStaffSession,
   setStaffToken,
   type StaffProfile,
 } from '@/utils/staff-api';
@@ -50,6 +51,10 @@ function startCountdown(): void {
 
 async function loadState(): Promise<void> {
   error.value = '';
+  // 新会话：先用玩家身份静默换回员工令牌，避免“显示已绑定却进不去工作台”
+  if (!getStaffToken()) {
+    await restoreStaffSession();
+  }
   if (getStaffToken()) {
     try {
       profile.value = await fetchStaffMe();
@@ -161,7 +166,12 @@ async function submit(): Promise<void> {
   }
 }
 
-function enter(): void {
+async function enter(): Promise<void> {
+  // 兜底：进工作台前再确认一次员工令牌，缺失则静默换回，换不到才提示
+  if (!(await restoreStaffSession())) {
+    error.value = '员工登录已失效，请重新绑定或联系店长';
+    return;
+  }
   uni.reLaunch({ url: '/staff/pages/home/index' });
 }
 
@@ -190,171 +200,239 @@ onShow(() => {
 </script>
 
 <template>
-  <view class="st-page">
-    <view class="st-nav">
-      <view>
-        <view class="st-nav__title">员工绑定</view>
-        <view class="st-nav__sub">扫码或邀请码绑定，随时可由店长解绑</view>
+  <view class="np-page bind-page">
+    <view class="np-nav">
+      <view class="np-nav__main">
+        <view class="np-eyebrow">
+          <text class="np-eyebrow__line" />
+          <text>STAFF PASS / 后台通行证</text>
+        </view>
+        <view class="np-nav__title">员工绑定</view>
+        <view class="np-nav__sub">扫码或邀请码绑定，随时可由店长解绑</view>
       </view>
-      <text class="st-link" @tap="backToPlayer">返回玩家版</text>
+      <text class="np-nav__side" @tap="backToPlayer">返回玩家版</text>
     </view>
 
-    <view class="st-body">
+    <view class="np-body">
       <!-- 已绑定：身份确认 -->
-      <view v-if="profile && step !== 'success'" class="st-card bound">
-        <view class="bound__name">{{ profile.name }} · {{ profile.roleLabel }}</view>
-        <view class="st-muted">{{ profile.shopName }} · {{ profile.phoneMasked }}</view>
-        <view class="st-btn" @tap="enter">进入员工工作台</view>
-        <view class="st-btn st-btn--ghost" @tap="unbindLocal">退出员工端</view>
-        <view class="st-muted">换绑微信需联系店长，员工端不支持自助解绑。</view>
-      </view>
+      <template v-if="profile && step !== 'success'">
+        <view class="np-ticket bound-ticket">
+          <view class="np-ticket__main">
+            <view class="np-paper-kicker">已绑定 · BOUND</view>
+            <view class="bound-name">{{ profile.name }}</view>
+            <view class="bound-role">{{ profile.roleLabel }} · {{ profile.shopName }}</view>
+            <view class="bound-phone">{{ profile.phoneMasked }}</view>
+            <view class="np-stamp np-stamp--paper bound-stamp">已验证</view>
+          </view>
+          <view class="np-notch np-notch--l" />
+          <view class="np-notch np-notch--r" />
+          <view class="np-ticket__stub">
+            <text class="bound-tip">换绑微信需联系店长，员工端不支持自助解绑。</text>
+          </view>
+        </view>
 
-      <view v-else-if="entry?.bound && step !== 'success'" class="st-card bound">
-        <view class="bound__name">已绑定员工档案</view>
-        <view class="st-muted">今日待接 {{ entry.pendingCount ?? 0 }} 个任务</view>
-        <view class="st-btn" @tap="enter">进入员工工作台</view>
-      </view>
+        <view class="bind-actions">
+          <view class="np-btn" @tap="enter">进入员工工作台</view>
+          <view class="np-btn np-btn--ghost" @tap="unbindLocal">退出员工端</view>
+        </view>
+      </template>
+
+      <template v-else-if="entry?.bound && step !== 'success'">
+        <view class="np-ticket bound-ticket">
+          <view class="np-ticket__main">
+            <view class="np-paper-kicker">已绑定 · BOUND</view>
+            <view class="bound-name">已绑定员工档案</view>
+            <view class="bound-role">今日待接 {{ entry.pendingCount ?? 0 }} 个任务</view>
+          </view>
+          <view class="np-notch np-notch--l" />
+          <view class="np-notch np-notch--r" />
+        </view>
+
+        <view class="bind-actions">
+          <view class="np-btn" @tap="enter">进入员工工作台</view>
+        </view>
+      </template>
 
       <!-- 绑定成功 -->
-      <view v-else-if="step === 'success' && profile" class="st-card bound">
-        <view class="bound__name">欢迎，{{ profile.name }}</view>
-        <view class="st-muted">{{ profile.roleLabel }} · {{ profile.shopName }}</view>
-        <view class="st-muted">手机号 {{ profile.phoneMasked }}（仅用于匹配员工档案）</view>
-        <view class="st-btn" @tap="enter">进入工作台</view>
-      </view>
+      <template v-else-if="step === 'success' && profile">
+        <view class="np-ticket bound-ticket">
+          <view class="np-ticket__main">
+            <view class="np-paper-kicker">绑定成功 · READY</view>
+            <view class="bound-name">欢迎，{{ profile.name }}</view>
+            <view class="bound-role">{{ profile.roleLabel }} · {{ profile.shopName }}</view>
+            <view class="bound-phone">手机号 {{ profile.phoneMasked }}（仅用于匹配员工档案）</view>
+          </view>
+          <view class="np-notch np-notch--l" />
+          <view class="np-notch np-notch--r" />
+        </view>
+        <view class="bind-actions">
+          <view class="np-btn" @tap="enter">进入工作台</view>
+        </view>
+      </template>
 
       <template v-else>
         <!-- ① 说明 -->
-        <view class="st-card step">
+        <view class="np-card step">
           <view class="step__head">
-            <text class="step__no">1</text>
+            <text class="step__no">01</text>
             <text class="step__title">绑定说明</text>
           </view>
-          <view class="st-muted step__text">
+          <view class="np-sub step__text">
             绑定后可在微信里接单、打卡、请假、查看收入；随时可由店长解绑。
           </view>
         </view>
 
         <!-- ② 扫码 / 邀请码 -->
-        <view class="st-card step">
+        <view class="np-card step">
           <view class="step__head">
-            <text class="step__no">2</text>
+            <text class="step__no">02</text>
             <text class="step__title">扫码或邀请码</text>
           </view>
-          <view class="st-btn" @tap="scan">扫码绑定</view>
-          <view class="st-muted step__or">或输入店长给的 6 位邀请码</view>
+          <view class="np-btn" @tap="scan">扫码绑定</view>
+          <view class="np-micro step__or">或输入店长给的 6 位邀请码</view>
           <view class="invite">
             <input
               v-model="inviteCode"
-              class="st-input invite__input"
+              class="np-input invite__input"
               type="number"
               :maxlength="6"
               placeholder="6 位邀请码"
             />
-            <view class="st-btn st-btn--sm st-btn--ghost" @tap="useInviteCode">绑定</view>
+            <view class="np-btn np-btn--sm np-btn--ghost" @tap="useInviteCode">使用</view>
           </view>
         </view>
 
         <!-- ③ 授权手机号 -->
-        <view class="st-card step">
+        <view class="np-card step">
           <view class="step__head">
-            <text class="step__no">3</text>
-            <text class="step__title">授权手机号</text>
+            <text class="step__no">03</text>
+            <text class="step__title">手机号与验证码</text>
           </view>
-          <view class="st-muted step__text">手机号仅用于匹配员工档案，展示为 138****6688。</view>
-          <button class="st-btn phone-btn" open-type="getPhoneNumber" @getphonenumber="onPhoneAuth">
+          <view class="np-micro step__text">手机号仅用于匹配员工档案，展示为 138****6688。</view>
+          <button class="phone-btn" open-type="getPhoneNumber" @getphonenumber="onPhoneAuth">
             微信手机号授权
           </button>
-          <view class="st-row">
-            <text class="st-label">手机号</text>
+          <view class="np-row">
+            <text class="np-row__label">手机号</text>
             <input
               v-model="phone"
-              class="st-input"
+              class="np-input"
               type="number"
               :maxlength="11"
               placeholder="员工档案手机号"
             />
           </view>
-          <view class="st-row">
-            <text class="st-label">验证码</text>
+          <view class="np-row">
+            <text class="np-row__label">验证码</text>
             <input
               v-model="smsCode"
-              class="st-input"
+              class="np-input"
               type="number"
               :maxlength="8"
               placeholder="短信验证码"
             />
-            <view class="st-btn st-btn--sm st-btn--ghost" :class="{ 'st-btn--disabled': countdown > 0 }" @tap="countdown === 0 && sendCode()">
+            <view class="np-btn np-btn--sm np-btn--ghost code-btn" :class="{ 'np-btn--disabled': countdown > 0 }" @tap="countdown === 0 && sendCode()">
               {{ countdown > 0 ? `${countdown}s` : '获取验证码' }}
             </view>
           </view>
-          <view v-if="phoneAuthorized" class="st-muted">已授权：{{ phone }}</view>
+          <view v-if="phoneAuthorized" class="np-micro">已授权：{{ phone }}</view>
         </view>
 
-        <view v-if="error" class="st-error">{{ error }}</view>
+        <view v-if="error" class="np-error">{{ error }}</view>
 
         <view
-          class="st-btn"
-          :class="{ 'st-btn--disabled': !canSubmit || step === 'binding' }"
+          class="np-btn np-btn--block"
+          :class="{ 'np-btn--disabled': !canSubmit || step === 'binding' }"
           @tap="canSubmit && step !== 'binding' && submit()"
         >
           {{ step === 'binding' ? '绑定中…' : '确认绑定' }}
         </view>
 
-        <view class="st-link contact" @tap="backToPlayer">联系店长 / 返回玩家版</view>
+        <view class="np-micro bind-foot" @tap="backToPlayer">联系店长 / 返回玩家版</view>
       </template>
     </view>
   </view>
 </template>
 
 <style lang="scss" scoped>
-@import '../../styles/staff.scss';
+@import '../../styles/npc.scss';
 
-.bound {
-  padding: 28rpx 26rpx;
+.bind-page {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 40px);
 }
 
-.bound__name {
-  color: $m-ink;
-  font-size: 32rpx;
-  font-weight: 650;
-  margin-bottom: 8rpx;
+.bound-ticket {
+  margin-bottom: 18rpx;
+}
+
+.bound-name {
+  @include i-title;
+  margin-top: 6rpx;
+  font-size: 22px;
+  color: $i-paper-ink;
+}
+
+.bound-role {
+  margin-top: 6rpx;
+  font-size: 14px;
+  color: $i-paper-ink-2;
+}
+
+.bound-phone {
+  margin-top: 4rpx;
+  font-size: 12px;
+  color: $i-paper-muted;
+}
+
+.bound-stamp {
+  position: absolute;
+  right: 26rpx;
+  top: 26rpx;
+}
+
+.bound-tip {
+  font-size: 12px;
+  line-height: 1.5;
+  color: $i-paper-muted;
+}
+
+.bind-actions {
+  margin-bottom: 18rpx;
 }
 
 .step {
-  padding: 22rpx 24rpx;
+  padding: 10rpx 24rpx 18rpx;
+  margin-bottom: 18rpx;
 }
 
 .step__head {
   display: flex;
   align-items: center;
-  gap: 12rpx;
-  margin-bottom: 12rpx;
+  gap: 14rpx;
+  padding: 16rpx 0 12rpx;
+  border-bottom: 1rpx solid $n-line-soft;
 }
 
 .step__no {
-  width: 36rpx;
-  height: 36rpx;
-  border-radius: 50%;
-  background: $m-tint;
-  color: $m-brand;
-  font-size: 22rpx;
-  text-align: center;
-  line-height: 36rpx;
+  @include i-mono;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: $i-gold;
 }
 
 .step__title {
-  color: $m-ink;
-  font-size: 27rpx;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 650;
+  color: $i-ink;
 }
 
 .step__text {
+  padding: 12rpx 0;
   line-height: 1.7;
 }
 
 .step__or {
-  margin: 14rpx 0 10rpx;
+  margin: 16rpx 0 10rpx;
   text-align: center;
 }
 
@@ -373,18 +451,24 @@ onShow(() => {
 .phone-btn {
   width: 100%;
   height: 48px;
-  margin: 14rpx 0 6rpx;
-  border: none;
-  border-radius: 18rpx;
-  background: $m-tint;
-  color: $m-brand;
-  font-size: 27rpx;
+  margin: 12rpx 0 4rpx;
+  border: 1rpx solid rgba(240, 166, 60, 0.4);
+  border-radius: 6rpx;
+  background: rgba(240, 166, 60, 0.1);
+  color: $i-amber;
+  font-size: 14px;
   line-height: 48px;
 }
 
-.contact {
+.code-btn {
+  flex: none;
+  margin-left: 12rpx;
+}
+
+.bind-foot {
   display: block;
-  margin: 10rpx 0 40rpx;
+  margin: 18rpx 0 40rpx;
   text-align: center;
+  color: $i-gold;
 }
 </style>

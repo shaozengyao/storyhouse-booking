@@ -135,6 +135,33 @@ export class StaffAuthService {
     return { ...token, staff: await this.profileView(staff.id) };
   }
 
+  /**
+   * 静默恢复员工会话（P1）：已绑定员工在新会话/令牌丢失后，用玩家身份重新换取员工令牌。
+   * 绑定判定与玩家侧入口卡 entry() 完全一致（只认 ACTIVE），
+   * 避免出现「绑定页显示已绑定、进工作台又被打回绑定页」的循环；
+   * 只返回员工令牌与脱敏档案，不含玩家 PII。
+   */
+  async restore(user: AuthUser) {
+    if (!user.wxUserId) {
+      throw new UnauthorizedException({ code: 40100, message: '请在微信小程序内完成绑定' });
+    }
+    const openid = await this.openidOf(Number(user.wxUserId));
+    const bind = await this.db.queryOne<{ staffId: number }>(
+      `SELECT staff_id AS staffId FROM staff_wechat_bind
+        WHERE app_id = 'mini_staff' AND openid = ? AND status = 'ACTIVE' LIMIT 1`,
+      [openid],
+    );
+    if (!bind) {
+      throw new UnauthorizedException({ code: 40100, message: '未绑定员工档案，请先绑定' });
+    }
+    const staff = await this.loadStaff(Number(bind.staffId));
+    if (staff.status !== 'ACTIVE') {
+      throw new UnauthorizedException({ code: 40100, message: '账号已停用，请联系店长' });
+    }
+    const token = await this.issueToken(staff.id);
+    return { ...token, staff: await this.profileView(staff.id) };
+  }
+
   async me(user: AuthUser) {
     const context = await this.context.resolve(user);
     return this.profileView(context.staffId);

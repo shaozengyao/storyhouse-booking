@@ -16,15 +16,15 @@
     "allowedCellNote": "ALLOWED 期望值为控制器成功码；业务层仍可能按数据范围拒绝，抽样只断言可确定的端点"
   },
   "summary": {
-    "endpoints": 359,
-    "cells": 3590,
+    "endpoints": 360,
+    "cells": 3600,
     "modules": 27,
     "byStatus": {
-      "200": 883,
+      "200": 884,
       "201": 370,
       "204": 3,
-      "401": 332,
-      "403": 2002
+      "401": 333,
+      "403": 2010
     },
     "with422": 169
   },
@@ -9438,6 +9438,48 @@
           "player"
         ]
       }
+    },
+    {
+      "method": "POST",
+      "path": "/api/staff/auth/session",
+      "tag": "员工端",
+      "controller": "StaffAuthController",
+      "handler": "session",
+      "source": "apps/api/src/modules/staff/staff-auth.controller.ts",
+      "public": false,
+      "roles": [
+        "PLAYER"
+      ],
+      "permissions": [],
+      "staffFeature": true,
+      "allowPlayerInStaff": true,
+      "signatureProtected": false,
+      "successStatus": 200,
+      "cells": {
+        "anonymous": 401,
+        "player": 200,
+        "staff": 403,
+        "shopManager": 403,
+        "frontDesk": 403,
+        "dm": 403,
+        "regionalOps": 403,
+        "platformAdmin": 403,
+        "platformOps": 403,
+        "platformFinance": 403
+      },
+      "reasons": {
+        "anonymous": "UNAUTHENTICATED",
+        "player": "ALLOWED",
+        "staff": "ROLE_DENIED",
+        "shopManager": "ROLE_DENIED",
+        "frontDesk": "ROLE_DENIED",
+        "dm": "ROLE_DENIED",
+        "regionalOps": "ROLE_DENIED",
+        "platformAdmin": "SCOPE_DENIED",
+        "platformOps": "SCOPE_DENIED",
+        "platformFinance": "SCOPE_DENIED"
+      },
+      "validation422": null
     },
     {
       "method": "POST",

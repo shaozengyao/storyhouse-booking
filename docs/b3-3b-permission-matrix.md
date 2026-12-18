@@ -6,9 +6,9 @@
 
 | 项 | 说明 |
 | --- | --- |
-| 端点 | 359 条（方法 + 路径，含多命名空间展开） |
+| 端点 | 360 条（方法 + 路径，含多命名空间展开） |
 | 身份 | 10 类（未登录 + 9 类身份） |
-| 单元格 | 3590 个，覆盖率 100% |
+| 单元格 | 3600 个，覆盖率 100% |
 | 模块 | 27 个 |
 
 身份口径：未登录（anonymous）、玩家（player / PLAYER）、员工（员工令牌）（staff / NPC）、店长（shopManager / SHOP_MANAGER）、前台（frontDesk / FRONT_DESK）、DM（dm / DM）、区域运营（regionalOps / REGIONAL_OPS）、平台超管（platformAdmin / PLATFORM_ADMIN）、平台运营（platformOps / PLATFORM_OPS）、平台财务（platformFinance / PLATFORM_FINANCE）
@@ -32,11 +32,11 @@
 
 | 状态码 | 单元格数 |
 | --- | --- |
-| 200 | 883 |
+| 200 | 884 |
 | 201 | 370 |
 | 204 | 3 |
-| 401 | 332 |
-| 403 | 2002 |
+| 401 | 333 |
+| 403 | 2010 |
 
 ## 报表（28 条）
 
@@ -463,7 +463,7 @@
 | `POST /api/store/slots/:slotId/casting/release` | 401 | 403 | 403 | 201 | 201 | 201 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER,FRONT_DESK,DM |
 | `GET /api/store/slots/:slotId/casting` | 401 | 403 | 403 | 200 | 200 | 200 | 200 | 403 | 403 | 403 | — | SHOP_MANAGER,FRONT_DESK,DM,REGIONAL_OPS |
 
-## 员工端（41 条）
+## 员工端（42 条）
 
 | 端点 | 未登录 | 玩家 | 员工（员工令牌） | 店长 | 前台 | DM | 区域运营 | 平台超管 | 平台运营 | 平台财务 | 422 | @Roles / 权限码 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -475,6 +475,7 @@
 | `POST /api/staff/attendance/check-out` | 401 | 403 | 200 | 200 | 200 | 200 | 200 | 403 | 403 | 403 | ✅ | 登录即可 |
 | `GET /api/staff/attendance` | 401 | 403 | 200 | 200 | 200 | 200 | 200 | 403 | 403 | 403 | — | 登录即可 |
 | `POST /api/staff/auth/bind` | 401 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | ✅ | PLAYER |
+| `POST /api/staff/auth/session` | 401 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | — | PLAYER |
 | `POST /api/staff/gap-invites/:id/respond` | 401 | 403 | 200 | 200 | 200 | 200 | 200 | 403 | 403 | 403 | ✅ | 登录即可 |
 | `GET /api/staff/gap-invites` | 401 | 403 | 200 | 200 | 200 | 200 | 200 | 403 | 403 | 403 | — | 登录即可 |
 | `GET /api/staff/income` | 401 | 403 | 200 | 200 | 200 | 200 | 200 | 403 | 403 | 403 | — | 登录即可 |

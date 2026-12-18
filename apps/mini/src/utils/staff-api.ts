@@ -689,6 +689,33 @@ export function ensureStaffSession(): boolean {
   return true;
 }
 
+/**
+ * 静默恢复员工会话（P1）：新会话或本地令牌丢失时，用玩家身份换回员工令牌。
+ * 本地已有员工令牌直接通过；未绑定/已停用返回 false，由调用方回落绑定页。
+ */
+export async function restoreStaffSession(): Promise<boolean> {
+  if (getStaffToken()) {
+    return true;
+  }
+  const playerToken = getToken();
+  if (!playerToken) {
+    return false;
+  }
+  try {
+    const result = await staffRequest<{ accessToken: string; staff: StaffProfile }>(
+      '/staff/auth/session',
+      { method: 'POST', body: {}, token: playerToken },
+    );
+    if (!result?.accessToken) {
+      return false;
+    }
+    setStaffToken(result.accessToken);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function yuan(fen: number): string {
   return (fen / 100).toFixed(2);
 }

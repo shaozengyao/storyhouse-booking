@@ -17,7 +17,8 @@ import {
   type TaskTimeEvent,
   type TimelineResult,
 } from '@/utils/staff-api';
-import { clockOf, timelineOf } from '@/utils/staff-p0';
+import { clockOf } from '@/utils/staff-p0';
+import { npcStatusLabel } from '@/utils/staff-npc';
 
 const task = ref<StaffTask | null>(null);
 const timeline = ref<TimelineResult | null>(null);
@@ -37,35 +38,37 @@ const REASONS = [
   { key: 'OTHER', label: '其他' },
 ];
 
-const STATUS_LABEL: Record<string, string> = {
-  OPEN: '待接单',
-  ACCEPTED: '已接单',
-  CHECKED_IN: '已到岗',
-  DONE: '已完成',
-  PENDING_REASSIGN: '待改派',
-  ABSENT: '缺岗',
-  CANCELLED: '已取消',
+const ROLE_LABEL: Record<string, string> = {
+  DM: 'DM',
+  NPC: 'NPC',
+  CONTROL: '场控',
+  MAKEUP: '妆造',
 };
 
 const canReject = computed(() => reason.value !== 'OTHER' || remark.value.trim().length >= 5);
 const isHeld = computed(() => task.value?.conflictHold === 'PENDING');
-const statusLabel = computed(() =>
-  isHeld.value ? '待店长确认' : task.value ? STATUS_LABEL[task.value.status] : '',
-);
+const statusLabel = computed(() => (task.value ? npcStatusLabel(task.value) : ''));
 const scene = computed(() => timeline.value?.task ?? null);
-const steps = computed(() => (scene.value ? timelineOf(scene.value) : []));
+const roleLabel = computed(() => (task.value ? ROLE_LABEL[task.value.roleType] ?? task.value.roleType : ''));
 const canShift = computed(() => task.value?.status === 'ACCEPTED' && !isHeld.value);
+const pageTitle = computed(() => task.value?.themeName || '任务详情');
 
-async function onCancelHold(): Promise<void> {
-  if (!task.value) {
-    return;
+function stampTone(): string {
+  if (!task.value || isHeld.value) {
+    return 'hold';
   }
-  try {
-    await cancelTaskHold(task.value.id);
-    uni.showToast({ title: '已撤销待确认', icon: 'none' });
-    await load(task.value.id);
-  } catch (err) {
-    uni.showToast({ title: (err as Error).message, icon: 'none' });
+  switch (task.value.status) {
+    case 'OPEN':
+      return 'open';
+    case 'ACCEPTED':
+      return 'accepted';
+    case 'CHECKED_IN':
+      return 'checked';
+    case 'PENDING_REASSIGN':
+    case 'ABSENT':
+      return 'hold';
+    default:
+      return 'done';
   }
 }
 
@@ -80,6 +83,19 @@ async function load(id: string): Promise<void> {
     error.value = (err as Error).message || '任务加载失败';
   } finally {
     loading.value = false;
+  }
+}
+
+async function onCancelHold(): Promise<void> {
+  if (!task.value) {
+    return;
+  }
+  try {
+    await cancelTaskHold(task.value.id);
+    uni.showToast({ title: '已撤销待确认', icon: 'none' });
+    await load(task.value.id);
+  } catch (err) {
+    uni.showToast({ title: (err as Error).message, icon: 'none' });
   }
 }
 
@@ -153,17 +169,28 @@ async function onAccept(): Promise<void> {
   }
 }
 
-async function onComplete(): Promise<void> {
+/** 完成本场不可撤销：先确认后果，再提交 */
+function onComplete(): void {
   if (!task.value) {
     return;
   }
-  try {
-    await completeTask(task.value.id);
-    uni.showToast({ title: '已完成', icon: 'none' });
-    await load(task.value.id);
-  } catch (err) {
-    uni.showToast({ title: (err as Error).message, icon: 'none' });
-  }
+  uni.showModal({
+    title: '完成本场',
+    content: '完成后本场记为已完成，收入按门店确认结算，不能自行撤销。',
+    confirmText: '确认完成',
+    success: async (result) => {
+      if (!result.confirm || !task.value) {
+        return;
+      }
+      try {
+        await completeTask(task.value.id);
+        uni.showToast({ title: '本场已记录', icon: 'none' });
+        await load(task.value.id);
+      } catch (err) {
+        uni.showToast({ title: (err as Error).message, icon: 'none' });
+      }
+    },
+  });
 }
 
 function goCheckin(): void {
@@ -186,7 +213,12 @@ function goShift(): void {
 }
 
 function goSettlement(): void {
+  // 结算单按本月口径（玩家版已改为进入时取当前月），不再传月份参数
   uni.navigateTo({ url: '/staff/pages/settlement/index' });
+}
+
+function goTimeline(): void {
+  uni.navigateTo({ url: '/staff/pages/timeline/index' });
 }
 
 function back(): void {
@@ -202,136 +234,202 @@ onLoad((options) => {
 </script>
 
 <template>
-  <view class="st-page">
-    <view class="st-nav">
-      <view>
-        <view class="st-nav__title">任务详情</view>
-        <view class="st-nav__sub">只展示场次与角色，不含玩家信息</view>
+  <view class="np-page task-page">
+    <view class="np-nav">
+      <view class="np-nav__back" @tap="back">‹</view>
+      <view class="np-nav__main">
+        <view class="np-eyebrow">
+          <text class="np-eyebrow__line" />
+          <text>CALL SHEET / 任务</text>
+        </view>
+        <view class="np-nav__title">任务详情</view>
+        <view class="np-nav__sub">只展示场次与角色，不含玩家信息</view>
       </view>
-      <text class="st-link" @tap="back">返回</text>
+      <text class="np-nav__side" @tap="goTimeline">时间轴 ›</text>
     </view>
 
-    <view class="st-body">
-      <view v-if="error" class="st-error">{{ error }}</view>
-      <view v-else-if="loading" class="st-empty">正在加载…</view>
+    <view class="np-body">
+      <view v-if="error" class="np-error">{{ error }}</view>
+      <view v-else-if="loading" class="np-empty">正在加载…</view>
 
       <template v-else-if="task && scene">
-        <view class="status-head" :class="isHeld ? 'status-head--pending' : `status-head--${task.status.toLowerCase()}`">
-          <view class="status-head__top">
-            <view class="status-head__label">{{ statusLabel }}</view>
-            <text class="st-muted">{{ formatTime(task.startAt) }}</text>
+        <!-- 状态条：文字 + 颜色 + 边框三重编码 -->
+        <view class="status-strip">
+          <view class="status-strip__left">
+            <text class="np-stamp" :class="`np-stamp--${stampTone()}`">{{ statusLabel }}</text>
+            <text class="np-sub status-strip__theme">{{ pageTitle }} · {{ scene.roomName }}</text>
           </view>
-          <view class="status-head__call">
-            <text class="call-time">{{ clockOf(scene.callTime) }}</text>
-            <view class="call-side">
-              <text class="status-head__theme">{{ task.themeName }}</text>
-              <text class="st-muted">{{ scene.shopName }} · {{ task.roomName }}</text>
-            </view>
-          </view>
-          <view class="call-note">
-            <text>到场时间</text>
-            <text v-if="scene.defaultCallTime" class="st-muted">未配置，默认提前 30 分钟</text>
-            <text v-else class="st-muted">妆造 {{ scene.makeupMin }} 分钟</text>
-          </view>
+          <text class="np-micro">{{ formatTime(task.startAt) }}</text>
         </view>
 
-        <view v-if="isHeld" class="st-empty">
+        <view v-if="isHeld" class="np-card hold-note">
           已提交店长确认，确认前任务不会被派给他人；开场前 60 分钟未处理将自动释放。
         </view>
 
-        <view class="st-card">
-          <view class="steps">
-            <view v-for="step in steps" :key="step.key" class="steps__item">
-              <text class="steps__time">{{ step.time }}</text>
-              <text class="steps__label">{{ step.label }}</text>
+        <!-- ① 角色：系统口吻 + 角色位 + 角色名 -->
+        <view class="np-ticket role-ticket">
+          <view class="np-ticket__main">
+            <view class="np-paper-kicker">本场角色 · ROLE</view>
+            <view class="role-name">
+              <text class="role-name__type">{{ roleLabel }}</text>
+              <text class="np-role np-role--paper">{{ task.characterName || '按标准流程' }}</text>
+            </view>
+            <view class="role-tip">角色名以本场派单为准；玩家信息不在本页展示。</view>
+          </view>
+          <view class="np-notch np-notch--l" />
+          <view class="np-notch np-notch--r" />
+        </view>
+
+        <!-- ② 时间 ③ 场地 -->
+        <view class="np-card block">
+          <view class="block__head">
+            <text class="block__title">时间与场地</text>
+            <text class="np-micro">计划时间仅作引导</text>
+          </view>
+          <view class="time-grid">
+            <view class="time-cell">
+              <text class="time-cell__value">{{ clockOf(scene.callTime) }}</text>
+              <text class="time-cell__label">到场</text>
+            </view>
+            <view class="time-cell">
+              <text class="time-cell__value time-cell__value--main">{{ clockOf(scene.showAt) }}</text>
+              <text class="time-cell__label">开演</text>
+            </view>
+            <view class="time-cell">
+              <text class="time-cell__value">{{ clockOf(scene.releaseAt) }}</text>
+              <text class="time-cell__label">收工</text>
             </view>
           </view>
-          <view class="steps__hint">计划时间，仅作引导 · 实际时序以下方时间记录为准</view>
-          <view class="st-row">
-            <text class="st-label">等戏</text>
-            <text>{{ scene.standbyOngoing ? '进行中' : scene.standbyMinutes ? `${scene.standbyMinutes} 分钟` : '无' }}</text>
+          <view class="np-row">
+            <text class="np-row__label">主题</text>
+            <text class="np-row__value">{{ task.themeName }}</text>
           </view>
-          <view class="st-row"><text class="st-label">角色</text><text>{{ scene.roleLabel }} · {{ task.characterName || '按标准流程' }}</text></view>
-          <view class="st-row"><text class="st-label">服装提示</text><text>{{ task.costumeNote || '按店内标准服装' }}</text></view>
-          <view class="st-row"><text class="st-label">场地</text><text>{{ task.roomName }}</text></view>
-          <view class="st-row"><text class="st-label">本场人数</text><text>{{ task.playerCount ?? 0 }} 人</text></view>
-          <view class="st-row"><text class="st-label">注意事项</text><text>{{ task.note || '按标准流程' }}</text></view>
-        </view>
-
-        <view class="st-card">
-          <view class="fee-head">
-            <text>本场结算（预估）</text>
-            <text class="fee-total">¥{{ yuan(scene.fee.total) }}</text>
+          <view class="np-row">
+            <text class="np-row__label">场地</text>
+            <text class="np-row__value">{{ scene.shopName }} · {{ scene.roomName }}</text>
           </view>
-          <view class="st-row"><text class="st-label">场费</text><text>¥{{ yuan(scene.fee.base) }}</text></view>
-          <view class="st-row"><text class="st-label">妆造</text><text>¥{{ yuan(scene.fee.makeup) }}</text></view>
-          <view class="st-row"><text class="st-label">交通</text><text>¥{{ yuan(scene.fee.transport) }}</text></view>
-          <view class="st-row">
-            <text class="st-label">等戏参考</text>
-            <text>¥{{ yuan(scene.fee.waitReference) }} <text class="st-muted">（不计费）</text></text>
+          <view class="np-row">
+            <text class="np-row__label">本场人数</text>
+            <text class="np-row__value">{{ task.playerCount ? `${task.playerCount} 人` : '待确认' }}</text>
           </view>
-          <view class="st-muted fee-note">以门店确认为准；场费 + 妆造 + 交通计入合计</view>
-        </view>
-
-        <view v-if="timeline?.logs.length" class="st-card">
-          <view class="section">时间记录</view>
-          <view v-for="log in timeline.logs" :key="log.id" class="log">
-            <text class="log__time">{{ clockOf(log.occurredAt) }}</text>
-            <text class="log__label">{{ TIME_EVENT_LABEL[log.event] || log.eventLabel }}</text>
-            <text v-if="log.note" class="st-muted">{{ log.note }}</text>
+          <view class="np-row">
+            <text class="np-row__label">妆造</text>
+            <text class="np-row__value">
+              {{ scene.makeupMin }} 分钟 · {{ scene.defaultCallTime ? '未配置到场时间，按开场前 30 分钟' : '按门店配置' }}
+            </text>
+          </view>
+          <view class="np-row">
+            <text class="np-row__label">等戏</text>
+            <text class="np-row__value">{{ scene.standbyOngoing ? '进行中' : scene.standbyMinutes ? `${scene.standbyMinutes} 分钟` : '无' }}</text>
           </view>
         </view>
 
-        <view v-if="timeline?.nextActions.length" class="timeline-actions">
+        <!-- ④ 注意事项 -->
+        <view class="np-card block">
+          <view class="block__head">
+            <text class="block__title">注意事项</text>
+            <text class="np-micro">系统口吻 · 不是角色台词</text>
+          </view>
+          <view class="np-row">
+            <text class="np-row__label">服装提示</text>
+            <text class="np-row__value">{{ task.costumeNote || '按店内标准服装' }}</text>
+          </view>
+          <view class="np-row">
+            <text class="np-row__label">本场提醒</text>
+            <text class="np-row__value">{{ task.note || '按标准流程' }}</text>
+          </view>
+          <view v-if="task.status === 'PENDING_REASSIGN'" class="np-row">
+            <text class="np-row__label">状态</text>
+            <text class="np-row__value">已提交店长重新安排，新任务会出现在工作台</text>
+          </view>
+        </view>
+
+        <!-- 实际时间记录（现有能力，只读列表 + 可补记节点） -->
+        <view v-if="timeline?.logs.length" class="np-card block">
+          <view class="block__head">
+            <text class="block__title">时间记录</text>
+            <text class="np-micro">实际发生时间</text>
+          </view>
+          <view v-for="log in timeline.logs" :key="log.id" class="log-row">
+            <text class="log-row__time">{{ clockOf(log.occurredAt) }}</text>
+            <text class="log-row__label">{{ TIME_EVENT_LABEL[log.event] || log.eventLabel }}</text>
+            <text v-if="log.note" class="np-micro log-row__note">{{ log.note }}</text>
+          </view>
+        </view>
+
+        <view v-if="timeline?.nextActions.length" class="node-actions">
+          <text class="np-micro node-actions__label">补记实际时间</text>
           <view
             v-for="action in timeline.nextActions"
             :key="action.event"
-            class="st-btn st-btn--sm st-btn--ghost"
-            :class="{ 'is-busy': acting === action.event }"
+            class="np-btn np-btn--sm np-btn--ghost node-chip"
+            :class="{ 'np-btn--disabled': acting === action.event }"
             @tap="onEvent(action.event, action.label)"
           >
             {{ action.label }}
           </view>
         </view>
 
-        <view v-if="task.status === 'PENDING_REASSIGN'" class="st-empty">
-          已提交店长重新安排，新任务会出现在工作台
+        <!-- 费用：下沉，金额带“以门店确认为准” -->
+        <view class="np-card block">
+          <view class="block__head">
+            <text class="block__title">本场结算（预估）</text>
+            <text class="fee-total">¥{{ yuan(scene.fee.total) }}</text>
+          </view>
+          <view class="np-row"><text class="np-row__label">场费</text><text class="np-row__value">¥{{ yuan(scene.fee.base) }}</text></view>
+          <view class="np-row"><text class="np-row__label">妆造</text><text class="np-row__value">¥{{ yuan(scene.fee.makeup) }}</text></view>
+          <view class="np-row"><text class="np-row__label">交通</text><text class="np-row__value">¥{{ yuan(scene.fee.transport) }}</text></view>
+          <view class="np-row">
+            <text class="np-row__label">等戏参考</text>
+            <text class="np-row__value">¥{{ yuan(scene.fee.waitReference) }}（不计费）</text>
+          </view>
+          <view class="np-micro fee-note">
+            完成本场后才会进入结算单；这里是预估，以门店确认为准（场费 + 妆造 + 交通计入合计）
+          </view>
         </view>
 
-        <view class="actions">
-          <template v-if="isHeld">
-            <view class="st-btn st-btn--ghost" @tap="onCancelHold">撤销待确认</view>
-          </template>
-          <template v-else-if="task.status === 'OPEN'">
-            <view class="st-btn" @tap="onAccept">接单</view>
-            <view class="st-btn st-btn--ghost" @tap="sheetOpen = true">拒单</view>
-          </template>
-          <template v-else-if="task.status === 'ACCEPTED'">
-            <view class="st-btn" @tap="goCheckin">到场打卡</view>
-            <view v-if="canShift" class="st-btn st-btn--ghost" @tap="goShift">找人换班</view>
-            <view class="st-btn st-btn--ghost" @tap="goLeave">申请请假</view>
-          </template>
-          <template v-else-if="task.status === 'CHECKED_IN'">
-            <view class="st-btn" @tap="onComplete">完成本场</view>
-            <view class="st-btn st-btn--ghost" @tap="goIncome">我的收入</view>
-          </template>
-          <template v-else-if="task.status === 'DONE'">
-            <view class="st-btn" @tap="goSettlement">查看结算单</view>
-            <view class="st-btn st-btn--ghost" @tap="goIncome">我的收入</view>
-          </template>
+        <view class="np-micro later-note">
+          本场手册、到齐确认、异常上报为后续版本能力，当前版本不提供。
         </view>
       </template>
     </view>
 
-    <view v-if="sheetOpen" class="mask" @tap="sheetOpen = false">
-      <view class="sheet" @tap.stop>
-        <view class="sheet__title">拒单原因</view>
-        <view class="sheet__reasons">
+    <!-- 底部固定操作：拇指区，主行动唯一 -->
+    <view v-if="task && !loading" class="np-fixed-action task-actions">
+      <template v-if="isHeld">
+        <view class="np-btn" @tap="onCancelHold">撤销待确认</view>
+      </template>
+      <template v-else-if="task.status === 'OPEN'">
+        <view class="np-btn" @tap="onAccept">接单</view>
+        <view class="np-btn np-btn--ghost task-actions__ghost" @tap="sheetOpen = true">拒单</view>
+      </template>
+      <template v-else-if="task.status === 'ACCEPTED'">
+        <view class="np-btn" @tap="goCheckin">到场打卡</view>
+        <view v-if="canShift" class="np-btn np-btn--ghost task-actions__ghost" @tap="goShift">换班</view>
+        <view v-else class="np-btn np-btn--ghost task-actions__ghost" @tap="goLeave">请假</view>
+      </template>
+      <template v-else-if="task.status === 'CHECKED_IN'">
+        <view class="np-btn" @tap="onComplete">完成本场</view>
+        <view class="np-btn np-btn--ghost task-actions__ghost" @tap="goIncome">我的收入</view>
+      </template>
+      <template v-else-if="task.status === 'DONE'">
+        <view class="np-btn" @tap="goSettlement">查看结算单</view>
+        <view class="np-btn np-btn--ghost task-actions__ghost" @tap="goIncome">我的收入</view>
+      </template>
+      <template v-else>
+        <view class="np-btn np-btn--ghost" @tap="back">返回工作台</view>
+      </template>
+    </view>
+
+    <view v-if="sheetOpen" class="np-sheet-mask" @tap="sheetOpen = false">
+      <view class="np-sheet" @tap.stop>
+        <view class="sheet-title">拒单原因</view>
+        <view class="sheet-reasons">
           <view
             v-for="item in REASONS"
             :key="item.key"
-            class="st-chip"
-            :class="{ 'st-chip--on': reason === item.key }"
+            class="np-chip"
+            :class="{ 'np-chip--on': reason === item.key }"
             @tap="reason = item.key"
           >
             {{ item.label }}
@@ -339,216 +437,227 @@ onLoad((options) => {
         </view>
         <textarea
           v-model="remark"
-          class="st-textarea"
+          class="np-textarea"
           :maxlength="200"
           :placeholder="reason === 'OTHER' ? '请填写至少 5 个字的原因' : '补充说明（可选）'"
         />
-        <view class="st-muted">拒单后任务将进入待改派，店长会重新安排。</view>
-        <view class="st-btn" :class="{ 'st-disabled': !canReject }" @tap="canReject && confirmReject()">
-          确认拒单
+        <view class="np-micro sheet-tip">拒单后任务将进入待改派，店长会重新安排。</view>
+        <view class="np-btn" :class="{ 'np-btn--disabled': !canReject || submitting }" @tap="canReject && !submitting && confirmReject()">
+          {{ submitting ? '提交中…' : '确认拒单' }}
         </view>
-        <view class="st-btn st-btn--ghost" @tap="sheetOpen = false">取消</view>
+        <view class="np-btn np-btn--ghost" @tap="sheetOpen = false">取消</view>
       </view>
     </view>
   </view>
 </template>
 
 <style lang="scss" scoped>
-@import '../../styles/staff.scss';
+@import '../../styles/npc.scss';
 
-.status-head {
-  padding: 26rpx;
-  border-radius: 22rpx;
-  border: 1rpx solid $m-line;
-  background: $m-card;
-  margin-bottom: 16rpx;
+.task-page {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 130px);
 }
 
-.status-head__top {
+.status-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16rpx;
+  padding: 8rpx 2rpx 16rpx;
 }
 
-.status-head__label {
-  color: $m-brand;
-  font-size: 25rpx;
-  font-weight: 650;
-}
-
-.status-head--pending_reassign .status-head__label {
-  color: #ff8a80;
-}
-
-.status-head--pending .status-head__label {
-  color: #ffcf6b;
-}
-
-.status-head__call {
+.status-strip__left {
   display: flex;
   align-items: center;
-  gap: 18rpx;
-  margin-top: 10rpx;
-}
-
-.call-time {
-  color: $m-ink;
-  font-size: 58rpx;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.call-side {
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
+  gap: 14rpx;
   min-width: 0;
 }
 
-.status-head__theme {
-  color: $m-ink;
-  font-size: 27rpx;
-  font-weight: 600;
+.status-strip__theme {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.call-note {
+.hold-note {
+  padding: 20rpx 24rpx;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #ffd27a;
+  margin-bottom: 18rpx;
+}
+
+.role-ticket {
+  margin-bottom: 18rpx;
+}
+
+.role-name {
   display: flex;
-  justify-content: space-between;
-  margin-top: 12rpx;
-  padding-top: 12rpx;
-  border-top: 1rpx solid $m-line2;
-  color: $m-ink2;
-  font-size: 22rpx;
+  align-items: baseline;
+  gap: 16rpx;
+  flex-wrap: wrap;
+  margin-top: 6rpx;
 }
 
-.steps {
+.role-name__type {
+  @include i-mono;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: $i-vermilion-deep;
+}
+
+.role-name .np-role {
+  font-size: 22px;
+}
+
+.role-tip {
+  margin-top: 10rpx;
+  font-size: 12px;
+  color: $i-paper-muted;
+}
+
+.block {
+  padding: 8rpx 24rpx 4rpx;
+  margin-bottom: 18rpx;
+}
+
+.block__head {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  padding: 20rpx 10rpx;
-  border-bottom: 1rpx solid $m-line2;
+  gap: 12rpx;
+  padding: 18rpx 0 10rpx;
+  border-bottom: 1rpx solid $n-line-soft;
 }
 
-.steps__item {
+.block__title {
+  font-size: 14px;
+  font-weight: 650;
+  color: $i-ink;
+}
+
+.time-grid {
+  display: flex;
+  gap: 12rpx;
+  padding: 16rpx 0 12rpx;
+}
+
+.time-cell {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2rpx;
+  min-width: 0;
+  padding: 14rpx 10rpx;
+  border: 1rpx solid $n-line;
+  border-radius: 4rpx;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.02);
 }
 
-.steps__time {
-  color: $m-ink;
-  font-size: 26rpx;
-  font-weight: 600;
+.time-cell__value {
+  @include i-mono;
+  display: block;
+  font-size: 19px;
+  color: $i-ink;
+  line-height: 1.1;
 }
 
-.steps__label {
-  color: $m-muted;
-  font-size: 19rpx;
+.time-cell__value--main {
+  color: $i-amber;
 }
 
-.steps__hint {
-  padding: 0 22rpx 16rpx;
-  color: $m-faint;
-  font-size: 19rpx;
+.time-cell__label {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 12px;
+  color: $i-muted;
 }
 
-.fee-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20rpx 22rpx 8rpx;
-  color: $m-ink2;
-  font-size: 23rpx;
-}
-
-.fee-total {
-  color: $m-ink;
-  font-size: 30rpx;
-  font-weight: 700;
-}
-
-.fee-note {
-  padding: 12rpx 22rpx 18rpx;
-}
-
-.section {
-  padding: 20rpx 22rpx 4rpx;
-  color: $m-muted;
-  font-size: 21rpx;
-}
-
-.log {
+.log-row {
   display: flex;
   align-items: center;
   gap: 18rpx;
-  padding: 12rpx 22rpx;
-  font-size: 23rpx;
-  color: $m-ink2;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid $n-line-soft;
+  font-size: 13px;
 }
 
-.log__time {
-  color: $m-muted;
-  font-variant-numeric: tabular-nums;
+.log-row:last-child {
+  border-bottom: none;
 }
 
-.log__label {
-  color: $m-ink;
+.log-row__time {
+  @include i-mono;
+  flex: none;
+  width: 92rpx;
+  color: $i-amber;
 }
 
-.timeline-actions {
+.log-row__label {
+  flex: none;
+  color: $i-ink;
+}
+
+.log-row__note {
+  flex: 1;
+  text-align: right;
+}
+
+.node-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12rpx;
+  margin: 4rpx 0 18rpx;
+}
+
+.node-actions__label {
+  flex: 1 0 100%;
+  margin-bottom: 2rpx;
+}
+
+.node-chip {
+  flex: 0 0 auto;
+  padding: 0 30rpx;
+}
+
+.fee-total {
+  @include i-mono;
+  font-size: 16px;
+  font-weight: 700;
+  color: $i-ink;
+}
+
+.fee-note {
+  padding: 12rpx 0 16rpx;
+}
+
+.later-note {
+  margin: 8rpx 4rpx 20rpx;
+  line-height: 1.7;
+}
+
+.task-actions .np-btn {
+  flex: 1;
+}
+
+.task-actions__ghost {
+  flex: 0 0 34% !important;
+}
+
+.sheet-title {
+  @include i-title;
+  font-size: 17px;
+  color: $i-ink;
+  margin-bottom: 16rpx;
+}
+
+.sheet-reasons {
   display: flex;
   flex-wrap: wrap;
   gap: 12rpx;
-  margin: 16rpx 0;
+  margin-bottom: 16rpx;
 }
 
-.timeline-actions .st-btn--sm {
-  flex: 1 0 40%;
-}
-
-.actions {
-  margin-top: 18rpx;
-}
-
-.st-disabled {
-  opacity: 0.45;
-}
-
-.mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  z-index: 40;
-  display: flex;
-  align-items: flex-end;
-}
-
-.sheet {
-  width: 100%;
-  max-height: 80vh;
-  overflow-y: auto;
-  background: $m-card;
-  border-radius: 28rpx 28rpx 0 0;
-  padding: 28rpx 26rpx calc(28rpx + env(safe-area-inset-bottom));
-  box-sizing: border-box;
-}
-
-.sheet__title {
-  color: $m-ink;
-  font-size: 30rpx;
-  font-weight: 650;
-  margin-bottom: 18rpx;
-}
-
-.sheet__reasons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14rpx;
-  margin-bottom: 18rpx;
-}
-
-.is-busy {
-  opacity: 0.5;
+.sheet-tip {
+  margin: 12rpx 0;
 }
 </style>

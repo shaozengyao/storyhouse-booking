@@ -111,6 +111,10 @@
           "style": { "navigationStyle": "custom", "navigationBarTitleText": "任务详情" }
         },
         {
+          "path": "pages/timeline/index",
+          "style": { "navigationStyle": "custom", "navigationBarTitleText": "今日时间轴" }
+        },
+        {
           "path": "pages/schedule/index",
           "style": { "navigationStyle": "custom", "navigationBarTitleText": "我的场次" }
         },

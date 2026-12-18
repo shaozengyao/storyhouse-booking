@@ -21,6 +21,18 @@ export class StaffAuthController {
     return this.staffAuth.bind(user, dto);
   }
 
+  /**
+   * 静默恢复员工会话：新会话或本地令牌丢失时，凭已绑定微信换取员工令牌。
+   * 与绑定接口同口径（玩家令牌 + @AllowPlayerInStaff），不需要短信验证码。
+   */
+  @Post('auth/session')
+  @Roles(Role.PLAYER)
+  @AllowPlayerInStaff()
+  @HttpCode(HttpStatus.OK)
+  session(@CurrentUser() user: AuthUser) {
+    return this.staffAuth.restore(user);
+  }
+
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return this.staffAuth.me(user);

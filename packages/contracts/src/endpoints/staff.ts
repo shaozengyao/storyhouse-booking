@@ -146,6 +146,23 @@ export const staffEndpoints: ContractEndpoint[] = [
     errors: errorsOf([400, 401, 403, 409, 422, 500]),
   },
   {
+    method: 'POST',
+    paths: ['/api/staff/auth/session'],
+    summary: '员工端：session',
+    tag: '员工端',
+    controller: 'StaffAuthController',
+    handler: 'session',
+    source: 'apps/api/src/modules/staff/staff-auth.controller.ts',
+    auth: { kind: 'staff', roles: ['PLAYER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf([]),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(jsonObject()) },
+    errors: errorsOf([401, 403, 500]),
+  },
+  {
     method: 'GET',
     paths: ['/api/staff/gap-invites'],
     summary: '员工端：list',
