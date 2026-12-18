@@ -1,0 +1,90 @@
+[
+ {
+  "name": "share-receiver",
+  "w": 375,
+  "overflowX": false,
+  "small": 1
+ },
+ {
+  "name": "share-receiver",
+  "w": 320,
+  "overflowX": false,
+  "small": 1
+ },
+ {
+  "name": "ticket-1p",
+  "w": 375,
+  "overflowX": false,
+  "small": 5
+ },
+ {
+  "name": "ticket-1p",
+  "w": 320,
+  "overflowX": false,
+  "small": 5
+ },
+ {
+  "name": "slots",
+  "w": 375,
+  "overflowX": false,
+  "small": 0
+ },
+ {
+  "name": "box-card",
+  "w": 375,
+  "overflowX": false,
+  "small": 9
+ },
+ {
+  "name": "door",
+  "w": 375,
+  "overflowX": false,
+  "small": 2
+ },
+ {
+  "name": "poster-png",
+  "w": 375,
+  "overflowX": false,
+  "small": 0,
+  "cap": [
+   "blob:image/svg+xml;charset=utf-8:2383",
+   "download=storyhouse-GA195738B.png magic=data:image/png;base64,iVBORw0KGgoA"
+  ]
+ },
+ {
+  "name": "staff-restore",
+  "w": 375,
+  "overflowX": false,
+  "small": 0
+ },
+ {
+  "name": "npc-home",
+  "w": 375,
+  "overflowX": false,
+  "small": 0
+ },
+ {
+  "name": "npc-task",
+  "w": 375,
+  "overflowX": false,
+  "small": 0
+ },
+ {
+  "name": "npc-timeline",
+  "w": 375,
+  "overflowX": false,
+  "small": 0
+ },
+ {
+  "name": "npc-my",
+  "w": 375,
+  "overflowX": false,
+  "small": 0
+ },
+ {
+  "name": "npc-bind",
+  "w": 375,
+  "overflowX": false,
+  "small": 0
+ }
+]
