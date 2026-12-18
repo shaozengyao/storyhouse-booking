@@ -1,0 +1,66 @@
+[
+ {
+  "n": "home-browse",
+  "hasEntry": true,
+  "hash": "#/pages/home/index",
+  "reached": true,
+  "shopCtx": "{\"shopId\":\"1\",\"source\":\"USER_SELECT\",\"resolvedAt\":1797598394310}"
+ },
+ {
+  "n": "order-full",
+  "matched": [
+   [
+    "本场已满员",
+    true
+   ],
+   [
+    "换一场",
+    true
+   ]
+  ],
+  "hasChange": true,
+  "emptyForm": false
+ },
+ {
+  "n": "order-package",
+  "matched": [
+   [
+    "包场已被订走",
+    false
+   ],
+   [
+    "换一场",
+    true
+   ]
+  ],
+  "hasChange": true,
+  "emptyForm": false
+ },
+ {
+  "n": "theme-cta-375",
+  "fillMode": "backwards",
+  "transform": "none",
+  "barTop": 745,
+  "barBottom": 812,
+  "vh": 812,
+  "overflowX": false,
+  "inView": true
+ },
+ {
+  "n": "theme-cta-320",
+  "fillMode": "backwards",
+  "transform": "none",
+  "barTop": 539,
+  "barBottom": 640,
+  "vh": 640,
+  "overflowX": false,
+  "inView": true
+ },
+ {
+  "n": "poster-png",
+  "cap": [
+   "blob:image/svg+xml;charset=utf-8:2346",
+   "download=storyhouse-SC205152.png magic=data:image/png;base64,iVBORw0KGgoA"
+  ]
+ }
+]
