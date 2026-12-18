@@ -281,16 +281,17 @@
   }
 }
 
-// 揭蜡：裂缝生长 160ms，碎屑 2 粒 400ms；降级时直接显示裂缝
+// 揭蜡：裂缝生长 160ms（22px 长、3px 粗），碎屑在裂缝后 160ms 起、240ms 内散尽
 .ix-wax__crack {
   position: absolute;
   left: 50%;
   top: 22%;
   width: 0;
-  height: 2px;
-  margin-left: -7px;
+  height: 3px;
+  margin-left: -11px;
+  border-radius: 2px;
   background: #2a0d0c;
-  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.55), 0 0 2px rgba(42, 13, 12, 0.6);
   transform: rotate(18deg);
   animation: ix-wax-crack 160ms ease-out both;
 }
@@ -303,7 +304,8 @@
   height: 4px;
   border-radius: 50%;
   background: #b3221a;
-  animation: ix-wax-debris-a 400ms ease-out both;
+  opacity: 0;
+  animation: ix-wax-debris-a 240ms ease-out 160ms forwards;
 }
 
 .ix-wax__bit--b {
@@ -314,7 +316,7 @@
 .reduce-motion .ix-wax__crack,
 .ix-wax.reduce-motion .ix-wax__crack {
   animation: none;
-  width: 14px;
+  width: 22px;
 }
 
 .reduce-motion .ix-wax__bit,
@@ -325,7 +327,7 @@
 @media (prefers-reduced-motion: reduce) {
   .ix-wax__crack {
     animation: none;
-    width: 14px;
+    width: 22px;
   }
 
   .ix-wax__bit {
@@ -643,7 +645,7 @@
     width: 0;
   }
   to {
-    width: 14px;
+    width: 22px;
   }
 }
 
@@ -696,10 +698,10 @@
 }
 
 /* #ifdef H5 */
-// 小程序保留原生 slide，不叠加 CSS 转场
-.sh-page,
-.ix-page {
-  animation: ix-page-enter 200ms ease-out backwards;
+// 入场动画只在首屏数据就绪后由页面加 .ix-page-ready 触发，避免在空壳上播完
+.sh-page.ix-page-ready,
+.ix-page.ix-page-ready {
+  animation: ix-page-enter 200ms ease-out both;
 }
 /* #endif */
 
@@ -708,7 +710,8 @@
 .reduce-motion .sh-page,
 .sh-page.reduce-motion,
 .reduce-motion .ix-page,
-.ix-page.reduce-motion {
+.ix-page.reduce-motion,
+.reduce-motion .ix-page-ready {
   animation: none !important;
 }
 
@@ -723,7 +726,8 @@
   .ix-rise,
   .ix-stamp-in,
   .sh-page,
-  .ix-page {
+  .ix-page,
+  .ix-page-ready {
     animation: none;
   }
 

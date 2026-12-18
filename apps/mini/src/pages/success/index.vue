@@ -293,15 +293,28 @@ onUnload(() => {
   animation-delay: 320ms;
 }
 
+/* 真盖章：双线框 + 旋转落下，不再用金底标签冒充印章 */
 .seal {
   margin-top: 18rpx;
-  padding: 6rpx 20rpx;
-  border: 1rpx solid $m-goldline;
-  border-radius: 8rpx;
-  background: $m-gold-bg;
+  padding: 10rpx 22rpx;
+  border: 3rpx solid currentColor;
+  border-radius: 4rpx;
+  background: transparent;
   color: $m-gold;
-  font-size: 12px;
-  letter-spacing: 0.18em;
+  font-family: 'SF Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  transform: rotate(-6deg);
+  position: relative;
+}
+
+.seal::after {
+  content: '';
+  position: absolute;
+  inset: 4rpx;
+  border: 1rpx solid currentColor;
+  opacity: 0.55;
 }
 
 /* 复用全局 ix-stamp-in，延迟 240ms 等圆圈先落位 */

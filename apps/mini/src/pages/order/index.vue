@@ -34,6 +34,8 @@ const noticeOpen = ref(false);
 const submitting = ref(false);
 const loading = ref(true);
 const error = ref('');
+/** 预校验/通道失败统一 inline 红条，不用全屏 toast 盖住票根 */
+const payError = ref('');
 const focusedField = ref<'name' | 'phone' | ''>('');
 const fieldErrors = ref<{ name: string; phone: string }>({ name: '', phone: '' });
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
@@ -169,6 +171,20 @@ function step(delta: number): void {
   seats.value = Math.min(max, Math.max(min, seats.value + delta));
 }
 
+/** 小程序轻震动；H5 不做假震动 */
+function vibrateOnError(): void {
+  // #ifdef MP
+  const vibrate = uni.vibrateShort as unknown as (options?: {
+    type?: 'heavy' | 'medium' | 'light';
+  }) => void;
+  try {
+    vibrate({ type: 'light' });
+  } catch {
+    // 设备不支持震动时静默
+  }
+  // #endif
+}
+
 function validate(): boolean {
   const errors = { name: '', phone: '' };
   if (!contactName.value.trim()) {
@@ -190,6 +206,7 @@ async function submit(): Promise<void> {
   if (!validate()) {
     return;
   }
+  payError.value = '';
   submitting.value = true;
   try {
     await ensureLogin();
@@ -238,7 +255,9 @@ async function submit(): Promise<void> {
     // 生产：真实支付通道接入后在此调用 uni.requestPayment，并以服务端订单状态为准
     uni.redirectTo({ url: `/pages/order-detail/index?orderId=${created.data.orderId}` });
   } catch (err) {
-    uni.showToast({ title: (err as Error).message, icon: 'none' });
+    // 过期场次/售罄等预校验失败：inline 提示 + 轻震，不弹全屏 toast
+    payError.value = (err as Error).message || '下单未完成，请重试';
+    vibrateOnError();
   } finally {
     submitting.value = false;
   }
@@ -517,6 +536,8 @@ onLoad(async (options) => {
           }}<template v-if="noticeSummary">；本场含 {{ noticeSummary }}，已了解内容提示</template>
         </view>
       </view>
+
+      <view v-if="payError" class="pay-error">{{ payError }}</view>
 
       <view class="sh-bottom-bar">
         <view>
@@ -976,5 +997,29 @@ onLoad(async (options) => {
   margin-top: 30rpx;
   color: $m-red;
   font-size: 13px;
+}
+
+/* 预校验失败：贴在底栏上方，不遮挡票根与表单 */
+.pay-error {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(150rpx + env(safe-area-inset-bottom));
+  z-index: 21;
+  margin: 0 $m-page-x;
+  padding: 12rpx 20rpx;
+  border: 1rpx solid $m-redline;
+  border-radius: 8rpx;
+  background: rgba(38, 20, 20, 0.96);
+  color: $m-red;
+  font-size: 12px;
+  line-height: 1.5;
+  animation: sh-rise 160ms ease-out both;
+}
+
+@media (max-width: 340px) {
+  .pay-error {
+    bottom: calc(146rpx + env(safe-area-inset-bottom));
+  }
 }
 </style>

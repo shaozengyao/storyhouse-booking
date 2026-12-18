@@ -649,6 +649,14 @@
     "expect": 403
   },
   {
+    "id": "casting-403-box-shop-manager",
+    "module": "选角",
+    "method": "GET",
+    "path": "/api/mini/orders/:orderId/box",
+    "principal": "shopManager",
+    "expect": 403
+  },
+  {
     "id": "casting-401-character-anon",
     "module": "选角",
     "method": "GET",

@@ -37,7 +37,13 @@ const coverFailed = ref(false);
 const noticeOpen = ref(false);
 const preShowOpen = ref(false);
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
-const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
+const rootClass = computed(() => {
+  const classes = ['sh-page'];
+  if (!motionOn.value) classes.push('reduce-motion');
+  // 入场动画挂到首屏数据就绪之后，避免在空壳上播完再闪出正文
+  if (!loading.value && !error.value) classes.push('ix-page-ready');
+  return classes.join(' ');
+});
 
 /** 1–5 才渲染；0/缺省不渲染，不出现 0 或 —（AC-PX-02） */
 function levelValue(value?: number): number {

@@ -20,11 +20,11 @@
     "cells": 3600,
     "modules": 27,
     "byStatus": {
-      "200": 884,
-      "201": 370,
+      "200": 876,
+      "201": 366,
       "204": 3,
       "401": 333,
-      "403": 2010
+      "403": 2022
     },
     "with422": 169
   },
@@ -2214,7 +2214,9 @@
       "handler": "box",
       "source": "apps/api/src/modules/casting/casting.mini.controller.ts",
       "public": false,
-      "roles": [],
+      "roles": [
+        "PLAYER"
+      ],
       "permissions": [],
       "staffFeature": false,
       "allowPlayerInStaff": false,
@@ -2224,10 +2226,10 @@
         "anonymous": 401,
         "player": 200,
         "staff": 403,
-        "shopManager": 200,
-        "frontDesk": 200,
-        "dm": 200,
-        "regionalOps": 200,
+        "shopManager": 403,
+        "frontDesk": 403,
+        "dm": 403,
+        "regionalOps": 403,
         "platformAdmin": 403,
         "platformOps": 403,
         "platformFinance": 403
@@ -2235,11 +2237,11 @@
       "reasons": {
         "anonymous": "UNAUTHENTICATED",
         "player": "ALLOWED",
-        "staff": "SCOPE_DENIED",
-        "shopManager": "ALLOWED",
-        "frontDesk": "ALLOWED",
-        "dm": "ALLOWED",
-        "regionalOps": "ALLOWED",
+        "staff": "ROLE_DENIED",
+        "shopManager": "ROLE_DENIED",
+        "frontDesk": "ROLE_DENIED",
+        "dm": "ROLE_DENIED",
+        "regionalOps": "ROLE_DENIED",
         "platformAdmin": "SCOPE_DENIED",
         "platformOps": "SCOPE_DENIED",
         "platformFinance": "SCOPE_DENIED"
@@ -2392,7 +2394,9 @@
       "handler": "requestChange",
       "source": "apps/api/src/modules/casting/casting.mini.controller.ts",
       "public": false,
-      "roles": [],
+      "roles": [
+        "PLAYER"
+      ],
       "permissions": [],
       "staffFeature": false,
       "allowPlayerInStaff": false,
@@ -2402,10 +2406,10 @@
         "anonymous": 401,
         "player": 201,
         "staff": 403,
-        "shopManager": 201,
-        "frontDesk": 201,
-        "dm": 201,
-        "regionalOps": 201,
+        "shopManager": 403,
+        "frontDesk": 403,
+        "dm": 403,
+        "regionalOps": 403,
         "platformAdmin": 403,
         "platformOps": 403,
         "platformFinance": 403
@@ -2413,11 +2417,11 @@
       "reasons": {
         "anonymous": "UNAUTHENTICATED",
         "player": "ALLOWED",
-        "staff": "SCOPE_DENIED",
-        "shopManager": "ALLOWED",
-        "frontDesk": "ALLOWED",
-        "dm": "ALLOWED",
-        "regionalOps": "ALLOWED",
+        "staff": "ROLE_DENIED",
+        "shopManager": "ROLE_DENIED",
+        "frontDesk": "ROLE_DENIED",
+        "dm": "ROLE_DENIED",
+        "regionalOps": "ROLE_DENIED",
         "platformAdmin": "SCOPE_DENIED",
         "platformOps": "SCOPE_DENIED",
         "platformFinance": "SCOPE_DENIED"
@@ -2425,11 +2429,7 @@
       "validation422": {
         "status": 422,
         "principals": [
-          "player",
-          "shopManager",
-          "frontDesk",
-          "dm",
-          "regionalOps"
+          "player"
         ]
       }
     },
@@ -2441,7 +2441,9 @@
       "handler": "state",
       "source": "apps/api/src/modules/casting/casting.mini.controller.ts",
       "public": false,
-      "roles": [],
+      "roles": [
+        "PLAYER"
+      ],
       "permissions": [],
       "staffFeature": false,
       "allowPlayerInStaff": false,
@@ -2451,10 +2453,10 @@
         "anonymous": 401,
         "player": 200,
         "staff": 403,
-        "shopManager": 200,
-        "frontDesk": 200,
-        "dm": 200,
-        "regionalOps": 200,
+        "shopManager": 403,
+        "frontDesk": 403,
+        "dm": 403,
+        "regionalOps": 403,
         "platformAdmin": 403,
         "platformOps": 403,
         "platformFinance": 403
@@ -2462,11 +2464,11 @@
       "reasons": {
         "anonymous": "UNAUTHENTICATED",
         "player": "ALLOWED",
-        "staff": "SCOPE_DENIED",
-        "shopManager": "ALLOWED",
-        "frontDesk": "ALLOWED",
-        "dm": "ALLOWED",
-        "regionalOps": "ALLOWED",
+        "staff": "ROLE_DENIED",
+        "shopManager": "ROLE_DENIED",
+        "frontDesk": "ROLE_DENIED",
+        "dm": "ROLE_DENIED",
+        "regionalOps": "ROLE_DENIED",
         "platformAdmin": "SCOPE_DENIED",
         "platformOps": "SCOPE_DENIED",
         "platformFinance": "SCOPE_DENIED"

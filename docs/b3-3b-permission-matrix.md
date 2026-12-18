@@ -32,11 +32,11 @@
 
 | 状态码 | 单元格数 |
 | --- | --- |
-| 200 | 884 |
-| 201 | 370 |
+| 200 | 876 |
+| 201 | 366 |
 | 204 | 3 |
 | 401 | 333 |
-| 403 | 2010 |
+| 403 | 2022 |
 
 ## 报表（28 条）
 
@@ -450,9 +450,9 @@
 
 | 端点 | 未登录 | 玩家 | 员工（员工令牌） | 店长 | 前台 | DM | 区域运营 | 平台超管 | 平台运营 | 平台财务 | 422 | @Roles / 权限码 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `GET /api/mini/orders/:orderId/box` | 401 | 200 | 403 | 200 | 200 | 200 | 200 | 403 | 403 | 403 | — | 登录即可 |
-| `POST /api/mini/orders/:orderId/character/change-request` | 401 | 201 | 403 | 201 | 201 | 201 | 201 | 403 | 403 | 403 | ✅ | 登录即可 |
-| `GET /api/mini/orders/:orderId/character` | 401 | 200 | 403 | 200 | 200 | 200 | 200 | 403 | 403 | 403 | — | 登录即可 |
+| `GET /api/mini/orders/:orderId/box` | 401 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | — | PLAYER |
+| `POST /api/mini/orders/:orderId/character/change-request` | 401 | 201 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | ✅ | PLAYER |
+| `GET /api/mini/orders/:orderId/character` | 401 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | — | PLAYER |
 | `POST /api/store/slots/:slotId/casting/assign` | 401 | 403 | 403 | 201 | 201 | 201 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER,FRONT_DESK,DM |
 | `POST /api/store/slots/:slotId/casting/auto-assign/undo` | 401 | 403 | 403 | 201 | 201 | 201 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER,FRONT_DESK,DM |
 | `POST /api/store/slots/:slotId/casting/auto-assign` | 401 | 403 | 403 | 201 | 201 | 201 | 403 | 403 | 403 | 403 | ✅ | SHOP_MANAGER,FRONT_DESK,DM |

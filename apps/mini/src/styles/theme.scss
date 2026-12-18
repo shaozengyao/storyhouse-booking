@@ -153,3 +153,22 @@ textarea:-webkit-autofill {
   align-items: center;
   gap: 20rpx;
 }
+
+/* 底栏上沿 4px 渐隐，320 两行 CTA 时不把下一张卡裁成硬边 */
+.sh-bottom-bar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -8rpx;
+  height: 8rpx;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(12, 18, 20, 0.94), rgba(12, 18, 20, 0));
+}
+
+@media (max-width: 340px) {
+  /* 320 底栏两行更高，抬高内容底部留白，避免压住下一卡首行 */
+  .sh-page {
+    padding-bottom: 260rpx;
+  }
+}

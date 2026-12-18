@@ -34,10 +34,15 @@ $i-sans: 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', -apple-system,
 $i-mono: 'SF Mono', 'JetBrains Mono', 'DejaVu Sans Mono', 'Roboto Mono', ui-monospace, monospace;
 
 // 字号：正文/数据/说明用 px 固定，320 不再随 rpx 等比缩小（320 下限 12px）
+// 审计口径：375/320 下正文、金额、数据、说明一律 ≥12px；仅装饰性微标签
+// 允许 9px（$i-fs-label），且必须在模板上标 [data-micro-label] 供审计脚本白名单排除。
 $i-fs-body: 13px;
 $i-fs-body-320: 12px;
 $i-fs-note: 12px;
 $i-fs-label: 9px;
+// 邀请接收者页（分享落地）：正文与说明固定 px，不随 320 视口缩小
+$i-fs-receiver: 13px;
+$i-fs-receiver-note: 12px;
 
 $i-pad: 32rpx;
 $i-pad-320: 24rpx;

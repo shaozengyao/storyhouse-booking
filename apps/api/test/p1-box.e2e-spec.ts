@@ -300,6 +300,14 @@ describe('P1 道具箱与角色卡 (e2e)', () => {
     ]);
   });
 
+  it('权限口径：玩家可读道具箱，店长 403（与权限矩阵一致）', async () => {
+    await getBox(orderId);
+    await http()
+      .get(`/api/mini/orders/${orderId}/box`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .expect(403);
+  });
+
   it('越权读取他人订单：返回 404，不泄露角色卡', async () => {
     await http()
       .get('/api/mini/orders/99999999/box')

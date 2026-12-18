@@ -1030,10 +1030,18 @@ export class AiService {
     const need = Math.max(0, Number(input.seatsNeeded ?? Number(slot.minPlayers) - Number(slot.soldSeats)));
     const dateText = String(slot.startAt).slice(5, 16).replace('T', ' ');
     const title = need > 0 ? `还差 ${need} 人成局` : '已成局，等你入场';
+    // 默认邀请语跟三主题填空主张对齐（与玩家端 THEME_INVITES 同口径），未知主题才回落场次模板
+    const themeInvites: Array<[string, string]> = [
+      ['雾港', '我不是凶手，因为那晚我根本不在码头。'],
+      ['民国', '第七个人还没来。'],
+      ['星尘', '房费不收钱，收一段记忆。'],
+    ];
+    const themeCopy = themeInvites.find(([key]) => String(slot.themeName).includes(key))?.[1];
     const copy =
-      need > 0
+      themeCopy ??
+      (need > 0
         ? `${slot.themeName} · ${dateText} · ${slot.roomName}，还差 ${need} 人成局，一起来？`
-        : `${slot.themeName} · ${dateText} · ${slot.roomName}，已成局，等你入场。`;
+        : `${slot.themeName} · ${dateText} · ${slot.roomName}，已成局，等你入场。`);
     // 同一场次复用已有分享号：避免重复生成 shareNo 导致分享数据碎片化（PL-13）
     const existingShare = await this.db.queryOne<{ shareNo: string }>(
       `SELECT share_no AS shareNo FROM share_link

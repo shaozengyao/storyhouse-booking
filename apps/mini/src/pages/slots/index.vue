@@ -22,7 +22,13 @@ const shareNo = ref('');
 const qrScene = ref('');
 const targetSlotId = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
-const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
+const rootClass = computed(() => {
+  const classes = ['sh-page'];
+  if (!motionOn.value) classes.push('reduce-motion');
+  // 场次列表就绪后再播入场，避免空壳动画
+  if (!loading.value) classes.push('ix-page-ready');
+  return classes.join(' ');
+});
 /** 当天不足 2 场时横向预览明天场次，避免纯空屏（复用现有 listSlots，不新增接口） */
 const tomorrowSlots = ref<PublicSlot[]>([]);
 const tomorrowDate = computed(() => dates.value[1]?.date ?? '');

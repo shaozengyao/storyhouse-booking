@@ -18,7 +18,7 @@ export const castingEndpoints: ContractEndpoint[] = [
     controller: 'CastingMiniController',
     handler: 'state',
     source: 'apps/api/src/modules/casting/casting.mini.controller.ts',
-    auth: { kind: 'store' },
+    auth: { kind: 'player', roles: ['PLAYER'] },
     request: {
       query: queryOf([]),
       params: paramsOf(['orderId']),
@@ -35,7 +35,7 @@ export const castingEndpoints: ContractEndpoint[] = [
     controller: 'CastingMiniController',
     handler: 'box',
     source: 'apps/api/src/modules/casting/casting.mini.controller.ts',
-    auth: { kind: 'store' },
+    auth: { kind: 'player', roles: ['PLAYER'] },
     request: {
       query: queryOf([]),
       params: paramsOf(['orderId']),
@@ -52,7 +52,7 @@ export const castingEndpoints: ContractEndpoint[] = [
     controller: 'CastingMiniController',
     handler: 'requestChange',
     source: 'apps/api/src/modules/casting/casting.mini.controller.ts',
-    auth: { kind: 'store' },
+    auth: { kind: 'player', roles: ['PLAYER'] },
     request: {
       query: queryOf([]),
       params: paramsOf(['orderId']),

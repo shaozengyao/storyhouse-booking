@@ -9026,7 +9026,7 @@
       "get": {
         "operationId": "mini.orders.byOrderId.box.box",
         "summary": "选角：box",
-        "description": "实现：apps/api/src/modules/casting/casting.mini.controller.ts#box；鉴权：store",
+        "description": "实现：apps/api/src/modules/casting/casting.mini.controller.ts#box；鉴权：player",
         "tags": [
           "选角"
         ],
@@ -9256,7 +9256,7 @@
       "get": {
         "operationId": "mini.orders.byOrderId.character.state",
         "summary": "选角：state",
-        "description": "实现：apps/api/src/modules/casting/casting.mini.controller.ts#state；鉴权：store",
+        "description": "实现：apps/api/src/modules/casting/casting.mini.controller.ts#state；鉴权：player",
         "tags": [
           "选角"
         ],
@@ -9554,7 +9554,7 @@
       "post": {
         "operationId": "mini.orders.byOrderId.character.change-request.requestChange_post",
         "summary": "选角：requestChange",
-        "description": "实现：apps/api/src/modules/casting/casting.mini.controller.ts#requestChange；鉴权：store",
+        "description": "实现：apps/api/src/modules/casting/casting.mini.controller.ts#requestChange；鉴权：player",
         "tags": [
           "选角"
         ],

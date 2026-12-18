@@ -41,7 +41,13 @@ const orderCancelled = ref(false);
 const fallbackNeedText = ref('');
 const error = ref('');
 const motionOn = ref(uni.getStorageSync('sh_motion') !== 'off');
-const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-motion'));
+const rootClass = computed(() => {
+  const classes = ['sh-page'];
+  if (!motionOn.value) classes.push('reduce-motion');
+  // 落地/分享卡数据就绪后再播入场，避免空壳动画
+  if (!loading.value) classes.push('ix-page-ready');
+  return classes.join(' ');
+});
 
 /** 分享卡昵称：当前登录玩家；未登录回落「一位玩家」，不再写死（AC-B25-3-08） */
 const nickname = ref(getUserName() || '一位玩家');
@@ -388,7 +394,7 @@ onLoad((options) => {
 
         <view class="poster">
           <view class="poster__head">
-            <text class="poster__brand">戏舍 · STORYHOUSE</text>
+            <text class="poster__brand" data-micro-label>戏舍 · STORYHOUSE</text>
             <text class="poster__inviter">{{ isReceiver ? inviterName : nickname }} 邀请你</text>
             <text v-if="needText" class="poster__need">{{ needText }}</text>
           </view>
@@ -557,12 +563,12 @@ onLoad((options) => {
 
 .poster__inviter {
   color: $i-ink-2;
-  font-size: $i-fs-note;
+  font-size: $i-fs-receiver;
 }
 
 .poster__need {
   color: $i-gold;
-  font-size: $i-fs-note;
+  font-size: $i-fs-receiver-note;
 }
 
 .poster__claim {
@@ -604,7 +610,7 @@ onLoad((options) => {
   flex: none;
   width: 56rpx;
   color: $i-faint;
-  font-size: $i-fs-note;
+  font-size: $i-fs-receiver-note;
   letter-spacing: 0.08em;
 }
 
@@ -612,7 +618,7 @@ onLoad((options) => {
   flex: 1;
   min-width: 0;
   color: $i-ink-2;
-  font-size: $i-fs-body;
+  font-size: $i-fs-receiver;
 }
 
 .poster__admit {
@@ -772,7 +778,7 @@ button.ix-btn--gold[disabled] {
   display: block;
   margin-top: 14rpx;
   text-align: center;
-  font-size: $i-fs-note;
+  font-size: $i-fs-receiver-note;
   line-height: 1.5;
   color: $i-ink-2;
 }

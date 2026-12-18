@@ -151,7 +151,7 @@ onBeforeUnmount(() => {
     </view>
 
     <view class="door-layer__cta">
-      <text class="door-layer__tip">{{ phase === 'after' ? afterLine : '轻推，或点击下方按钮' }}</text>
+      <text v-if="phase === 'after'" class="door-layer__tip">{{ afterLine }}</text>
       <view
         v-if="phase !== 'after'"
         class="ix-btn"
