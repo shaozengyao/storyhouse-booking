@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A0E10"/><stop offset="0.55" stop-color="#111A1C"/><stop offset="1" stop-color="#1B2622"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.8" cy="0.05" r="0.9">
+      <stop offset="0" stop-color="#3FD1B4" stop-opacity="0.38"/><stop offset="1" stop-color="#3FD1B4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gold" cx="0.1" cy="1" r="0.8">
+      <stop offset="0" stop-color="#D9B678" stop-opacity="0.22"/><stop offset="1" stop-color="#D9B678" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#bg)"/>
+  <rect width="100%" height="100%" fill="url(#glow)"/>
+  <rect width="100%" height="100%" fill="url(#gold)"/>
+  <image href="http://localhost:3000/api/media/sh-demo/themes/theme-1/poster.webp" x="48" y="48" width="984" height="1344" preserveAspectRatio="xMidYMid slice" opacity="0.38"/>
+  <rect x="48" y="48" width="984" height="1344" fill="none" stroke="#3FD1B4" stroke-opacity="0.3"/>
+  <text x="96" y="180" fill="#D9B678" font-family="sans-serif" font-size="30" letter-spacing="10">戏舍 · STORYHOUSE</text>
+  <text x="96" y="360" fill="#E8F0ED" font-family="serif" font-size="92">还差 3 人成局</text>
+  <text x="96" y="540" fill="#C7D3CE" font-family="sans-serif" font-size="34">雾港谜案 · 12-19 14:00 · A</text>
+  <text x="96" y="592" fill="#C7D3CE" font-family="sans-serif" font-size="34">厅·雾港，还差 3 人成局，一起来？</text>
+  <line x1="96" y1="940" x2="984" y2="940" stroke="#E8F0ED" stroke-opacity="0.12"/>
+  <rect x="96" y="996" width="888" height="210" rx="20" fill="#111A1C" stroke="#1F2A2C"/>
+  <text x="132" y="1056" fill="#E8F0ED" font-family="sans-serif" font-size="34">星栖剧场·静安店</text>
+  <text x="132" y="1110" fill="#96A49F" font-family="sans-serif" font-size="26">12月19日 周六 14:00</text>
+  <text x="132" y="1162" fill="#3FD1B4" font-family="sans-serif" font-size="26">还差 3 人</text>
+  <text x="376" y="1090" fill="#E8F0ED" font-family="sans-serif" font-size="34">小程序搜：戏舍</text>
+  <text x="376" y="1146" fill="#94A29D" font-family="sans-serif" font-size="24">分享编号 share_8_mxsqs35t</text>
+  <text x="984" y="1344" text-anchor="end" fill="#D9B678" font-family="sans-serif" font-size="26">体验版海报</text>
+</svg>
