@@ -1,0 +1,58 @@
+[
+ {
+  "name": "share-receiver-375",
+  "overflowX": false,
+  "small": 7,
+  "inviter": true,
+  "hasForward": false,
+  "hasJoin": true,
+  "hasRewardDeny": false
+ },
+ {
+  "name": "share-receiver-320",
+  "overflowX": false,
+  "small": 9,
+  "inviter": true,
+  "hasForward": false,
+  "hasJoin": true,
+  "hasRewardDeny": false
+ },
+ {
+  "name": "ticket-1p-375",
+  "overflowX": false,
+  "small": 45,
+  "onePerson": true,
+  "code": false
+ },
+ {
+  "name": "ticket-1p-320",
+  "overflowX": false,
+  "small": 68,
+  "onePerson": true,
+  "code": false
+ },
+ {
+  "name": "slots",
+  "overflowX": false,
+  "small": 17,
+  "group": true,
+  "pack": true
+ },
+ {
+  "name": "poster-png",
+  "overflowX": false,
+  "small": 0,
+  "cap": [
+   "blob:image/svg+xml;charset=utf-8:2483",
+   "download=storyhouse-share_7_mxssvzkt.png magic=data:image/png;base64,iVBORw0KGgoA"
+  ]
+ },
+ {
+  "name": "staff-restore",
+  "overflowX": false,
+  "small": 0,
+  "workbench": true,
+  "bindPage": false,
+  "hasNext": true
+ }
+]
