@@ -6,31 +6,31 @@
 
 | 项 | 数值 |
 | --- | --- |
-| 登记端点（处理函数） | 260 |
-| 展开路由（方法 + 路径） | 356 |
+| 登记端点（处理函数） | 265 |
+| 展开路由（方法 + 路径） | 361 |
 | 请求体已登记 | 108 |
 | 请求体 DTO schema 覆盖 | 98 / 98（见 packages/contracts/src/schemas/bodies.ts） |
-| 响应已结构化（非 JSON 对象占位） | 20 / 260 |
-| 响应仍为 JSON 对象占位 | 240 / 260 |
+| 响应已结构化（非 JSON 对象占位） | 21 / 265 |
+| 响应仍为 JSON 对象占位 | 244 / 265 |
 
 ### 按鉴权口径
 
 | 口径 | 端点数 |
 | --- | --- |
-| store | 153 |
-| public | 24 |
+| store | 155 |
+| public | 26 |
 | player | 14 |
 | platform | 32 |
-| staff | 37 |
+| staff | 38 |
 
 ### 按命名空间（路由数）
 
 | 命名空间 | 路由数 |
 | --- | --- |
 | 平台运营 | 33 |
-| 门店端 | 118 |
-| 小程序 | 50 |
-| 员工端 | 36 |
+| 门店端 | 119 |
+| 小程序 | 52 |
+| 员工端 | 37 |
 
 ## 二、登记明细
 
@@ -187,7 +187,7 @@
 | 7 | GET | /api/shops/:shopId/daily-offers/candidates | candidates | store | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
 | 8 | GET | /api/shops/:shopId/daily-offers/settings | settings | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
 
-### 门店与主题（20）
+### 门店与主题（21）
 
 | # | 方法 | 路径 | 处理函数 | 鉴权 | 请求体 | 响应 | 错误码 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -207,10 +207,11 @@
 | 14 | POST | /api/store/rooms/:roomId/update | update | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 | 15 | GET | /api/store/rooms/meta | meta | store | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
 | 16 | POST | /api/store/themes | create | store | 有 | 结构化 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 17 | GET | /api/store/themes/:themeId/edit | edit | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 18 | POST | /api/store/themes/:themeId/precheck | precheck | store | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 19 | POST | /api/store/themes/:themeId/submit-review | submitReview | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 20 | POST | /api/store/themes/:themeId/update | update | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 17 | GET | /api/store/themes/:themeId/asset-pack | assetPack | store | — | 结构化 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 18 | GET | /api/store/themes/:themeId/edit | edit | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 19 | POST | /api/store/themes/:themeId/precheck | precheck | store | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 20 | POST | /api/store/themes/:themeId/submit-review | submitReview | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 21 | POST | /api/store/themes/:themeId/update | update | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 
 ### 平台登录（4）
 
@@ -303,22 +304,23 @@
 | 9 | POST | /api/refunds/:refundId/retry<br>/api/store/refunds/:refundId/retry | retry | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 | 10 | POST | /api/refunds/:refundId/ticket<br>/api/store/refunds/:refundId/ticket | ticket | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 
-### 玩家公开接口（12）
+### 玩家公开接口（13）
 
 | # | 方法 | 路径 | 处理函数 | 鉴权 | 请求体 | 响应 | 错误码 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | POST | /api/mini/public/events<br>/api/public/events | track | public | 有 | 对象 | 400/BAD_REQUEST、500/INTERNAL_SERVER_ERROR |
-| 2 | GET | /api/mini/public/orders/:orderId<br>/api/public/orders/:orderId | order | store | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 3 | POST | /api/mini/public/qr-codes/resolve<br>/api/public/qr-codes/resolve | qrResolve | public | 有 | 对象 | 400/BAD_REQUEST、500/INTERNAL_SERVER_ERROR |
-| 4 | POST | /api/mini/public/share-visits<br>/api/public/share-visits | shareVisit | public | 有 | 对象 | 400/BAD_REQUEST、500/INTERNAL_SERVER_ERROR |
-| 5 | GET | /api/mini/public/shares/:shareNo<br>/api/public/shares/:shareNo | shareLanding | public | — | 对象 | 404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 6 | POST | /api/mini/public/shares/:shareNo/copy<br>/api/public/shares/:shareNo/copy | updateShareCopy | public | 有 | 对象 | 400/BAD_REQUEST、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 7 | GET | /api/mini/public/shops/:shopId<br>/api/public/shops/:shopId | shop | public | — | 结构化 | 404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 8 | GET | /api/mini/public/shops/:shopId/themes<br>/api/public/shops/:shopId/themes | themes | public | — | 对象 | 404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 9 | GET | /api/mini/public/slots<br>/api/public/slots | slots | public | — | 结构化 | 400/BAD_REQUEST、500/INTERNAL_SERVER_ERROR |
-| 10 | GET | /api/mini/public/slots/:slotId<br>/api/public/slots/:slotId | slot | public | — | 结构化 | 404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 11 | GET | /api/mini/public/themes/:themeId<br>/api/public/themes/:themeId | theme | public | — | 结构化 | 404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 12 | GET | /api/mini/public/themes/:themeId/addons<br>/api/public/themes/:themeId/addons | themeAddons | public | — | 对象 | 400/BAD_REQUEST、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 1 | GET | /api/media/*path | serve | public | — | 对象 | 404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 2 | POST | /api/mini/public/events<br>/api/public/events | track | public | 有 | 对象 | 400/BAD_REQUEST、500/INTERNAL_SERVER_ERROR |
+| 3 | GET | /api/mini/public/orders/:orderId<br>/api/public/orders/:orderId | order | store | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 4 | POST | /api/mini/public/qr-codes/resolve<br>/api/public/qr-codes/resolve | qrResolve | public | 有 | 对象 | 400/BAD_REQUEST、500/INTERNAL_SERVER_ERROR |
+| 5 | POST | /api/mini/public/share-visits<br>/api/public/share-visits | shareVisit | public | 有 | 对象 | 400/BAD_REQUEST、500/INTERNAL_SERVER_ERROR |
+| 6 | GET | /api/mini/public/shares/:shareNo<br>/api/public/shares/:shareNo | shareLanding | public | — | 对象 | 404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 7 | POST | /api/mini/public/shares/:shareNo/copy<br>/api/public/shares/:shareNo/copy | updateShareCopy | public | 有 | 对象 | 400/BAD_REQUEST、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 8 | GET | /api/mini/public/shops/:shopId<br>/api/public/shops/:shopId | shop | public | — | 结构化 | 404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 9 | GET | /api/mini/public/shops/:shopId/themes<br>/api/public/shops/:shopId/themes | themes | public | — | 对象 | 404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 10 | GET | /api/mini/public/slots<br>/api/public/slots | slots | public | — | 结构化 | 400/BAD_REQUEST、500/INTERNAL_SERVER_ERROR |
+| 11 | GET | /api/mini/public/slots/:slotId<br>/api/public/slots/:slotId | slot | public | — | 结构化 | 404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 12 | GET | /api/mini/public/themes/:themeId<br>/api/public/themes/:themeId | theme | public | — | 结构化 | 404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 13 | GET | /api/mini/public/themes/:themeId/addons<br>/api/public/themes/:themeId/addons | themeAddons | public | — | 对象 | 400/BAD_REQUEST、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
 
 ### 消息通知（8）
 
@@ -333,36 +335,38 @@
 | 7 | POST | /api/store/slots/:slotId/remind | remind | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 | 8 | GET | /api/store/slots/:slotId/reminders | logs | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
 
-### 小程序（8）
+### 小程序（9）
 
 | # | 方法 | 路径 | 处理函数 | 鉴权 | 请求体 | 响应 | 错误码 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | POST | /api/mini/account/close | closeAccount | player | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 | 2 | GET | /api/mini/account/close-preview | closePreview | player | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
 | 3 | POST | /api/mini/auth/login | login | public | 有 | 对象 | 400/BAD_REQUEST、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 4 | POST | /api/mini/consents | consent | player | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 5 | GET | /api/mini/favorites | favorites | player | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
-| 6 | POST | /api/mini/favorites/toggle | toggleFavorite | player | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 7 | GET | /api/mini/promo-banners | promoBanners | player | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
-| 8 | POST | /api/mini/subscribe-grants | subscribeGrant | player | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 4 | GET | /api/mini/client-config | clientConfig | public | — | 对象 | 500/INTERNAL_SERVER_ERROR |
+| 5 | POST | /api/mini/consents | consent | player | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 6 | GET | /api/mini/favorites | favorites | player | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
+| 7 | POST | /api/mini/favorites/toggle | toggleFavorite | player | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 8 | GET | /api/mini/promo-banners | promoBanners | player | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
+| 9 | POST | /api/mini/subscribe-grants | subscribeGrant | player | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 
-### 选角（11）
+### 选角（12）
 
 | # | 方法 | 路径 | 处理函数 | 鉴权 | 请求体 | 响应 | 错误码 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | GET | /api/mini/orders/:orderId/character | state | store | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 2 | POST | /api/mini/orders/:orderId/character/change-request | requestChange | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 3 | GET | /api/store/slots/:slotId/casting | board | store | — | 结构化 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 4 | POST | /api/store/slots/:slotId/casting/assign | assign | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 5 | POST | /api/store/slots/:slotId/casting/auto-assign | autoAssign | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 6 | POST | /api/store/slots/:slotId/casting/auto-assign/undo | undoAutoAssign | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 7 | POST | /api/store/slots/:slotId/casting/change-request/approve | approveChange | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 8 | POST | /api/store/slots/:slotId/casting/change-request/reject | rejectChange | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 9 | POST | /api/store/slots/:slotId/casting/notify | notifyCharacters | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 10 | POST | /api/store/slots/:slotId/casting/reject | reject | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 11 | POST | /api/store/slots/:slotId/casting/release | release | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 1 | GET | /api/mini/orders/:orderId/box | box | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 2 | GET | /api/mini/orders/:orderId/character | state | store | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 3 | POST | /api/mini/orders/:orderId/character/change-request | requestChange | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 4 | GET | /api/store/slots/:slotId/casting | board | store | — | 结构化 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 5 | POST | /api/store/slots/:slotId/casting/assign | assign | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 6 | POST | /api/store/slots/:slotId/casting/auto-assign | autoAssign | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 7 | POST | /api/store/slots/:slotId/casting/auto-assign/undo | undoAutoAssign | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 8 | POST | /api/store/slots/:slotId/casting/change-request/approve | approveChange | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 9 | POST | /api/store/slots/:slotId/casting/change-request/reject | rejectChange | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 10 | POST | /api/store/slots/:slotId/casting/notify | notifyCharacters | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 11 | POST | /api/store/slots/:slotId/casting/reject | reject | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 12 | POST | /api/store/slots/:slotId/casting/release | release | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 
-### 员工端（41）
+### 员工端（42）
 
 | # | 方法 | 路径 | 处理函数 | 鉴权 | 请求体 | 响应 | 错误码 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -374,39 +378,40 @@
 | 6 | POST | /api/staff/attendance/check-in | checkIn | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 | 7 | POST | /api/staff/attendance/check-out | checkOut | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 | 8 | POST | /api/staff/auth/bind | bind | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 9 | GET | /api/staff/gap-invites | list | staff | — | 对象 | 401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
-| 10 | POST | /api/staff/gap-invites/:id/respond | respond | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 11 | GET | /api/staff/income | month | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
-| 12 | GET | /api/staff/leaves | list | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
-| 13 | POST | /api/staff/leaves | create | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 14 | POST | /api/staff/leaves/:id/approve | approve | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 15 | POST | /api/staff/leaves/:id/cancel | cancel | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 16 | POST | /api/staff/leaves/:id/reject | reject | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 17 | GET | /api/staff/leaves/pending | pending | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
-| 18 | GET | /api/staff/me | me | staff | — | 对象 | 401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
-| 19 | GET | /api/staff/schedule | list | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
-| 20 | GET | /api/staff/settlement | statement | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
-| 21 | GET | /api/staff/settlement/:taskId | statementDetail | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 22 | GET | /api/staff/shifts | list | staff | — | 对象 | 401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
-| 23 | POST | /api/staff/shifts/:id/approve | approve | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 24 | POST | /api/staff/shifts/:id/cancel | cancel | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 25 | POST | /api/staff/shifts/:id/reject | reject | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 26 | POST | /api/staff/shifts/:id/respond | respond | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 27 | GET | /api/staff/shifts/candidates | candidates | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
-| 28 | GET | /api/staff/shifts/inbox | inbox | staff | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
-| 29 | POST | /api/staff/shifts/tasks/:id | create | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 30 | GET | /api/staff/tasks | list | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
-| 31 | GET | /api/staff/tasks/:id | detail | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 32 | POST | /api/staff/tasks/:id/accept | accept | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 33 | POST | /api/staff/tasks/:id/complete | complete | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 34 | POST | /api/staff/tasks/:id/hold/cancel | cancelHold | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 35 | POST | /api/staff/tasks/:id/reject | reject | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 36 | POST | /api/staff/tasks/:id/time-logs | append | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 37 | GET | /api/staff/tasks/:id/timeline | timeline | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 38 | GET | /api/store/slots/:slotId/staff-gap | board | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
-| 39 | POST | /api/store/slots/:slotId/staff-gap/invite | invite | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
-| 40 | GET | /api/store/staff/attendance-code | attendanceCode | store | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
-| 41 | POST | /api/store/tasks/:taskId/attendance | record | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 9 | POST | /api/staff/auth/session | session | staff | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
+| 10 | GET | /api/staff/gap-invites | list | staff | — | 对象 | 401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
+| 11 | POST | /api/staff/gap-invites/:id/respond | respond | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 12 | GET | /api/staff/income | month | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
+| 13 | GET | /api/staff/leaves | list | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
+| 14 | POST | /api/staff/leaves | create | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 15 | POST | /api/staff/leaves/:id/approve | approve | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 16 | POST | /api/staff/leaves/:id/cancel | cancel | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 17 | POST | /api/staff/leaves/:id/reject | reject | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 18 | GET | /api/staff/leaves/pending | pending | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
+| 19 | GET | /api/staff/me | me | staff | — | 对象 | 401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
+| 20 | GET | /api/staff/schedule | list | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
+| 21 | GET | /api/staff/settlement | statement | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
+| 22 | GET | /api/staff/settlement/:taskId | statementDetail | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 23 | GET | /api/staff/shifts | list | staff | — | 对象 | 401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
+| 24 | POST | /api/staff/shifts/:id/approve | approve | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 25 | POST | /api/staff/shifts/:id/cancel | cancel | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 26 | POST | /api/staff/shifts/:id/reject | reject | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 27 | POST | /api/staff/shifts/:id/respond | respond | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 28 | GET | /api/staff/shifts/candidates | candidates | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
+| 29 | GET | /api/staff/shifts/inbox | inbox | staff | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
+| 30 | POST | /api/staff/shifts/tasks/:id | create | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 31 | GET | /api/staff/tasks | list | staff | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、500/INTERNAL_SERVER_ERROR |
+| 32 | GET | /api/staff/tasks/:id | detail | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 33 | POST | /api/staff/tasks/:id/accept | accept | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 34 | POST | /api/staff/tasks/:id/complete | complete | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 35 | POST | /api/staff/tasks/:id/hold/cancel | cancelHold | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 36 | POST | /api/staff/tasks/:id/reject | reject | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 37 | POST | /api/staff/tasks/:id/time-logs | append | staff | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 38 | GET | /api/staff/tasks/:id/timeline | timeline | staff | — | 对象 | 401/UNAUTHORIZED、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 39 | GET | /api/store/slots/:slotId/staff-gap | board | store | — | 对象 | 401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、500/INTERNAL_SERVER_ERROR |
+| 40 | POST | /api/store/slots/:slotId/staff-gap/invite | invite | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
+| 41 | GET | /api/store/staff/attendance-code | attendanceCode | store | — | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、500/INTERNAL_SERVER_ERROR |
+| 42 | POST | /api/store/tasks/:taskId/attendance | record | store | 有 | 对象 | 400/BAD_REQUEST、401/UNAUTHORIZED、403/FORBIDDEN、404/NOT_FOUND、409/CONFLICT、422/UNPROCESSABLE_ENTITY、500/INTERNAL_SERVER_ERROR |
 
 ### 支付（3）
 

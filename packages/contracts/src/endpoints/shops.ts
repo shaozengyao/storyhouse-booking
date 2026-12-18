@@ -5,7 +5,7 @@
  * 修改本文件后必须执行 npm run generate，再 npm run verify。
  */
 import { ReviewDecisionDtoSchema, RoomFormDtoSchema, TakeDownDtoSchema, ThemeFormDtoSchema, UpdateShopConfigDtoSchema } from '../schemas/bodies.js';
-import { ShopSchema, ThemeSchema } from '../schemas/responses.js';
+import { ShopSchema, ThemeAssetPackSchema, ThemeSchema } from '../schemas/responses.js';
 import { envelope, jsonObject, paged } from '../common/envelope.js';
 import { errorsOf, paramsOf, queryOf, type ContractEndpoint } from '../registry.js';
 
@@ -297,6 +297,23 @@ export const shopsEndpoints: ContractEndpoint[] = [
       body: null,
     },
     success: { status: 200, schema: envelope(jsonObject()) },
+    errors: errorsOf([401, 403, 404, 500]),
+  },
+  {
+    method: 'GET',
+    paths: ['/api/store/themes/:themeId/asset-pack'],
+    summary: '门店与主题：assetPack',
+    tag: '门店与主题',
+    controller: 'ThemesController',
+    handler: 'assetPack',
+    source: 'apps/api/src/modules/shops/themes.controller.ts',
+    auth: { kind: 'store', roles: ['SHOP_MANAGER'] },
+    request: {
+      query: queryOf([]),
+      params: paramsOf(['themeId']),
+      body: null,
+    },
+    success: { status: 200, schema: envelope(ThemeAssetPackSchema) },
     errors: errorsOf([401, 403, 404, 500]),
   },
   {

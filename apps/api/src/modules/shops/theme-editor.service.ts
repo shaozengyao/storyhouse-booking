@@ -65,6 +65,91 @@ export interface LatestPrecheckLink {
   riskLevel: ReviewRiskLevel;
 }
 
+/** 商家素材包四类：封面 / 剧照 / 角色立绘 / 服装参考 */
+export type ThemeAssetPackCategoryKey = 'COVER' | 'GALLERY' | 'PORTRAIT' | 'COSTUME';
+
+export interface ThemeAssetPackItem {
+  id: string;
+  name: string;
+  fileName: string;
+  url: string;
+}
+
+export interface ThemeAssetPackCategory {
+  key: ThemeAssetPackCategoryKey;
+  label: string;
+  items: ThemeAssetPackItem[];
+}
+
+export interface ThemeAssetPack {
+  themeId: string;
+  themeName: string;
+  shopId: string;
+  totalCount: number;
+  categories: ThemeAssetPackCategory[];
+}
+
+const ASSET_PACK_LABELS: Record<ThemeAssetPackCategoryKey, string> = {
+  COVER: '封面',
+  GALLERY: '剧照',
+  PORTRAIT: '角色立绘',
+  COSTUME: '服装参考',
+};
+
+/** 素材 URL 可能是绝对地址或 /api/media 路径：取扩展名做下载文件名，未知时按演示图 webp 处理 */
+function assetExtension(url: string): string {
+  try {
+    const pathname = new URL(url, 'http://localhost').pathname;
+    const matched = /\.([A-Za-z0-9]{2,5})$/.exec(pathname);
+    return matched ? `.${matched[1].toLowerCase()}` : '.webp';
+  } catch {
+    return '.webp';
+  }
+}
+
+/** 演示/媒体地址统一收敛为站内 /api/media 路径，前端下载走同源代理，避免跨域失败 */
+function normalizeAssetUrl(url: string): string {
+  try {
+    const parsed = new URL(url, 'http://localhost');
+    if (parsed.pathname.startsWith('/api/media/')) {
+      return `${parsed.pathname}${parsed.search}`;
+    }
+  } catch {
+    // 非标准 URL 时原样返回，由前端展示与下载逻辑兜底
+  }
+  return url;
+}
+
+/** 文件名去掉系统保留字符与换行，保留中文；每段限 40 字避免超长 */
+function fileNamePart(value: string | number): string {
+  return String(value ?? '')
+    .replace(/[\\/:*?"<>|\r\n\t]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40);
+}
+
+function buildAssetFileName(
+  parts: Array<string | number>,
+  url: string,
+  used: Set<string>,
+): string {
+  const base =
+    parts
+      .map((part) => fileNamePart(part))
+      .filter(Boolean)
+      .join('-') || '素材';
+  const extension = assetExtension(url);
+  let candidate = `${base}${extension}`;
+  let index = 2;
+  while (used.has(candidate)) {
+    candidate = `${base}-${index}${extension}`;
+    index += 1;
+  }
+  used.add(candidate);
+  return candidate;
+}
+
 /**
  * 门店端供给上新（PS-39 / PS-39b / PS-40）：
  * - 主题与场地最小表单写入；
@@ -142,6 +227,140 @@ export class ThemeEditorService {
             reviewedAt: toIso(lastReview.reviewedAt),
           }
         : null,
+    };
+  }
+
+  /**
+   * 商家素材包清单（门店端主题详情）：
+   * - 只取本店、该主题且未软删的上架素材；
+   * - 封面/剧照来自 theme_asset，角色立绘来自 theme_character，服装参考来自 theme_costume；
+   * - 四类恒定返回，空类给出 0 条，由前端渲染明确空态；
+   * - 仅下发清单与公开媒体 URL，不在服务端另存或引入外部存储。
+   */
+  async getAssetPack(user: AuthUser, themeId: string): Promise<ThemeAssetPack> {
+    const theme = await this.db.queryOne<{ id: number; shopId: number; name: string }>(
+      'SELECT id, shop_id AS shopId, name FROM theme WHERE id = ?',
+      [Number(themeId)],
+    );
+    if (!theme) {
+      throw new NotFoundException({ code: 40400, message: '主题不存在' });
+    }
+    assertShopAccess(user, theme.shopId);
+
+    const assets = await this.db.query<{ id: number; assetType: string; url: string }>(
+      `SELECT id, asset_type AS assetType, url
+         FROM theme_asset
+        WHERE theme_id = ? AND deleted_at IS NULL
+          AND asset_type IN ('COVER', 'GALLERY', 'COSTUME')
+        ORDER BY FIELD(asset_type, 'COVER', 'GALLERY', 'COSTUME'), sort_no, id`,
+      [theme.id],
+    );
+    const characters = await this.db.query<{ id: number; name: string; portraitUrl: string }>(
+      `SELECT id, name, portrait_url AS portraitUrl
+         FROM theme_character
+        WHERE theme_id = ? AND shop_id = ? AND status = 'ONLINE'
+          AND portrait_url IS NOT NULL AND TRIM(portrait_url) <> ''
+        ORDER BY sort_no, id`,
+      [theme.id, theme.shopId],
+    );
+    const costumes = await this.db.query<{
+      id: number;
+      name: string;
+      imageUrl: string;
+      characterName: string;
+    }>(
+      `SELECT k.id, k.name, k.image_url AS imageUrl, c.name AS characterName
+         FROM theme_costume k
+         JOIN theme_character c ON c.id = k.character_id
+        WHERE k.theme_id = ? AND k.shop_id = ? AND k.status = 'ONLINE'
+          AND k.image_url IS NOT NULL AND TRIM(k.image_url) <> ''
+          AND c.status = 'ONLINE'
+        ORDER BY c.sort_no, c.id, k.sort_no, k.id`,
+      [theme.id, theme.shopId],
+    );
+
+    const usedFileNames = new Set<string>();
+    const coverAssets = assets.filter((item) => item.assetType === 'COVER');
+    const galleryAssets = assets.filter((item) => item.assetType === 'GALLERY');
+    const costumeAssets = assets.filter((item) => item.assetType === 'COSTUME');
+
+    const categories: ThemeAssetPackCategory[] = [
+      {
+        key: 'COVER',
+        label: ASSET_PACK_LABELS.COVER,
+        items: coverAssets.map((asset, index) => ({
+          id: `asset-${asset.id}`,
+          name: coverAssets.length > 1 ? `封面 ${index + 1}` : '封面',
+          fileName: buildAssetFileName(
+            [theme.name, '封面', ...(coverAssets.length > 1 ? [index + 1] : [])],
+            asset.url,
+            usedFileNames,
+          ),
+          url: normalizeAssetUrl(asset.url),
+        })),
+      },
+      {
+        key: 'GALLERY',
+        label: ASSET_PACK_LABELS.GALLERY,
+        items: galleryAssets.map((asset, index) => ({
+          id: `asset-${asset.id}`,
+          name: `剧照 ${index + 1}`,
+          fileName: buildAssetFileName(
+            [theme.name, '剧照', index + 1],
+            asset.url,
+            usedFileNames,
+          ),
+          url: normalizeAssetUrl(asset.url),
+        })),
+      },
+      {
+        key: 'PORTRAIT',
+        label: ASSET_PACK_LABELS.PORTRAIT,
+        items: characters.map((character) => ({
+          id: `character-${character.id}`,
+          name: character.name,
+          fileName: buildAssetFileName(
+            [theme.name, '立绘', character.name],
+            character.portraitUrl,
+            usedFileNames,
+          ),
+          url: normalizeAssetUrl(character.portraitUrl),
+        })),
+      },
+      {
+        key: 'COSTUME',
+        label: ASSET_PACK_LABELS.COSTUME,
+        items: [
+          ...costumeAssets.map((asset, index) => ({
+            id: `asset-${asset.id}`,
+            name: costumeAssets.length > 1 ? `服装素材 ${index + 1}` : '服装素材',
+            fileName: buildAssetFileName(
+              [theme.name, '服装素材', ...(costumeAssets.length > 1 ? [index + 1] : [])],
+              asset.url,
+              usedFileNames,
+            ),
+            url: normalizeAssetUrl(asset.url),
+          })),
+          ...costumes.map((costume) => ({
+            id: `costume-${costume.id}`,
+            name: `${costume.characterName} · ${costume.name}`,
+            fileName: buildAssetFileName(
+              [theme.name, '服装', costume.characterName, costume.name],
+              costume.imageUrl,
+              usedFileNames,
+            ),
+            url: normalizeAssetUrl(costume.imageUrl),
+          })),
+        ],
+      },
+    ];
+
+    return {
+      themeId: String(theme.id),
+      themeName: theme.name,
+      shopId: String(theme.shopId),
+      totalCount: categories.reduce((sum, category) => sum + category.items.length, 0),
+      categories,
     };
   }
 

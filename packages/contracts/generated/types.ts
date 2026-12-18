@@ -931,6 +931,30 @@ export interface Shop {
   [key: string]: unknown;
 }
 
+export interface ThemeAssetPackCategory {
+  key: "COVER" | "GALLERY" | "PORTRAIT" | "COSTUME";
+  label: string;
+  items: ThemeAssetPackItem[];
+  [key: string]: unknown;
+}
+
+export interface ThemeAssetPackItem {
+  id: string;
+  name: string;
+  fileName: string;
+  url: string;
+  [key: string]: unknown;
+}
+
+export interface ThemeAssetPack {
+  themeId: string;
+  themeName: string;
+  shopId: string;
+  totalCount: number;
+  categories: ThemeAssetPackCategory[];
+  [key: string]: unknown;
+}
+
 export interface Theme {
   id: string;
   shopId: string;
@@ -2579,6 +2603,8 @@ export interface StoreThemesCreatePostQuery {
 export type StoreThemesCreatePostBody = ThemeFormDto;
 
 export type StoreThemesCreatePostResponse = { code: 0; message: "ok"; data: Theme; traceId?: string; [key: string]: unknown; };
+
+export type StoreThemesByThemeIdAssetPackAssetPackResponse = { code: 0; message: "ok"; data: ThemeAssetPack; traceId?: string; [key: string]: unknown; };
 
 export type StoreThemesByThemeIdCharactersListResponse = { code: 0; message: "ok"; data: { [key: string]: unknown; }; traceId?: string; [key: string]: unknown; };
 
