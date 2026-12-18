@@ -363,6 +363,7 @@ export class PublicService {
     }
     const row = await this.db.queryOne<Record<string, unknown>>(
       `SELECT l.share_no AS shareNo, sh.id AS shopId, sh.name AS shopName, sh.address, sh.phone,
+              u.nickname AS inviterName,
               t.id AS themeId, t.name AS themeName,
               s.id AS slotId, s.start_at AS startAt, s.sold_seats AS soldSeats,
               s.min_players AS minPlayers, s.max_players AS maxPlayers, s.status AS slotStatus,
@@ -375,6 +376,7 @@ export class PublicService {
          JOIN theme t ON t.id = l.theme_id
          JOIN slot s ON s.id = l.slot_id
          JOIN room r ON r.id = s.room_id
+         LEFT JOIN wx_user u ON u.id = l.inviter_wx_user_id
         WHERE l.share_no = ? AND l.status = 'ACTIVE'
           AND sh.status = 'ACTIVE' AND t.status = 'ACTIVE' AND t.review_status = 'APPROVED'`,
       [no],
@@ -395,6 +397,7 @@ export class PublicService {
         : `还差 ${need} 人`;
     return {
       shareNo: no,
+      inviterName: (row.inviterName as string | null) || '一位玩家',
       needText,
       shareable: slotStatus !== 'CANCELLED' && slotStatus !== 'DONE',
       shop: {

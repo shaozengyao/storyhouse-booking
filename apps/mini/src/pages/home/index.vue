@@ -9,7 +9,7 @@ import IxStamp from '@/components/immersive/IxStamp.vue';
 import IxTicket from '@/components/immersive/IxTicket.vue';
 import IxWaxSeal from '@/components/immersive/IxWaxSeal.vue';
 import { api, ensureLogin } from '@/utils/api';
-import { dateStr, money, timeOf } from '@/utils/format';
+import { dateStr, money, timeOf, dateLabel } from '@/utils/format';
 import { orderStatusText } from '@/utils/order-status';
 import { FEATURES } from '@/utils/features';
 import { resolveShopContext, type ShopContext } from '@/utils/shop-context';
@@ -24,6 +24,13 @@ const dailyOfferEnabled = ref(FEATURES.dailyOffers);
 const shopContext = ref<ShopContext | null>(null);
 const shop = ref<Shop | null>(null);
 const entrance = ref<{ scene?: string; shareNo?: string }>({});
+/** 分享落地：受邀进入时展示邀请人与场次进度（不伪造） */
+const invite = ref<{
+  inviterName: string;
+  needText: string;
+  shop: { name: string };
+  slot: { id: string; startAt: string };
+} | null>(null);
 
 /** 外层票箱：当前最需要处理的一张票（进行中 > 待到场 > 待成局 > 待支付） */
 const myTicket = ref<Order | null>(null);
@@ -112,6 +119,14 @@ async function load(): Promise<void> {
   try {
     const context = await resolveShopContext(entrance.value);
     shopContext.value = context;
+    if (entrance.value.shareNo) {
+      try {
+        const landing = await api.getShareLanding(entrance.value.shareNo);
+        invite.value = landing.data as unknown as typeof invite.value;
+      } catch {
+        invite.value = null;
+      }
+    }
     if (!context) {
       themes.value = [];
       tonight.value = [];
@@ -150,8 +165,24 @@ async function load(): Promise<void> {
   }
 }
 
+/** 分享/门店码归因：从首页进主题时继续携带，避免链路断在首页 */
+function attribution(): string {
+  const pairs: string[] = [];
+  if (entrance.value.shareNo) pairs.push(`shareNo=${encodeURIComponent(entrance.value.shareNo)}`);
+  if (entrance.value.scene) pairs.push(`qr=${encodeURIComponent(entrance.value.scene)}`);
+  return pairs.length ? `&${pairs.join('&')}` : '';
+}
+
 function openTheme(themeId: string): void {
-  uni.navigateTo({ url: `/pages/theme/index?id=${themeId}&entryScene=home` });
+  uni.navigateTo({ url: `/pages/theme/index?id=${themeId}&entryScene=home${attribution()}` });
+}
+
+/** 受邀进入：保留 shareNo 进接收者页，加入后定位原场次 */
+function openInvite(): void {
+  if (!entrance.value.shareNo) return;
+  uni.navigateTo({
+    url: `/pages/share/index?shareNo=${encodeURIComponent(entrance.value.shareNo)}`,
+  });
 }
 
 function openToday(): void {
@@ -306,6 +337,16 @@ onPullDownRefresh(async () => {
     </view>
 
     <template v-else>
+      <view v-if="invite" class="invite" @tap="openInvite">
+        <view class="invite__tx">
+          <text class="invite__line">{{ invite.inviterName }} 邀请你</text>
+          <text class="invite__meta sh-mono">
+            {{ dateLabel(invite.slot.startAt) }} {{ timeOf(invite.slot.startAt) }} · {{ invite.needText }}
+          </text>
+        </view>
+        <text class="invite__go">加入这场 ›</text>
+      </view>
+
       <!-- 有票：首屏只出票根与一个主行动 -->
       <template v-if="hasTicket && myTicket">
         <view class="hero">
@@ -1239,6 +1280,43 @@ onPullDownRefresh(async () => {
   font-size: 22rpx;
   color: $i-muted;
   text-decoration: underline;
+}
+
+/* 受邀进入：一行身份 + 一行场次，点击进接收者页 */
+.invite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 24rpx;
+  padding: 20rpx 24rpx;
+  border: 1rpx solid rgba(230, 180, 92, 0.28);
+  border-radius: 6rpx;
+  background: rgba(230, 180, 92, 0.08);
+}
+
+.invite__tx {
+  flex: 1;
+  min-width: 0;
+}
+
+.invite__line {
+  display: block;
+  color: $i-ink;
+  font-size: 26rpx;
+}
+
+.invite__meta {
+  display: block;
+  margin-top: 4rpx;
+  color: $i-ink-2;
+  font-size: 24rpx;
+}
+
+.invite__go {
+  flex-shrink: 0;
+  color: $i-gold;
+  font-size: 24rpx;
 }
 
 .lock {

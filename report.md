@@ -274,3 +274,73 @@ e2e 复现说明：本机 `apps/api/.env`（未跟踪）里 `MINI_MIN_SUPPORTED_
 1. 素材包、真实小程序码仍无数据源，页面统一显示「暂未接入」，不画假码。
 2. 「商家准备度」的角色卡总数取自主题角色配置，发放状态取自订单角色卡接口；未新增接口。
 3. 本轮未改 NPC 工作台逻辑，NPC 合并时需以本 HEAD 为新基线。
+
+---
+
+# 9. 回归补丁：邀请接收者态 + 海报 PNG（基线 `4bf27fa`）
+
+## 9.1 结论与范围
+
+最终合并版 `4bf27fa` 把两条已关闭的 P0 带回了旧实现：`shareNo` 落地只剩普通首页/票根，海报又退回 `.svg`。本轮直接在 `4bf27fa` 上打补丁，不重做 NPC 五页。
+
+| 项 | 内容 |
+| --- | --- |
+| 补丁分支 | `fix/invite-poster-regression-20261218-1645`（从 `4bf27fa` 拉出） |
+| 范围 | `apps/mini/src/pages/home/index.vue`、`apps/mini/src/pages/share/index.vue`、`apps/api/src/modules/public/public.service.ts`、新增 1 个 e2e + 1 个单测；`apps/mini/src/staff/*` 与员工会话恢复（`staff-auth.*`、`staff-session-restore.e2e-spec.ts`）一行未改 |
+| 未做 | 未合并 `main`、未 push、未 force；`ASSET_BASE=3000` 的演示图片问题留给部署侧，代码里不硬改 |
+
+## 9.2 P0-1 邀请接收者态（`#/?shareNo=…`）
+
+- `apps/mini/src/pages/home/index.vue`
+  - 恢复 `invite` 状态与 `api.getShareLanding(shareNo)` 调用：`shareNo` 仍由 `resolveShopContext` 解析门店，同时拿到邀请人/场次/还差人数。
+  - 恢复邀请卡渲染块（`<template v-else>` 首位）：「X 邀请你 / 12月19日 周六 19:00 · 还差 4 人 / 加入这场 ›」，样式沿用 rpx（26/24rpx），不破坏 320/375。
+  - 恢复 `openInvite()`：带 `shareNo` 进接收者页；恢复 `attribution()`，首页进主题继续携带 `shareNo/qr`，归因链不断。
+- `apps/mini/src/pages/share/index.vue`
+  - 恢复 `isReceiver` 接收者态：只带 `shareNo` 时不再二次生成分享卡（避免一次邀请被重复计数），海报署名用 `inviterName`。
+  - 恢复接收者动作：「加入这场 19:00 · 还差 4 人」+「先看主题」+「邀请来自 X」；隐藏「邀请语编辑/分享给好友」。
+  - `openLanding()` 改为直接进该场次选场页（`/pages/slots/index?themeId=…&slotId=…&shareNo=…`），选场页既有逻辑按 `slotId` 定位日期并打开该场确认单，不再停在「今天」。
+  - 海报页脚文案恢复为「微信搜「戏舍」小程序进店；到店出示票根核销码」，去掉「暂未接入小程序码」话术。
+- `apps/api/src/modules/public/public.service.ts`：`getShareLanding` 补 `LEFT JOIN wx_user u ON u.id = l.inviter_wx_user_id` 并返回 `inviterName`（空则「一位玩家」），字段口径与 `share_link` 一致。
+
+## 9.3 P0-2 海报必须真 PNG
+
+- `apps/mini/src/pages/share/index.vue`：`savePoster()` 恢复走 `savePosterFile()`；H5 下 `exportSvgAsPng(svg)` → `canvas.toDataURL('image/png')` → `downloadPng(dataUrl, '*.png')`，埋点带 `format: 'png'`；canvas 不可用时才回落 SVG；小程序端仍走 `downloadPoster` 原能力（`#ifdef H5` 条件编译，mp-weixin 构建不含 canvas 代码）。
+- 新增 `apps/mini/src/utils/poster.spec.ts`：断言海报文案/场次信息、不画假二维码；断言 H5 导出为 `data:image/png;base64`，解码后前 4 字节为 `\x89PNG`，文件名 `.png`，`downloadPng` 触发一次下载。
+
+## 9.4 新增 e2e（`apps/api/test/share-invite-regression.e2e-spec.ts`，6 条）
+
+1. 落地返回邀请人昵称（非「一位玩家」、不含 mock 字样）→ 首页可渲染「X 邀请你」。
+2. 落地返回「还差 3 人」+ 原场次/余位/门店，免登录可读。
+3. 受邀人从落地加入原场次：订单落在该 slot 且 `source_channel=SHARE`、`share_link_id` 指向原 shareNo。
+4. 受邀人加入后落地人数刷新：「还差 4 人」→「还差 3 人」，`soldSeats` 同步。
+5. 失效邀请 404，不返回门店/场次，不伪造。
+6. 落地字段足以渲染海报（门店/时间/还差人数/主题齐全），且不含 `PUBLISHED/LOCKED` 内部枚举。
+
+另修一处**测试隔离**（非产品逻辑）：`apps/api/test/b1-messages.e2e-spec.ts` 在 `beforeAll` 清空 demo 玩家的 `INBOX` 未读，避免其他用例残留消息导致「提醒前未读为 0」随执行顺序偶发失败；冷缓存顺序下曾复现 1 条失败，修复后冷/热缓存均全绿。
+
+## 9.5 验证记录（干净库）
+
+| 项 | 命令 | 结果 |
+| --- | --- | --- |
+| 干净库 | `DROP DATABASE → db-v2/bootstrap.sh --skip-grants` | 97 表 / 9 视图 / 50 场次 |
+| 全量 e2e（冷缓存） | `jest --config test/jest-e2e.json --runInBand --no-cache` | **41 套 / 337 条全部通过**（含新增 6 条，≥331） |
+| 全量 e2e（热缓存） | 同上（不带 `--no-cache`） | 41 套 / 337 条全部通过 |
+| typecheck | `npm run typecheck` | api / store / mini 全通过 |
+| 契约 | `npm run contracts:check` | 33 个契约测试通过 |
+| 权限 | `npm run permissions:verify` | 端点 360 / 身份 10 / 单元格 3600 全覆盖 |
+| 构建 | `build:h5`、`build:mp-weixin`、`build -w @storyhouse/store`、`build -w @storyhouse/api` | 全部成功 |
+| 小程序单测 | `npm run test -w @storyhouse/mini` | 13 套 / 97 条全部通过（含海报 PNG 2 条） |
+
+## 9.6 截图（`docs/screenshots/invite-poster-regression/`）
+
+演示数据：干净库 + 分享卡 `shareNo=share_9_mxsrl2j5`（场次 9 · 雾港谜案 · 12-19 19:00 · 还差 4 人），邀请人「玩家小满」。
+
+- `home-invite-375.png`：`#/?shareNo=…` 首页顶部出现「玩家小满 邀请你 / 12月19日 周六 19:00 · 还差 4 人 / 加入这场 ›」，下方仍是原票根。
+- `home-invite-320.png`：320 宽下邀请卡单行不溢出、不换行错位。
+- `share-receiver-375.png`：接收者页显示邀请人、还差人数、「加入这场 19:00 · 还差 4 人」「先看主题」，无「暂未接入小程序码」话术，也无转发动作。
+
+## 9.7 说明
+
+1. 上一条消息里的两条 P1（补录核销原因落审计、退款单票根列表隐藏核销码）在 `4bf27fa` 中未被回归，本轮验证仍在：`apps/store/src/components/CheckinDesk.vue` 提交 `reason`、`apps/mini/src/pages/orders/index.vue` 用 `refundLocked()` 隐藏核销码并展示退款状态。
+2. `ASSET_BASE` 指向 3000 端口导致演示图片 404 的问题由部署侧修复，本轮不在代码里改常量。
+3. 320 下票根右缘的既有无损裁切沿用上一版样式，本轮只保证新增邀请卡在 320 无溢出。

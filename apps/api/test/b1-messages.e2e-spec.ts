@@ -140,6 +140,13 @@ describe('Batch 1 拼场站内闭环与消息中心 (e2e)', () => {
       .expect(201);
     playerToken = miniLogin.body.data.accessToken;
     wxUserId = String(miniLogin.body.data.wxUserId);
+    // 测试隔离：其他用例会给同一个 demo 玩家留下站内消息，先清空该玩家未读收件箱，
+    // 保证本用例「提醒前未读为 0」的前置条件不受执行顺序影响（不改产品逻辑）。
+    await adminExecute(
+      `DELETE FROM notification_record
+        WHERE channel = 'INBOX' AND receiver_type = 'WX_USER' AND receiver_id = ?`,
+      [Number(wxUserId)],
+    );
   }, 60000);
 
   afterAll(async () => {

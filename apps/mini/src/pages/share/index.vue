@@ -4,10 +4,12 @@ import { onLoad, onShareAppMessage } from '@dcloudio/uni-app';
 import type { OrderDetail, ShareCardResult } from '@storyhouse/types';
 import { api, ensureLogin, getUserName } from '@/utils/api';
 import { buildPosterSvg, downloadPoster } from '@/utils/poster';
+import { downloadPng, exportSvgAsPng } from '@/utils/tryon-export';
 import { dateLabel, timeOf } from '@/utils/format';
 
 interface ShareLanding {
   shareNo: string;
+  inviterName?: string;
   needText: string;
   shareable: boolean;
   shop: { id: string; name: string; address: string; phone: string | null };
@@ -43,6 +45,9 @@ const rootClass = computed(() => (motionOn.value ? 'sh-page' : 'sh-page reduce-m
 
 /** 分享卡昵称：当前登录玩家；未登录回落「一位玩家」，不再写死（AC-B25-3-08） */
 const nickname = ref(getUserName() || '一位玩家');
+/** 接收者态：只带 shareNo 进入时，不展示“帮我转发”的动作 */
+const isReceiver = computed(() => Boolean(shareNo.value) && !slotId.value && !orderId.value);
+const inviterName = computed(() => landing.value?.inviterName || nickname.value);
 const title = computed(() => share.value?.title ?? fallback.value?.title ?? '一起来开场');
 const needText = computed(() => landing.value?.needText || fallbackNeedText.value);
 const shareable = computed(() => landing.value?.shareable !== false && !orderCancelled.value);
@@ -173,6 +178,10 @@ async function load(): Promise<void> {
       // 阅读进度先渲染，AI 文案随后补上：未登录也能看
       loading.value = false;
       void trackVisit(shareNo.value);
+      // 接收者态：不再生成新分享卡，避免一次邀请被重复计数
+      if (isReceiver.value) {
+        return;
+      }
     } catch (err) {
       error.value = (err as Error).message;
       loading.value = false;
@@ -242,20 +251,37 @@ function savePoster(): void {
       needText: needText.value,
       coverUrl: coverUrl.value || undefined,
     });
-    const downloaded = downloadPoster(svg, `storyhouse-${shareNo.value || slotId.value}.svg`);
-    trackShare('share_poster_save', { saved: downloaded });
-    uni.showToast({
-      title: downloaded ? '海报已保存，去微信分享吧' : '保存失败，可长按图片保存',
-      icon: 'none',
-    });
-  } catch {
-    uni.showToast({ title: '保存失败，可长按图片保存', icon: 'none' });
+    void savePosterFile(svg);
   } finally {
     saving.value = false;
   }
 }
 
-/** 分享落地出口：进主题详情（不被强制送回首页），保留 shareNo 归因 */
+/** H5 必须交付 PNG（SVG 在微信/相册不可直接使用）；小程序端仍走原保存能力 */
+async function savePosterFile(svg: string): Promise<void> {
+  // #ifdef H5
+  try {
+    const png = await exportSvgAsPng(svg);
+    const saved = downloadPng(png.dataUrl, `storyhouse-${shareNo.value || slotId.value}.png`);
+    trackShare('share_poster_save', { saved, format: 'png' });
+    uni.showToast({
+      title: saved ? '海报已保存为 PNG，去微信分享吧' : '保存失败，可长按图片保存',
+      icon: 'none',
+    });
+    return;
+  } catch {
+    // 画布不可用时回落 SVG，至少不空转
+  }
+  // #endif
+  const downloaded = downloadPoster(svg, `storyhouse-${shareNo.value || slotId.value}.svg`);
+  trackShare('share_poster_save', { saved: downloaded, format: 'svg' });
+  uni.showToast({
+    title: downloaded ? '海报已保存，去微信分享吧' : '保存失败，可长按图片保存',
+    icon: 'none',
+  });
+}
+
+/** 分享落地出口：直接进该场次选场页并保留 shareNo 归因，1 步即可加入 */
 function openLanding(): void {
   const themeId = landing.value?.theme.id;
   if (!themeId) {
@@ -263,7 +289,19 @@ function openLanding(): void {
     return;
   }
   trackShare('share_click', { channel: 'landing' });
-  uni.navigateTo({ url: `/pages/theme/index?id=${themeId}&entryScene=share` });
+  const slotQuery = landing.value?.slot.id ? `&slotId=${landing.value.slot.id}` : '';
+  uni.navigateTo({
+    url: `/pages/slots/index?themeId=${themeId}&entryScene=share&shareNo=${encodeURIComponent(shareNo.value)}${slotQuery}`,
+  });
+}
+
+/** 接收者：先看主题（不强推下单），同样保留归因 */
+function openThemeOnly(): void {
+  const themeId = landing.value?.theme.id;
+  if (!themeId) return;
+  uni.navigateTo({
+    url: `/pages/theme/index?id=${themeId}&entryScene=share&shareNo=${encodeURIComponent(shareNo.value)}`,
+  });
 }
 
 function copyInvite(): void {
@@ -330,7 +368,7 @@ onLoad((options) => {
           <view class="poster__content">
             <view>
               <view class="poster__brand">戏舍 · STORYHOUSE</view>
-              <view class="poster__inviter">{{ nickname }} 邀请你</view>
+              <view class="poster__inviter">{{ isReceiver ? inviterName : nickname }} 邀请你</view>
               <view class="poster__title">{{ title }}</view>
               <view class="poster__copy">{{ copyText }}</view>
             </view>
@@ -338,7 +376,7 @@ onLoad((options) => {
               <view class="info-block__shop">{{ shopName || '戏舍门店' }}</view>
               <view v-if="whenText" class="info-block__when">{{ whenText }}</view>
               <view v-if="needText" class="info-block__need">{{ needText }}</view>
-              <view class="info-block__note">暂未接入小程序码，请在小程序内搜「戏舍」</view>
+              <view class="info-block__note">微信搜「戏舍」小程序进店；到店出示票根核销码</view>
             </view>
           </view>
         </view>
@@ -347,7 +385,7 @@ onLoad((options) => {
         <view v-else-if="aiFailed" class="tip">AI 文案生成失败，已使用模板文案，可编辑后分享</view>
         <view v-else-if="error" class="tip">{{ error }}</view>
 
-        <view class="edit-card">
+        <view v-if="!isReceiver" class="edit-card">
           <view class="edit-card__head">
             <text class="edit-card__title">邀请语</text>
             <text class="edit-card__count sh-mono">{{ copyText.length }}/40</text>
@@ -363,7 +401,16 @@ onLoad((options) => {
           <view class="edit-card__hint">编辑后分享会记住这句邀请语</view>
         </view>
 
-        <view class="actions">
+        <!-- 接收者态：只给「加入这场」与「先看主题」，不要求转发 -->
+        <view v-if="isReceiver" class="actions">
+          <view v-if="landing" class="sh-btn" :class="{ 'sh-btn--disabled': !shareable }" @tap="openLanding">
+            加入这场{{ whenText ? ` ${timeOf(landing.slot.startAt)}` : '' }}{{ needText ? ` · ${needText}` : '' }}
+          </view>
+          <view class="sh-btn sh-btn--ghost" @tap="openThemeOnly">先看主题</view>
+          <text class="share-note">邀请来自 {{ inviterName }}；角色卡在核销后发放，与分享无关。</text>
+        </view>
+
+        <view v-else class="actions">
           <button class="sh-btn" open-type="share" :disabled="!shareable" @tap="trackShare('share_click', { channel: 'friend' })">分享给好友</button>
           <text class="share-note">分享不设奖励，也不解锁角色卡。</text>
           <view v-if="landing" class="sh-btn sh-btn--ghost" @tap="openLanding">进入这场戏</view>
