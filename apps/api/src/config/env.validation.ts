@@ -52,10 +52,15 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     AI_MODEL: Joi.string().default('gpt-4o-mini'),
     AI_IMAGE_MODEL: Joi.string().allow('').default(''),
     AI_TIMEOUT_MS: Joi.number().integer().positive().default(60000),
-    AI_MONTHLY_BUDGET_CNY: Joi.number().integer().min(0).default(0),
+    // 保守默认月度预算（元）；0 仅开发/测试可显式关闭，生产必须 > 0
+    AI_MONTHLY_BUDGET_CNY: Joi.number().integer().min(0).default(200),
     AI_FEATURE_FLAGS: Joi.string().allow('').default('AI-01,AI-03,AI-07,AI-08'),
     AI_MOCK_DELAY_MS: Joi.number().integer().min(0).default(120),
     AI_MOCK_FAIL_RATE: Joi.number().min(0).max(1).default(0),
+    // 图片链路：mock 用门店素材合成概念图；real 仅保留接口，未接入供应商时明确报错
+    AI_IMAGE_PROVIDER: Joi.string().valid('mock', 'real').default('mock'),
+    AI_IMAGE_BASE_URL: Joi.string().allow('').default(''),
+    AI_IMAGE_API_KEY: Joi.string().allow('').default(''),
 
     // B2.5 块④：Q-12 默认「编辑已上架主题即生成复审，不中断售卖」；
     // 置为 false 可隔离回退为直接保存（后续 Q-12 定稿时再调整）
@@ -104,6 +109,11 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
 
     // B3-2b 日终对账：每日 00:10 后自动对昨日营业门店执行；测试可关闭以保证确定性
     RECONCILE_DAILY_ENABLED: Joi.boolean().truthy('true').falsy('false').default(true),
+
+    // 公开媒体目录：演示图片单份托管根目录（相对启动目录或绝对路径）
+    MEDIA_ROOT: Joi.string().default('media'),
+    // 图片缓存时长（秒），演示替换图片时用 ?v=2 规避缓存
+    MEDIA_CACHE_MAX_AGE_SECONDS: Joi.number().integer().min(0).max(2592000).default(86400),
 
     // B3-3c 客户端版本门禁：空值表示不启用最低版本限制
     MINI_MIN_SUPPORTED_VERSION: Joi.string()
@@ -167,6 +177,9 @@ function collectProductionViolations(env: Record<string, unknown>): string[] {
   }
   if (env.DB_PASSWORD === 'storyhouse') {
     failures.push('生产环境 DB_PASSWORD 不能使用默认弱口令');
+  }
+  if (!(Number(env.AI_MONTHLY_BUDGET_CNY) > 0)) {
+    failures.push('生产环境必须配置 AI_MONTHLY_BUDGET_CNY > 0（0 表示关闭预算熔断，仅开发/测试可用）');
   }
 
   return failures;

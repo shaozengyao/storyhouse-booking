@@ -46,6 +46,11 @@ export class PlatformScopeGuard implements CanActivate {
 
     const method = (request.method ?? 'GET').toUpperCase();
 
+    // 公开图片：<image> 请求无法携带令牌，媒体路由不参与身份域隔离
+    if (isMediaPath(path) && (method === 'GET' || method === 'HEAD')) {
+      return true;
+    }
+
     if (user.scope === 'platform') {
       await this.assertPlatformActive(user, request, path);
       if (isOpsPath(path)) {
@@ -128,6 +133,11 @@ function normalizePath(raw: string): string {
 
 function isOpsPath(path: string): boolean {
   return path === '/api/ops' || path.startsWith('/api/ops/');
+}
+
+/** 公开只读媒体（演示图片），任何身份域都可读取 */
+function isMediaPath(path: string): boolean {
+  return path === '/api/media' || path.startsWith('/api/media/');
 }
 
 /** 过渡期保留：REGIONAL_OPS 仅 GET 可看审核与门店（brief §1.4.6），写操作一律 403 */

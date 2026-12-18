@@ -1,0 +1,48 @@
+{
+  "total": 61,
+  "ok": 61,
+  "contentTypes": [
+    "image/webp"
+  ],
+  "widths": [
+    "1080",
+    "1600",
+    "1920"
+  ],
+  "cacheControl": [
+    "public, max-age=86400"
+  ],
+  "theme2Refreshed": [
+    {
+      "file": "poster.webp",
+      "status": 200,
+      "contentType": "image/webp",
+      "matchShared": true
+    },
+    {
+      "file": "stills/still-1.webp",
+      "status": 200,
+      "contentType": "image/webp",
+      "matchShared": true
+    },
+    {
+      "file": "stills/still-2.webp",
+      "status": 200,
+      "contentType": "image/webp",
+      "matchShared": true
+    },
+    {
+      "file": "stills/still-3.webp",
+      "status": 200,
+      "contentType": "image/webp",
+      "matchShared": true
+    },
+    {
+      "file": "stills/still-4.webp",
+      "status": 200,
+      "contentType": "image/webp",
+      "matchShared": true
+    }
+  ],
+  "failures": []
+}

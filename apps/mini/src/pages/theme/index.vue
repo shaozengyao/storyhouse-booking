@@ -4,7 +4,16 @@ import { onLoad } from '@dcloudio/uni-app';
 import type { Shop, Theme, ThemeAddonSku, ThemeCharacter } from '@storyhouse/types';
 import { api } from '@/utils/api';
 import { money, timeOf, dateLabel } from '@/utils/format';
-import { contentSummary, resolveContentFlags, type ContentFlag } from '@/utils/content-flags';
+import { contentSummary, orderContentFlags, resolveContentFlags, type ContentFlag } from '@/utils/content-flags';
+import {
+  buildAudience,
+  buildCharacterRelations,
+  buildPlaySegments,
+  fallbackTask,
+  maxIntimacy,
+  parseThemeDescription,
+  type RelationEdge,
+} from '@/utils/theme-story';
 import ContentNoticeSheet from '@/components/ContentNoticeSheet.vue';
 import GalleryStrip from '@/components/GalleryStrip.vue';
 import CharacterSheet from '@/components/CharacterSheet.vue';
@@ -17,6 +26,8 @@ const TYPE_LABELS: Record<string, string> = {
 
 const themeId = ref('1');
 const entryScene = ref('home');
+const pendingCharacterId = ref('');
+const immersionTracked = ref(false);
 const theme = ref<Theme | null>(null);
 const shop = ref<Shop | null>(null);
 const loading = ref(true);
@@ -56,7 +67,38 @@ const hasContentNotice = computed(
 );
 const castCount = computed(() => Number(theme.value?.castSummary?.count ?? 0));
 const characters = computed<ThemeCharacter[]>(() => theme.value?.characters ?? []);
+/** 沉浸区：description 四段 + 角色关系 + 适合谁玩，全部复用现有字段（DDL=0） */
+const story = computed(() => parseThemeDescription(theme.value?.description));
+const relations = computed(() => buildCharacterRelations(characters.value));
+const playSegments = computed(() => buildPlaySegments(theme.value?.type, theme.value?.durationMin));
+const taskText = computed(() => story.value.task || fallbackTask(theme.value?.type));
+const audienceChips = computed(() => buildAudience(theme.value, characters.value).chips);
+const intimacy = computed(() => maxIntimacy(characters.value));
+const orderedFlags = computed(() => orderContentFlags(contentFlags.value));
+const storyExpanded = ref(false);
+const notesExpanded = ref(false);
+const IMMERSION_GUIDES = [
+  { id: 'immersion-story', label: '故事背景' },
+  { id: 'immersion-world', label: '世界观' },
+  { id: 'immersion-relations', label: '人物关系' },
+  { id: 'immersion-task', label: '本场任务' },
+];
 const tryonableCharacters = computed(() => characters.value.filter((item) => item.tryonable));
+/** 试装照：按角色服装展开，优先展示带图服装（演示内容包 §2.7/§3.7/§4.7） */
+const tryonShots = computed(() =>
+  characters.value
+    .flatMap((character) =>
+      (character.costumes ?? []).map((costume) => ({ character, costume })),
+    )
+    .sort((left, right) => Number(Boolean(right.costume.imageUrl)) - Number(Boolean(left.costume.imageUrl)))
+    .slice(0, 8),
+);
+const failedCostumes = ref<string[]>([]);
+function markCostumeFailed(key: string): void {
+  if (!failedCostumes.value.includes(key)) {
+    failedCostumes.value = [...failedCostumes.value, key];
+  }
+}
 const costumeIncluded = computed(() => theme.value?.costumeIncluded === true);
 /** B2.7-1：可加购项（到店加购，只读展示，不提供线上购买入口） */
 const addons = computed<ThemeAddonSku[]>(() => theme.value?.addons ?? []);
@@ -143,6 +185,25 @@ function openShop(): void {
   uni.navigateTo({ url: `/pages/shop/index?id=${current.shopId}` });
 }
 
+/** 分享海报：主题级海报（9:16 主推），沿用现有主题数据 */
+function openPoster(): void {
+  track('theme_poster_entry', { entryScene: entryScene.value });
+  uni.navigateTo({ url: `/pages/theme-poster/index?themeId=${themeId.value}` });
+}
+
+/** 沉浸导览：滚动到对应锚点，不改路由 */
+function scrollToAnchor(id: string): void {
+  track('immersion_anchor_click', { target: id });
+  uni.pageScrollTo({ selector: `#${id}`, offsetTop: -uni.upx2px(24), duration: 240 });
+}
+
+function openRelation(edge: RelationEdge): void {
+  const target = characters.value.find((item) => item.id === edge.fromId);
+  if (!target) return;
+  track('relation_click', { fromId: edge.fromId, toId: edge.toId });
+  openCharacter(target);
+}
+
 function openContentNotice(): void {
   noticeOpen.value = true;
   track('content_notice_open', { code: contentFlags.value.map((flag) => flag.code) });
@@ -221,7 +282,19 @@ function callShop(): void {
 onLoad((options) => {
   if (options?.id) themeId.value = String(options.id);
   if (options?.entryScene) entryScene.value = String(options.entryScene);
-  void load();
+  if (options?.characterId) pendingCharacterId.value = String(options.characterId);
+  void load().then(() => {
+    if (!immersionTracked.value) {
+      immersionTracked.value = true;
+      track('immersion_view', { section: 'all' });
+    }
+    // 海报/试装分享带 characterId 落地：只自动打开一次角色半屏
+    if (pendingCharacterId.value) {
+      const target = characters.value.find((item) => item.id === pendingCharacterId.value);
+      pendingCharacterId.value = '';
+      if (target) openCharacter(target);
+    }
+  });
 });
 </script>
 
@@ -230,7 +303,7 @@ onLoad((options) => {
     <view class="sh-nav">
       <view class="sh-nav__back" @tap="goBack">‹</view>
       <view class="sh-nav__title">主题详情</view>
-      <view class="nav-space" />
+      <view class="sh-nav__share" @tap="openPoster">分享</view>
     </view>
 
     <view v-if="loading" class="cover skeleton" />
@@ -317,15 +390,36 @@ onLoad((options) => {
         <text class="notice-line__more">查看全部 ›</text>
       </view>
 
-      <view class="section enter" style="animation-delay: 84ms">
-        <view class="section__title">故事简介</view>
-        <view class="desc">{{ theme.description }}</view>
-        <view v-if="castCount > 0" class="cast-line">本场约 {{ castCount }} 位演职人员参与</view>
+      <view class="guide enter" style="animation-delay: 52ms">
+        <view
+          v-for="guide in IMMERSION_GUIDES"
+          :key="guide.id"
+          class="guide__item"
+          @tap="scrollToAnchor(guide.id)"
+        >
+          {{ guide.label }}
+        </view>
+      </view>
+
+      <view id="immersion-story" class="story enter" style="animation-delay: 84ms">
+        <view class="story__head">
+          <text class="story__title">故事背景</text>
+          <text class="story__kicker sh-mono">STORY</text>
+        </view>
+        <view class="story__text" :class="{ 'story__text--clamp': !storyExpanded }">
+          {{ story.synopsis }}
+        </view>
+        <view class="story__toggle" @tap="storyExpanded = !storyExpanded">
+          {{ storyExpanded ? '收起' : '展开全文' }}
+        </view>
+        <view v-if="castCount > 0" class="story__meta">
+          本场约 {{ castCount }} 位演职人员参与
+        </view>
       </view>
 
       <view v-if="gallery.length" class="section enter" style="animation-delay: 108ms">
         <view class="section__title">剧照</view>
-        <GalleryStrip :images="gallery" @view="onGalleryView" />
+        <GalleryStrip :images="gallery" :theme-name="theme.name" @view="onGalleryView" />
       </view>
 
       <view v-if="characters.length" class="section enter" style="animation-delay: 126ms">
@@ -349,7 +443,10 @@ onLoad((options) => {
                 mode="aspectFill"
                 @error="markPortraitFailed(character.id)"
               />
-              <view v-else class="cast-card__mono">{{ character.name.slice(0, 1) }}</view>
+              <view v-else class="cast-card__fallback">
+                <text class="cast-card__fallback-name">{{ character.name }}</text>
+                <text class="cast-card__fallback-hint">定妆照整理中</text>
+              </view>
               <view v-if="character.tryonable" class="cast-card__badge">可试装</view>
             </view>
             <view class="cast-card__body">
@@ -372,6 +469,179 @@ onLoad((options) => {
         </scroll-view>
         <view class="cast-note">
           <text v-if="costumeIncluded">本场含基础换装 · </text>试装为模板示意，现场以门店服装为准
+        </view>
+      </view>
+
+      <view v-if="tryonShots.length" class="section enter" style="animation-delay: 148ms">
+        <view class="section__head">
+          <text class="section__title">试装照</text>
+          <text class="section__more">{{ tryonShots.length }} 套 · 可试装</text>
+        </view>
+        <scroll-view scroll-x class="shot-strip">
+          <view
+            v-for="shot in tryonShots"
+            :key="shot.costume.id"
+            class="shot-card"
+            @tap="openTryon(shot.character.id, shot.costume.id)"
+          >
+            <view class="shot-card__visual">
+              <image
+                v-if="shot.costume.imageUrl && !failedCostumes.includes(shot.costume.id)"
+                class="shot-card__img"
+                :src="shot.costume.imageUrl"
+                mode="aspectFill"
+                @error="markCostumeFailed(shot.costume.id)"
+              />
+              <view v-else class="shot-card__fallback">
+                <text class="shot-card__fallback-name">{{ shot.costume.name }}</text>
+                <text class="shot-card__fallback-hint">试装照整理中</text>
+              </view>
+              <view v-if="shot.costume.rentable" class="shot-card__badge">可租</view>
+            </view>
+            <view class="shot-card__name">{{ shot.costume.name }}</view>
+            <view class="shot-card__meta">
+              {{ shot.character.name }}<text v-if="shot.costume.sizes"> · {{ shot.costume.sizes }}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+
+      <view class="immerse enter" style="animation-delay: 160ms">
+        <view class="immerse__head">
+          <text class="immerse__kicker sh-mono">IMMERSIVE</text>
+          <text class="immerse__title">沉浸正文</text>
+        </view>
+
+        <view v-if="story.world" id="immersion-world" class="immerse__block">
+          <view class="immerse__label">世界观</view>
+          <view class="quote">{{ story.world }}</view>
+        </view>
+
+        <view v-if="story.highlights.length" class="immerse__block">
+          <view class="immerse__label">看点</view>
+          <view class="immerse__list">
+            <view v-for="item in story.highlights" :key="item" class="immerse__bullet">
+              <text class="immerse__dot">·</text>
+              <text class="immerse__bullet-text">{{ item }}</text>
+            </view>
+          </view>
+        </view>
+
+        <view v-if="taskText" id="immersion-task" class="immerse__block">
+          <view class="immerse__label">本场任务</view>
+          <view class="task">
+            <text class="task__tag">本场任务</text>
+            <text class="task__text">{{ taskText }}</text>
+          </view>
+        </view>
+
+        <view v-if="playSegments.length" class="immerse__block">
+          <view class="immerse__label">玩法节奏</view>
+          <view class="timeline">
+            <view v-for="segment in playSegments" :key="segment.label" class="timeline__seg">
+              <view
+                class="timeline__bar"
+                :style="{ width: `${Math.max(8, (segment.minutes / theme.durationMin) * 100)}%` }"
+              />
+              <text class="timeline__min sh-mono">{{ segment.minutes }}′</text>
+              <text class="timeline__label">{{ segment.label }}</text>
+            </view>
+          </view>
+          <view class="immerse__meta">参考节奏，现场以主持安排为准。</view>
+        </view>
+
+        <view
+          v-if="relations.edges.length || relations.groups.length"
+          id="immersion-relations"
+          class="immerse__block"
+        >
+          <view class="immerse__label">人物关系</view>
+          <view v-if="relations.edges.length" class="rel">
+            <view
+              v-for="edge in relations.edges"
+              :key="edge.key"
+              class="rel__row"
+              @tap="openRelation(edge)"
+            >
+              <view class="rel__pair">
+                <text class="rel__name">{{ edge.fromName }}</text>
+                <text class="rel__dash">—</text>
+                <text class="rel__name">{{ edge.toName }}</text>
+              </view>
+              <text class="rel__line">{{ edge.line }}</text>
+            </view>
+          </view>
+          <view v-if="relations.groups.length" class="rel__groups">
+            <view v-for="group in relations.groups" :key="group.tag" class="rel__group">
+              <text class="rel__group-tag">{{ group.tag }}线</text>
+              <text class="rel__group-names">{{ group.names.join(' / ') }}</text>
+            </view>
+          </view>
+          <view class="immerse__meta">只展示不剧透的人物关系，完整关系在场上揭晓。</view>
+        </view>
+
+        <view v-if="audienceChips.length" class="immerse__block">
+          <view class="immerse__label">适合谁玩</view>
+          <view class="audience">
+            <text v-for="chip in audienceChips" :key="chip" class="audience__chip">{{ chip }}</text>
+          </view>
+        </view>
+
+        <view class="immerse__block">
+          <view class="immerse__label">内容分级与适龄</view>
+          <view class="immerse__meta">门店自评，非官方分级</view>
+          <view class="rating">
+            <view class="rating__row">
+              <text class="rating__badge">{{ theme.ageMin ? `${theme.ageMin}+` : '全年龄' }}</text>
+              <text class="rating__meta">
+                {{ theme.horrorLevel ? `恐怖度 ${theme.horrorLevel}/5` : '无惊吓' }}
+              </text>
+              <text v-if="intimacy" class="rating__meta">互动强度 {{ intimacy }}/3</text>
+            </view>
+            <view v-if="orderedFlags.length" class="rating__flags">
+              <text
+                v-for="flag in orderedFlags.slice(0, 3)"
+                :key="flag.code"
+                class="rating__flag"
+                :class="{ 'rating__flag--strong': flag.strong }"
+              >
+                {{ flag.label }}
+              </text>
+              <text v-if="orderedFlags.length > 3" class="rating__more" @tap="openContentNotice">
+                查看全部 ›
+              </text>
+            </view>
+            <view class="rating__link" @tap="openContentNotice">
+              内容分级与适龄 · 查看完整提示 ›
+            </view>
+          </view>
+        </view>
+
+        <view v-if="story.notes.length" class="immerse__block">
+          <view class="immerse__label">注意事项</view>
+          <view class="immerse__list">
+            <view
+              v-for="item in notesExpanded ? story.notes : story.notes.slice(0, 2)"
+              :key="item"
+              class="immerse__bullet"
+            >
+              <text
+                class="immerse__dot"
+                :class="{ 'immerse__dot--warn': /孕妇|心脏病|幽闭|不适/.test(item) }"
+              >
+                ·
+              </text>
+              <text
+                class="immerse__bullet-text"
+                :class="{ 'immerse__bullet-text--warn': /孕妇|心脏病|幽闭|不适/.test(item) }"
+              >
+                {{ item }}
+              </text>
+            </view>
+          </view>
+          <view v-if="story.notes.length > 2" class="immerse__toggle" @tap="notesExpanded = !notesExpanded">
+            {{ notesExpanded ? '收起' : '展开全部' }}
+          </view>
         </view>
       </view>
 
@@ -504,8 +774,11 @@ onLoad((options) => {
 </template>
 
 <style lang="scss" scoped>
-.nav-space {
+.sh-nav__share {
   width: 64rpx;
+  text-align: right;
+  color: $m-brand;
+  font-size: 26rpx;
 }
 
 .cover {
@@ -523,6 +796,7 @@ onLoad((options) => {
   inset: 0;
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
 .cover__glow {
@@ -682,17 +956,33 @@ onLoad((options) => {
 .cast-card__img {
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
-.cast-card__mono {
+.cast-card__fallback {
   height: 100%;
+  padding: 18rpx;
+  box-sizing: border-box;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  color: $m-brand;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4rpx;
+  background:
+    radial-gradient(120% 90% at 84% 10%, rgba(63, 209, 180, 0.26), transparent 62%),
+    linear-gradient(150deg, #1b2b28, #0d1416 62%, #1a1712);
+}
+
+.cast-card__fallback-name {
+  color: $m-ink;
   font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
-  font-size: 80rpx;
-  opacity: 0.75;
+  font-size: 32rpx;
+  letter-spacing: 0.06em;
+}
+
+.cast-card__fallback-hint {
+  color: $m-faint;
+  font-size: 18rpx;
 }
 
 .cast-card__badge {
@@ -762,6 +1052,88 @@ onLoad((options) => {
   margin-top: 10rpx;
   color: $m-faint;
   font-size: 20rpx;
+}
+
+.shot-strip {
+  margin-top: 14rpx;
+  white-space: nowrap;
+}
+
+.shot-card {
+  display: inline-block;
+  width: 220rpx;
+  margin-right: 16rpx;
+  vertical-align: top;
+}
+
+.shot-card__visual {
+  position: relative;
+  width: 220rpx;
+  height: 280rpx;
+  border-radius: 20rpx;
+  border: 1rpx solid $m-line;
+  overflow: hidden;
+  background: linear-gradient(150deg, #1b2b28, #0d1416 62%, #1a1712);
+}
+
+.shot-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shot-card__fallback {
+  height: 100%;
+  padding: 16rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4rpx;
+  background:
+    radial-gradient(120% 80% at 90% 8%, rgba(217, 182, 120, 0.24), transparent 62%),
+    linear-gradient(150deg, #262019, #12100d 62%, #1b2422);
+}
+
+.shot-card__fallback-name {
+  color: $m-ink;
+  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
+  font-size: 26rpx;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.shot-card__fallback-hint {
+  color: $m-faint;
+  font-size: 18rpx;
+}
+
+.shot-card__badge {
+  position: absolute;
+  top: 10rpx;
+  left: 10rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid $m-goldline;
+  background: $m-gold-bg;
+  color: $m-gold;
+  font-size: 18rpx;
+}
+
+.shot-card__name {
+  margin-top: 8rpx;
+  color: $m-ink2;
+  font-size: 23rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shot-card__meta {
+  margin-top: 2rpx;
+  color: $m-muted;
+  font-size: 19rpx;
 }
 
 /* B2.7-1 加购服务（到店加购，只读展示） */
@@ -928,17 +1300,383 @@ onLoad((options) => {
   font-size: 22rpx;
 }
 
-.desc {
-  margin-top: 14rpx;
-  color: $m-ink2;
+/* 沉浸入场：单一容器 + 分隔线，不堆独立卡片 */
+.immerse {
+  margin-top: 32rpx;
+  padding: 24rpx 24rpx 6rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 28rpx;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 80% at 88% 0%, rgba(63, 209, 180, 0.12), transparent 60%),
+    linear-gradient(155deg, rgba(20, 32, 31, 0.92), rgba(10, 15, 17, 0.96) 58%, rgba(23, 20, 15, 0.92));
+}
+
+.immerse__head {
+  display: flex;
+  align-items: baseline;
+  gap: 14rpx;
+  padding-bottom: 4rpx;
+}
+
+.immerse__kicker {
+  color: $m-gold;
+  font-size: 18rpx;
+  letter-spacing: 0.16em;
+}
+
+.immerse__title {
+  color: $m-ink;
+  font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
+  font-size: 34rpx;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+
+.immerse__block {
+  padding: 22rpx 0 24rpx;
+  border-bottom: 1rpx solid $m-line2;
+}
+
+.immerse__block:last-child {
+  border-bottom: none;
+  padding-bottom: 24rpx;
+}
+
+.immerse__label {
+  border-left: 4rpx solid $m-brand;
+  padding-left: 12rpx;
+  color: $m-ink;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.immerse__meta {
+  margin-top: 8rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.immerse__list {
+  margin-top: 10rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.immerse__bullet {
+  display: flex;
+  align-items: flex-start;
+  gap: 8rpx;
+}
+
+.immerse__dot {
+  color: $m-brand;
   font-size: 26rpx;
+  line-height: 1.6;
+  flex-shrink: 0;
+}
+
+.immerse__dot--warn {
+  color: $m-amber;
+}
+
+.immerse__bullet-text {
+  flex: 1;
+  color: $m-ink2;
+  font-size: 24rpx;
   line-height: 1.7;
 }
 
-.cast-line {
+.immerse__bullet-text--warn {
+  color: $m-amber;
+}
+
+.immerse__toggle {
   margin-top: 10rpx;
-  color: $m-muted;
+  color: $m-brand;
   font-size: 22rpx;
+}
+
+/* 沉浸导览：4 个等宽锚点胶囊 */
+.guide {
+  display: flex;
+  gap: 10rpx;
+  margin-top: 20rpx;
+}
+
+.guide__item {
+  flex: 1;
+  height: 60rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 14rpx;
+  background: $m-card;
+  color: $m-ink2;
+  font-size: 21rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 故事背景：默认 5 行截断，展开全文 */
+.story {
+  margin-top: 18rpx;
+  padding: 22rpx 22rpx 18rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 24rpx;
+  background: linear-gradient(160deg, rgba(20, 32, 31, 0.9), rgba(10, 15, 17, 0.94));
+}
+
+.story__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.story__title {
+  color: $m-ink;
+  font-size: 28rpx;
+  font-weight: 650;
+}
+
+.story__kicker {
+  color: $m-gold;
+  font-size: 17rpx;
+  letter-spacing: 0.18em;
+}
+
+.story__text {
+  margin-top: 12rpx;
+  color: $m-ink2;
+  font-size: 26rpx;
+  line-height: 1.72;
+  white-space: pre-line;
+}
+
+.story__text--clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+
+.story__toggle {
+  margin-top: 8rpx;
+  color: $m-brand;
+  font-size: 22rpx;
+}
+
+.story__meta {
+  margin-top: 8rpx;
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+/* 世界观引用 */
+.quote {
+  margin-top: 12rpx;
+  padding: 14rpx 18rpx;
+  border-left: 4rpx solid $m-gold;
+  background: rgba(217, 182, 120, 0.06);
+  color: $m-ink2;
+  font-size: 24rpx;
+  line-height: 1.75;
+}
+
+/* 本场任务卡：单块金色强调 */
+.task {
+  margin-top: 12rpx;
+  padding: 18rpx;
+  border: 1rpx solid $m-goldline;
+  border-radius: 16rpx;
+  background: $m-gold-bg;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.task__tag {
+  color: $m-gold;
+  font-size: 19rpx;
+  letter-spacing: 0.08em;
+}
+
+.task__text {
+  color: $m-ink;
+  font-size: 25rpx;
+  line-height: 1.7;
+}
+
+/* 玩法节奏：4 段横向时间轴，320 下改纵向 */
+.timeline {
+  display: flex;
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+
+.timeline__seg {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.timeline__bar {
+  height: 6rpx;
+  border-radius: 3rpx;
+  background: linear-gradient(90deg, $m-brand, $m-gold);
+}
+
+.timeline__min {
+  color: $m-ink;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.timeline__label {
+  color: $m-muted;
+  font-size: 19rpx;
+  line-height: 1.4;
+}
+
+/* 人物关系 */
+.rel {
+  margin-top: 8rpx;
+}
+
+.rel__row {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  padding: 12rpx 0;
+}
+
+.rel__row + .rel__row {
+  border-top: 1rpx solid $m-line2;
+}
+
+.rel__pair {
+  display: flex;
+  align-items: baseline;
+  gap: 6rpx;
+}
+
+.rel__name {
+  color: $m-ink;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.rel__dash {
+  color: $m-faint;
+  font-size: 20rpx;
+}
+
+.rel__line {
+  color: $m-muted;
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.rel__groups {
+  margin-top: 10rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.rel__group {
+  display: flex;
+  align-items: flex-start;
+  gap: 10rpx;
+}
+
+.rel__group-tag {
+  color: $m-brand;
+  font-size: 20rpx;
+  flex-shrink: 0;
+}
+
+.rel__group-names {
+  flex: 1;
+  color: $m-muted;
+  font-size: 21rpx;
+  line-height: 1.5;
+}
+
+.audience {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 12rpx;
+}
+
+.audience__chip {
+  padding: 4rpx 14rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 999rpx;
+  color: $m-ink2;
+  font-size: 20rpx;
+}
+
+/* 内容分级与适龄 */
+.rating {
+  margin-top: 10rpx;
+}
+
+.rating__row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  flex-wrap: wrap;
+}
+
+.rating__badge {
+  padding: 2rpx 12rpx;
+  border: 1rpx solid $m-brandline;
+  border-radius: 8rpx;
+  color: $m-brand;
+  font-size: 20rpx;
+}
+
+.rating__meta {
+  color: $m-muted;
+  font-size: 21rpx;
+}
+
+.rating__flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8rpx;
+  margin-top: 10rpx;
+}
+
+.rating__flag {
+  padding: 4rpx 12rpx;
+  border: 1rpx solid $m-line;
+  border-radius: 999rpx;
+  color: $m-ink2;
+  font-size: 19rpx;
+}
+
+.rating__flag--strong {
+  border-color: $m-redline;
+  background: $m-red-bg;
+  color: $m-red;
+}
+
+.rating__more {
+  color: $m-brand;
+  font-size: 20rpx;
+}
+
+.rating__link {
+  margin-top: 12rpx;
+  color: $m-brand;
+  font-size: 21rpx;
 }
 
 .pre-show {
@@ -1080,8 +1818,47 @@ onLoad((options) => {
     border-right: 1rpx solid $m-line2;
   }
 
-  .desc {
-    font-size: 28rpx;
+  .immerse {
+    padding: 22rpx 20rpx 4rpx;
+  }
+
+  .immerse__bullet-text {
+    font-size: 23rpx;
+  }
+
+  .story__text {
+    font-size: 25rpx;
+  }
+
+  .guide {
+    gap: 8rpx;
+  }
+
+  .guide__item {
+    height: 56rpx;
+    font-size: 20rpx;
+  }
+
+  .timeline {
+    flex-direction: column;
+    gap: 12rpx;
+  }
+
+  .timeline__bar {
+    width: 100% !important;
+    height: 4rpx;
+  }
+
+  .timeline__seg {
+    display: grid;
+    grid-template-columns: 64rpx 1fr;
+    align-items: baseline;
+    column-gap: 12rpx;
+  }
+
+  .timeline__bar {
+    grid-column: 1 / -1;
+    order: 3;
   }
 
   .cast-card {

@@ -30,6 +30,8 @@ export interface ResponseSpec {
   status: number;
   schema: z.ZodType;
   description?: string;
+  /** 成功响应媒体类型，默认 application/json；二进制路由声明实际图片类型 */
+  mediaType?: string;
 }
 
 export interface ErrorSpec {
@@ -138,7 +140,8 @@ export function validateEndpoints(endpoints: readonly ContractEndpoint[]): strin
       if (seen.has(key)) problems.push(`重复登记：${key}`);
       seen.set(key, endpoint);
 
-      const pathParams = [...path.matchAll(/:([A-Za-z0-9_]+)/g)].map((m) => m[1]!);
+      // 路径参数既支持 `:id`，也支持通配参数 `*path`（如公开媒体 /api/media/*path）
+      const pathParams = [...path.matchAll(/[:*]([A-Za-z0-9_]+)/g)].map((m) => m[1]!);
       const declared = new Set(Object.keys(endpoint.request.params?.shape ?? {}));
       for (const name of pathParams) {
         if (!declared.has(name)) {

@@ -6977,6 +6977,60 @@
         }
       }
     },
+    "/api/media/{path}": {
+      "get": {
+        "operationId": "media.-path.serve",
+        "summary": "公开媒体：serve",
+        "description": "实现：apps/api/src/modules/media/media.controller.ts#serve；鉴权：public",
+        "tags": [
+          "玩家公开接口"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "图片二进制流（webp/png/jpeg/svg，Content-Type 随扩展名）",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（code=40400）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误（code=50000）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/mini/account/close": {
       "post": {
         "operationId": "mini.account.close.closeAccount_post",

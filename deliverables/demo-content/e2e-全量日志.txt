@@ -1,0 +1,162 @@
+PASS test/b26-role.e2e-spec.ts (5.646 s)
+PASS test/b32b-reconcile.e2e-spec.ts
+PASS test/app.e2e-spec.ts
+PASS test/b33b-permission-sampling.e2e-spec.ts
+PASS test/b27-addon-idempotency.e2e-spec.ts
+  ● Console
+
+    console.log
+      query failed: INSERT INTO idempotency_record
+                   (request_scope, idempotency_key, request_hash, status, expire_at)
+                 VALUES (?, ?, ?, 'PROCESSING', ?) -- PARAMETERS: ["POST:/api/store/cashier/orders/22/addons","idem-race-1797497669785","6b0d612c8f3a2fa4a7b084190c06c7b448c79b60f9b78b0651ea0c70acc595f4","2026-12-20 16:54:29"]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      error: Error: Duplicate entry 'POST:/api/store/cashier/orders/22/addons-idem-race-1797497669785' for key 'idempotency_record.uk_idem_scope_key'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      query failed: INSERT INTO idempotency_record
+                   (request_scope, idempotency_key, request_hash, status, expire_at)
+                 VALUES (?, ?, ?, 'PROCESSING', ?) -- PARAMETERS: ["POST:/api/store/cashier/orders/22/addons","idem-race-1797497669785","6b0d612c8f3a2fa4a7b084190c06c7b448c79b60f9b78b0651ea0c70acc595f4","2026-12-20 16:54:29"]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      error: Error: Duplicate entry 'POST:/api/store/cashier/orders/22/addons-idem-race-1797497669785' for key 'idempotency_record.uk_idem_scope_key'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      query failed: INSERT INTO idempotency_record
+                   (request_scope, idempotency_key, request_hash, status, expire_at)
+                 VALUES (?, ?, ?, 'PROCESSING', ?) -- PARAMETERS: ["POST:/api/store/cashier/orders/30/addons/12/payments","idem-pay-race-1797497670339","7d12b85c958ece97cf6860479428d24b84c90e7fe00f3929e98b149b98acc360","2026-12-20 16:54:30"]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      error: Error: Duplicate entry 'POST:/api/store/cashier/orders/30/addons/12/payments-idem-pay-ra' for key 'idempotency_record.uk_idem_scope_key'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      query failed: INSERT INTO idempotency_record
+                   (request_scope, idempotency_key, request_hash, status, expire_at)
+                 VALUES (?, ?, ?, 'PROCESSING', ?) -- PARAMETERS: ["POST:/api/store/cashier/orders/30/addons/12/payments","idem-pay-race-1797497670339","7d12b85c958ece97cf6860479428d24b84c90e7fe00f3929e98b149b98acc360","2026-12-20 16:54:30"]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      error: Error: Duplicate entry 'POST:/api/store/cashier/orders/30/addons/12/payments-idem-pay-ra' for key 'idempotency_record.uk_idem_scope_key'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      query failed: INSERT INTO idempotency_record
+                   (request_scope, idempotency_key, request_hash, status, expire_at)
+                 VALUES (?, ?, ?, 'PROCESSING', ?) -- PARAMETERS: ["POST:/api/store/cashier/orders/30/addons/12/payments","idem-pay-race-1797497670339","7d12b85c958ece97cf6860479428d24b84c90e7fe00f3929e98b149b98acc360","2026-12-20 16:54:30"]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      error: Error: Duplicate entry 'POST:/api/store/cashier/orders/30/addons/12/payments-idem-pay-ra' for key 'idempotency_record.uk_idem_scope_key'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      query failed: INSERT INTO idempotency_record
+                   (request_scope, idempotency_key, request_hash, status, expire_at)
+                 VALUES (?, ?, ?, 'PROCESSING', ?) -- PARAMETERS: ["POST:/api/store/cashier/orders/30/addons/12/payments","idem-pay-race-1797497670339","7d12b85c958ece97cf6860479428d24b84c90e7fe00f3929e98b149b98acc360","2026-12-20 16:54:30"]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      error: Error: Duplicate entry 'POST:/api/store/cashier/orders/30/addons/12/payments-idem-pay-ra' for key 'idempotency_record.uk_idem_scope_key'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+PASS test/b25-s2-s6.e2e-spec.ts
+PASS test/b2-1.e2e-spec.ts
+  ● Console
+
+    console.log
+      query failed: INSERT INTO staff_attendance
+                 (shop_id, staff_id, biz_date, attendance_type, punch_at, source, site_id,
+                  geo_lat, geo_lng, geo_distance_m, task_id, slot_id, late_flag, late_minutes,
+                  early_leave_flag, status, device_fingerprint)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALID', ?) -- PARAMETERS: [1,1,"2026-12-17","IN","2026-12-17 16:54:34","GEO",1,31.2304,121.4737,0,8,133,0,0,0,null]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      error: Error: Duplicate entry '1-2026-12-17-IN-8' for key 'staff_attendance.uk_att_dedup'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      query failed: INSERT INTO staff_attendance
+                 (shop_id, staff_id, biz_date, attendance_type, punch_at, source, site_id,
+                  geo_lat, geo_lng, geo_distance_m, task_id, slot_id, late_flag, late_minutes,
+                  early_leave_flag, status, device_fingerprint)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALID', ?) -- PARAMETERS: [1,1,"2026-12-17","IN","2026-12-17 16:54:34","SHOP_CODE",null,null,null,null,8,133,0,0,0,null]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      error: Error: Duplicate entry '1-2026-12-17-IN-8' for key 'staff_attendance.uk_att_dedup'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+PASS test/b32a-exports-audit.e2e-spec.ts
+PASS test/b0-data.e2e-spec.ts
+PASS test/b27-online.e2e-spec.ts
+PASS test/b27-refund.e2e-spec.ts
+PASS test/b27-addon.e2e-spec.ts
+PASS test/npc-gap.e2e-spec.ts
+PASS test/b33b-idempotency.e2e-spec.ts
+PASS test/b26-cast.e2e-spec.ts
+  ● Console
+
+    console.log
+      query failed: INSERT INTO slot_character_cast
+                 (shop_id, slot_id, theme_id, character_id, order_id, wx_user_id, status,
+                  active_flag, source, auto_batch, assigned_by)
+               VALUES (?, ?, ?, ?, ?, ?, 'ASSIGNED', 1, ?, ?, ?) -- PARAMETERS: ["1","203","1",101,80,null,"MANUAL",null,1]
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+    console.log
+      error: Error: Duplicate entry '203-101-1' for key 'slot_character_cast.uk_cast_slot_character'
+
+      at Function.logError (../../../src/platform/PlatformTools.ts:266:17)
+
+PASS test/b25-block4.e2e-spec.ts
+PASS test/b26-cast-2b.e2e-spec.ts
+PASS test/b1.e2e-spec.ts
+PASS test/b31b-ops-console.e2e-spec.ts
+PASS test/b26-cast-2b-p2.e2e-spec.ts
+PASS test/npc-p0.e2e-spec.ts
+PASS test/b25-block3.e2e-spec.ts
+PASS test/b31-platform.e2e-spec.ts
+PASS test/b1-messages.e2e-spec.ts
+PASS test/acceptance-fixes.e2e-spec.ts
+PASS test/b31c-mini-banners.e2e-spec.ts
+PASS test/security-fixes.e2e-spec.ts
+PASS test/b25-s2-s6-worker.e2e-spec.ts
+PASS test/b0-ui.e2e-spec.ts
+PASS test/b2.e2e-spec.ts
+PASS test/b32c-patch.e2e-spec.ts
+PASS test/p0-content.e2e-spec.ts
+[31m[Nest] 23332  - [39m2026/12/17 16:55:14 [31m  ERROR[39m [38;5;3m[Exception] [39m[31mPOST /api/mini/auth/login -> 503 code=50300 trace=76123fbd-2b01-460b-8b39-2dd1d9b66cc6 数据库未启用或连接不可用，请检查 DB_ENABLED 与 MySQL 状态[39m
+[31m[Nest] 23332  - [39m2026/12/17 16:55:14 [31m  ERROR[39m [38;5;3m[Exception] [39m[31mGET /api/orders -> 503 code=50300 trace=af111d39-4211-4702-8641-10c16d9710ac 数据库未启用或连接不可用，请检查 DB_ENABLED 与 MySQL 状态[39m
+PASS test/b33c-client-gate.e2e-spec.ts
+PASS test/b25-s1.e2e-spec.ts
+PASS test/b33c-readonly.e2e-spec.ts
+
+Test Suites: 35 passed, 35 total
+Tests:       301 passed, 301 total
+Snapshots:   0 total
+Time:        60.595 s
+Ran all test suites.

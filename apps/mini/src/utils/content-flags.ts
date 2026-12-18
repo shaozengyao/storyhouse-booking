@@ -98,9 +98,14 @@ export function resolveContentFlags(ageNotice?: string | null): ContentFlag[] {
   );
 }
 
-/** 摘要文案：最多 3 条，超出交给「查看全部」 */
+/** 强提示优先、其余保持原顺序（规格 §2.5.3：雾港摘要必须是“密闭空间 · 枪声 · 惊吓”） */
+export function orderContentFlags(flags: ContentFlag[]): ContentFlag[] {
+  return [...flags].sort((left, right) => Number(Boolean(right.strong)) - Number(Boolean(left.strong)));
+}
+
+/** 摘要文案：强提示优先，最多 3 条，超出交给「查看全部」 */
 export function contentSummary(flags: ContentFlag[]): string {
-  return flags
+  return orderContentFlags(flags)
     .slice(0, 3)
     .map((flag) => flag.label)
     .join(' · ');

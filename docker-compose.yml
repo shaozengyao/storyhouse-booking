@@ -63,6 +63,9 @@ services:
       MINI_READONLY_MODE: ${MINI_READONLY_MODE:-false}
       MINI_VERSION_WHITELIST: ${MINI_VERSION_WHITELIST:-}
       MINI_UPGRADE_URL: ${MINI_UPGRADE_URL:-}
+      # 公开媒体根目录（演示图片）：容器内相对 /app/apps/api，生产建议挂载只读卷
+      MEDIA_ROOT: ${MEDIA_ROOT:-media}
+      MEDIA_CACHE_MAX_AGE_SECONDS: ${MEDIA_CACHE_MAX_AGE_SECONDS:-86400}
     depends_on:
       mysql:
         condition: service_healthy

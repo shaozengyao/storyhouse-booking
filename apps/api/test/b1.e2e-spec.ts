@@ -533,9 +533,10 @@ describe('Batch 1 能签单 (e2e)', () => {
 
   it('AC-C01 1 号店缺DM chip = PS-08 落页 PENDING DM 任务行数', async () => {
     const today = nowLocal().slice(0, 10);
+    // 场次 ID 由 seed 重跑决定（固定 ID 不可依赖），取任意一条现存场次即可
     const created = await adminExecute(
       `INSERT INTO task (shop_id, slot_id, staff_id, role_type, status)
-       VALUES (1, 4, 2, 'DM', 'PENDING')`,
+       SELECT 1, id, 2, 'DM', 'PENDING' FROM slot ORDER BY id LIMIT 1`,
     );
     const taskId = Number((created as { insertId: number }).insertId);
     try {

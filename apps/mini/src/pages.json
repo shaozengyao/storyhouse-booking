@@ -13,6 +13,10 @@
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "主题详情" }
     },
     {
+      "path": "pages/theme-poster/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "分享海报" }
+    },
+    {
       "path": "pages/slots/index",
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "选择场次" }
     },
@@ -47,6 +51,10 @@
     {
       "path": "pages/tryon/index",
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "模板试装" }
+    },
+    {
+      "path": "pages/tryon-result/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "试装概念卡" }
     },
     {
       "path": "pages/my-characters/index",

@@ -14,6 +14,7 @@ import { exportsEndpoints } from './endpoints/exports.js';
 import { financeEndpoints } from './endpoints/finance.js';
 import { healthEndpoints } from './endpoints/health.js';
 import { importsEndpoints } from './endpoints/imports.js';
+import { mediaEndpoints } from './endpoints/media.js';
 import { miniEndpoints } from './endpoints/mini.js';
 import { notificationsEndpoints } from './endpoints/notifications.js';
 import { offersEndpoints } from './endpoints/offers.js';
@@ -43,6 +44,7 @@ export const endpoints: ContractEndpoint[] = [
   ...financeEndpoints,
   ...healthEndpoints,
   ...importsEndpoints,
+  ...mediaEndpoints,
   ...miniEndpoints,
   ...notificationsEndpoints,
   ...offersEndpoints,

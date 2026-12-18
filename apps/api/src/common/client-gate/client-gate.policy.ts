@@ -99,12 +99,14 @@ export function resolveClientPlatform(
   return null;
 }
 
-/** 门禁豁免：版本探测、登录与支付回调（服务端到服务端，无客户端版本）。 */
+/** 门禁豁免：版本探测、登录、支付回调与公开图片（`<image>` 不带任何 Header）。 */
 export function isClientGateExemptPath(path: string, apiPrefix: string): boolean {
   const prefix = `/${apiPrefix.replace(/^\/+|\/+$/g, '')}`;
   return (
     path === `${prefix}/mini/client-config` ||
     path === `${prefix}/mini/auth/login` ||
-    path === `${prefix}/payments/callback`
+    path === `${prefix}/payments/callback` ||
+    path === `${prefix}/media` ||
+    path.startsWith(`${prefix}/media/`)
   );
 }

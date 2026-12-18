@@ -42,9 +42,11 @@ function normalize(value) {
   return value;
 }
 
-/** Nest 路径参数 `:id` → OpenAPI 模板 `{id}` */
+/** Nest 路径参数 `:id` → OpenAPI 模板 `{id}`；通配参数 `*path` → `{path}` */
 export function toOpenApiPath(path) {
-  return path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+  return path
+    .replace(/:([A-Za-z0-9_]+)/g, '{$1}')
+    .replace(/\*([A-Za-z0-9_]+)/g, '{$1}');
 }
 
 const pascal = (value) =>
@@ -195,9 +197,17 @@ export function buildOpenApi(operations) {
     if (endpoint.success.status === 204) {
       responses['204'] = { description: endpoint.success.description ?? '无响应体' };
     } else {
+      const mediaType = endpoint.success.mediaType ?? 'application/json';
       responses[String(endpoint.success.status)] = {
         description: endpoint.success.description ?? '成功',
-        content: { 'application/json': { schema: ref(endpoint.success.schema) } },
+        content: {
+          [mediaType]: {
+            schema:
+              mediaType === 'application/json'
+                ? ref(endpoint.success.schema)
+                : { type: 'string', format: 'binary' },
+          },
+        },
       };
     }
     for (const error of [...endpoint.errors].sort((a, b) => a.status - b.status)) {

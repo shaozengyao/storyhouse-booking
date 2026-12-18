@@ -176,6 +176,8 @@ export class AiController {
 
   @Post('materials')
   @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ limit: 6, windowMs: 60_000 })
   @HttpCode(HttpStatus.CREATED)
   materials(@CurrentUser() user: AuthUser, @Body() dto: MaterialsDto) {
     return this.aiService.materials(dto, user);
@@ -199,6 +201,8 @@ export class AiController {
 
   @Post('compliance-check')
   @Roles(Role.SHOP_MANAGER, Role.FRONT_DESK)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ limit: 6, windowMs: 60_000 })
   @HttpCode(HttpStatus.CREATED)
   compliance(@CurrentUser() user: AuthUser, @Body() dto: ComplianceDto) {
     return this.aiService.compliance({ themeId: dto.themeId, text: dto.text ?? '' }, user);
